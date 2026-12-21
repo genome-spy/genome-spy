@@ -44,7 +44,7 @@ import { getOutputDeclarations } from "../view/transformOutputDeclarations.js";
 import {
     getInitializationDependencies,
     initializeWithVisibility,
-} from "../genomeSpy/viewDataInit.js";
+} from "../genomeSpy/viewDataVisibility.js";
 
 /** @typedef {symbol} Handle */
 /** @typedef {import("../spec/channel.js").ChannelWithScale} ChannelWithScale */

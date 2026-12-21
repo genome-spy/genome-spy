@@ -20,7 +20,7 @@ import {
     calculateCanvasSize,
     getNamedScaleResolutions,
 } from "./view/viewUtils.js";
-import { refreshVisibility } from "./genomeSpy/viewDataInit.js";
+import { refreshVisibility } from "./genomeSpy/viewDataVisibility.js";
 import UnitView from "./view/unitView.js";
 
 import Animator from "./utils/animator.js";

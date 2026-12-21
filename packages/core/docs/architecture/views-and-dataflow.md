@@ -400,8 +400,9 @@ sessions across child and gap surfaces.
   directly and need equivalent lifecycle wiring.
 - `src/data/flowInit.js` initializes encoders and semantic mark data after the
   view binding creates readouts. Renderer backends own resource lifetimes.
-- `src/genomeSpy/viewDataInit.js` centralizes visibility-triggered data
-  initialization and should run after visibility state changes.
+- `src/genomeSpy/viewDataInit.js` initializes visible views, creating the columnar
+  binding on first use. `src/genomeSpy/viewDataVisibility.js` tracks pending loads
+  and refreshes the existing binding after visibility changes.
 - `disposeSubtree` walks post-order, unregisters resolution members, and prunes
   dataflow branches.
 - `configureViewOpacity` runs in a separate post-resolution pass because dynamic

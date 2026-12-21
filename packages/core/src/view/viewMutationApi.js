@@ -30,7 +30,7 @@ import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { bindDisposer } from "../utils/bindDisposer.js";
 import { NamedDataBinding } from "../data/namedDataScope.js";
 import { borrowColumns } from "../data/columnar/fromColumns.js";
-import { applyVisibilityUpdate } from "../genomeSpy/viewDataInit.js";
+import { applyVisibilityUpdate } from "../genomeSpy/viewDataVisibility.js";
 
 /**
  * Error thrown by the public view mutation API.
