@@ -1,5 +1,4 @@
 import { isArray, isObject, isString } from "vega-util";
-import { isMultiscaleSpec } from "./multiscale.js";
 
 /**
  *
@@ -17,6 +16,14 @@ export function isUnitSpec(spec) {
  */
 export function isLayerSpec(spec) {
     return "layer" in spec && isObject(spec.layer);
+}
+
+/**
+ * @param {object} spec
+ * @returns {spec is import("../spec/view.js").MultiscaleSpec}
+ */
+export function isMultiscaleSpec(spec) {
+    return "multiscale" in spec && isArray(spec.multiscale);
 }
 
 /**

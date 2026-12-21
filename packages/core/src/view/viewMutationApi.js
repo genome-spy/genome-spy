@@ -8,9 +8,13 @@ import { isContinuous, isDiscrete } from "vega-scale";
 import ConcatView from "./concatView.js";
 import GridView from "./gridView/gridView.js";
 import LayerView from "./layerView.js";
-import { isMultiscaleSpec } from "./multiscale.js";
 import UnitView from "./unitView.js";
-import { isImportSpec, isLayerSpec, isUnitSpec } from "./viewSpecGuards.js";
+import {
+    isImportSpec,
+    isLayerSpec,
+    isMultiscaleSpec,
+    isUnitSpec,
+} from "./viewSpecGuards.js";
 import {
     getImportScopeInfo,
     getViewScopeChain,
