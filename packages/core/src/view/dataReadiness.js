@@ -4,7 +4,7 @@ import {
     iterateViewDataDependencies,
 } from "../data/dataReadiness.js";
 import UrlSource from "../data/sources/urlSource.js";
-import UnitView from "./unitView.js";
+import { isUnitSpec } from "./viewSpecGuards.js";
 
 /**
  * @typedef {import("../view/view.js").default} View
@@ -55,7 +55,7 @@ export function isSubtreeReady(subtreeRoot, readinessRequest, viewFilter) {
 
     const unitViews = subtreeRoot
         .getDescendants()
-        .filter((view) => view instanceof UnitView && shouldConsiderView(view));
+        .filter((view) => isUnitSpec(view.spec) && shouldConsiderView(view));
 
     if (unitViews.length === 0) {
         return subtreeRoot.isDataInitialized();
@@ -105,8 +105,7 @@ function* iterateLazyBranches(subtreeRoot, viewFilter) {
     /** @type {View[]} */
     const views = [];
     subtreeRoot.visit((view) => {
-        if (view instanceof UnitView && shouldConsiderView(view))
-            views.push(view);
+        if (isUnitSpec(view.spec) && shouldConsiderView(view)) views.push(view);
     });
     for (const view of views) {
         const readout = view.getDataReadout();

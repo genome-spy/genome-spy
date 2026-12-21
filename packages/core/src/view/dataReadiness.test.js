@@ -11,7 +11,6 @@ import {
     isSubtreeLazyReady,
     isSubtreeReady,
 } from "./dataReadiness.js";
-import UnitView from "./unitView.js";
 import { createBroadcastingTestViewContext } from "./testUtils.js";
 import { registerLazyDataSource } from "../data/sources/lazy/lazyDataSourceRegistry.js";
 
@@ -21,11 +20,6 @@ import { registerLazyDataSource } from "../data/sources/lazy/lazyDataSourceRegis
 function createReadySubtree(options = {}) {
     const ready = options.ready ?? true;
     const completed = options.completed ?? true;
-
-    // Non-obvious: use UnitView's prototype so instanceof checks pass without full init.
-    const unitView = Object.create(UnitView.prototype);
-    unitView.context = {};
-    unitView.isConfiguredVisible = () => true;
 
     const dataSource = new (class extends DataSource {
         isDataReadyForDomain() {
@@ -38,9 +32,13 @@ function createReadySubtree(options = {}) {
         dataSource.complete();
     }
 
-    unitView.getDataReadout = () => collector;
-    unitView.context.columnarBinding = {
-        sourceDependencies: () => [dataSource],
+    const unitView = {
+        spec: { mark: "point" },
+        isConfiguredVisible: () => true,
+        getDataReadout: () => collector,
+        context: {
+            columnarBinding: { sourceDependencies: () => [dataSource] },
+        },
     };
 
     return {
@@ -63,13 +61,13 @@ function createLazySubtree(options = {}) {
     /** @type {number[][]} */
     const requests = [];
 
-    // Non-obvious: use UnitView's prototype so instanceof checks pass without full init.
-    const unitView = Object.create(UnitView.prototype);
-    unitView.context = {};
-    unitView.isVisible = () => visible;
-    unitView.getEffectiveOpacity = () => opacity;
-
-    unitView.getScaleResolution = () => ({ getDomain: () => [0, 10] });
+    const unitView = /** @type {any} */ ({
+        spec: { mark: "point" },
+        context: {},
+        isVisible: () => visible,
+        getEffectiveOpacity: () => opacity,
+        getScaleResolution: () => ({ getDomain: () => [0, 10] }),
+    });
     const dataSource = new (class extends SingleAxisLazySource {
         constructor() {
             super(unitView, "x");
