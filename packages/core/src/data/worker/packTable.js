@@ -1,4 +1,4 @@
-import { mapBlocks } from "../columnar/block.js";
+import { mapBlocks, rowCount } from "../columnar/block.js";
 import { encodeStringColumn } from "../columnar/dictionaryColumn.js";
 import { isLazyStringColumn } from "../columnar/lazyStringColumn.js";
 import { gatherColumn } from "../columnar/nestedColumns.js";
@@ -6,6 +6,7 @@ import { prepareTable } from "./prepareTable.js";
 
 /** @typedef {import("../columnar/block.js").Block} Block */
 /** @typedef {import("../columnar/block.js").Column} Column */
+/** @typedef {import("../columnar/block.js").Columns} Columns */
 /** @typedef {import("../columnar/block.js").Table} Table */
 
 // Avoid scanning small columns or copying almost-complete selections.
@@ -59,43 +60,60 @@ export function createTablePacker() {
     function packColumn(column, order) {
         if (!order) return encode(column);
         const gathered = gatherColumn(column, order);
-        if (ArrayBuffer.isView(gathered))
+        if (gathered.length >= MIN_ROWS && ArrayBuffer.isView(gathered))
             transfer.push(/** @type {ArrayBuffer} */ (gathered.buffer));
         return encode(gathered);
     }
 
-    /** @param {Block} block @returns {Block} */
-    function packBlock(block) {
-        if (block.root || block.length < MIN_ROWS) return block;
-        const { selection } = block;
-        const order =
-            selection && selection.length * 3 < block.length * 2
-                ? selection
-                : undefined;
+    /** @param {Columns} columns @param {Uint32Array | undefined} order */
+    function packColumns(columns, order) {
         let cache = packed.get(order);
         if (!cache) {
             cache = new Map();
             packed.set(order, cache);
         }
 
-        const columns = Object.fromEntries(
-            Object.entries(block.columns).map(([name, column]) => {
+        return Object.fromEntries(
+            Object.entries(columns).map(([name, column]) => {
                 if (!cache.has(column))
                     cache.set(column, packColumn(column, order));
                 return [name, cache.get(column)];
             })
         );
-        if (!order) return { ...block, columns };
-        return {
-            ...block,
-            columns,
-            length: order.length,
-            selection: undefined,
-        };
     }
 
     /** @param {Table} table */
     function pack(table) {
+        // Count rows across runs. A sorted file can contribute thousands of
+        // one-row selections that together cover its entire backing storage.
+        /** @type {Map<Columns, number>} */
+        const rows = new Map();
+        for (const { blocks } of table)
+            for (const block of blocks)
+                if (block.length >= MIN_ROWS)
+                    rows.set(
+                        block.columns,
+                        (rows.get(block.columns) ?? 0) + rowCount(block)
+                    );
+
+        /** @type {Map<Columns, Columns>} */
+        const shared = new Map();
+        /** @param {Block} block @returns {Block} */
+        function packBlock(block) {
+            if (block.root || block.length < MIN_ROWS) return block;
+            const { selection, columns } = block;
+            if (selection && rows.get(columns) * 3 < block.length * 2)
+                return {
+                    ...block,
+                    columns: packColumns(columns, selection),
+                    length: selection.length,
+                    selection: undefined,
+                };
+
+            if (!shared.has(columns))
+                shared.set(columns, packColumns(columns, undefined));
+            return { ...block, columns: shared.get(columns) };
+        }
         return prepareTable(mapBlocks(table, packBlock));
     }
 

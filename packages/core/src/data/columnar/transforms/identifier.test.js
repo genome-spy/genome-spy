@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { BLOCK_SIZE } from "../kernels/identifierAllocator.js";
+import { BLOCK_SIZE, IdentifierPool } from "../kernels/identifierAllocator.js";
 import { createIdentifier } from "./identifier.js";
 
 test("reserve only for logical rows that need new IDs, including repeats", () => {
@@ -25,4 +25,20 @@ test("reserve only for logical rows that need new IDs, including repeats", () =>
     expect(operator.run(input)[0].blocks[1].columns.__uniqueId).toEqual(
         assigned.columns.__uniqueId
     );
+});
+
+test("a sort that splits one file into short runs only needs IDs for selected rows", () => {
+    const length = 1024;
+    const columns = { x: Uint32Array.from({ length }, (_, i) => i) };
+    const blocks = Array.from({ length }, (_, i) => ({
+        columns,
+        length,
+        selection: Uint32Array.of(length - 1 - i),
+    }));
+    const [result] = createIdentifier(new IdentifierPool()).run([
+        { key: null, blocks },
+    ]);
+    const ids = result.blocks.flatMap((b) => Array.from(b.columns.__uniqueId));
+    expect(ids.length).toBe(length);
+    expect(new Set(ids).size).toBe(length);
 });

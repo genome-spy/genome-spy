@@ -1,5 +1,6 @@
 import { getColumn } from "../fields.js";
 import {
+    compactSparseBlock,
     mapBlocks,
     physicalIndex,
     rowCount,
@@ -43,7 +44,9 @@ export function createIdentifier(pool, preserveExisting = false) {
             allocator.reset();
             return mapBlocks(table, (input) => {
                 if (inherited(input)) return input;
-                const block = separateRepeatedRows(input);
+                const block = separateRepeatedRows(
+                    compactSparseBlock(input, 1)
+                );
                 const ids = new Uint32Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     ids[physicalIndex(block, i)] = allocator.next();

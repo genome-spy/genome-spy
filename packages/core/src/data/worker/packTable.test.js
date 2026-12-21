@@ -4,6 +4,8 @@ import {
     gatherLazyStrings,
     lazyStringColumn,
 } from "../columnar/lazyStringColumn.js";
+import { createCollect } from "../columnar/transforms/collect.js";
+import { createTablePacker } from "./packTable.js";
 import { createTableProcessor } from "./tableRunner.js";
 
 test("a packed reply preserves logical rows and leaves the worker's cached columns reusable", () => {
@@ -92,4 +94,31 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
     // A discarded reply can require the same exports again without fresh input.
     const [retry] = send({});
     expect(Array.from(materializeRows([retry]))).toStrictEqual(expected);
+});
+
+test("sorting interleaved files shares packed columns across runs", () => {
+    const length = 1024;
+    const blocks = [0, 1].map((file) => ({
+        file,
+        length,
+        columns: {
+            x: Uint32Array.from({ length }, (_, i) => 2 * i + file),
+            label: new Array(length).fill("file" + file),
+        },
+    }));
+    const sort = createCollect({ sort: { field: "x" } });
+    const sorted = sort.run([{ key: null, blocks }], {}, {});
+    const { pack, transfer } = createTablePacker();
+    const [facet] = globalThis.structuredClone(pack(sorted), { transfer });
+
+    // Each run has one row. Sending each field separately would create
+    // thousands of transfers and lose sharing between runs of the same file.
+    expect(transfer.length).toBeLessThanOrEqual(4);
+    expect(new Set(facet.blocks.map((b) => b.columns)).size).toBe(2);
+    expect(facet.blocks.map((b) => b.file)).toEqual(
+        Array.from({ length: 2 * length }, (_, i) => i % 2)
+    );
+    expect(Array.from(materializeRows(facet.blocks))).toEqual(
+        Array.from(materializeRows(sorted[0].blocks))
+    );
 });

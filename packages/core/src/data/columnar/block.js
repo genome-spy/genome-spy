@@ -92,6 +92,22 @@ export function separateRepeatedRows(block) {
     return gatherBlock(block, selection);
 }
 
+/**
+ * A sort can split one physical file into many short runs. Before allocating
+ * physical output columns per run, compact when the selected input cells
+ * cost fewer slots than the unused cells in the new columns.
+ * @param {Block} block
+ * @param {number} outputs
+ */
+export function compactSparseBlock(block, outputs) {
+    const { selection, columns } = block;
+    if (!selection) return block;
+    const holes = (block.length - selection.length) * outputs;
+    return selection.length * Object.keys(columns).length < holes
+        ? gatherBlock(block, selection)
+        : block;
+}
+
 /** @param {Block} block @param {Uint32Array} selection @returns {Block} */
 export function gatherBlock(block, selection) {
     const { root } = block;

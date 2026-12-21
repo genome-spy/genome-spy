@@ -72,40 +72,29 @@ const dictionaryPassthrough = new Set([
  * Generated operators can read encoding fields before the mark is evaluated.
  * @param {View} view
  * @param {import("../spec/channel.js").Channel} channel
- * @param {string} field
  * @param {import("../spec/channel.js").ChannelDef | undefined} declaration
- * @returns {import("./columnar/fields.js").FieldPath}
  */
-function encodingFieldPath(view, channel, field, declaration) {
-    const diagnostic =
-        isFieldDef(declaration) && declaration.field === field
-            ? encodingFieldDiagnostic(view.paramRuntime, channel, declaration)
-            : undefined;
-    return locatedFieldPath(field, diagnostic);
+function bindEncodingField(view, channel, declaration) {
+    if (isFieldDef(declaration))
+        return {
+            field: declaration.field,
+            diagnostic: encodingFieldDiagnostic(
+                view.paramRuntime,
+                channel,
+                declaration
+            ),
+        };
 }
 
 /**
+ * Keep diagnostics for installed steps without retaining a detached view.
  * @param {View} view
  * @param {Pick<import("../spec/channel.js").Encoding, "sample" | "x">} encoding
  * @returns {import("./columnar/fields.js").LocateField}
  */
 function locateCollectField(view, encoding) {
-    // Keep diagnostics for installed steps without retaining a detached view.
-    /** @param {"x" | "sample"} channel */
-    function bind(channel) {
-        const def = encoding[channel];
-        if (isFieldDef(def))
-            return {
-                field: def.field,
-                diagnostic: encodingFieldDiagnostic(
-                    view.paramRuntime,
-                    channel,
-                    def
-                ),
-            };
-    }
-    const x = bind("x");
-    const sample = bind("sample");
+    const x = bindEncodingField(view, "x", encoding.x);
+    const sample = bindEncodingField(view, "sample", encoding.sample);
     return (field, property) => {
         const binding = property === "groupby" ? sample : x;
         return locatedFieldPath(
@@ -652,7 +641,11 @@ export default class ColumnarViewBinding {
                 const declaration = Array.isArray(key)
                     ? key.find((def) => def?.field === field)
                     : key;
-                return encodingFieldPath(view, "key", field, declaration);
+                const binding = bindEncodingField(view, "key", declaration);
+                return locatedFieldPath(
+                    field,
+                    binding?.field === field ? binding.diagnostic : undefined
+                );
             }
         );
         this.#readouts.set(handle, owner.readout);

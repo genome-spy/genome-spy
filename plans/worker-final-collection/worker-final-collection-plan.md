@@ -149,9 +149,48 @@ should share one exchange, dependent ones may require another.
       batched and replay does not request blocks. Compare representative picks
       and rows on WebGPU, WebGL and Canvas. Check SVG output and a composed
       faceted example. Record limits on latency or coverage claims.
-- [ ] Run focused Vitest during development, then relevant Core and App suites,
+- [x] Run focused Vitest during development, then relevant Core and App suites,
       workspace type checks, lint, dataflow import checks and release checks.
       Compare production size before and after. Have an independent subagent
       review the finished branch and address substantive findings.
-- [ ] Keep this plan for implementation review. Reconcile and retire it in a
-      separate commit before merging a ready PR.
+
+## Review findings and verification
+
+The plan review identified the need to preserve late readers, detachable leaves,
+the host filter shortcut and source-only paths. Those cases are included above.
+The implementation review found three further problems. The reviewer verified
+the following fixes with the same probes.
+
+- [x] Count rows across sorted runs that share storage before deciding whether
+      to gather columns. Two files of 4,096 interleaved rows went from 32,768
+      transfer-list entries to zero. The clone shared two sets of typed columns.
+      One local Node run took about 15 ms including worker preparation, down
+      from 269 ms in the initial implementation.
+- [x] Reuse the facet column compaction rule before allocating IDs and genomic
+      coordinates. With an authored sort first, 2,048 interleaved rows needed 8
+      KiB of IDs instead of 8 MiB. Both cases have regression coverage.
+- [x] Capture the path and encoding diagnostic at binding time. A weak-reference
+      probe confirmed the locator releases the view while preserving x and
+      sample diagnostics. Installed output subscriptions can still process
+      sibling updates until the worker is disposed.
+
+The Core, App and dataflow benchmark suites passed 5,683 tests. Five faceted
+renderer browser tests passed. Workspace type checks, lint, dataflow imports and
+release checks passed. The change adds 438 and removes 125 lines of Core
+production JavaScript relative to #902, mainly for the grant protocol,
+placement, failure reporting and packing.
+
+Headless Chrome ran the NA12878 zoom twice on WebGPU, WebGL and Canvas. The
+backbone had 541 rows at overview and 24,112 zoomed in. Sampled backbone records
+and counts agreed, as did each renderer's own replay. All 27 overview and 33
+zoomed ID lookups per visit succeeded. The mismatch summary received different
+numbers across independent launches when grants arrived in a different order.
+The worker obtained 72 blocks in two or three exchanges and needed no new ones
+on replay. Each SVG parsed with 288 vector shapes and no image elements.
+
+First access to the large intermediate message still took about 38–43 ms. This
+confirms the remaining cost of returning full tables. Timing samples are
+observations from these runs, with no end-to-end speedup claim.
+
+Keep the plan on the implementation branch. Retire it in a separate commit
+before merging a ready PR.
