@@ -11,6 +11,8 @@ import {
 import { createRulerValue } from "../ruler/rulerValue.js";
 import { createCategorySelection } from "../selection/categorySelection.js";
 
+export { validateParameterName } from "./parameterName.js";
+
 /**
  * @typedef {import("../utils/expression.js").ExpressionFunction & {
  *   dependencies: import("./types.js").ParamRef<any>[],
@@ -114,25 +116,6 @@ export function isRulerParameter(param) {
         !("expr" in param || "bind" in param || "select" in param) &&
         "ruler" in param
     );
-}
-
-/**
- * Validates a parameter name. If the name is invalid, throws an error.
- * Otherwise, returns the name.
- *
- * @param {string} name
- * @returns {string} the name
- */
-export function validateParameterName(name) {
-    if (!/^[a-zA-Z_$][0-9a-zA-Z_$]*$/.test(name)) {
-        throw new Error(
-            "Invalid parameter name: " +
-                name +
-                ". Must be a valid JavaScript identifier."
-        );
-    }
-
-    return name;
 }
 
 /**

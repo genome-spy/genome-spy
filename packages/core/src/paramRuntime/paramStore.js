@@ -1,4 +1,4 @@
-import { validateParameterName } from "./paramUtils.js";
+import { validateParameterName } from "./parameterName.js";
 
 /**
  * Runtime store for scoped parameter bindings.

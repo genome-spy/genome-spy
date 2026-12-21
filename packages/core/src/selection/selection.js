@@ -5,7 +5,7 @@ import {
     isPrimaryPositionalChannel,
     isRibbonEndChannel,
 } from "../encoder/encoder.js";
-import { validateParameterName } from "../paramRuntime/paramUtils.js";
+import { validateParameterName } from "../paramRuntime/parameterName.js";
 import { field } from "../utils/field.js";
 import { asEventConfig } from "../utils/interactionConfig.js";
 import {
