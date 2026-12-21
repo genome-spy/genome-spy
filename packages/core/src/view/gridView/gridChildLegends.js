@@ -1,4 +1,7 @@
-import { findChannelDefWithScale, isValueDef } from "../../encoder/encoder.js";
+import {
+    findChannelDefWithScale,
+    isValueDef,
+} from "../../encoder/channelDef.js";
 import { refreshMeasurements } from "../layout/measure.js";
 import {
     expandNamedPredicateCondition,

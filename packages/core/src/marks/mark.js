@@ -2,19 +2,21 @@ import { isDiscrete } from "vega-scale";
 import { inheritSpecOrigin, cloneWithSpecOrigin } from "../utils/specOrigin.js";
 import createEncoders, {
     createEncoder,
-    findChannelDefWithScale,
     isChannelWithScale,
     isColorChannel,
-    isDatumDef,
     isDiscreteChannel,
-    isExprDef,
-    isFieldDef,
-    isNestedDiscreteOffsetDef,
     isSecondaryChannel,
-    isValueDef,
     primaryPositionalChannels,
     resolveSecondaryOffset,
 } from "../encoder/encoder.js";
+import {
+    findChannelDefWithScale,
+    isDatumDef,
+    isExprDef,
+    isFieldDef,
+    isNestedDiscreteOffsetDef,
+    isValueDef,
+} from "../encoder/channelDef.js";
 import { createAccessor } from "../encoder/accessor.js";
 import { getCachedOrCall } from "../utils/propertyCacher.js";
 import { isScalar } from "../utils/variableTools.js";

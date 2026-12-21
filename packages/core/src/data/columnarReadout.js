@@ -2,7 +2,7 @@ import { InternMap } from "internmap";
 import facetKey from "./columnar/facetKey.js";
 import createDomain from "../utils/domainArray.js";
 import { annotateSpecError } from "../utils/specError.js";
-import { isFieldDef } from "../encoder/encoder.js";
+import { isFieldDef } from "../encoder/channelDef.js";
 import { bindColumnarAccessor, bindRecord } from "./columnar/accessors.js";
 import { materializeRows, physicalIndex, rowCount } from "./columnar/block.js";
 import {

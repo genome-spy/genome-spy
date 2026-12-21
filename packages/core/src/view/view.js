@@ -9,7 +9,8 @@ import {
 import Padding from "./layout/padding.js";
 import { isArray, isNumber, isString, span } from "vega-util";
 import { scaleLog } from "d3-scale";
-import { isFieldDef, getPrimaryChannel } from "../encoder/encoder.js";
+import { getPrimaryChannel } from "../encoder/encoder.js";
+import { isFieldDef } from "../encoder/channelDef.js";
 import { concatUrl } from "../utils/url.js";
 import { isDiscrete, bandSpace } from "vega-scale";
 import ViewError from "./viewError.js";

@@ -1,11 +1,11 @@
+import { isChannelWithScale } from "./encoder.js";
 import {
     isChannelDefWithScale,
-    isChannelWithScale,
     isDatumDef,
     isExprDef,
     isFieldDef,
     isValueDef,
-} from "./encoder.js";
+} from "./channelDef.js";
 import { field } from "../utils/field.js";
 import { isExprRef } from "../paramRuntime/paramUtils.js";
 import { annotateSpecError, MissingFieldError } from "../utils/specError.js";

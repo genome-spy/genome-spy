@@ -1,13 +1,15 @@
 import {
-    isChannelDefWithScale,
-    isChromPosDef,
-    isFieldDef,
     isPositionalChannel,
     isSecondaryChannel,
     isRibbonEndChannel,
     getPrimaryChannel,
-    isExprDef,
 } from "../encoder/encoder.js";
+import {
+    isChannelDefWithScale,
+    isChromPosDef,
+    isFieldDef,
+    isExprDef,
+} from "../encoder/channelDef.js";
 import { invalidate } from "../utils/propertyCacher.js";
 import { VISIT_SKIP } from "./view.js";
 import { isFacetSpec } from "./viewSpecGuards.js";

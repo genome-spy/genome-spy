@@ -1,4 +1,4 @@
-import { findChannelDefWithScale, isFieldDef } from "../encoder/encoder.js";
+import { findChannelDefWithScale, isFieldDef } from "../encoder/channelDef.js";
 import createIndexer from "../utils/indexer.js";
 
 /** @param {unknown} value @returns {value is import("../spec/channel.js").Scalar} */

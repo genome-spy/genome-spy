@@ -6,8 +6,8 @@ import { SDF_PADDING } from "../fonts/bmFontMetrics.js";
 import {
     getDiscreteRangeMapper,
     getEncoderDataAccessor,
-    isValueDef,
 } from "../../../encoder/encoder.js";
+import { isValueDef } from "../../../encoder/channelDef.js";
 import {
     HIGH_PRECISION_SPLIT_BASE,
     createAttributeNameResolver,

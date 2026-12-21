@@ -4,7 +4,7 @@ import ColumnarReadout from "../../data/columnarReadout.js";
 import { compileColumnExpression } from "../../data/columnar/expressions/compile.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { finiteNumber } from "../../encoder/accessor.js";
-import { isDatumDef, isExprDef, isValueDef } from "../../encoder/encoder.js";
+import { isDatumDef, isExprDef, isValueDef } from "../../encoder/channelDef.js";
 import { isExprRef } from "../../paramRuntime/paramUtils.js";
 import { fieldPath, getDenseFlatColumn } from "../../data/columnar/fields.js";
 import {

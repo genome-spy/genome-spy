@@ -2,10 +2,10 @@ import { isDiscrete } from "vega-scale";
 import {
     getOffsetChannel,
     isColorChannel,
-    isNestedDiscreteOffsetDef,
     isOffsetChannel,
     isPrimaryPositionalChannel,
 } from "../encoder/encoder.js";
+import { isNestedDiscreteOffsetDef } from "../encoder/channelDef.js";
 import mergeObjects from "../utils/mergeObjects.js";
 import {
     getConfiguredScaleConfig,

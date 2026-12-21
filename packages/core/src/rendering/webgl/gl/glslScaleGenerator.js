@@ -11,10 +11,10 @@ import {
     isColorChannel,
     isDiscreteChannel,
     getPrimaryChannel,
-    isFieldDef,
     isOffsetChannel,
     isPositionalChannel,
 } from "../../../encoder/encoder.js";
+import { isFieldDef } from "../../../encoder/channelDef.js";
 import { peek } from "../../../utils/arrayUtils.js";
 import { isExprRef } from "../../../paramRuntime/paramUtils.js";
 import scaleNull from "../../../utils/scaleNull.js";

@@ -26,7 +26,7 @@ import IntervalUrlSource from "./sources/lazy/intervalUrlSource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
-import { isFieldDef } from "../encoder/encoder.js";
+import { isFieldDef } from "../encoder/channelDef.js";
 import {
     encodingFieldDiagnostic,
     isScaleAccessor,

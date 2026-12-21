@@ -5,7 +5,7 @@ import Rectangle from "../view/layout/rectangle.js";
 import LayerView from "../view/layerView.js";
 import UnitView from "../view/unitView.js";
 import { createAndInitialize, renderToLayout } from "../view/testUtils.js";
-import { findChannelDefWithScale } from "../encoder/encoder.js";
+import { findChannelDefWithScale } from "../encoder/channelDef.js";
 import { resolveScalePropsBase } from "./scalePropsResolver.js";
 
 const GROUPED_VALUES = [

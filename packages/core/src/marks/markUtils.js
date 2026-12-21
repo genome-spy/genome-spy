@@ -1,11 +1,11 @@
 import { endpointDirection } from "../view/neighborScale.js";
 import { inheritSpecOrigin, cloneWithSpecOrigin } from "../utils/specOrigin.js";
+import { getSecondaryChannel } from "../encoder/encoder.js";
 import {
     isValueDef,
-    getSecondaryChannel,
     isChannelDefWithScale,
     findChannelDefWithScale,
-} from "../encoder/encoder.js";
+} from "../encoder/channelDef.js";
 
 export const fillAndStrokeChannels = /** @type {const} */ ([
     "fill",

@@ -1,9 +1,9 @@
+import { isColorChannel } from "../encoder/encoder.js";
 import {
     findChannelDefWithScale,
-    isColorChannel,
     isFieldDef,
     isValueDef,
-} from "../encoder/encoder.js";
+} from "../encoder/channelDef.js";
 import { getConfiguredLegendDefaults } from "../config/legendConfig.js";
 import { shallowArrayEquals } from "../utils/arrayUtils.js";
 import { orderResolutionMembers } from "./resolutionMemberOrder.js";

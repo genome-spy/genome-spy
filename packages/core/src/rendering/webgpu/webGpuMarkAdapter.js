@@ -49,9 +49,8 @@ import {
     getEncoderDataAccessor,
     getPrimaryChannel,
     isChannelWithScale,
-    isDatumDef,
-    isValueDef,
 } from "../../encoder/encoder.js";
+import { isDatumDef, isValueDef } from "../../encoder/channelDef.js";
 import { measurePerformance } from "../../debug/performanceProfiler.js";
 
 /** @typedef {import("./webGpuMarkData.js").ColumnarMarkData} MarkData */

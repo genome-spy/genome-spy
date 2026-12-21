@@ -31,7 +31,6 @@ import {
     splitLargeHighPrecision,
 } from "../gl/glslScaleGenerator.js";
 import {
-    findChannelDefWithScale,
     getDiscreteRangeMapper,
     getEncoderDataAccessor,
     getPrimaryChannel,
@@ -39,13 +38,16 @@ import {
     isRibbonEndChannel,
     getSecondaryChannel,
     isChannelWithScale,
+    isPositionalChannel,
+    isPrimaryPositionalChannel,
+} from "../../../encoder/encoder.js";
+import {
+    findChannelDefWithScale,
     isDatumDef,
     isExprDef,
     isFieldDef,
-    isPositionalChannel,
-    isPrimaryPositionalChannel,
     isValueDef,
-} from "../../../encoder/encoder.js";
+} from "../../../encoder/channelDef.js";
 import GLSL_COMMON from "../gl/includes/common.glsl";
 import GLSL_SELECTION_HASH from "../gl/includes/selectionHash.glsl";
 import GLSL_SCALES from "../gl/includes/scales.glsl";

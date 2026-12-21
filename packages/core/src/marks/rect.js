@@ -4,7 +4,7 @@ import {
     fillAndStrokeChannels,
     fixFillAndStroke,
 } from "./markUtils.js";
-import { isNestedDiscreteOffsetDef } from "../encoder/encoder.js";
+import { isNestedDiscreteOffsetDef } from "../encoder/channelDef.js";
 
 /** @extends {Mark<import("../spec/mark.js").RectProps>} */
 export default class RectMark extends Mark {
