@@ -65,6 +65,7 @@
     {
       "type": "formula",
       "as": "left",
+      "description": "Keep an extra block on each side so nearby variants are available when panning.",
       "expr": "max(0, (floor((leftBp - datum.offset) / blockSize) - 1) * blockSize)"
     },
     {
@@ -80,10 +81,12 @@
     {
       "type": "formula",
       "as": "part",
+      "description": "Split bins in a staggered order as you zoom in so the matrix gains columns gradually.",
       "expr": "[0, 2, 1, 3][datum.bucket % 4] < splits && datum.start % level < level / 2 ? 1 : 0"
     },
     {
       "type": "window",
+      "description": "Rank variants by score within each bin or half-bin so the filter keeps the strongest association.",
       "groupby": ["chrom", "bucket", "part"],
       "sort": { "field": "score", "order": "descending" },
       "ops": ["row_number"],
@@ -91,43 +94,48 @@
     },
     { "type": "filter", "expr": "datum.rank == 1" },
     { "type": "formula", "as": "dosage", "expr": "split(datum.calls,'')" },
+    { "type": "formula", "as": "bp", "expr": "datum.offset + datum.start" },
     {
       "type": "window",
+      "description": "Number the selected variants on each chromosome and find the next position for interpolation.",
       "groupby": ["chrom"],
       "ops": ["row_number", "lead"],
-      "fields": [null, "start"],
-      "as": ["idx", "nextStart"]
+      "fields": [null, "bp"],
+      "as": ["idx", "nextBp"]
     },
-    { "type": "formula", "as": "midBp", "expr": "datum.offset + datum.start + 0.5" },
-    { "type": "formula", "as": "nextBp", "expr": "datum.offset + datum.nextStart + 0.5" },
     {
       "type": "formula",
       "as": "fromSlot",
-      "expr": "binSize < 524288 && datum.midBp <= leftBp && datum.nextBp > leftBp ? datum.idx - 0.5 + (leftBp-datum.midBp)/(datum.nextBp-datum.midBp) : -1"
+      "description": "Map the left edge to a fractional column. The half steps measure from the centers of bases and columns.",
+      "expr": "binSize < 524288 && datum.bp < leftBp && datum.nextBp >= leftBp ? datum.idx - 0.5 + (leftBp - datum.bp - 0.5) / (datum.nextBp - datum.bp) : -1"
     },
     {
       "type": "formula",
       "as": "toSlot",
-      "expr": "binSize < 524288 && datum.midBp <= rightBp && datum.nextBp > rightBp ? datum.idx - 0.5 + (rightBp-datum.midBp)/(datum.nextBp-datum.midBp) : -1"
+      "description": "Map the right edge the same way. Use -1 when no markers bracket the edge or the whole genome is shown.",
+      "expr": "binSize < 524288 && datum.bp < rightBp && datum.nextBp >= rightBp ? datum.idx - 0.5 + (rightBp - datum.bp - 0.5) / (datum.nextBp - datum.bp) : -1"
     },
     {
       "type": "aggregate",
+      "description": "Compute squared dosage correlations per chromosome, keeping positions and IDs in matrix order.",
       "groupby": ["chrom", "offset", "left", "right"],
-      "fields": ["start", "marker", "dosage", "fromSlot", "toSlot"],
+      "fields": ["bp", "marker", "dosage", "fromSlot", "toSlot"],
       "ops": ["values", "values", "pearsonR2Matrix", "max", "max"],
-      "as": ["starts", "markers", "ld", "fromSlot", "toSlot"]
+      "as": ["positions", "markers", "ld", "fromSlot", "toSlot"]
     },
-    { "type": "formula", "as": "count", "expr": "length(datum.starts)" },
+    { "type": "formula", "as": "count", "expr": "length(datum.positions)" },
     { "type": "formula", "as": "mapped", "expr": "datum.fromSlot >= 0 && datum.toSlot > datum.fromSlot" },
     { "type": "formula", "as": "stride", "expr": "floor((datum.right - datum.left) / datum.count)" },
     {
       "type": "formula",
       "as": "step",
+      "description": "Fit equally spaced columns between the two edges. Otherwise use an odd width so each column centers on a base.",
       "expr": "datum.mapped ? max(1, round((rightBp - leftBp) / (datum.toSlot - datum.fromSlot))) : max(1, datum.stride - (datum.stride % 2 == 0 ? 1 : 0))"
     },
     {
       "type": "formula",
       "as": "origin",
+      "description": "Center the grid on the visible interval, or on the buffered region when an edge cannot be mapped.",
       "expr": "datum.mapped ? max(0, round((leftBp + rightBp - (datum.fromSlot + datum.toSlot) * datum.step) / 2)) : datum.offset + datum.left + floor((datum.right - datum.left - datum.count * datum.step) / 2)"
     }
   ],
@@ -225,7 +233,7 @@
       "transform": [
         { "type": "linearizeGenomicCoordinate", "chrom": "chrom", "pos": "start", "as": "left" },
         { "type": "formula", "expr": "datum.left + datum.end - datum.start", "as": "right" },
-        { "type": "formula", "expr": "(datum.left + datum.right) / 2", "as": "center" },
+        { "type": "formula", "expr": "floor((datum.left + datum.right) / 2)", "as": "center" },
         { "type": "formula", "expr": "datum.end - datum.start", "as": "priority" },
         {
           "type": "pileup",
@@ -257,14 +265,17 @@
       "layer": [
         {
           "opacity": { "unitsPerPixel": [100000, 40000], "values": [0, 1] },
-          "transform": [{ "type": "flattenCompressedExons", "start": "left" }],
-          "mark": { "type": "rect", "minOpacity": 0.2, "color": "#909090" },
-          "encoding": { "x": { "field": "exonStart", "type": "locus", "axis": null }, "x2": { "field": "exonEnd" }}
-        },
-        {
-          "opacity": { "unitsPerPixel": [100000, 40000], "values": [0, 1] },
-          "mark": { "type": "rule", "minLength": 0.5, "color": "#909090" },
-          "encoding": { "x": { "field": "left", "type": "locus", "axis": null }, "x2": { "field": "right" }}
+          "layer": [
+            {
+              "transform": [{ "type": "flattenCompressedExons", "start": "left" }],
+              "mark": { "type": "rect", "minOpacity": 0.2, "color": "#909090" },
+              "encoding": { "x": { "field": "exonStart", "type": "locus", "axis": null }, "x2": { "field": "exonEnd" }}
+            },
+            {
+              "mark": { "type": "rule", "minLength": 0.5, "color": "#909090" },
+              "encoding": { "x": { "field": "left", "type": "locus", "axis": null }, "x2": { "field": "right" }}
+            }
+          ]
         },
         {
           "mark": { "type": "text", "yOffset": 10 },
@@ -289,9 +300,13 @@
       "execution": "main",
       "height": 36,
       "transform": [
-        { "type": "flatten", "fields": ["starts"], "as": ["start"], "index": "slot" },
-        { "type": "formula", "as": "bp", "expr": "datum.offset + datum.start" },
-        { "type": "formula", "as": "column", "expr": "datum.origin + (datum.slot + 0.5) * datum.step - 0.5" }
+        { "type": "flatten", "fields": ["positions"], "as": ["bp"], "index": "slot" },
+        {
+          "type": "formula",
+          "as": "column",
+          "description": "Link to the middle base of each column, choosing the left one for even widths.",
+          "expr": "datum.origin + datum.slot * datum.step + floor((datum.step - 1) / 2)"
+        }
       ],
       "mark": { "type": "link", "linkShape": "diagonal", "color": "#36826f", "tooltip": null },
       "encoding": {
@@ -315,15 +330,22 @@
           "as": ["origin", "step", "markers", "packed"]
         },
         { "type": "flatten", "fields": ["packed"], "as": ["cell"], "index": "pair" },
-        { "type": "formula", "as": "row", "expr": "floor((sqrt(8 * datum.pair + 1) - 1) / 2)" },
+        {
+          "type": "formula",
+          "as": "row",
+          "description": "Recover the row of a packed triangle whose successive rows contain 1, 2, 3, … cells.",
+          "expr": "floor((sqrt(8 * datum.pair + 1) - 1) / 2)"
+        },
         { "type": "formula", "as": "second", "expr": "datum.markers[datum.row]" },
         {
           "type": "formula",
           "as": "first",
+          "description": "Subtract the cells in all earlier rows to find the column and its variant ID.",
           "expr": "datum.markers[datum.pair - datum.row * (datum.row + 1) / 2]"
         },
         {
           "type": "aggregate",
+          "description": "Collect each row into a raster strip and keep the variant IDs for the tooltip.",
           "groupby": ["origin", "step", "row", "second"],
           "fields": ["cell", "first"],
           "ops": ["values", "values"],
@@ -332,6 +354,7 @@
         {
           "type": "formula",
           "as": "columnGrid",
+          "description": "Use the same origin and spacing as the links, ending each row at the diagonal.",
           "expr": "{origin: datum.origin, step: datum.step, count: datum.row + 1 }"
         },
         {

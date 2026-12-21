@@ -8,7 +8,7 @@ EXAMPLE examples/docs/examples/genomic-data/erap2-ld.json height=auto spechidden
 
 !!! disclaimer ""
 
-    The [dataset recipe](https://github.com/genome-spy/genomespy-dataset-recipes/tree/c1d48057aa34e53cf9568ec02867f3e31a402dab/recipes/geuvadis-erap2-eqtl)
+    The [dataset recipe](https://github.com/genome-spy/genomespy-dataset-recipes/tree/39db150e531d22fc279862d37ab72e6bab935536/recipes/geuvadis-erap2-eqtl)
     matches [David Laub’s GEUVADIS expression data](https://doi.org/10.5281/zenodo.15596289)
     ([Lappalainen et al., 2013](https://doi.org/10.1038/nature12531)) with
     [Steven Gazal’s S-LDSC reference files](https://doi.org/10.5281/zenodo.7768714)
