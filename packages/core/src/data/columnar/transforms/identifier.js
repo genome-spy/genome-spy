@@ -34,10 +34,7 @@ export function createIdentifier(pool, preserveExisting = false) {
             return allocator.missingBlocks(rows);
         },
 
-        /** @param {number} first @param {number} count */
-        grant(first, count) {
-            allocator.grant(first, count);
-        },
+        grant: allocator.grant.bind(allocator),
 
         /** @param {import("../block.js").Table} table */
         run(table) {

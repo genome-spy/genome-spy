@@ -58,17 +58,6 @@ function workerIdentifier(requests, slot, preserveExisting) {
     };
 }
 
-// An Error's custom properties do not survive structured cloning. Send the
-// failed field separately so the host can locate its encoding declaration.
-class CollectFieldError extends Error {
-    /** @param {string} field @param {string} property @param {unknown} cause */
-    constructor(field, property, cause) {
-        super("Cannot read collect field " + field, { cause });
-        this.field = field;
-        this.property = property;
-    }
-}
-
 /** The table worker entry chooses the available operators. Reconstruct them
  * with the same columnar factories as the host, without a view or scales.
  * @param {import("./region.js").Region} recipe
@@ -85,11 +74,14 @@ function buildTableRunner(recipe, initial, requests) {
             case "bin":
                 return createBin(spec, compileExpression);
             case "collect":
+                // Structured cloning strips custom Error properties. Keep
+                // the field context alongside the original error instead.
                 return createCollect(spec, (field, property) =>
-                    locatedFieldPath(
-                        field,
-                        (error) => new CollectFieldError(field, property, error)
-                    )
+                    locatedFieldPath(field, (cause) => ({
+                        collectField: field,
+                        property,
+                        cause,
+                    }))
                 );
             case "coverage":
                 return createCoverage(spec);
@@ -221,13 +213,6 @@ export function createTableProcessor() {
         const { pack, transfer } = createTablePacker();
         /** @type {import("../columnar/deferredWork.js").ExportResult[]} */
         const results = exports.map((result, i) => {
-            if (
-                result.status === "failed" &&
-                result.error instanceof CollectFieldError
-            ) {
-                const { field, property, cause } = result.error;
-                return { ...result, error: cause, field, property };
-            }
             if (result.status !== "ready") return result;
             const { revision: workerRevision, facets: table } = result.snapshot;
             return request.accepted[outputIndices[i]] === workerRevision

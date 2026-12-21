@@ -32,12 +32,10 @@ export function workerRecipe(
         if (spec.type === "identifier") {
             // Capacity changes are private to the worker graph. The host
             // only sends updates to the original captured parameters.
+            const { preserveExisting } = generated;
             return {
                 ...step,
-                operation: {
-                    type: /** @type {const} */ ("identifier"),
-                    preserveExisting: generated.preserveExisting,
-                },
+                operation: { ...spec, preserveExisting },
                 parameters: { blocks: parameterCount++ },
             };
         }

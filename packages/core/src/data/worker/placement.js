@@ -150,9 +150,9 @@ function collectRegions(graph, bound, origins) {
         for (const [handle, owner] of generated) {
             // Binding can visit a named consumer before its producer. Follow
             // the whole generated chain back to its original placement.
-            let input = origins.get(handle).generated.input;
-            while (generated.has(input))
-                input = origins.get(input).generated.input;
+            const input = graph
+                .primaryPath(handle)
+                .find((h) => !generated.has(h));
             if (input !== sourceHandle && !members.has(input)) continue;
 
             // Late consumers can still request the previously exposed input.

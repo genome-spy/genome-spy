@@ -130,17 +130,18 @@ export function createTableClient(
                 }
                 if (Array.isArray(outcome)) {
                     for (const result of outcome) {
-                        if (result.status !== "failed" || !result.field)
+                        if (
+                            result.status !== "failed" ||
+                            result.error?.collectField === undefined
+                        )
                             continue;
+                        const { collectField, property, cause } = result.error;
                         const { handle } = plan.steps[result.step - 1];
                         const locate = origins.get(handle).generated?.locate;
-                        if (locate) {
-                            const path = locate(result.field, result.property);
-                            result.error = annotateSpecError(
-                                result.error,
-                                path.diagnostic
-                            );
-                        }
+                        result.error = annotateSpecError(
+                            cause,
+                            locate?.(collectField, property).diagnostic
+                        );
                     }
                 }
                 // Decode with this request's storage before settlement can start the next job.

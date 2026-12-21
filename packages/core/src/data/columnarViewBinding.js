@@ -57,8 +57,8 @@ import {
 /** @typedef {{handle: Handle, source: DataSource, owners: Set<View>, initialLoad?: Promise<void>}} SourceBinding */
 /** @typedef {{view: View, worker?: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, sourceDependencies?: readonly SourceBinding[], linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
-/** @typedef {{input:symbol, assembly?:ReturnType<typeof linearizationAssembly>, preserveExisting?:boolean, locate?:import("./columnar/fields.js").LocateField}} GeneratedStep */
-/** @typedef {{location: import("../types/embedApi.js").SpecLocation, spec?:Transform, generated?:GeneratedStep, facetBindings?:Readonly<Record<string,string>>}} TransformOrigin */
+/** @typedef {{assembly?:ReturnType<typeof linearizationAssembly>, preserveExisting?:boolean, locate?:import("./columnar/fields.js").LocateField}} GeneratedStep */
+/** @typedef {{location?: import("../types/embedApi.js").SpecLocation, spec?:Transform, generated?:GeneratedStep, facetBindings?:Readonly<Record<string,string>>}} TransformOrigin */
 
 const dictionaryPassthrough = new Set([
     "filter",
@@ -75,15 +75,15 @@ const dictionaryPassthrough = new Set([
  * @param {import("../spec/channel.js").ChannelDef | undefined} declaration
  */
 function bindEncodingField(view, channel, declaration) {
-    if (isFieldDef(declaration))
-        return {
-            field: declaration.field,
-            diagnostic: encodingFieldDiagnostic(
-                view.paramRuntime,
-                channel,
-                declaration
-            ),
-        };
+    if (!isFieldDef(declaration)) return fieldPath;
+    const { field } = declaration;
+    const diagnostic = encodingFieldDiagnostic(
+        view.paramRuntime,
+        channel,
+        declaration
+    );
+    return (/** @type {string} */ name) =>
+        locatedFieldPath(name, name === field ? diagnostic : undefined);
 }
 
 /**
@@ -95,13 +95,8 @@ function bindEncodingField(view, channel, declaration) {
 function locateCollectField(view, encoding) {
     const x = bindEncodingField(view, "x", encoding.x);
     const sample = bindEncodingField(view, "sample", encoding.sample);
-    return (field, property) => {
-        const binding = property === "groupby" ? sample : x;
-        return locatedFieldPath(
-            field,
-            binding?.field === field ? binding.diagnostic : undefined
-        );
-    };
+    return (field, property) =>
+        property === "groupby" ? sample(field) : x(field);
 }
 
 /** @param {Transform[]} transforms */
@@ -528,14 +523,25 @@ export default class ColumnarViewBinding {
                 inheritsFacetData(view)
             );
 
+        /**
+         * Keep local operators until placement. Locus specs also describe
+         * rewritten fields to downstream encoders.
+         * @param {Transform} spec
+         * @param {import("./columnar/graph.js").Operator} operator
+         * @param {GeneratedStep} [generated]
+         */
+        const append = (spec, operator, generated = {}) => {
+            relation = this.#own(
+                owner,
+                this.#graph.transform(relation, operator)
+            );
+            if (owner.worker || spec.type === "linearizeGenomicCoordinate")
+                this.#transformOrigins.set(relation, { spec, generated });
+        };
+
         if (isFacetSpec(view.spec)) {
             const groupby = view.getFacetFields();
-            relation = this.#generated(
-                owner,
-                relation,
-                { type: "collect", groupby },
-                createCollect({ groupby })
-            );
+            append({ type: "collect", groupby }, createCollect({ groupby }));
             this.#collect(owner, relation);
         } else if (view instanceof UnitView) {
             if (!relation)
@@ -556,9 +562,7 @@ export default class ColumnarViewBinding {
                     // The assembly is fixed for this binding. A live parameter
                     // would prevent projecting a still-visible async result.
                     const assembly = linearizationAssembly(genome);
-                    relation = this.#generated(
-                        owner,
-                        relation,
+                    append(
                         spec,
                         createLinearizeGenomicCoordinate(spec, assembly),
                         { assembly }
@@ -569,9 +573,7 @@ export default class ColumnarViewBinding {
                 const preserveExisting = this.#graph
                     .primaryPath(relation)
                     .some((handle) => this.#authoredIdentifiers.has(handle));
-                relation = this.#generated(
-                    owner,
-                    relation,
+                append(
                     { type: "identifier" },
                     createIdentifier(this.#identifierPool, preserveExisting),
                     { preserveExisting }
@@ -591,9 +593,7 @@ export default class ColumnarViewBinding {
                     ...view.getEncoding(),
                     ...linearize?.rewrittenEncoding,
                 });
-                relation = this.#generated(
-                    owner,
-                    relation,
+                append(
                     { type: "collect", groupby, sort },
                     createCollect({ groupby, sort }, locate),
                     { locate }
@@ -604,27 +604,6 @@ export default class ColumnarViewBinding {
         owner.relation = relation;
         owner.binding = false;
         return relation;
-    }
-
-    /**
-     * Keep the local operator until placement chooses the worker region.
-     * Locus specs also describe rewritten fields to downstream encoders.
-     * @param {BoundView} owner
-     * @param {Handle} input
-     * @param {Transform} spec
-     * @param {import("./columnar/graph.js").Operator} operator
-     * @param {Omit<GeneratedStep, "input">} [options]
-     */
-    #generated(owner, input, spec, operator, options) {
-        const handle = this.#own(owner, this.#graph.transform(input, operator));
-        if (owner.worker || spec.type === "linearizeGenomicCoordinate") {
-            this.#transformOrigins.set(handle, {
-                location: undefined,
-                spec,
-                generated: { input, ...options },
-            });
-        }
-        return handle;
     }
 
     /** @param {BoundView} owner @param {Handle} relation */
@@ -641,11 +620,7 @@ export default class ColumnarViewBinding {
                 const declaration = Array.isArray(key)
                     ? key.find((def) => def?.field === field)
                     : key;
-                const binding = bindEncodingField(view, "key", declaration);
-                return locatedFieldPath(
-                    field,
-                    binding?.field === field ? binding.diagnostic : undefined
-                );
+                return bindEncodingField(view, "key", declaration)(field);
             }
         );
         this.#readouts.set(handle, owner.readout);

@@ -176,9 +176,10 @@ the following fixes with the same probes.
 
 The Core, App and dataflow benchmark suites passed 5,683 tests. Five faceted
 renderer browser tests passed. Workspace type checks, lint, dataflow imports and
-release checks passed. The change adds 438 and removes 125 lines of Core
-production JavaScript relative to #902, mainly for the grant protocol,
-placement, failure reporting and packing.
+release checks passed. The final simplification uses the graph's primary path
+for placement and sends field context with the original error. It reduced
+growth by 44 lines. The change adds 399 and removes 130 lines of Core runtime
+JavaScript relative to #902, including comments and whitespace.
 
 Headless Chrome ran the NA12878 zoom twice on WebGPU, WebGL and Canvas. The
 backbone had 541 rows at overview and 24,112 zoomed in. Sampled backbone records
