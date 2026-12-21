@@ -225,7 +225,7 @@ export function installWorker(
                     const reply = new MessageEvent("message", {
                         data: structuredClone(data),
                     });
-                    if ("blockRequests" in data.outcome) this.onmessage(reply);
+                    if ("blockRequests" in data) this.onmessage(reply);
                     else schedule(() => this.onmessage(reply));
                 },
             })

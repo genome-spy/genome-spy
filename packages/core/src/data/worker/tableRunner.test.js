@@ -11,8 +11,10 @@ test("batch ID requests, isolate exhaustion and resume only waiting outputs", ()
     const compute = createTableProcessor();
     /** @param {import("./tableRunner.js").TableMessage} message */
     function send(message) {
-        const { outcome, transfer } = compute(structuredClone(message));
-        return structuredClone(outcome, { transfer });
+        const { transfer, ...reply } = compute(structuredClone(message));
+        return structuredClone("outcome" in reply ? reply.outcome : reply, {
+            transfer,
+        });
     }
 
     /** @type {import("./tableRunner.js").TableInput} */

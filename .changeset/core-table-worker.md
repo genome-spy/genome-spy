@@ -11,8 +11,10 @@ Add experimental worker execution to keep zooming and brushing responsive.
 
 Set `"execution": "worker"` on a view to run supported transforms, sequence
 generation, built-in URL readers, genomic window reads and contact map tile
-decoding off the main thread. Custom formats load on the main thread. Loading
-indicators include the time spent processing new genomic windows.
+decoding off the main thread. Workers can also prepare genomic coordinates,
+picking IDs and sorted or grouped tables for marks. Custom formats load on the
+main thread. Loading indicators include the time spent processing new genomic
+windows.
 
 Sequences on either thread require finite bounds and a positive, finite step
 large enough to advance the current value.

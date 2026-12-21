@@ -98,7 +98,7 @@ should share one exchange, dependent ones may require another.
       without resending the table, resident ID, sides or parameters. Never
       publish the intermediate pending state. Treat protocol errors as transport
       failures. Use the existing single in-flight job and disposal rules.
-- [ ] Exercise the actual message path with structured cloning, late activation,
+- [x] Exercise the actual message path with structured cloning, late activation,
       no grants on replay within capacity, branch-local exhaustion and recovery,
       and supersession/disposal during a grant. Check reader and control message
       routing. Adjust test workers that currently assume one message per job.
@@ -107,7 +107,7 @@ should share one exchange, dependent ones may require another.
 
 ### 3. Place generated terminal operations and verify consumers
 
-- [ ] Use private recipe data for the fixed assembly, identity preservation and
+- [x] Use private recipe data for the fixed assembly, identity preservation and
       final collect options. Reuse ordinary operators and diagnostic origins.
       Include inherited leaves with no authored transforms. Keep explicit
       authored worker identifiers unsupported, preserving the existing
@@ -115,7 +115,7 @@ should share one exchange, dependent ones may require another.
       view's upstream membership collect in the same region and expose its
       collector so descendants see the same facet partition, including cells
       emptied by child filters. Do not cross local facet merges.
-- [ ] Preserve the fixed-region boundary. Keep previously exportable authored
+- [x] Preserve the fixed-region boundary. Keep previously exportable authored
       leaves available as inactive slots when a generated tail consumes them.
       Keep internal authored relations private. A late generated-only child
       reads an available output locally. Preserve independent removal of
@@ -129,12 +129,12 @@ should share one exchange, dependent ones may require another.
       fields and rejected placement. Extend only a continuous path from a member
       or resident source. A branch or publish can leave the primary relation
       local. Do not introduce a second entry for that input.
-- [ ] Compare local and worker results through actual bindings. Check order,
+- [x] Compare local and worker results through actual bindings. Check order,
       facets, file provenance, repeated rows, picks across workers and a local
       sibling, inherited IDs after CIGAR expansion, unchanged branches and
       delayed results. Review existing tests that count messages or assume
       particular recipe shapes.
-- [ ] Update the dataflow architecture guide, the execution JSDoc in
+- [x] Update the dataflow architecture guide, the execution JSDoc in
       `spec/view.d.ts`, [worker guidance](../../docs/api/worker-execution.md)
       and the existing unreleased worker changeset as appropriate. No migration.
       Tentative commit
@@ -142,7 +142,7 @@ should share one exchange, dependent ones may require another.
 
 ## Integration and review
 
-- [ ] Repeat the
+- [x] Repeat the
       [NA12878 example](../../examples/core/lazy-data/na12878-ont-pileup.json)
       with the initial domain from #900 and zoom to chr6:36,580,307–36,580,356,
       then repeat. Verify that final worker tables reach readouts, growth is

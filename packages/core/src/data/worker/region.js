@@ -5,8 +5,9 @@ import { isSelfLookup } from "../transforms/auxiliaryData.js";
 /** @typedef {import("../columnar/block.js").Table} Table */
 /** @typedef {import("../../spec/transform.js").TransformParams} Spec */
 /** @typedef {Extract<Spec, {type:"lookup"}>} Lookup */
-/** @typedef {Exclude<Spec, Lookup | {type:"identifier"}> | {type:"identifier", preserveExisting:boolean} | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
-/** @typedef {ReadonlyMap<symbol, {spec?:Spec, preserveExisting?:boolean, facetBindings?: FacetBindings}>} Origins */
+/** @typedef {Extract<Spec, {type:"linearizeGenomicCoordinate"}>} Linearize */
+/** @typedef {Exclude<Spec, Lookup | Linearize | {type:"identifier"}> | {type:"identifier", preserveExisting:boolean} | (Linearize & {assembly: import("../columnar/transforms/linearizeGenomicCoordinate.js").LinearizationAssembly}) | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
+/** @typedef {ReadonlyMap<symbol, import("../columnarViewBinding.js").TransformOrigin>} Origins */
 /** @typedef {Readonly<Record<string,string>>} FacetBindings */
 /** @typedef {{steps:{parent:number, operation:WorkerSpec, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
 
@@ -22,7 +23,12 @@ export function workerRecipe(
     origins
 ) {
     const operations = steps.map(({ handle, ...step }) => {
-        const { spec, facetBindings, preserveExisting } = origins.get(handle);
+        const { spec, facetBindings, generated } = origins.get(handle);
+        if (spec.type === "linearizeGenomicCoordinate")
+            return {
+                ...step,
+                operation: { ...spec, assembly: generated.assembly },
+            };
         if (spec.type === "identifier") {
             // Capacity changes are private to the worker graph. The host
             // only sends updates to the original captured parameters.
@@ -30,7 +36,7 @@ export function workerRecipe(
                 ...step,
                 operation: {
                     type: /** @type {const} */ ("identifier"),
-                    preserveExisting,
+                    preserveExisting: generated.preserveExisting,
                 },
                 parameters: { blocks: parameterCount++ },
             };

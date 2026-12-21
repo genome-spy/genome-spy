@@ -1,4 +1,5 @@
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { getSpecErrorLocation } from "../../utils/specError.js";
 import { formats } from "vega-loader";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
@@ -22,6 +23,151 @@ async function launch(spec) {
         rows: () => Array.from(view.getDataReadout().getData()),
     };
 }
+
+test("a worker sort failure points to the inherited encoding field", async () => {
+    const worker = workerFixture();
+    const reportError = vi.fn();
+    const x = {
+        field: "missing",
+        type: /** @type {const} */ ("index"),
+        buildIndex: true,
+        scale: { domain: [0, 10] },
+    };
+    const { view } = await createHeadlessEngine(
+        {
+            execution: "worker",
+            data: { values: [{ v: 1 }, { v: 2 }] },
+            transform: [{ type: "project", fields: ["v"] }],
+            encoding: { x },
+            layer: [{ name: "reads", mark: "point" }],
+        },
+        {
+            contextOptions: {
+                dataflowWorkerFactory: worker.factory,
+                reportError,
+                getSpecOrigin: (spec) => (spec === x ? "inherited" : undefined),
+            },
+        }
+    );
+    onTestFinished(() => view.disposeSubtree());
+    const [[error]] = reportError.mock.calls;
+    expect(error.message).toContain('encoding channel "x"');
+    expect(getSpecErrorLocation(error)).toEqual({
+        origin: "inherited",
+        path: ["field"],
+    });
+});
+
+test("worker collects sorted locus marks within facets across input files", async () => {
+    vi.stubGlobal("fetch", async (/** @type {string} */ url) =>
+        Response.json([
+            {
+                group: "A",
+                chrom: "chr1",
+                pos: url.endsWith("a.json") ? 50 : 10,
+            },
+            { group: "B", chrom: "chr2", pos: 30 },
+        ])
+    );
+    const { view, replies, reportError } = await launch({
+        assembly: "hg38",
+        execution: "worker",
+        data: { url: ["a.json", "b.json"] },
+        transform: [{ type: "formula", expr: "datum.pos", as: "p" }],
+        facet: { field: "group" },
+        spec: {
+            layer: [
+                {
+                    name: "reads",
+                    mark: "point",
+                    encoding: {
+                        x: {
+                            type: "locus",
+                            chrom: "chrom",
+                            pos: "p",
+                            buildIndex: true,
+                            scale: { zoom: true },
+                        },
+                    },
+                },
+                {
+                    name: "filtered",
+                    mark: "point",
+                    transform: [
+                        { type: "filter", expr: "datum.group === 'B'" },
+                    ],
+                },
+            ],
+        },
+    });
+    expect(reportError).not.toHaveBeenCalled();
+    const [reads, filtered] = ["reads", "filtered"].map(
+        (name) =>
+            /** @type {import("../columnarReadout.js").default} */ (
+                view
+                    .getDescendants()
+                    .find((v) => v.name === name)
+                    .getDataReadout()
+            )
+    );
+    // Both terminal operators request space together. The returned tables
+    // must already have the IDs used for reverse lookups by the host.
+    expect(replies.filter((r) => r.blockRequests)).toMatchObject([
+        { blockRequests: [1, 1] },
+    ]);
+    const results = replies.find((r) => Array.isArray(r.outcome)).outcome;
+    expect(results).toContainEqual(
+        expect.objectContaining({ table: reads.snapshot.facets })
+    );
+    const rows = Array.from(reads.getFacetRows(["A"]));
+    expect(rows.map((r) => r.pos)).toEqual([10, 50]);
+    for (const row of rows)
+        expect(reads.findDatumByUniqueId(row.__uniqueId)).toEqual(row);
+    expect(reads.snapshot.facets[0].blocks.map((b) => b.file)).toMatchObject([
+        { url: "b.json" },
+        { url: "a.json" },
+    ]);
+    expect(Array.from(filtered.getFacetRows(["A"]))).toEqual([]);
+    expect(Array.from(filtered.getFacetRows(["B"]))).toHaveLength(2);
+});
+
+test("a replacement can supersede a resident input while an ID grant is pending", async () => {
+    /** @type {(() => void)[]} */
+    const held = [];
+    const worker = workerFixture((reply, deliver) => {
+        if (reply.blockRequests?.[0] > 1) held.push(deliver);
+        else queueMicrotask(deliver);
+    });
+    const { view } = await createHeadlessEngine(
+        {
+            execution: "worker",
+            data: { sequence: { start: 0, stop: { expr: "n" } } },
+            params: [{ name: "n", value: 1 }],
+            mark: "point",
+        },
+        { contextOptions: { dataflowWorkerFactory: worker.factory } }
+    );
+    const readout = view.getDataReadout();
+    const observed = vi.fn(() => readout.getItemCount());
+    readout.observe(observed);
+
+    view.paramRuntime.setValue("n", 20001);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    view.paramRuntime.setValue("n", 2);
+    await vi.waitFor(() =>
+        expect(worker.sent.filter((m) => m.type === "accept")).toHaveLength(3)
+    );
+    held.shift()();
+    await vi.waitFor(() => expect(readout.getItemCount()).toBe(2));
+    expect(observed.mock.results.map((r) => r.value)).toEqual([2]);
+
+    view.paramRuntime.setValue("n", 50001);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    view.disposeSubtree();
+    held.shift()();
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(worker.sent.filter((m) => m.grants)).toHaveLength(2);
+});
 
 test("generates and reduces a large reactive sequence in one worker", async () => {
     const { view, rows, sent } = await launch({

@@ -1,3 +1,4 @@
+import { annotateSpecError } from "../../utils/specError.js";
 import { createReaderClient } from "./readerClient.js";
 import { workerRecipe } from "./region.js";
 import { prepareTable } from "./prepareTable.js";
@@ -119,13 +120,28 @@ export function createTableClient(
             try {
                 // Block grants resume the active job. Only its final reply
                 // can advance the host's accepted revisions.
-                if ("blockRequests" in outcome) {
-                    const grants = outcome.blockRequests.map(
+                if ("blockRequests" in data) {
+                    const grants = data.blockRequests.map(
                         (/** @type {number} */ count) =>
                             identifierPool.reserveBlocks(count)
                     );
                     instance.postMessage({ grants });
                     return;
+                }
+                if (Array.isArray(outcome)) {
+                    for (const result of outcome) {
+                        if (result.status !== "failed" || !result.field)
+                            continue;
+                        const { handle } = plan.steps[result.step - 1];
+                        const locate = origins.get(handle).generated?.locate;
+                        if (locate) {
+                            const path = locate(result.field, result.property);
+                            result.error = annotateSpecError(
+                                result.error,
+                                path.diagnostic
+                            );
+                        }
+                    }
                 }
                 // Decode with this request's storage before settlement can start the next job.
                 if ("selections" in outcome) {

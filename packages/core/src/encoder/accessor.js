@@ -20,18 +20,20 @@ import { annotateSpecError, MissingFieldError } from "../utils/specError.js";
  */
 export function encodingFieldDiagnostic(runtime, channel, declaration) {
     const location = runtime?.getSpecLocation?.(declaration, ["field"]);
-    const view = runtime?.ownerView;
-    if (!view) return location;
+    // A worker recipe can outlive the mark that supplied this diagnostic.
+    const path = runtime?.ownerView?.getPathString();
+    if (path === undefined) return location;
+    const field = declaration.field;
 
     return (error) => {
         const detail = error instanceof Error ? error.message : String(error);
         const message =
             error instanceof MissingFieldError
                 ? detail
-                : `Cannot read field ${JSON.stringify(declaration.field)}. ${detail}`;
+                : `Cannot read field ${JSON.stringify(field)}. ${detail}`;
         return annotateSpecError(
             new Error(
-                `At ${JSON.stringify(view.getPathString())} in encoding channel ${JSON.stringify(channel)}. ${message}`,
+                `At ${JSON.stringify(path)} in encoding channel ${JSON.stringify(channel)}. ${message}`,
                 { cause: error }
             ),
             location

@@ -143,12 +143,19 @@ run where requested.
   output.
 - Neither a worker nor a transform that depends on its output can publish a
   parameter through `values`.
-- Run [`identifier`](../grammar/transform/identifier.md) on the main thread. To
-  select all parts of a composite mark together, assign IDs before entering the
-  worker and preserve `__uniqueId` when expanding rows. To distinguish reads
-  just for computation, use `window` with `row_number` before `flattenCigar`.
+- Run an explicit [`identifier`](../grammar/transform/identifier.md) transform
+  on the main thread. To select all parts of a composite mark together, assign
+  IDs before entering the worker and preserve `__uniqueId` when expanding rows.
+  To distinguish reads just for computation, use `window` with `row_number`
+  before `flattenCigar`.
 
 ### Limit the data sent back
+
+Workers can prepare genomic coordinates, assign picking IDs and sort or group
+rows for a mark, even when the mark has no transforms of its own. The main
+thread still receives the resulting tables for rendering and export. When a
+worker only filters a table already on the main thread, it can send just the
+selected row indices and leave the remaining work to the main thread.
 
 Read BAM alignments and compute coverage in the same worker so that only
 coverage intervals cross to the main thread. Adding a local layer that shows

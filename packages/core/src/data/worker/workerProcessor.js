@@ -64,7 +64,7 @@ export function createWorkerProcessor(send) {
             data = { ...data, table: accepted.table };
             accepted = undefined;
         }
-        const { outcome, transfer } = compute(data);
-        send({ outcome }, transfer);
+        const { transfer, ...reply } = compute(data);
+        send(reply, transfer);
     };
 }

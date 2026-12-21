@@ -10,6 +10,7 @@ import {
     createFlattenSequence,
     createFormula,
     createIdentifier,
+    createLinearizeGenomicCoordinate,
     createLookup,
     createPileup,
     createProject,
@@ -23,6 +24,7 @@ import {
 } from "../../selection/selection.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { buildRunner } from "./region.js";
+import { locatedFieldPath } from "../columnar/fields.js";
 import { createTablePacker } from "./packTable.js";
 import { packSelection } from "./selection.js";
 
@@ -56,6 +58,17 @@ function workerIdentifier(requests, slot, preserveExisting) {
     };
 }
 
+// An Error's custom properties do not survive structured cloning. Send the
+// failed field separately so the host can locate its encoding declaration.
+class CollectFieldError extends Error {
+    /** @param {string} field @param {string} property @param {unknown} cause */
+    constructor(field, property, cause) {
+        super("Cannot read collect field " + field, { cause });
+        this.field = field;
+        this.property = property;
+    }
+}
+
 /** The table worker entry chooses the available operators. Reconstruct them
  * with the same columnar factories as the host, without a view or scales.
  * @param {import("./region.js").Region} recipe
@@ -72,7 +85,12 @@ function buildTableRunner(recipe, initial, requests) {
             case "bin":
                 return createBin(spec, compileExpression);
             case "collect":
-                return createCollect(spec);
+                return createCollect(spec, (field, property) =>
+                    locatedFieldPath(
+                        field,
+                        (error) => new CollectFieldError(field, property, error)
+                    )
+                );
             case "coverage":
                 return createCoverage(spec);
             case "flatten":
@@ -89,6 +107,8 @@ function buildTableRunner(recipe, initial, requests) {
                     slots.blocks,
                     spec.preserveExisting
                 );
+            case "linearizeGenomicCoordinate":
+                return createLinearizeGenomicCoordinate(spec, spec.assembly);
             case "lookup":
                 return createLookup(spec, { self: spec.self });
             case "pileup":
@@ -183,7 +203,7 @@ export function createTableProcessor() {
         if (requests.length) {
             waiting = { accepted: request.accepted, outputIndices };
             return {
-                outcome: { blockRequests: requests.map((r) => r.count) },
+                blockRequests: requests.map((r) => r.count),
                 transfer: /** @type {ArrayBuffer[]} */ ([]),
             };
         }
@@ -201,6 +221,13 @@ export function createTableProcessor() {
         const { pack, transfer } = createTablePacker();
         /** @type {import("../columnar/deferredWork.js").ExportResult[]} */
         const results = exports.map((result, i) => {
+            if (
+                result.status === "failed" &&
+                result.error instanceof CollectFieldError
+            ) {
+                const { field, property, cause } = result.error;
+                return { ...result, error: cause, field, property };
+            }
             if (result.status !== "ready") return result;
             const { revision: workerRevision, facets: table } = result.snapshot;
             return request.accepted[outputIndices[i]] === workerRevision

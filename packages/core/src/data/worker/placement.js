@@ -60,9 +60,10 @@ function checkTransform(view, spec) {
  * @param {import("./region.js").Origins} origins
  */
 function collectRegions(graph, bound, origins) {
-    /** @type {Map<View, {members:Set<symbol>, publications:Set<symbol>, source?:ReaderSource, sourceHandle?: symbol}>} */
+    /** @type {Map<View, {owner:BoundView, members:Set<symbol>, generated:Map<symbol, BoundView>, publications:Set<symbol>, source?:ReaderSource, sourceHandle?: symbol}>} */
     const regions = new Map();
-    for (const { view, worker, dataSource, sources } of bound) {
+    for (const owner of bound) {
+        const { view, worker, dataSource, sources } = owner;
         if (worker !== view) continue;
         // Discover the capability without importing optional source registrations.
         const source =
@@ -83,7 +84,9 @@ function collectRegions(graph, bound, origins) {
                     " needs an authored transform or a worker-capable source."
             );
         regions.set(view, {
+            owner,
             members: new Set(),
+            generated: new Map(),
             publications: new Set(),
             source,
             sourceHandle:
@@ -92,20 +95,26 @@ function collectRegions(graph, bound, origins) {
                     .handle,
         });
     }
-    for (const { view, worker, handles } of bound) {
+    for (const owner of bound) {
+        const { view, worker, handles } = owner;
         if (!worker) continue;
         const transforms = view.spec.transform ?? [];
-        if (!transforms.length) continue;
         const region = regions.get(worker);
+        // A late reader can still run its generated tail on a local export.
+        if (!region && !transforms.length) continue;
         if (!region)
             throw new Error(
                 `Cannot extend an installed worker at ${view.getPathString()}. Choose explicit main or worker execution.`
             );
         for (const spec of transforms) checkTransform(view, spec);
         for (const handle of handles) {
-            const spec = origins.get(handle)?.spec;
-            // Generated locus conversion also carries a diagnostic spec.
-            if (!spec || spec.type === "linearizeGenomicCoordinate") continue;
+            const origin = origins.get(handle);
+            if (!origin?.spec) continue;
+            if (origin.generated) {
+                region.generated.set(handle, owner);
+                continue;
+            }
+            const { spec } = origin;
             const operator = graph.getOperator(handle);
             if (operator.parameters?.some((name) => name.startsWith("\0scale")))
                 throw new Error(
@@ -114,6 +123,47 @@ function collectRegions(graph, bound, origins) {
                 );
             region.members.add(handle);
             if (spec.type === "publish") region.publications.add(handle);
+        }
+    }
+
+    for (const region of regions.values()) {
+        const { members, generated, source, sourceHandle } = region;
+        // A lone filter on a host table returns only selection indices.
+        if (
+            !source &&
+            members.size === 1 &&
+            origins.get(members.values().next().value).spec.type === "filter"
+        )
+            continue;
+
+        // A custom URL reader or a viewport assembled from tiles can supply
+        // a host table. Keep the zero-step dispatch shortcut in that case.
+        if (
+            !members.size &&
+            (source instanceof UrlSource ||
+                ("windowReader" in source &&
+                    (!(source instanceof IntervalUrlSource) ||
+                        source.useLocalReader)))
+        )
+            continue;
+
+        for (const [handle, owner] of generated) {
+            // Binding can visit a named consumer before its producer. Follow
+            // the whole generated chain back to its original placement.
+            let input = origins.get(handle).generated.input;
+            while (generated.has(input))
+                input = origins.get(input).generated.input;
+            if (input !== sourceHandle && !members.has(input)) continue;
+
+            // Late consumers can still request the previously exposed input.
+            if (input !== sourceHandle) region.publications.add(input);
+            members.add(handle);
+            // The recipe is fixed. Removing an inherited leaf detaches its
+            // collector while the worker keeps its installed operations.
+            if (owner !== region.owner) {
+                owner.handles.delete(handle);
+                region.owner.handles.add(handle);
+            }
         }
     }
 
