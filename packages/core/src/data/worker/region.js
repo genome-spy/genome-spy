@@ -5,8 +5,8 @@ import { isSelfLookup } from "../transforms/auxiliaryData.js";
 /** @typedef {import("../columnar/block.js").Table} Table */
 /** @typedef {import("../../spec/transform.js").TransformParams} Spec */
 /** @typedef {Extract<Spec, {type:"lookup"}>} Lookup */
-/** @typedef {Exclude<Spec, Lookup> | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
-/** @typedef {ReadonlyMap<symbol, {spec?:Spec, facetBindings?: FacetBindings}>} Origins */
+/** @typedef {Exclude<Spec, Lookup | {type:"identifier"}> | {type:"identifier", preserveExisting:boolean} | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
+/** @typedef {ReadonlyMap<symbol, {spec?:Spec, preserveExisting?:boolean, facetBindings?: FacetBindings}>} Origins */
 /** @typedef {Readonly<Record<string,string>>} FacetBindings */
 /** @typedef {{steps:{parent:number, operation:WorkerSpec, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], parameterCount:number, sideCount:number}} Region */
 
@@ -21,17 +21,30 @@ export function workerRecipe(
     { steps, outputs, parameterCount, sideCount },
     origins
 ) {
+    const operations = steps.map(({ handle, ...step }) => {
+        const { spec, facetBindings, preserveExisting } = origins.get(handle);
+        if (spec.type === "identifier") {
+            // Capacity changes are private to the worker graph. The host
+            // only sends updates to the original captured parameters.
+            return {
+                ...step,
+                operation: {
+                    type: /** @type {const} */ ("identifier"),
+                    preserveExisting,
+                },
+                parameters: { blocks: parameterCount++ },
+            };
+        }
+        // The side slot already carries the bound data. Leave inline rows
+        // and source descriptors on the host.
+        if (spec.type !== "lookup")
+            return { ...step, operation: spec, facetBindings };
+        const operation = { ...spec, self: isSelfLookup(spec) };
+        delete operation.from;
+        return { ...step, operation };
+    });
     return {
-        steps: steps.map(({ handle, ...step }) => {
-            const { spec, facetBindings } = origins.get(handle);
-            // The side slot already carries the bound data. Leave inline rows
-            // and source descriptors on the host.
-            if (spec.type !== "lookup")
-                return { ...step, operation: spec, facetBindings };
-            const operation = { ...spec, self: isSelfLookup(spec) };
-            delete operation.from;
-            return { ...step, operation };
-        }),
+        steps: operations,
         outputs,
         parameterCount,
         sideCount,

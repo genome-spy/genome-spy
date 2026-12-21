@@ -23,12 +23,12 @@ function prepareSide(side) {
  * Place one fixed region. Core owns the active request and latest demand.
  * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>} plan
  * @param {import("./region.js").Origins} origins
- * @param {{source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
+ * @param {{source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, identifierPool:import("../columnar/index.js").IdentifierPool, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
  */
 export function createTableClient(
     plan,
     origins,
-    { source, workerFactory, complete, report, owner }
+    { source, workerFactory, identifierPool, complete, report, owner }
 ) {
     const recipe = workerRecipe(plan, origins);
     const reader =
@@ -117,6 +117,16 @@ export function createTableClient(
             const request = sent;
             let outcome = data.outcome;
             try {
+                // Block grants resume the active job. Only its final reply
+                // can advance the host's accepted revisions.
+                if ("blockRequests" in outcome) {
+                    const grants = outcome.blockRequests.map(
+                        (/** @type {number} */ count) =>
+                            identifierPool.reserveBlocks(count)
+                    );
+                    instance.postMessage({ grants });
+                    return;
+                }
                 // Decode with this request's storage before settlement can start the next job.
                 if ("selections" in outcome) {
                     if (request.input.status !== "ready")

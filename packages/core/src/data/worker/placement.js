@@ -147,8 +147,9 @@ export class WorkerBindings {
      * @param {View["context"]} context
      * @param {BoundView[]} bound
      * @param {import("./region.js").Origins} origins
+     * @param {import("../columnar/index.js").IdentifierPool} identifierPool
      */
-    place(context, bound, origins) {
+    place(context, bound, origins, identifierPool) {
         const { graph } = this;
         const { dataflowWorkerFactory: workerFactory, reportError } = context;
         const regions = collectRegions(graph, bound, origins);
@@ -166,6 +167,7 @@ export class WorkerBindings {
                     });
                 const dispatch = createTableClient(plan, origins, {
                     source: region.source,
+                    identifierPool,
                     complete: (reply) => this.complete(plan.output, reply),
                     owner,
                     workerFactory,

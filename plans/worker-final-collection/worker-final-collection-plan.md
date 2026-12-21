@@ -83,13 +83,13 @@ should share one exchange, dependent ones may require another.
 
 ### 2. Batch grants inside one table job
 
-- [ ] Extend `ready` with the primary table. Bind a private readiness input per
+- [x] Extend `ready` with the primary table. Bind a private readiness input per
       generated identifier only in the reconstructed worker graph. Keep host
       members ordinary so the region planner can defer them. Collect missing
       block counts per slot, leave those transforms pending and continue
       evaluating independent branches. Keep ordinary pending or failed inputs
       distinct.
-- [ ] In [tableRunner](../../packages/core/src/data/worker/tableRunner.js), keep
+- [x] In [tableRunner](../../packages/core/src/data/worker/tableRunner.js), keep
       the accepted revisions and active slots while waiting. Send all deficits
       before packing.
       [tableClient](../../packages/core/src/data/worker/tableClient.js) requests

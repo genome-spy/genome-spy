@@ -37,14 +37,19 @@ async function setup(spec) {
         /** @type {(event:{data:unknown})=>void} */
         onmessage;
 
-        /** @param {import("./tableRunner.js").TableInput} message @param {ArrayBuffer[]} transfer */
+        /** @param {import("./tableRunner.js").TableMessage} message @param {ArrayBuffer[]} transfer */
         postMessage(message, transfer) {
             const job = globalThis.structuredClone(message, { transfer });
-            sent.push(job);
+            if (!("grants" in job)) sent.push(job);
             const result = this.compute(job);
             const data = globalThis.structuredClone(result, {
                 transfer: result.transfer,
             });
+            // The test controls publication, not intermediate reservations.
+            if ("blockRequests" in data.outcome) {
+                this.onmessage({ data });
+                return;
+            }
             tableCounts.push(
                 Array.isArray(data.outcome)
                     ? data.outcome.filter((result) => "table" in result).length

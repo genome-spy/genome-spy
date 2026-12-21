@@ -55,6 +55,10 @@ async function workerLayerHarness() {
                     const data = globalThis.structuredClone(result, {
                         transfer: result.transfer,
                     });
+                    if ("blockRequests" in data.outcome) {
+                        this.onmessage(new MessageEvent("message", { data }));
+                        return;
+                    }
                     jobs.push((error) =>
                         this.onmessage?.(
                             new MessageEvent("message", {

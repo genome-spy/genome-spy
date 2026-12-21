@@ -274,7 +274,8 @@ export default class ColumnarViewBinding {
                 this.#workers.place(
                     root.context,
                     bound.map((view) => this.#views.get(view)),
-                    this.#transformOrigins
+                    this.#transformOrigins,
+                    this.#identifierPool
                 );
             } catch (error) {
                 this.disposeViews(bound);

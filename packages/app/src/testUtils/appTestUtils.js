@@ -222,13 +222,11 @@ export function installWorker(
                 /** @this {Worker} @param {Parameters<typeof compute>[0]} job */
                 postMessage(job) {
                     const data = compute(structuredClone(job));
-                    schedule(() =>
-                        this.onmessage(
-                            new MessageEvent("message", {
-                                data: structuredClone(data),
-                            })
-                        )
-                    );
+                    const reply = new MessageEvent("message", {
+                        data: structuredClone(data),
+                    });
+                    if ("blockRequests" in data.outcome) this.onmessage(reply);
+                    else schedule(() => this.onmessage(reply));
                 },
             })
         );
