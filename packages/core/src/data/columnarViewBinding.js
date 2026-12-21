@@ -663,6 +663,11 @@ export default class ColumnarViewBinding {
         if (source instanceof UrlSource) source.setFieldProjection(projection);
         else if (source instanceof IntervalUrlSource && source.shareKey == null)
             source.requestedFields = projection;
+
+        // TODO: Consider sharing identical URL loads across workers via table
+        // exports. The producer must outlive all consumers. Lazy sources also
+        // need compatible viewport requests.
+
         // Named sources share a declaration. Other sources can declare an
         // identity, except for URLs that can capture a view's parameter scope.
         const scopedUrl =
