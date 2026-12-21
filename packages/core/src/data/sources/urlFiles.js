@@ -73,9 +73,11 @@ export async function readUrlFiles(
             type: /** @type {const} */ ("file"),
             url: descriptor.url,
         };
-        const label = descriptor.sourceUrl
-            ? { ...file, url: descriptor.sourceUrl }
-            : file;
+        // Parquet adds fieldNames during decoding. Relabel only after the read.
+        const label = () =>
+            descriptor.sourceUrl === undefined
+                ? file
+                : { ...file, url: descriptor.sourceUrl };
         const readRanges =
             descriptor.onLoadError !== "skip" && readProjectedUrl;
         /** @param {Response} [response] */
@@ -109,7 +111,8 @@ export async function readUrlFiles(
                 // Sparse range reads have no meaningful download percentage.
                 if (readRanges) await beginProcessing();
                 const blocks = Array.isArray(data) ? data : [data];
-                return blocks.map((block) => ({ file: label, block }));
+                const batch = label();
+                return blocks.map((block) => ({ file: batch, block }));
             }
 
             /** @type {any[]} */
@@ -117,7 +120,7 @@ export async function readUrlFiles(
             if (signal.aborted) return [];
             return [
                 {
-                    file: label,
+                    file: label(),
                     chunks: [
                         attachDescriptorFieldsToData(data, descriptor.fields),
                     ],

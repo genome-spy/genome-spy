@@ -121,3 +121,6 @@ test exercises relative BED loading and aggregation in a dedicated worker.
 - A normalization change exposed a timing issue. Flush viewport publications
   before signaling completion so readers cannot observe the previous matrix
   as ready. Keep scheduling and readiness on the host.
+- Initialization waits for a replacement sequence or URL load when a
+  parameter change cancels the first request. Restore the original URL
+  after decoding so Parquet file labels retain their declared fields.

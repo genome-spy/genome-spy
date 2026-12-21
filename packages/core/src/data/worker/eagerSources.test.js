@@ -1,5 +1,6 @@
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { formats } from "vega-loader";
+import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { workerFixture } from "../columnar/tests/sourceFixtures.js";
 import { parquetFixture } from "../formats/parquet.test.fixture.js";
@@ -37,6 +38,50 @@ test("generates and reduces a large reactive sequence in one worker", async () =
     await vi.waitFor(() => expect(rows()).toMatchObject([{ count: 4 }]));
     expect(sent.some((m) => m.table)).toBe(false);
 });
+
+test.each(["sequence", "url"])(
+    "waits for the replacement when the first %s load is superseded",
+    async (kind) => {
+        vi.stubGlobal(
+            "fetch",
+            vi
+                .fn()
+                .mockResolvedValueOnce(new Response("x\n1"))
+                .mockResolvedValueOnce(new Response("x\n1\n2"))
+        );
+        /** @type {import("../../view/view.js").default} */
+        let root;
+        let replaced = false;
+        const worker = workerFixture((reply, deliver) => {
+            // Change the input while the first reply is still in transit.
+            if ("window" in reply && !replaced) {
+                replaced = true;
+                queueMicrotask(() => root.paramRuntime.setValue("n", 2));
+            }
+            setTimeout(deliver, 0);
+        });
+        const { view } = await createHeadlessEngine(
+            {
+                execution: "worker",
+                params: [{ name: "n", value: 1 }],
+                data:
+                    kind === "sequence"
+                        ? { sequence: { start: 0, stop: { expr: "n" } } }
+                        : { url: { expr: "n + '.csv'" } },
+                transform: [{ type: "aggregate" }],
+                mark: "point",
+            },
+            {
+                onViewHierarchyCreated: (view) => (root = view),
+                contextOptions: { dataflowWorkerFactory: worker.factory },
+            }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        expect(Array.from(view.getDataReadout().getData())).toMatchObject([
+            { count: 2 },
+        ]);
+    }
+);
 
 test("keeps explicitly placed URL sources separate from each other and local siblings", async () => {
     const fetch = vi.fn(async () => new Response("x\n42"));
@@ -99,6 +144,29 @@ test("projects Parquet and resolves relative range requests on the host", async 
         expect.objectContaining({ headers: { Range: "bytes=0-0" } })
     );
     expect(sent.some((m) => m.table)).toBe(false);
+});
+
+test("keeps the Parquet schema and original URL in worker source snapshots", async () => {
+    vi.stubGlobal("fetch", async () => new Response(parquetFixture.slice()));
+    const { view } = await launch({
+        execution: "worker",
+        data: { url: "values.parquet" },
+        mark: "point",
+    });
+    let id = 0;
+    const { nodes, sourceIds } = createDataflowDebugSnapshot(
+        view.context.dataFlow,
+        {
+            rootView: view,
+            getDebugId: () => String(++id),
+        }
+    );
+    expect(nodes.find((node) => node.id === sourceIds[0]).fields).toMatchObject(
+        {
+            complete: true,
+            files: [{ url: "values.parquet", declared: ["sample", "value"] }],
+        }
+    );
 });
 
 test("reports invalid worker sequences without waiting for a table", async () => {

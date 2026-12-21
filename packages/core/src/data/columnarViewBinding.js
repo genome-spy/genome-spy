@@ -357,13 +357,16 @@ export default class ColumnarViewBinding {
             // reply need not change that failure or notify this readout.
             return;
         }
-        if (
-            !this.#graph.hasPendingInput(owner.relation) ||
-            this.sourceDependencies(view).some(
-                (source) => "ensureViewportData" in source
-            )
-        )
-            return;
+        const inputs = this.#sourceBindings(view);
+        if (inputs.some(({ source }) => "ensureViewportData" in source)) return;
+
+        // A reactive change can cancel the first eager load before its
+        // replacement has supplied any input to the worker graph.
+        const loading = inputs.some(
+            ({ source }) =>
+                "workerLoad" in source && source.workerLoad && !source.completed
+        );
+        if (!loading && !this.#graph.hasPendingInput(owner.relation)) return;
 
         /** @type {PromiseWithResolvers<void>} */
         const wait = Promise.withResolvers();
