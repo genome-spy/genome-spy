@@ -49,11 +49,55 @@ uploads and collector location unchanged.
 
 ## 0. Prototype before changing production code
 
+### Prototype results
+
+Ran temporary Node probes against `dfc7d6ef8` with the real collect, snapshot,
+picking and parameter code. The u32 variant preserved logical rows, file and
+facet membership and reverse lookups for filtered, permuted and repeated
+selections. Explicit columns survived, and missing IDs were generated.
+
+- **Keep assignment before sorting.** For 128 and 256 alternating rows from two
+  files, early u32 storage used 512 and 1,024 bytes. Late assignment used 32,768
+  and 131,072 bytes. Sixteen facets multiplied late storage by 16. Reversing the
+  sort changed the selected x from 1 to 5 only with late IDs.
+- **Defer implicit IDs.** Both ordinal schemes mapped 121,875 packed instances
+  back into a 130,000-row snapshot with reordered and omitted facets. Only the
+  block list allowed interleaved growth without moving a sibling. Raw rows still
+  lacked IDs for CPU predicates and the shared-block cache cannot distinguish
+  siblings. The extra mapping and separate readout semantics fail the simplicity
+  criterion.
+- **No unconditional recycling.** With a four-block test pool and real
+  `ViewParamRuntime` aliases, removing a child and later its producer left both
+  single and multi selections able to match a replacement. Withholding
+  referenced blocks preserved sibling membership. Simulated pending picks needed
+  invalidation even without a selection. The probe modeled rollback and removal
+  checks separately from the real view lifecycle.
+
+Three warm headless Chrome WebGPU zooms per variant after one warm-up, using the
+procedure below. Values in milliseconds are median (min–max). The prototype
+changed the generated array and picking fast paths in served JS. Counts are for
+each matching worker reply. Logical and physical counts agreed.
+
+| Window and storage | ID slots |  ID bytes |   Message decode | ID assignment | ID series fill |
+| ------------------ | -------: | --------: | ---------------: | ------------: | -------------: |
+| 100 kb Float64     |  489,893 | 3,919,144 | 36.5 (36.2–36.8) | 1.9 (1.9–1.9) |  1.4 (1.2–1.4) |
+| 100 kb Uint32      |  489,893 | 1,959,572 | 36.8 (36.6–37.3) | 1.7 (1.7–1.9) |  0.4 (0.4–0.6) |
+| 5 kb Float64       |  141,900 | 1,135,200 |    7.1 (6.8–7.3) | 0.6 (0.5–1.1) |  0.3 (0.1–0.5) |
+| 5 kb Uint32        |  141,900 |   567,600 |    7.1 (6.9–7.5) | 0.6 (0.5–0.8) |    0.2 (0–0.2) |
+
+Both variants plateaued at 75 blocks. The intermediate long task was 54 ms
+(54–54) versus 54 ms (53–55). No detail task crossed 50 ms. First lookup index
+builds summed over populated detail marks took 5.6 ms (5.0–7.6) versus 4.9 ms
+(4.0–5.9). Proceed with bounded per-instance allocation and u32 storage. Message
+decoding remains the main cost for #900.
+
+### Procedure
+
 Use temporary changes against the same checkout and inputs. Run each variant
 separately. Record the baseline, observations and decisions here before starting
 milestone 1. Discard the experimental code.
 
-- [ ] **Storage and placement.** Compare today's Float64 column, a Uint32 column
+- [x] **Storage and placement.** Compare today's Float64 column, a Uint32 column
       in the same position, and host assignment after the unit view's final
       [sort and grouping](../../packages/core/src/data/columnar/transforms/collect.js).
       Simulate the future worker boundary with the sorted table. Include dense,
@@ -66,7 +110,7 @@ milestone 1. Discard the experimental code.
       rows, facet keys, provenance, hit records and selection membership,
       ignoring numeric renumbering. Change sort order with a live selection and
       check that it still highlights the same record.
-- [ ] **Implicit terminal IDs.** For purely automatic IDs, try deriving each ID
+- [x] **Implicit terminal IDs.** For purely automatic IDs, try deriving each ID
       from the final logical ordinal `i`. Compare a contiguous `base + i`
       against `blocks[Math.floor(i / B)] * B + (i % B)`, where `B` is the block
       size. Force interleaved growth across a block boundary. Reverse a hit to a
@@ -79,7 +123,7 @@ milestone 1. Discard the experimental code.
       block alone cannot distinguish their mappings. Count the mapping,
       predicate and series fill costs and any materialized fallback. Keep
       authored IDs explicit.
-- [ ] **Reuse.** Force a tiny pool. With two live producers, grow one, shrink,
+- [x] **Reuse.** Force a tiny pool. With two live producers, grow one, shrink,
       replay and remove it, then attach another. Run once with no selection and
       again with single and multi selections pushed to an outer slot, a
       surviving sibling and a delayed pick. Remove the last child pushing the
@@ -88,7 +132,7 @@ milestone 1. Discard the experimental code.
       referenced blocks and invalidating old picks. Include rejected removal and
       failed attachment. Verify sibling selections and IDs survive and the new
       child never inherits a false match.
-- [ ] **Measure.** Run the
+- [x] **Measure.** Run the
       [NA12878 pileup](../../examples/core/lazy-data/na12878-ont-pileup.json) on
       WebGPU in Chrome at 1600 × 950. Override the initial chr6 domain with
       zero-based inclusive positions 36501677–36601674 locally. After the
@@ -212,6 +256,10 @@ Tentative commit `fix(core): preserve unsigned record IDs through picking`.
 Tentative commit `refactor(core): reuse record ID blocks after safe disposal`.
 
 ## 4. Optional follow-up for final collection
+
+**Discarded after stage 0.** The current binding cannot guarantee compact output
+or stable membership on reordering. Revisit only when #900 has a concrete worker
+output contract.
 
 - [ ] Proceed only if the binding can prove eligibility locally and the move
       removes work or enables worker sorting. Start with automatic assignment
