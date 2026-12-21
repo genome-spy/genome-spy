@@ -2,6 +2,7 @@ import { mapBlocks, rowCount } from "../columnar/block.js";
 import { encodeStringColumn } from "../columnar/dictionaryColumn.js";
 import { isLazyStringColumn } from "../columnar/lazyStringColumn.js";
 import { gatherColumn } from "../columnar/nestedColumns.js";
+import { scanFieldDomain } from "../fieldDomain.js";
 import { prepareTable } from "./prepareTable.js";
 
 /** @typedef {import("../columnar/block.js").Block} Block */
@@ -21,6 +22,10 @@ const MIN_ROWS = 512;
 export function createTablePacker() {
     /** @type {ArrayBuffer[]} */
     const transfer = [];
+
+    /** @type {Map<Table, import("../fieldDomain.js").Summary[]>} */
+    const domains = new Map();
+
     /** @type {Map<Uint32Array | undefined, Map<Column, Column>>} */
     const packed = new Map();
 
@@ -82,8 +87,8 @@ export function createTablePacker() {
         );
     }
 
-    /** @param {Table} table */
-    function pack(table) {
+    /** @param {Table} table @param {import("../fieldDomain.js").FieldDomain[]} [fields] */
+    function pack(table, fields = []) {
         // Count rows across runs. A sorted file can contribute thousands of
         // one-row selections that together cover its entire backing storage.
         /** @type {Map<Columns, number>} */
@@ -114,8 +119,27 @@ export function createTablePacker() {
                 shared.set(columns, packColumns(columns, undefined));
             return { ...block, columns: shared.get(columns) };
         }
-        return prepareTable(mapBlocks(table, packBlock));
+
+        const result = prepareTable(mapBlocks(table, packBlock));
+        if (!fields.length) return result;
+
+        const summaries = [];
+        for (const field of fields) {
+            try {
+                // Match the byte-code dictionary limit across the entire export.
+                const domain = scanFieldDomain(result, field, 256);
+                // Re-extending an index coerced to NaN would erase its extrema.
+                if (!domain || Number.isNaN(domain[0])) continue;
+                const values = Array.from(domain);
+                summaries.push({ ...field, values });
+            } catch {
+                // Let the host attach the accessor diagnostic if this
+                // field is actually read. Other outputs remain usable.
+            }
+        }
+        if (summaries.length) domains.set(result, summaries);
+        return result;
     }
 
-    return { pack, transfer };
+    return { pack, transfer, domains };
 }

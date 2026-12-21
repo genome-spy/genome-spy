@@ -115,15 +115,6 @@ export default function createDomainInputs({
         const needsData = (configured) =>
             (type !== LOCUS && (!configured || !!link)) || usesDataExtent;
 
-        if (requestDomains && !viewport && needsData(explicit)) {
-            for (const [member, memberAccessors] of accessors) {
-                const { view, channel } = member;
-                const readout = view.getDataReadout();
-                if (readout && !view.mark.getDomainBinding?.(channel))
-                    requestDomains(readout, type, memberAccessors);
-            }
-        }
-
         // Subtree initialization rebinds after installing the encoders.
         const constraints = new Map(
             Array.from(dataMembers, (member) => [
@@ -359,17 +350,23 @@ export default function createDomainInputs({
         // A domain-sensitive flow must not invalidate its own inferred domain.
         /** @type {Set<import("../data/dataReadout.js").DataReadout>} */
         const subscribedReadouts = new Set();
-        for (const member of dataMembers) {
-            const readout = member.view.getDataReadout();
-            if (!readout || subscribedReadouts.has(readout)) continue;
+        const prepare = !viewport && needsData(explicit) && requestDomains;
+        for (const [{ view, channel }, memberAccessors] of accessors) {
+            const readout = view.getDataReadout();
+            if (!readout) continue;
 
-            const sensitive = member.view.getDomainSensitiveScaleChannels();
-            for (const accessor of accessors.get(member)) {
-                const channel =
+            // Request every contributing channel, even on a shared subscription.
+            if (prepare && !view.mark.getDomainBinding?.(channel))
+                prepare(readout, type, memberAccessors);
+            if (subscribedReadouts.has(readout)) continue;
+
+            const sensitive = view.getDomainSensitiveScaleChannels();
+            for (const accessor of memberAccessors) {
+                const primary =
                     /** @type {import("../spec/channel.js").ChannelWithScale} */ (
                         getPrimaryChannel(accessor.scaleChannel)
                     );
-                if (!explicit && sensitive.has(channel)) continue;
+                if (!explicit && sensitive.has(primary)) continue;
 
                 disposers.push(readout.subscribeDomainChanges(dataChanged));
                 subscribedReadouts.add(readout);

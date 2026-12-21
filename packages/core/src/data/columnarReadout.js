@@ -4,8 +4,8 @@ import createDomain from "../utils/domainArray.js";
 import { annotateSpecError } from "../utils/specError.js";
 import {
     fieldDomain,
+    findFieldDomain,
     preparedDomains,
-    sameDomain,
     scanFieldDomain,
 } from "./fieldDomain.js";
 import { bindColumnarAccessor, bindRecord } from "./columnar/accessors.js";
@@ -278,24 +278,16 @@ export default class ColumnarReadout {
         if (!this.completed) return createDomain(type);
 
         const request = fieldDomain(type, accessor);
-        if (!request) {
-            const domain = createDomain(type);
-            for (const row of this.getData()) domain.extend(accessor(row));
-            return domain;
-        }
+        if (!request)
+            return createDomain(type).extendAllWithAccessor(
+                this.getData(),
+                accessor
+            );
 
         const table = this.snapshot.facets;
-        const summary = preparedDomains
-            .get(table)
-            ?.find((s) => sameDomain(s, request));
-        if (summary) {
-            const domain = createDomain(type);
-            if (type === "nominal" || type === "ordinal")
-                return domain.extendAll(summary.values);
-            // Preserve raw extrema, including coerced NaN.
-            domain.push(...summary.values);
-            return domain;
-        }
+        const summary = findFieldDomain(preparedDomains.get(table), request);
+        if (summary) return createDomain(type, summary.values);
+
         try {
             return scanFieldDomain(table, request);
         } catch (error) {

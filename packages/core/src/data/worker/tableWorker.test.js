@@ -93,16 +93,16 @@ async function setup(spec) {
     };
 }
 
-test("shared scales use one worker extent per changed output, even for paired channels", async () => {
+test("shared scales request each distinct field once per changed output", async () => {
     // The test worker runs in this realm. Its scans and any repeated host
     // scans are both visible here, including during initial scale binding.
     const scan = vi.spyOn(fieldDomains, "scanFieldDomain");
     onTestFinished(() => scan.mockRestore());
-    const { view, reply, sent } = await setup({
+    const { view, reply } = await setup({
         execution: "worker",
-        data: { values: [{ lane: 2 }, { lane: 4 }, { lane: 8 }] },
+        data: { values: [2, 4, 8].map((lane) => ({ lane, end: lane + 1 })) },
         params: [{ name: "limit", value: 4 }],
-        transform: [{ type: "project", fields: ["lane"] }],
+        transform: [{ type: "project", fields: ["lane", "end"] }],
         encoding: {
             y: { field: "lane", type: "index" },
             y2: { field: "lane" },
@@ -114,12 +114,11 @@ test("shared scales use one worker extent per changed output, even for paired ch
         },
         layer: [
             {
-                name: "low",
                 transform: [{ type: "filter", expr: "datum.lane <= limit" }],
                 mark: "rect",
             },
             {
-                name: "fixed",
+                encoding: { y2: { field: "end" } },
                 transform: [{ type: "filter", expr: "datum.lane === 2" }],
                 mark: "rect",
             },
@@ -136,24 +135,25 @@ test("shared scales use one worker extent per changed output, even for paired ch
     });
     const scale = getRequiredScaleResolution(view, "y");
     const scans = () =>
-        scan.mock.calls.filter(([, field]) => field.field === "lane");
+        scan.mock.calls
+            .map(([, request]) => request.field)
+            .filter((field) => field !== "local");
     expect(scale.getDomain()).toEqual([1, 5]);
-    expect(scans()).toHaveLength(2);
-    expect(sent[0].recipe.domains.flat()).toHaveLength(2);
+    expect(scans().sort()).toEqual(["end", "lane", "lane"]);
 
     view.paramRuntime.setValue("limit", 8);
     view.paramRuntime.flushNow();
     expect(Array.from(scale.getDataDomain())).toEqual([1, 4]);
     reply();
     expect(Array.from(scale.getDataDomain())).toEqual([1, 8]);
-    expect(scans()).toHaveLength(3);
+    expect(scans()).toHaveLength(4);
 
     // Empty is an accepted contribution, not a miss or the previous extent.
     view.paramRuntime.setValue("limit", 0);
     view.paramRuntime.flushNow();
     reply();
-    expect(Array.from(scale.getDataDomain())).toEqual([1, 2]);
-    expect(scans()).toHaveLength(4);
+    expect(Array.from(scale.getDataDomain())).toEqual([1, 3]);
+    expect(scans()).toHaveLength(5);
 });
 
 test("a brush updates both histogram collectors before either observer runs", async () => {

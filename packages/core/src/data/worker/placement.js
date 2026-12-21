@@ -3,7 +3,7 @@ import { annotateSpecError } from "../../utils/specError.js";
 import IntervalUrlSource from "../sources/lazy/intervalUrlSource.js";
 import { createRegion } from "../columnar/deferredRegion.js";
 import UrlSource from "../sources/urlSource.js";
-import { fieldDomain, sameDomain } from "../fieldDomain.js";
+import { fieldDomain, findFieldDomain } from "../fieldDomain.js";
 import { createTableClient } from "./tableClient.js";
 
 /** @typedef {import("../../view/view.js").default} View */
@@ -285,10 +285,7 @@ export class WorkerBindings {
             if (!fields) return;
             for (const accessor of accessors) {
                 const request = fieldDomain(type, accessor);
-                if (
-                    request &&
-                    !fields.some((field) => sameDomain(field, request))
-                )
+                if (request && !findFieldDomain(fields, request))
                     fields.push(request);
             }
         };

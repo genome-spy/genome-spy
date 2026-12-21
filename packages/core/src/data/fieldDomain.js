@@ -29,18 +29,20 @@ export function fieldDomain(type, accessor) {
     const channel = accessor.channelDef;
     if (accessor.constant || !isFieldDef(channel)) return;
     const path = fieldPath(channel.field);
-    if (path.length === 1)
-        return {
-            field: path[0],
-            type,
-            finite:
-                ("type" in channel ? channel.type : type) === "quantitative",
-        };
+    if (path.length !== 1) return;
+    const finite = ("type" in channel ? channel.type : type) === "quantitative";
+    return { field: path[0], type, finite };
 }
 
-/** @param {FieldDomain} a @param {FieldDomain} b */
-export function sameDomain(a, b) {
-    return a.field === b.field && a.type === b.type && a.finite === b.finite;
+/**
+ * @template {FieldDomain} T
+ * @param {T[] | undefined} fields
+ * @param {FieldDomain} request
+ */
+export function findFieldDomain(fields, { field, type, finite }) {
+    return fields?.find(
+        (d) => d.field === field && d.type === type && d.finite === finite
+    );
 }
 
 /**

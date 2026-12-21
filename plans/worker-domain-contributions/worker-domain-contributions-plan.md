@@ -116,11 +116,12 @@ They support moving the work but don't show faster loading.
       zero-step host dispatch.
 - [x] In [tableRunner](../../packages/core/src/data/worker/tableRunner.js),
       compute only for changed ready exports after ID grants and final sorting.
-      Scan each field independently on the packed table. Use `outputIndices[i]`
-      to select the request for a reply. Send plain values with that table. No
-      work for inactive, unchanged or pending outputs. A failed optional field
-      scan must preserve the existing host diagnostic when read, without failing
-      an unrelated output or a hidden consumer.
+      Use `outputIndices[i]` to pass the requested fields to the
+      [table packer](../../packages/core/src/data/worker/packTable.js), which
+      scans them independently on the packed table. Send plain values with that
+      table. No work for inactive, unchanged or pending outputs. A failed
+      optional field scan must preserve the existing host diagnostic when read,
+      without failing an unrelated output or a hidden consumer.
 - [x] Associate contributions with the exact returned table in
       [tableClient](../../packages/core/src/data/worker/tableClient.js). A weak
       key on the returned table, preserved as
@@ -164,9 +165,27 @@ Commit `98b54616a` added 77 net non-comment Core production lines.
       `npm -w @genome-spy/core run verify:bundle:minimal`. Update the dataflow
       guide and assess the existing worker changeset. No migration expected.
 
-The categorical stage adds 10 more net non-comment production lines in
-`packages/core/src` (JavaScript, excluding tests). The full branch adds 87
-against `5905c6a7e`.
+The categorical stage added 10 more net production lines, bringing the
+pre-review total to 87.
+
+### Implementation review
+
+- [x] Release detached readouts while siblings continue running. A Node GC probe
+      showed that the completion callback retained the temporary map through its
+      closure. Using weak keys let a removed readout be collected while the
+      worker callback remained active.
+- [x] Collect requests while binding subscriptions. Check distinct secondary
+      fields and shared fields, repeated and empty selections, nonfinite values
+      and missing-field diagnostics against concrete expectations.
+- [x] Use the common domain constructor for prepared values. Leave an index that
+      coerces to NaN on the host because reducing the pair again would lose its
+      extrema.
+- [x] Repeat the WebGPU zoom and quality change. Summaries, output states, row
+      counts and sampled picking IDs matched the pre-review run.
+
+Trimming removed 17 net production lines. The final change adds 70 against
+`5905c6a7e` in `packages/core/src` (JavaScript, excluding tests, comments and
+blank lines).
 
 ## Verification results
 

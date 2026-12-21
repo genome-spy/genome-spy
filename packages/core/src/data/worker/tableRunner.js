@@ -26,7 +26,6 @@ import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { buildRunner } from "./region.js";
 import { locatedFieldPath } from "../columnar/fields.js";
 import { createTablePacker } from "./packTable.js";
-import { scanFieldDomain } from "../fieldDomain.js";
 import { packSelection } from "./selection.js";
 
 /** @typedef {{slot:number, count:number, operator:ReturnType<typeof createIdentifier>}} BlockRequest */
@@ -214,9 +213,7 @@ export function createTableProcessor() {
             return { outcome: { selections }, transfer };
         }
 
-        const { pack, transfer } = createTablePacker();
-        /** @type {Map<Table, import("../fieldDomain.js").Summary[]>} */
-        const domains = new Map();
+        const { pack, transfer, domains } = createTablePacker();
 
         /** @type {import("../columnar/deferredWork.js").ExportResult[]} */
         const results = exports.map((result, i) => {
@@ -226,23 +223,7 @@ export function createTableProcessor() {
             if (request.accepted[slot] === workerRevision)
                 return { status: "unchanged", workerRevision };
 
-            const packed = pack(table);
-            const summaries = [];
-            for (const field of fields?.[slot] ?? []) {
-                try {
-                    // Match the byte-code dictionary limit across the entire export.
-                    const domain = scanFieldDomain(packed, field, 256);
-                    if (domain)
-                        summaries.push({
-                            ...field,
-                            values: Array.from(domain),
-                        });
-                } catch {
-                    // Let the host attach the accessor diagnostic if this
-                    // field is actually read. Other outputs remain usable.
-                }
-            }
-            if (summaries.length) domains.set(packed, summaries);
+            const packed = pack(table, fields?.[slot]);
             return { status: "ready", table: packed, workerRevision };
         });
         return { outcome: results, transfer, domains };
