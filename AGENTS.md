@@ -167,6 +167,11 @@ Common checks from the repository root:
   or comments, use [write-clear-pr-text](.agents/skills/write-clear-pr-text/SKILL.md).
   This includes inline review replies and recording comments. Check the final
   wording before posting; do not publish a draft first and simplify it afterward.
+- When preparing a [first-time contributor's PR](CONTRIBUTING.md#first-time-contributors),
+  ask what brought them to GenomeSpy and why they chose this change unless
+  they have already told you. Include their answer in a sentence or two at the
+  end of the PR description, before any agent attribution footer. Never invent
+  personal motivation or infer it from the issue, code, or repository.
 - For agent-authored or materially rewritten GitHub issue or PR bodies, reviews,
   and comments, append
   `_Posted by <agent name> (AI agent) at the user's request._`, replacing
