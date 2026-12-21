@@ -10,19 +10,39 @@ import IdentifierAllocator, {
 } from "../kernels/identifierAllocator.js";
 
 /**
- * @param {import("../kernels/identifierAllocator.js").IdentifierPool} pool
+ * @param {import("../kernels/identifierAllocator.js").IdentifierPool | undefined} pool
  * @param {boolean} [preserveExisting] The bound ancestry contains an authored identifier.
- * @returns {import("../graph.js").Operator}
  */
 export function createIdentifier(pool, preserveExisting = false) {
     const allocator = new IdentifierAllocator(pool);
+
+    /** @param {import("../block.js").Block} block */
+    function inherited(block) {
+        return preserveExisting && getColumn(block, UNIQUE_ID_KEY);
+    }
+
     return {
         name: "identifier",
+
+        /** @param {import("../block.js").Table} table */
+        missingBlocks(table) {
+            let rows = 0;
+            for (const facet of table)
+                for (const block of facet.blocks)
+                    if (!inherited(block)) rows += rowCount(block);
+            return allocator.missingBlocks(rows);
+        },
+
+        /** @param {number} first @param {number} count */
+        grant(first, count) {
+            allocator.grant(first, count);
+        },
+
+        /** @param {import("../block.js").Table} table */
         run(table) {
             allocator.reset();
             return mapBlocks(table, (input) => {
-                if (preserveExisting && getColumn(input, UNIQUE_ID_KEY))
-                    return input;
+                if (inherited(input)) return input;
                 const block = separateRepeatedRows(input);
                 const ids = new Uint32Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {

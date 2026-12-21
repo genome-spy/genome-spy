@@ -188,6 +188,7 @@ export function bindColumnarOperator(
  * @param {Readonly<Record<string, string>>} facetBindings
  * @param {import("./columnar/fields.js").LocateField} locate
  * @param {(field: string) => number | undefined} [dictionaryHint]
+ * @returns {import("./columnar/graph.js").Operator}
  */
 function createOperator(
     spec,

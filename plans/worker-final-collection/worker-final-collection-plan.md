@@ -66,19 +66,19 @@ should share one exchange, dependent ones may require another.
 
 ### 1. Reserve whole ranges and share the identifier logic
 
-- [ ] Extend the
+- [x] Extend the
       [allocator](../../packages/core/src/data/columnar/kernels/identifierAllocator.js)
       with atomic contiguous range reservation, retaining the 10,000-ID block
       size, zero miss, unsigned sentinel and existing local replay. A rejected
       request must leave space for a smaller one. Keep one block list per
       producer.
-- [ ] Make
+- [x] Make
       [identifier assignment](../../packages/core/src/data/columnar/transforms/identifier.js)
       usable with supplied ranges and share the inherited-column test between
       demand and execution. Keep local assignment synchronous without extra
       per-row work. Verify boundaries, interleaved producers, partial
       inheritance, repeated selections, sparse storage, exhaustion and replay.
-- [ ] Internal only. Tentative commit
+- [x] Internal only. Tentative commit
       `refactor(core): reserve record ID blocks in ranges`.
 
 ### 2. Batch grants inside one table job
