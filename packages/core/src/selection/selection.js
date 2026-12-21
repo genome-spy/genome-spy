@@ -7,7 +7,7 @@ import {
 } from "../encoder/encoder.js";
 import { validateParameterName } from "../paramRuntime/parameterName.js";
 import { field } from "../utils/field.js";
-import { asEventConfig } from "../utils/interactionConfig.js";
+import { asEventConfig } from "../utils/asEventConfig.js";
 import {
     getSelectionPredicateTreeParams,
     normalizeSelectionPredicateTree,

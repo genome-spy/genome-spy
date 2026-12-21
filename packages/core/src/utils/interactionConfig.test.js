@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
+import { asEventConfig } from "./asEventConfig.js";
 import {
-    asEventConfig,
     createEventPredicate,
     validateEventType,
 } from "./interactionConfig.js";
