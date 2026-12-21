@@ -273,9 +273,9 @@ export class WorkerBindings {
         }
 
         // Only direct exports in this initialization batch can add requests.
-        // Scale binding fills the slot arrays before the first dispatch.
-        /** @type {Map<import("../dataReadout.js").DataReadout, FieldDomain[]>} */
-        const byReadout = new Map();
+        // The completion callback can retain this scope after a child detaches.
+        /** @type {WeakMap<import("../dataReadout.js").DataReadout, FieldDomain[]>} */
+        const byReadout = new WeakMap();
         for (const { relation, readout } of bound) {
             if (readout && outputs.has(relation))
                 byReadout.set(readout, outputs.get(relation));
