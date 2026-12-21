@@ -230,8 +230,13 @@ export function createTableProcessor() {
             const summaries = [];
             for (const field of fields?.[slot] ?? []) {
                 try {
-                    const values = Array.from(scanFieldDomain(packed, field));
-                    summaries.push({ ...field, values });
+                    // Match the byte-code dictionary limit across the entire export.
+                    const domain = scanFieldDomain(packed, field, 256);
+                    if (domain)
+                        summaries.push({
+                            ...field,
+                            values: Array.from(domain),
+                        });
                 } catch {
                     // Let the host attach the accessor diagnostic if this
                     // field is actually read. Other outputs remain usable.

@@ -289,8 +289,10 @@ export default class ColumnarReadout {
             .get(table)
             ?.find((s) => sameDomain(s, request));
         if (summary) {
-            // Already reduced. Preserve raw extrema, including coerced NaN.
             const domain = createDomain(type);
+            if (type === "nominal" || type === "ordinal")
+                return domain.extendAll(summary.values);
+            // Preserve raw extrema, including coerced NaN.
             domain.push(...summary.values);
             return domain;
         }

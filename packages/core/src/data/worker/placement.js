@@ -282,7 +282,7 @@ export class WorkerBindings {
         }
         return (readout, type, accessors) => {
             const fields = byReadout.get(readout);
-            if (!fields || type === "nominal" || type === "ordinal") return;
+            if (!fields) return;
             for (const accessor of accessors) {
                 const request = fieldDomain(type, accessor);
                 if (

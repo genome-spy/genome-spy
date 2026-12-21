@@ -132,6 +132,64 @@ test("worker collects sorted locus marks within facets across input files", asyn
     expect(Array.from(filtered.getFacetRows(["B"]))).toHaveLength(2);
 });
 
+test("worker domains follow facet and file order and leave large unions local", async () => {
+    // Each file can use byte codes for both columns. Only the sample
+    // vocabulary still fits when the dictionaries are combined.
+    vi.stubGlobal("fetch", async (/** @type {string} */ url) => {
+        const first = url.endsWith("a.json");
+        const samples = first ? ["b", "z"] : ["a", "b"];
+        return Response.json(
+            Array.from({ length: 4096 }, (_, i) => ({
+                group: i % 2 ? "B" : "A",
+                sample: samples[i % 2],
+                id: "s" + ((i % 150) + (first ? 0 : 150)),
+            }))
+        );
+    });
+    const { view, replies } = await launch({
+        execution: "worker",
+        data: { url: ["a.json", "b.json"] },
+        params: [{ name: "exclude", value: "" }],
+        transform: [
+            {
+                type: "filter",
+                expr: "exclude !== 'all' && datum.sample !== exclude",
+            },
+        ],
+        facet: { field: "group" },
+        spec: {
+            name: "samples",
+            mark: "point",
+            encoding: {
+                x: { field: "id", type: "nominal", axis: null },
+                color: { field: "sample", type: "nominal" },
+            },
+        },
+    });
+    const samples = view.getDescendants().find((v) => v.name === "samples");
+    const color = getRequiredScaleResolution(samples, "color");
+    const labels = () => Array.from(color.getDataDomain());
+    expect(labels()).toEqual(["b", "a", "z"]);
+    expect(
+        getRequiredScaleResolution(samples, "x").getDataDomain()
+    ).toHaveLength(300);
+    const reply = replies.find((r) => r.domains);
+    expect(Array.from(reply.domains.values()).flat()).toMatchObject([
+        { field: "sample", values: ["b", "a", "z"] },
+    ]);
+
+    view.paramRuntime.setValue("exclude", "b");
+    // After filtering, B is now the first facet encountered in the first file.
+    await vi.waitFor(() => expect(labels()).toEqual(["z", "a"]));
+    expect(Array.from(samples.getDataReadout().getFacetIds())).toEqual([
+        ["B"],
+        ["A"],
+    ]);
+
+    view.paramRuntime.setValue("exclude", "all");
+    await vi.waitFor(() => expect(labels()).toEqual([]));
+});
+
 test("a replacement can supersede a resident input while an ID grant is pending", async () => {
     /** @type {(() => void)[]} */
     const held = [];

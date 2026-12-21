@@ -43,20 +43,30 @@ export function sameDomain(a, b) {
     return a.field === b.field && a.type === b.type && a.finite === b.finite;
 }
 
-/** @param {Table} table @param {FieldDomain} request */
-export function scanFieldDomain(table, { field, type, finite }) {
+/**
+ * @param {Table} table
+ * @param {FieldDomain} request
+ * @param {number} [maxLevels] For transport, require small dictionaries throughout.
+ */
+export function scanFieldDomain(table, { field, type, finite }, maxLevels) {
     const domain = createDomain(type);
     const path = [field];
-    const categorical = !finite && (type === "nominal" || type === "ordinal");
+    const categorical = type === "nominal" || type === "ordinal";
     for (const { blocks } of table) {
         for (const block of blocks) {
             const length = rowCount(block);
             if (!length) continue;
-            const column = categorical && getDictionaryColumn(block, field);
+
+            const column =
+                categorical && !finite && getDictionaryColumn(block, field);
             if (column) {
+                if (maxLevels && column.dictionary.length > maxLevels) return;
                 domain.extendAll(usedDictionaryValues(column, block.selection));
+                if (maxLevels && domain.length > maxLevels) return;
                 continue;
             }
+            if (categorical && maxLevels) return;
+
             const read = bindField(block, path);
             for (let i = 0; i < length; i++) {
                 const value = read(physicalIndex(block, i));

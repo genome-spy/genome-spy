@@ -140,32 +140,76 @@ They support moving the work but don't show faster loading.
       outputs, failure recovery and disposal. Confirm zero host row scans for
       requested fields on accepted publications, including the first one.
 
-Tentative commit `perf(core): return numeric field domains with worker tables`.
+Commit `98b54616a` added 77 net non-comment Core production lines.
 
 ### 3. Cover categorical scales and verify the cost
 
-- [ ] Preserve first use in final logical order across facets, files, repeated
+- [x] Preserve first use in final logical order across facets, files, repeated
       selections and dictionaries with different codes. Return labels. The host
       still assigns category indices and merges worker and local branches.
       Compare filtered and empty publications and a second faceted example.
-- [ ] Measure a low-cardinality field and a high-cardinality field. If sending
+- [x] Measure a low-cardinality field and a high-cardinality field. If sending
       labels duplicates a large column, keep that case local. Start with
       dictionaries of at most 256 levels, also bounding the union across blocks.
       Skip the whole field if any nonempty block is ineligible. Record any
       deferred cases explicitly against #900.
-- [ ] Repeat the zoom, pan back and change minimum base quality. Compare matched
+- [x] Repeat the zoom, pan back and change minimum base quality. Compare matched
       windows and output slots for host scan time, worker time, message bytes,
       peak memory and time to the first correct detail frame. Confirm unchanged
       outputs send no summaries. Check shared scales and picking on WebGPU,
       Canvas and WebGL, plus SVG export. Stop if reduced host work comes at a
       material latency or memory cost. Report net non-comment Core lines by
       stage.
-- [ ] Run focused Vitest, Core type checks, lint, `npm run check:dataflow` and
+- [x] Run focused Vitest, Core type checks, lint, `npm run check:dataflow` and
       `npm -w @genome-spy/core run verify:bundle:minimal`. Update the dataflow
       guide and assess the existing worker changeset. No migration expected.
 
-Tentative commit
-`perf(core): preserve category order in worker domain summaries`.
+The categorical stage adds 10 more net non-comment production lines in
+`packages/core/src` (JavaScript, excluding tests). The full branch adds 87
+against `5905c6a7e`.
+
+## Verification results
+
+On 128,132 strings, adding four dictionary labels to a packed table increased
+Node's V8 serialization by 87 bytes. Adding every distinct string would have
+added 1,298,409 bytes to a 1,298,415-byte table. For #900, ordinary categorical
+columns, oversized dictionaries and unions above 256 labels remain local. A
+two-file example confirmed that filtering can change the first facet, and that
+both the worker labels and the shared scale follow that change.
+
+Repeat the Chrome WebGPU zoom procedure above, then raise minimum base quality
+from 0 to 15. Compare the same build with field requests omitted from the first
+worker message and with requests enabled. Both runs had identical row counts and
+output states in every message and identical sampled picking IDs. All 336
+flat-field reads on worker-backed marks hit summaries, including the first load.
+The quality change kept nine unchanged outputs and sent summaries on three
+changed tables. No unchanged output sent a summary.
+
+| Time across three zooms                | Intermediate | Replacement |
+| -------------------------------------- | -----------: | ----------: |
+| Host field reads, requests omitted     |   7.6–8.7 ms |  1.4–1.8 ms |
+| Host field reads, requests enabled     |       0.1 ms |    0–0.1 ms |
+| Worker scans, requests enabled         |   3.6–4.5 ms |  1.1–1.3 ms |
+| First message access, requests enabled | 38.6–39.6 ms |  7.2–7.3 ms |
+| Summary lists, JSON size estimate      |    403 bytes |   889 bytes |
+
+Warm zooms reached the detail frame in 1,013–1,047 ms without requests and
+1,027–1,029 ms with requests. First zooms took 2,223 and 1,868 ms respectively,
+including network time. The highest JS heap samples on message arrival were 301
+and 300 MB. These samples exclude GPU memory and cannot establish total peak
+memory. Summary sizes exclude the structured clone envelope. Message decoding
+remains the largest measured cost on the main thread.
+
+WebGPU, WebGL and Canvas passed the pileup smoke check, with 27 overview and 33
+detail ID lookups per zoom. SVG exports contained 288 vector shapes before the
+quality change and 181 afterwards. A temporary variant of the facet test used a
+worker-computed index domain for rendering, picking, replacement and SVG on all
+three renderers. All probes were removed.
+
+The Core, App and dataflow suites passed (5,689 tests), as did the five standard
+facet browser tests, workspace TypeScript, lint, dataflow dependency checks,
+minimal bundle verification and changeset checks. The existing worker changeset
+covers the change in the planned minor release. No migration is required.
 
 ## Following worker milestones in #900
 
