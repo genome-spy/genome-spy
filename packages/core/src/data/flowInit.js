@@ -63,8 +63,9 @@ export async function readDataSourceRows(source) {
 /**
  * Initialize Core consumers after all view data endpoints have been bound.
  * @param {import("../view/view.js").default[]} viewsToInitialize
+ * @param {import("../scales/domainInputs.js").RequestDomains} [requestDomains]
  */
-export function initializeBoundViews(viewsToInitialize) {
+export function initializeBoundViews(viewsToInitialize, requestDomains) {
     /** @type {UnitView[]} */
     const unitViews = viewsToInitialize.filter(
         (view) => view instanceof UnitView
@@ -109,7 +110,8 @@ export function initializeBoundViews(viewsToInitialize) {
                 )
         )
     );
-    for (const resolution of resolutions) resolution.bindDomainInputs();
+    for (const resolution of resolutions)
+        resolution.bindDomainInputs(undefined, requestDomains);
 
     for (const unit of unitViews) bindNavigation(unit);
     return unitViews;

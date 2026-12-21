@@ -6,6 +6,8 @@ import { packRows } from "./columnar/fromRows.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { toRegularArray } from "../utils/domainArray.js";
+import { createTablePacker } from "./worker/packTable.js";
+import { fieldDomain, preparedDomains } from "./fieldDomain.js";
 import { createAccessor } from "../encoder/accessor.js";
 
 /** @param {ColumnarReadout} readout @param {Record<string, unknown>[]} rows @param {number} [revision] */
@@ -53,6 +55,59 @@ test("preserves distinct facets even when JSON representations match", () => {
             Array.from(readout.getFacetRows([label]), (row) => row.id)
         )
     ).toEqual([[0], [1, 7], [2], [3], [4], [5, 8], [6]]);
+});
+
+test("worker extrema respect selections and leave missing-field diagnostics to the accessor", () => {
+    const readout = new ColumnarReadout();
+    const columns = { score: ["bad", 3, Infinity, NaN, 8, 11] };
+    const runtime = {
+        createExpression: vi.fn(),
+        getSpecLocation: () => ({ origin: "test", path: ["field"] }),
+    };
+    // A secondary channel inherits the type of its scale.
+    const score = createAccessor("y2", { field: "score" }, runtime);
+    const missing = createAccessor("y", { field: "missing" }, runtime);
+    const request = fieldDomain("quantitative", score);
+    const fields = [
+        fieldDomain("quantitative", missing),
+        request,
+        fieldDomain("index", score),
+    ];
+    const cases = [
+        { rows: [0, 1, 2, 3, 4], expected: [3, 8] },
+        { rows: [5, 5], expected: [11, 11] },
+        { rows: [], expected: [] },
+    ];
+    for (const [revision, { rows, expected }] of cases.entries()) {
+        const block = {
+            columns,
+            length: columns.score.length,
+            selection: Uint32Array.from(rows),
+        };
+        const { pack, domains } = createTablePacker();
+        const table = pack([{ key: null, blocks: [block] }], fields);
+        const summaries = domains.get(table);
+        expect(summaries).toContainEqual({ ...request, values: expected });
+
+        preparedDomains.set(table, summaries);
+        readout.install({
+            status: "ready",
+            snapshot: snapshot(table, revision),
+        });
+        const extent = () => readout.getDomain("quantitative", score);
+        extent().extend(99);
+        expect(Array.from(extent())).toEqual(expected);
+        if (revision === 0) {
+            // The first value cannot be coerced to an index.
+            const raw = readout.getDomain("index", score);
+            expect(Array.from(raw)).toEqual([NaN, NaN]);
+            expect(() => readout.getDomain("quantitative", missing)).toThrow(
+                expect.objectContaining({
+                    specLocation: runtime.getSpecLocation(),
+                })
+            );
+        }
+    }
 });
 
 test("discovers used dictionary labels in logical first-use order", () => {

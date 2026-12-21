@@ -171,6 +171,21 @@ sorting, in that order. The worker retains the sorted snapshot. The host
 installs the returned table in its usual readout for rendering, domains, picking
 and export. Guides and encoding rewrites stay local.
 
+During initial scale binding, `domainInputs.js` identifies flat fields that can
+contribute to a data domain or zoom extent. Placement combines equivalent
+requests for each direct output in the worker's first recipe. For each changed
+table the worker uses the same [field reader](../../src/data/fieldDomain.js)
+as `ColumnarReadout` to compute numeric extrema or labels in logical row order.
+For categorical fields, every nonempty block must use a dictionary with at most
+256 levels and the combined domain must fit the same limit.
+
+The host associates summaries with the returned table by identity. Keeping the
+accepted table also keeps its summaries. A local transform that changes the
+rows gets a different table. Unplanned fields, unsupported representations and
+failed scans use the normal readout path, preserving field diagnostics. The
+host still merges contributions, expands index bounds and owns scale state.
+Viewport queries and custom mark domains stay local.
+
 A lone filter on a host input still returns selection indices. Source-only URL
 and tile regions can have a host-owned input, so they also keep generated work
 local. A later view can run its generated operations locally on a previously

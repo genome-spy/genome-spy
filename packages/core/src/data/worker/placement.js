@@ -3,12 +3,14 @@ import { annotateSpecError } from "../../utils/specError.js";
 import IntervalUrlSource from "../sources/lazy/intervalUrlSource.js";
 import { createRegion } from "../columnar/deferredRegion.js";
 import UrlSource from "../sources/urlSource.js";
+import { fieldDomain, findFieldDomain } from "../fieldDomain.js";
 import { createTableClient } from "./tableClient.js";
 
 /** @typedef {import("../../view/view.js").default} View */
 /** @typedef {import("../columnarViewBinding.js").BoundView} BoundView */
 /** @typedef {import("../columnar/graph.js").Graph} Graph */
 /** @typedef {import("./region.js").Spec} Spec */
+/** @typedef {import("../fieldDomain.js").FieldDomain} FieldDomain */
 /** @typedef {import("../sources/dataSource.js").default & {windowReader:import("./readerRunner.js").Reader, useLocalReader?:boolean}} DataSourceWithReader */
 /** @typedef {DataSourceWithReader | UrlSource | import("../sources/sequenceSource.js").default} ReaderSource */
 
@@ -198,11 +200,14 @@ export class WorkerBindings {
      * @param {BoundView[]} bound
      * @param {import("./region.js").Origins} origins
      * @param {import("../columnar/index.js").IdentifierPool} identifierPool
+     * @returns {import("../../scales/domainInputs.js").RequestDomains}
      */
     place(context, bound, origins, identifierPool) {
         const { graph } = this;
         const { dataflowWorkerFactory: workerFactory, reportError } = context;
         const regions = collectRegions(graph, bound, origins);
+        /** @type {Map<symbol, FieldDomain[]>} */
+        const outputs = new Map();
         for (const [owner, region] of regions) {
             try {
                 if (!workerFactory)
@@ -215,7 +220,17 @@ export class WorkerBindings {
                     ((error) => {
                         throw error;
                     });
+                const domains = plan.outputs.map((slot) => {
+                    const handle = slot
+                        ? plan.steps[slot - 1].handle
+                        : region.sourceHandle;
+                    /** @type {FieldDomain[]} */
+                    const fields = [];
+                    outputs.set(handle, fields);
+                    return fields;
+                });
                 const dispatch = createTableClient(plan, origins, {
+                    domains,
                     source: region.source,
                     identifierPool,
                     complete: (reply) => this.complete(plan.output, reply),
@@ -256,6 +271,24 @@ export class WorkerBindings {
                 );
             }
         }
+
+        // Only direct exports in this initialization batch can add requests.
+        // The completion callback can retain this scope after a child detaches.
+        /** @type {WeakMap<import("../dataReadout.js").DataReadout, FieldDomain[]>} */
+        const byReadout = new WeakMap();
+        for (const { relation, readout } of bound) {
+            if (readout && outputs.has(relation))
+                byReadout.set(readout, outputs.get(relation));
+        }
+        return (readout, type, accessors) => {
+            const fields = byReadout.get(readout);
+            if (!fields) return;
+            for (const accessor of accessors) {
+                const request = fieldDomain(type, accessor);
+                if (request && !findFieldDomain(fields, request))
+                    fields.push(request);
+            }
+        };
     }
 
     /** @param {Iterable<symbol>} handles */

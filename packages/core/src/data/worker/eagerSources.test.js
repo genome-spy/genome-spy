@@ -1,5 +1,6 @@
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { getSpecErrorLocation } from "../../utils/specError.js";
+import { getRequiredScaleResolution } from "../../scales/scaleResolutionTestUtils.js";
 import { formats } from "vega-loader";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
@@ -131,6 +132,64 @@ test("worker collects sorted locus marks within facets across input files", asyn
     expect(Array.from(filtered.getFacetRows(["B"]))).toHaveLength(2);
 });
 
+test("worker domains follow facet and file order and leave large unions local", async () => {
+    // Each file can use byte codes for both columns. Only the sample
+    // vocabulary still fits when the dictionaries are combined.
+    vi.stubGlobal("fetch", async (/** @type {string} */ url) => {
+        const first = url.endsWith("a.json");
+        const samples = first ? ["b", "z"] : ["a", "b"];
+        return Response.json(
+            Array.from({ length: 4096 }, (_, i) => ({
+                group: i % 2 ? "B" : "A",
+                sample: samples[i % 2],
+                id: "s" + ((i % 150) + (first ? 0 : 150)),
+            }))
+        );
+    });
+    const { view, replies } = await launch({
+        execution: "worker",
+        data: { url: ["a.json", "b.json"] },
+        params: [{ name: "exclude", value: "" }],
+        transform: [
+            {
+                type: "filter",
+                expr: "exclude !== 'all' && datum.sample !== exclude",
+            },
+        ],
+        facet: { field: "group" },
+        spec: {
+            name: "samples",
+            mark: "point",
+            encoding: {
+                x: { field: "id", type: "nominal", axis: null },
+                color: { field: "sample", type: "nominal" },
+            },
+        },
+    });
+    const samples = view.getDescendants().find((v) => v.name === "samples");
+    const color = getRequiredScaleResolution(samples, "color");
+    const labels = () => Array.from(color.getDataDomain());
+    expect(labels()).toEqual(["b", "a", "z"]);
+    expect(
+        getRequiredScaleResolution(samples, "x").getDataDomain()
+    ).toHaveLength(300);
+    const reply = replies.find((r) => r.domains);
+    expect(Array.from(reply.domains.values()).flat()).toMatchObject([
+        { field: "sample", values: ["b", "a", "z"] },
+    ]);
+
+    view.paramRuntime.setValue("exclude", "b");
+    // After filtering, B is now the first facet encountered in the first file.
+    await vi.waitFor(() => expect(labels()).toEqual(["z", "a"]));
+    expect(Array.from(samples.getDataReadout().getFacetIds())).toEqual([
+        ["B"],
+        ["A"],
+    ]);
+
+    view.paramRuntime.setValue("exclude", "all");
+    await vi.waitFor(() => expect(labels()).toEqual([]));
+});
+
 test("a replacement can supersede a resident input while an ID grant is pending", async () => {
     /** @type {(() => void)[]} */
     const held = [];
@@ -144,11 +203,13 @@ test("a replacement can supersede a resident input while an ID grant is pending"
             data: { sequence: { start: 0, stop: { expr: "n" } } },
             params: [{ name: "n", value: 1 }],
             mark: "point",
+            encoding: { y: { field: "data", type: "index" } },
         },
         { contextOptions: { dataflowWorkerFactory: worker.factory } }
     );
     const readout = view.getDataReadout();
-    const observed = vi.fn(() => readout.getItemCount());
+    const scale = getRequiredScaleResolution(view, "y");
+    const observed = vi.fn(() => Array.from(scale.getDataDomain()));
     readout.observe(observed);
 
     view.paramRuntime.setValue("n", 20001);
@@ -157,9 +218,11 @@ test("a replacement can supersede a resident input while an ID grant is pending"
     await vi.waitFor(() =>
         expect(worker.sent.filter((m) => m.type === "accept")).toHaveLength(3)
     );
+    // A replacement source invalidates the collector until a current reply arrives.
+    expect(scale.getDataDomain()).toHaveLength(0);
     held.shift()();
     await vi.waitFor(() => expect(readout.getItemCount()).toBe(2));
-    expect(observed.mock.results.map((r) => r.value)).toEqual([2]);
+    expect(observed.mock.results.map((r) => r.value)).toEqual([[0, 1]]);
 
     view.paramRuntime.setValue("n", 50001);
     await vi.waitFor(() => expect(held).toHaveLength(1));
