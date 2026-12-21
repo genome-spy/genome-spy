@@ -170,10 +170,4 @@ export default class ScaleGroupsSource extends DataSource {
     }
 }
 
-/** @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").ScaleGroupsData}
- */
-function isScaleGroupsSource(params) {
-    return params.type === "scaleGroups";
-}
-registerBuiltInLazyDataSource(isScaleGroupsSource, ScaleGroupsSource);
+registerBuiltInLazyDataSource("scaleGroups", ScaleGroupsSource);

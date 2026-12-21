@@ -2,6 +2,7 @@ import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { urlDescriptorKey } from "../urlDescriptor.js";
 import { createTabixReader, vcfFieldNames } from "./tabixWindow.js";
 import { isBuiltInReader } from "../../formats/builtInReader.js";
+import { windowReaderHandles } from "./windowReader.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
 /** @typedef {Extract<import("../../../spec/data.js").LazyDataParams, {type: "tabix" | "gff3" | "vcf"}>} TabixParams */
@@ -44,7 +45,7 @@ export default class TabixSource extends IntervalUrlSource {
                 urlDescriptorKey(descriptor) +
                 "\n" +
                 JSON.stringify(withoutExprRef(this.params.addChrPrefix)),
-            loadModules: async () => this.windowReader,
+            ...windowReaderHandles(this),
             createHandle: (descriptor, reader) => {
                 const prefix = withoutExprRef(this.params.addChrPrefix);
                 const input = {
@@ -58,7 +59,6 @@ export default class TabixSource extends IntervalUrlSource {
                 };
                 return reader.open(input);
             },
-            disposeHandle: ({ id }) => this.windowReader.close?.(id),
         });
     }
 

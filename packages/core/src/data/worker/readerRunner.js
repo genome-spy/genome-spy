@@ -45,7 +45,10 @@ async function loadReader(format) {
                 await import("../sources/lazy/bigWigWindow.js")
             ).createBigWigReader();
         default:
-            throw Error("Unknown worker reader: " + format);
+            // Adding a reader type requires a corresponding worker loader.
+            throw Error(
+                "Unknown worker reader: " + /** @satisfies {never} */ (format)
+            );
     }
 }
 

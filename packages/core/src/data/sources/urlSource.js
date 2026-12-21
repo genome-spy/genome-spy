@@ -181,7 +181,7 @@ export default class UrlSource extends DataSource {
                         sourceUrl: d.url,
                         url: resolveUrl(undefined, d.url),
                     }));
-                    const block = await this.workerLoad(
+                    const { block } = await this.workerLoad(
                         request,
                         signal,
                         report
@@ -202,7 +202,7 @@ export default class UrlSource extends DataSource {
                     if (!isCurrent()) return;
                     for (const batch of files) {
                         if ("block" in batch)
-                            this.acceptColumnBlock(batch.file, batch.block);
+                            this.publishBlock(batch.file, batch.block);
                         else this.publishFileRows(batch.file, batch.chunks);
                     }
                 }

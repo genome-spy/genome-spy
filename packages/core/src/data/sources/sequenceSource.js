@@ -2,7 +2,6 @@ import {
     activateExprRefProps,
     withoutExprRef,
 } from "../../paramRuntime/paramUtils.js";
-import { materializeRows } from "../columnar/block.js";
 import { sequenceBlock } from "./sequence.js";
 import DataSource from "./dataSource.js";
 
@@ -35,12 +34,10 @@ export default class SequenceSource extends DataSource {
             (disposer) => this.registerDisposer(disposer)
         );
 
-        if (!("start" in this.sequence)) {
+        if (!("start" in this.sequence))
             throw new Error("'start' is missing from sequence parameters!");
-        }
-        if (!("stop" in this.sequence)) {
+        if (!("stop" in this.sequence))
             throw new Error("'stop' is missing from sequence parameters!");
-        }
     }
 
     get label() {
@@ -59,11 +56,7 @@ export default class SequenceSource extends DataSource {
     loadSynchronously() {
         const block = sequenceBlock(this.#bounds());
         this.reset();
-        if (this.acceptColumnBlock) this.acceptColumnBlock(block.file, block);
-        else
-            this.publishFileRows(block.file, [
-                Array.from(materializeRows([block])),
-            ]);
+        this.publishBlock(block.file, block);
         this.complete();
     }
 
@@ -73,10 +66,10 @@ export default class SequenceSource extends DataSource {
         this.#controller = new AbortController();
         const { signal } = this.#controller;
         this.reset();
-        /** @type {import("./sourcePublication.js").ResidentBlock} */
-        let block;
+
+        let result;
         try {
-            block = await this.workerLoad(
+            result = await this.workerLoad(
                 { type: "sequence", sequence: this.#bounds() },
                 signal
             );
@@ -84,6 +77,7 @@ export default class SequenceSource extends DataSource {
             if (!signal.aborted) this.complete(false, error);
             return;
         }
-        if (!signal.aborted) this.completeWindow(undefined, block.accept());
+        if (!signal.aborted)
+            this.completeWindow(undefined, result.block.accept());
     }
 }

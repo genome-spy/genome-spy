@@ -7,12 +7,4 @@ export default class VcfSource extends TabixSource {
     }
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").VcfData}
- */
-function isVcfSource(params) {
-    return params?.type == "vcf";
-}
-
-registerBuiltInLazyDataSource(isVcfSource, VcfSource);
+registerBuiltInLazyDataSource("vcf", VcfSource);

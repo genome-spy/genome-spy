@@ -1,57 +1,60 @@
-/**
- * @template {import("../../../spec/data.js").LazyDataParams} P
- * @typedef {{
- *   guard: (params: import("../../../spec/data.js").LazyDataParams) => params is P,
- *   Source: new (params: any, view: import("../../../view/view.js").default) => import("../dataSource.js").default
- * }} LazySourceEntry
- */
+/** @typedef {import("../../../spec/data.js").LazyDataParams} LazyParams */
+/** @typedef {import("../../../view/view.js").default} View */
+/** @template P @typedef {new (params: P, view: View) => import("../dataSource.js").default} SourceConstructor */
+/** @template {LazyParams["type"]} T @typedef {SourceConstructor<Extract<LazyParams, {type:T}>>} BuiltInSource */
 
-/** @type {LazySourceEntry<any>[]} */
+/** @type {{guard: (params: LazyParams) => boolean, Source: SourceConstructor<any>}[]} */
 const customLazySources = [];
 
-/** @type {LazySourceEntry<any>[]} */
-const builtinLazySources = [];
+/** @type {Map<LazyParams["type"], SourceConstructor<any>>} */
+const builtinSources = new Map();
 
-/** @typedef {LazySourceEntry<any>["Source"]} SourceConstructor */
-
-/** @type {Map<import("../../../spec/data.js").LazyDataParams["type"], {
- *     load: () => Promise<{ default: SourceConstructor }>,
- *     Source?: SourceConstructor
- * }>} */
+/** @type {Map<LazyParams["type"], () => Promise<{default: SourceConstructor<any>}>>} */
 const builtinSourceLoaders = new Map();
 
 /**
- * @param {import("../../../spec/data.js").LazyDataParams["type"]} type
- * @param {() => Promise<{ default: SourceConstructor }>} load
+ * @template {LazyParams["type"]} T
+ * @param {T} type
+ * @param {BuiltInSource<T>} Source
  */
-export function registerBuiltInLazyDataSourceLoader(type, load) {
-    builtinSourceLoaders.set(type, { load });
+export function registerBuiltInLazyDataSource(type, Source) {
+    builtinSources.set(type, Source);
 }
 
-/** @param {import("../../../spec/data.js").LazyDataParams} params */
+/**
+ * @template {LazyParams["type"]} T
+ * @param {T} type
+ * @param {() => Promise<{default: BuiltInSource<T>}>} load
+ */
+export function registerBuiltInLazyDataSourceLoader(type, load) {
+    builtinSourceLoaders.set(type, load);
+}
+
+/** @param {LazyParams} params */
 export function prepareLazyDataSource(params) {
-    const entry = builtinSourceLoaders.get(params.type);
-    if (
-        entry &&
-        !entry.Source &&
-        !customLazySources.some(({ guard }) => guard(params))
-    ) {
-        return entry.load().then(({ default: Source }) => {
-            entry.Source = Source;
+    const { type } = params;
+    const load = builtinSourceLoaders.get(type);
+    if (load && !builtinSources.has(type) && !customSource(params)) {
+        return load().then(({ default: Source }) => {
+            builtinSources.set(type, Source);
         });
     }
+}
+
+/** @param {LazyParams} params */
+function customSource(params) {
+    return customLazySources.find(({ guard }) => guard(params))?.Source;
 }
 
 /**
  * Registers a lazy data source for a custom type.
  *
- * @template {import("../../../spec/data.js").LazyDataParams} P
- * @param {LazySourceEntry<P>["guard"]} guard
- * @param {LazySourceEntry<P>["Source"]} Source
+ * @template {LazyParams} P
+ * @param {(params: LazyParams) => params is P} guard
+ * @param {SourceConstructor<any>} Source
  * @returns {() => void}
  */
 export function registerLazyDataSource(guard, Source) {
-    /** @type {LazySourceEntry<any>} */
     const entry = { guard, Source };
     customLazySources.push(entry);
     return () => {
@@ -63,35 +66,14 @@ export function registerLazyDataSource(guard, Source) {
 }
 
 /**
- * Registers a built-in lazy data source.
- *
- * @template {import("../../../spec/data.js").LazyDataParams} P
- * @param {LazySourceEntry<P>["guard"]} guard
- * @param {LazySourceEntry<P>["Source"]} Source
- */
-export function registerBuiltInLazyDataSource(guard, Source) {
-    builtinLazySources.push({ guard, Source });
-}
-
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @param {import("../../../view/view.js").default} view
+ * @param {LazyParams} params
+ * @param {View} view
  */
 export function createLazyDataSource(params, view) {
-    for (const entry of customLazySources) {
-        if (entry.guard(params)) {
-            return new entry.Source(/** @type {any} */ (params), view);
-        }
-    }
-    for (const entry of builtinLazySources) {
-        if (entry.guard(params)) {
-            return new entry.Source(/** @type {any} */ (params), view);
-        }
-    }
-    const Source = builtinSourceLoaders.get(params.type)?.Source;
-    if (Source) return new Source(params, view);
-
-    throw new Error(
-        "Cannot figure out the data source type: " + JSON.stringify(params)
-    );
+    const Source = customSource(params) ?? builtinSources.get(params.type);
+    if (!Source)
+        throw new Error(
+            "Cannot figure out the data source type: " + JSON.stringify(params)
+        );
+    return new Source(params, view);
 }

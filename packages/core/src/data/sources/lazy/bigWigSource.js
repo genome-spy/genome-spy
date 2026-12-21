@@ -1,5 +1,6 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
+import { windowReaderHandles } from "./windowReader.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { createBigWigReader } from "./bigWigWindow.js";
 
@@ -35,11 +36,7 @@ export default class BigWigSource extends IntervalUrlSource {
             throw new Error("No URL provided for BigWigSource");
         }
 
-        this.setupUrlLoading({
-            loadModules: async () => this.windowReader,
-            createHandle: (descriptor, reader) => reader.open(descriptor),
-            disposeHandle: ({ id }) => this.windowReader.close?.(id),
-        });
+        this.setupUrlLoading(windowReaderHandles(this));
     }
 
     get label() {
@@ -119,15 +116,7 @@ export default class BigWigSource extends IntervalUrlSource {
     }
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").BigWigData}
- */
-function isBigWigSource(params) {
-    return params?.type == "bigwig";
-}
-
-registerBuiltInLazyDataSource(isBigWigSource, BigWigSource);
+registerBuiltInLazyDataSource("bigwig", BigWigSource);
 
 /**
  * @param {number[]} domain

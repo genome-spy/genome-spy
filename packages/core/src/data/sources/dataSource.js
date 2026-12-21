@@ -1,3 +1,4 @@
+import { materializeRows } from "../columnar/block.js";
 import { metadataSnapshot } from "./sourceMetadata.js";
 
 /** @typedef {import("../dataReadout.js").Datum} Datum */
@@ -122,6 +123,18 @@ export default class DataSource {
     /** @param {FileBatch} file @param {readonly (readonly Datum[])[]} chunks @protected */
     publishFileRows(file, chunks) {
         if (this.#submit) this.#files.push({ file, chunks });
+    }
+
+    /**
+     * Keep columns intact unless the receiver requires rows.
+     * @param {FileBatch} file
+     * @param {import("../columnar/block.js").Block} block
+     * @protected
+     */
+    publishBlock(file, block) {
+        if (this.acceptColumnBlock) this.acceptColumnBlock(file, block);
+        else if (this.#submit)
+            this.publishFileRows(file, [Array.from(materializeRows([block]))]);
     }
 
     /** @returns {readonly number[] | null | undefined} Null denotes a lazy source awaiting coverage. */

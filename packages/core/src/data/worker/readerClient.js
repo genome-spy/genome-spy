@@ -1,7 +1,7 @@
 import { resolveUrl } from "../../utils/url.js";
 
 /** @typedef {(activity:import("./readerRunner.js").Activity)=>void} Report */
-/** @typedef {(request:import("./readerRunner.js").Load,signal:AbortSignal,report?:Report)=>Promise<import("../sources/sourcePublication.js").ResidentBlock>} WorkerLoad */
+/** @typedef {(request:import("./readerRunner.js").Load,signal:AbortSignal,report?:Report)=>Promise<{block:import("../sources/sourcePublication.js").ResidentBlock}>} WorkerLoad */
 /** @typedef {import("./readerRunner.js").ReaderMessage} ReaderMessage */
 /** @typedef {import("./readerRunner.js").ReaderReply} ReaderReply */
 /** @typedef {import("../sources/lazy/windowReader.js").WindowContext} WindowContext */
@@ -85,15 +85,9 @@ export function createReaderClient(local, send) {
     };
 
     /** @type {WorkerLoad} */
-    const load = async (request, signal, report) => {
-        /** @type {{block:import("../sources/sourcePublication.js").ResidentBlock}} */
-        const { block } = await call(
-            { type: "load", request },
-            { signal },
-            report
-        );
-        return block;
-    };
+    const load = (request, signal, report) =>
+        call({ type: "load", request }, { signal }, report);
+
     return {
         load,
         instance,

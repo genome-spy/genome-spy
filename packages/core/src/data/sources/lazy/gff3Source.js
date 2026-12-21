@@ -7,12 +7,4 @@ export default class Gff3Source extends TabixSource {
     }
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").Gff3Data}
- */
-function isGff3Source(params) {
-    return params?.type == "gff3";
-}
-
-registerBuiltInLazyDataSource(isGff3Source, Gff3Source);
+registerBuiltInLazyDataSource("gff3", Gff3Source);

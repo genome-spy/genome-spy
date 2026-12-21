@@ -50,3 +50,21 @@ export function createWindowReader(type, reader) {
         },
     };
 }
+
+/**
+ * Adapt a window reader to IntervalUrlSource's handle cache. Read the
+ * source's current reader because worker placement happens after construction.
+ * @template Header, Request, Result
+ * @param {{windowReader: WindowReader<Header, Request, Result>}} source
+ */
+export function windowReaderHandles(source) {
+    return {
+        loadModules: async () => source.windowReader,
+
+        /** @param {Descriptor} descriptor @param {typeof source.windowReader} reader */
+        createHandle: (descriptor, reader) => reader.open(descriptor),
+
+        /** @param {{id:number}} handle */
+        disposeHandle: ({ id }) => source.windowReader.close?.(id),
+    };
+}

@@ -1,5 +1,6 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
 import { createFigWigReader } from "./figWigWindow.js";
+import { windowReaderHandles } from "./windowReader.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 
@@ -48,9 +49,7 @@ export default class FigWigSource extends IntervalUrlSource {
 
         this.setupUrlLoading({
             singleUrl: true,
-            loadModules: async () => this.windowReader,
-            createHandle: (descriptor, reader) => reader.open(descriptor),
-            disposeHandle: ({ id }) => this.windowReader.close?.(id),
+            ...windowReaderHandles(this),
         });
     }
 
@@ -325,12 +324,4 @@ export default class FigWigSource extends IntervalUrlSource {
     }
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").FigWigData}
- */
-function isFigWigSource(params) {
-    return params?.type === "figwig";
-}
-
-registerBuiltInLazyDataSource(isFigWigSource, FigWigSource);
+registerBuiltInLazyDataSource("figwig", FigWigSource);

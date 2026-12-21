@@ -7,12 +7,4 @@ export default class TabixTsvSource extends TabixSource {
     }
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").TabixTsvData}
- */
-function isTabixTsvSource(params) {
-    return params?.type == "tabix";
-}
-
-registerBuiltInLazyDataSource(isTabixTsvSource, TabixTsvSource);
+registerBuiltInLazyDataSource("tabix", TabixTsvSource);

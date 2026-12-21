@@ -1,6 +1,6 @@
 import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
-import { materializeRows } from "../../columnar/block.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
+import { windowReaderHandles } from "./windowReader.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { createBigBedReader } from "./bigBedWindow.js";
 
@@ -34,11 +34,7 @@ export default class BigBedSource extends IntervalUrlSource {
             throw new Error("No URL provided for BigBedSource");
         }
 
-        this.setupUrlLoading({
-            loadModules: async () => this.windowReader,
-            createHandle: (descriptor, reader) => reader.open(descriptor),
-            disposeHandle: ({ id }) => this.windowReader.close?.(id),
-        });
+        this.setupUrlLoading(windowReaderHandles(this));
     }
 
     get label() {
@@ -78,9 +74,7 @@ export default class BigBedSource extends IntervalUrlSource {
     publishInterval(data, interval, handles) {
         const block = Array.isArray(data) ? undefined : data.block;
         this.publishData(
-            block && !this.acceptColumnBlock && "columns" in block
-                ? [Array.from(materializeRows([block]))]
-                : (block ?? []),
+            block ?? [],
             interval,
             this.params.metadataParam === undefined
                 ? undefined
@@ -89,12 +83,4 @@ export default class BigBedSource extends IntervalUrlSource {
     }
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").BigBedData}
- */
-function isBigBedSource(params) {
-    return params?.type == "bigbed";
-}
-
-registerBuiltInLazyDataSource(isBigBedSource, BigBedSource);
+registerBuiltInLazyDataSource("bigbed", BigBedSource);

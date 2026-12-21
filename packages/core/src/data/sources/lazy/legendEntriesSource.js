@@ -207,12 +207,4 @@ export function findLegendScaleResolution(view, channel) {
     );
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").LegendEntriesData}
- */
-function isLegendEntriesSource(params) {
-    return params?.type == "legendEntries";
-}
-
-registerBuiltInLazyDataSource(isLegendEntriesSource, LegendEntriesSource);
+registerBuiltInLazyDataSource("legendEntries", LegendEntriesSource);
