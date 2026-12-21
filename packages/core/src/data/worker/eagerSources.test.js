@@ -54,7 +54,7 @@ test.each(["sequence", "url"])(
         let replaced = false;
         const worker = workerFixture((reply, deliver) => {
             // Change the input while the first reply is still in transit.
-            if ("window" in reply && !replaced) {
+            if ("resident" in reply && !replaced) {
                 replaced = true;
                 queueMicrotask(() => root.paramRuntime.setValue("n", 2));
             }
@@ -123,7 +123,7 @@ test("uses the current URL's registered reader before worker transforms", async 
     expect(sent.some((m) => m.type === "load")).toBe(false);
     view.paramRuntime.setValue("path", "test.csv");
     await vi.waitFor(() => expect(rows()).toMatchObject([{ x: 42 }]));
-    expect(sent.some((m) => m.windowId !== undefined)).toBe(true);
+    expect(sent.some((m) => m.residentId !== undefined)).toBe(true);
 });
 
 test("projects Parquet and resolves relative range requests on the host", async () => {

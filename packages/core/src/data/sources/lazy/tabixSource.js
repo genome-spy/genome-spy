@@ -106,7 +106,7 @@ export default class TabixSource extends IntervalUrlSource {
      * @param {number[]} interval
      * @param {Handle[]} handles
      */
-    publishInterval(data, interval, handles) {
+    publishWindow(data, interval, handles) {
         const { rowCount, featureLineCount } = Array.isArray(data)
             ? { rowCount: 0, featureLineCount: 0 }
             : data;

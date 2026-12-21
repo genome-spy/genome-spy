@@ -186,7 +186,7 @@ describe("BigWigSource", () => {
         collector.observe(() =>
             readiness.push(source.isDataReadyForDomain({ x: [200, 300] }))
         );
-        await source.requestInterval([200, 300]);
+        await source.requestWindow([200, 300]);
         expect(Array.from(collector.getData())).toEqual([]);
         expect(readiness.at(-1)).toBe(true);
         expect(source.getLoadedDomain()).toEqual([200, 300]);
@@ -240,9 +240,9 @@ describe("BigWigSource", () => {
                 report?.(100, 100);
             });
 
-        const superseded = source.requestInterval([0, 100]);
+        const superseded = source.requestWindow([0, 100]);
         await vi.advanceTimersByTimeAsync(250);
-        const current = source.requestInterval([100, 200]);
+        const current = source.requestWindow([100, 200]);
         await vi.advanceTimersByTimeAsync(250);
         first.resolve();
         await superseded;
@@ -304,7 +304,7 @@ describe("BigWigSource", () => {
 
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(false);
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(
             waitForFeatures.mock.calls.map(([{ onProgress, scale }]) => [
@@ -349,7 +349,7 @@ describe("BigWigSource", () => {
         );
         useWorker(source);
         const rows = captureRows(source);
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(view.setSourceMetadata).toHaveBeenCalledWith({
             rowCount: 2,
@@ -381,7 +381,7 @@ describe("BigWigSource", () => {
             /** @type {any} */ (view)
         );
         const rows = captureRows(source);
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(view.setSourceMetadata).toHaveBeenCalledWith(
             expect.objectContaining({ fileCount: 1, summaryFileCount: 0 })
@@ -407,7 +407,7 @@ describe("BigWigSource", () => {
             /** @type {any} */ (view)
         );
         const rows = captureRows(source);
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(rows()).toEqual([
             { chrom: "chr1", start: 1, end: 2, score: 3, sample: "A" },
@@ -427,7 +427,7 @@ describe("BigWigSource", () => {
             { type: "bigwig", url: { expr: "descriptors" } },
             /** @type {any} */ (view)
         );
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(loadingStatuses.at(-1)).toMatchObject({
             status: "error",
@@ -445,9 +445,9 @@ describe("BigWigSource", () => {
         );
 
         captureRows(source);
-        await source.requestInterval([0, 100_000]);
+        await source.requestWindow([0, 100_000]);
         setAxisLength(1000);
-        await source.requestInterval([0, 100_000]);
+        await source.requestWindow([0, 100_000]);
 
         expect(requestedIntervals).toHaveLength(2);
     });
@@ -512,7 +512,7 @@ describe("BigWigSource", () => {
         useWorker(source);
         const rows = captureRows(source);
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual(["signals/A.bw", "signals/B.bw"]);
         expect(requestedIntervals).toHaveLength(2);
@@ -593,7 +593,7 @@ describe("BigWigSource", () => {
         waitForFeatures
             .mockImplementationOnce(() => gate.promise)
             .mockImplementationOnce(() => gate.promise);
-        const pending = source.requestInterval([0, 100]);
+        const pending = source.requestWindow([0, 100]);
         await vi.waitFor(() =>
             expect(waitForFeatures).toHaveBeenCalledTimes(2)
         );
@@ -635,7 +635,7 @@ describe("BigWigSource", () => {
         );
         const rows = captureRows(source);
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual(["signals/A.bw"]);
         expect(rows()).toEqual([
@@ -648,7 +648,7 @@ describe("BigWigSource", () => {
             status: "loading",
             detail: undefined,
         });
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual(["signals/A.bw"]);
         expect(loadingStatuses.at(-1)).toEqual({ status: "complete" });
@@ -678,7 +678,7 @@ describe("BigWigSource", () => {
         useWorker(source);
         const rows = captureRows(source);
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual(["signals/A.bw", "signals/missing.bw"]);
         expect(loadingStatuses.at(-1)).toEqual({ status: "complete" });

@@ -198,7 +198,7 @@ export default class FigWigSource extends IntervalUrlSource {
      * @param {FigWigPublication} data
      * @param {number[]} interval
      */
-    publishInterval(data, interval) {
+    publishWindow(data, interval) {
         const loaded = Array.isArray(data) ? undefined : data;
         const resolution = loaded?.window.resolution;
         const metadata =
@@ -277,7 +277,7 @@ export default class FigWigSource extends IntervalUrlSource {
         });
         // A foreground request or layout change can win while the reader packs the margin.
         if (result && isCurrent())
-            this.publishInterval({ ...result, window }, interval);
+            this.publishWindow({ ...result, window }, interval);
     }
 
     /**

@@ -9,7 +9,7 @@ import { downloadProgressInterval } from "../sources/downloadProgress.js";
 /** @typedef {import("../sources/urlFiles.js").UrlRequest|{type:"sequence",sequence:import("../sources/sequence.js").Sequence}} Load */
 /** @typedef {{type:"load", request:Load}|{type:"open", format:ReaderType, descriptor:Descriptor} | {type:"read", ids:number[], request:unknown, reportProgress:boolean} | {type:"cancel"}} Operation */
 /** @typedef {Operation & {reader:number}} ReaderMessage */
-/** @typedef {{reader:number} & ({progress:[number,number?]} | {activity:Activity}|{error:unknown,errorPhase?:string} | {result:unknown} | {window:object,length:number})} ReaderReply */
+/** @typedef {{reader:number} & ({progress:[number,number?]} | {activity:Activity}|{error:unknown,errorPhase?:string} | {result:unknown} | {resident:object,length:number})} ReaderReply */
 
 /** @param {ReaderType} format @returns {Promise<Reader>} */
 async function loadReader(format) {

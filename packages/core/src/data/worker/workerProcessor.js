@@ -8,7 +8,7 @@ import { createTableProcessor } from "./tableRunner.js";
 /**
  * A source has one current load or prefetch at a time. Keep its candidate
  * separate until the source accepts it. The ordered channel
- * delivers acceptance before the next read or dispatch using that window.
+ * delivers acceptance before the next read or dispatch using that input.
  * @param {(message:unknown, transfer?:ArrayBuffer[])=>void} send
  */
 export function createWorkerProcessor(send) {
@@ -22,7 +22,7 @@ export function createWorkerProcessor(send) {
         candidate = { id, blocks };
         send({
             reader: id,
-            window: metadata,
+            resident: metadata,
             length: blocks.reduce((n, block) => n + block.length, 0),
         });
     });
@@ -32,7 +32,7 @@ export function createWorkerProcessor(send) {
         if ("reader" in data) {
             if (data.type === "accept") {
                 if (candidate?.id !== data.reader)
-                    throw Error("Missing worker window.");
+                    throw Error("Missing resident input.");
                 const { blocks } = candidate;
                 const { file, loadedDomain } = data;
                 if (file) {
@@ -58,9 +58,9 @@ export function createWorkerProcessor(send) {
             }
             return;
         }
-        if (data.windowId !== undefined) {
-            if (data.windowId !== accepted?.id)
-                throw Error("Stale worker window.");
+        if (data.residentId !== undefined) {
+            if (data.residentId !== accepted?.id)
+                throw Error("Stale resident input.");
             data = { ...data, table: accepted.table };
             accepted = undefined;
         }

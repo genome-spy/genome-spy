@@ -8,7 +8,9 @@ determines which records to load.
 ## Adding an interval source
 
 Start with [TwoBit](twoBitSource.js) for a single indexed file or
-[BigBed](bigBedSource.js) for a worker-capable reader.
+[BigBed](bigBedSource.js) for a worker-capable reader. An interval is a
+coordinate range. A window is the region loaded for a viewport and can span
+several chromosome intervals.
 
 1. Add the options and a literal `type` to `LazyDataParams` in
    [data.d.ts](../../../spec/data.d.ts). Register the class in its module with
@@ -22,12 +24,17 @@ Start with [TwoBit](twoBitSource.js) for a single indexed file or
    only change the query.
 3. Implement `loadWindow(interval, handles, signal, progress)`. Return
    `{ interval, data }` with the interval actually covered. For one file, `data`
-   can be an array of row chunks. The base class handles cancellation, checks
-   coverage and calls `publishInterval` for the accepted result.
-4. Override `publishInterval` for additional metadata or multiple files. An
-   empty descriptor list produces `[]` without calling `loadWindow`. If the
-   source supports `metadataParam`, add its initial values in
+   can be an array of row chunks. The base method `requestWindow` handles
+   cancellation, checks coverage and calls `publishWindow` for the accepted
+   result.
+4. Override `publishWindow` for additional metadata or multiple files. An empty
+   descriptor list produces `[]` without calling `loadWindow`. If the source
+   supports `metadataParam`, add its initial values in
    [sourceMetadata.js](../sourceMetadata.js) and publish metadata with the data.
+
+If you subclassed `IntervalUrlSource` in 1.4, change `requestInterval` calls to
+`requestWindow` and rename `publishInterval` overrides to `publishWindow`. The
+base class only calls the new hook.
 
 ## Running the read in a worker
 

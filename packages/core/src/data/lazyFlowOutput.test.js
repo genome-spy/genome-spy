@@ -45,7 +45,7 @@ class ControlledSource extends IntervalUrlSource {
     /** @param {number[]} [interval] */
     async beginRequest(interval = [0, 10]) {
         const index = this.requests.length;
-        const finished = this.requestInterval(interval);
+        const finished = this.requestWindow(interval);
         await vi.waitFor(() => expect(this.requests).toHaveLength(index + 1));
         const request = this.requests[index];
         return {

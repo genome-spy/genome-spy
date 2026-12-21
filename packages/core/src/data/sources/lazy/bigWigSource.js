@@ -102,7 +102,7 @@ export default class BigWigSource extends IntervalUrlSource {
      * @param {number[]} interval
      * @param {BigWigHandle[]} handles
      */
-    publishInterval(data, interval, handles) {
+    publishWindow(data, interval, handles) {
         const loaded = Array.isArray(data) ? undefined : data;
         const metadata =
             this.params.metadataParam === undefined

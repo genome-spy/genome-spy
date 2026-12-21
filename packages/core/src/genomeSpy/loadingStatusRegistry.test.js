@@ -114,7 +114,7 @@ test("reports a later lazy failure and suppresses publication after disposal", a
         /** @type {import("../types/embedApi.js").DataLoadingChange[]} */ ([]);
     registry.subscribe((change) => changes.push(change));
 
-    await source.requestInterval([0, 10]);
+    await source.requestWindow([0, 10]);
     expect(
         changes.map((change) => change.type === "update" && change.entry.status)
     ).toEqual(["loading", "error"]);
@@ -132,6 +132,6 @@ test("reports a later lazy failure and suppresses publication after disposal", a
     expect(changes.at(-1)).toEqual({ type: "remove", sourceId });
     expect(registry.getSnapshot()).toEqual([]);
     changes.length = 0;
-    await source.requestInterval([0, 10]);
+    await source.requestWindow([0, 10]);
     expect(changes).toEqual([]);
 });

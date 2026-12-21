@@ -71,7 +71,7 @@ export default class BigBedSource extends IntervalUrlSource {
      * @param {number[]} interval
      * @param {BigBedHandle[]} handles
      */
-    publishInterval(data, interval, handles) {
+    publishWindow(data, interval, handles) {
         const block = Array.isArray(data) ? undefined : data.block;
         this.publishData(
             block ?? [],

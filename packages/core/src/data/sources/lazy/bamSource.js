@@ -100,7 +100,7 @@ export default class BamSource extends IntervalUrlSource {
      * @param {BamPublication} data
      * @param {number[]} interval
      */
-    publishInterval(data, interval) {
+    publishWindow(data, interval) {
         if (Array.isArray(data)) {
             this.publishData(
                 [],

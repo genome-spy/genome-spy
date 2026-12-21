@@ -77,7 +77,8 @@ export default class SequenceSource extends DataSource {
             if (!signal.aborted) this.complete(false, error);
             return;
         }
-        if (!signal.aborted)
-            this.completeWindow(undefined, result.block.accept());
+        if (signal.aborted) return;
+        const residentId = result.block.accept();
+        this.complete(true, undefined, undefined, undefined, residentId);
     }
 }

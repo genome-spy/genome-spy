@@ -101,7 +101,7 @@ export function createReaderClient(local, send) {
                 const { error, errorPhase } = reply;
                 if (errorPhase) Object.assign(error, { errorPhase });
                 entry.reject(error);
-            } else if ("window" in reply) {
+            } else if ("resident" in reply) {
                 // Publication follows the source's final coverage and prefetch checks.
                 const { reader, length } = reply;
                 /** @type {import("../sources/sourcePublication.js").ResidentBlock} */
@@ -112,7 +112,7 @@ export function createReaderClient(local, send) {
                         return reader;
                     },
                 };
-                entry.resolve({ ...reply.window, block });
+                entry.resolve({ ...reply.resident, block });
             } else entry.resolve(reply.result);
         },
         /** @param {unknown} error */

@@ -87,7 +87,7 @@ export function createTableClient(
                     changed && input.status === "ready"
                         ? prepareTable(input.table)
                         : undefined,
-                windowId:
+                residentId:
                     changed && input.status === "resident"
                         ? input.id
                         : undefined,

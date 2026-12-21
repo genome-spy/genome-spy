@@ -127,7 +127,7 @@ export default class UrlSource extends DataSource {
         /** @type {(Error & { errorPhase?: import("../../types/embedApi.js").DataLoadingEntry["errorPhase"] }) | undefined} */
         let error;
         /** @type {number|undefined} */
-        let resident;
+        let residentId;
         let encodeCategories = false;
         try {
             const url = withoutExprRef(this.params.url);
@@ -187,7 +187,7 @@ export default class UrlSource extends DataSource {
                         report
                     );
                     if (!isCurrent()) return;
-                    resident = block.accept();
+                    residentId = block.accept();
                 } else {
                     const files = await readUrlFiles(request, signal, {
                         report,
@@ -214,7 +214,13 @@ export default class UrlSource extends DataSource {
 
         // Finish failed/empty streams too, but never retry completion if it throws.
         try {
-            this.complete(!error, error, encodeCategories, undefined, resident);
+            this.complete(
+                !error,
+                error,
+                encodeCategories,
+                undefined,
+                residentId
+            );
         } catch (cause) {
             error ??= cause;
         }
