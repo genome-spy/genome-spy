@@ -1,10 +1,11 @@
+import { rgba8Unorm } from "../../scales/defs/rgba8Unorm.js";
 import { describe, expect, it, vi } from "vitest";
 import BaseProgram from "./baseProgram.js";
 import { createMockRenderer } from "../../../testUtils/mockRenderer.js";
 import { attachScaleDefinitions } from "../../../../testUtils/scaleDefinitions.js";
 
 class SlotProgram extends BaseProgram {
-    get channelSpecs() {
+    static get channelSpecs() {
         return /** @type {Record<string, import("../../utils/channelSpecUtils.js").ChannelSpec>} */ ({
             uniqueId: { type: "u32", components: 1 },
             x: { type: "f32", components: 1 },
@@ -456,6 +457,12 @@ describe("BaseProgram slot handles", () => {
     });
 
     it("replaces a single conditional series through its logical channel", () => {
+        const input = Object.freeze({
+            data: new Uint32Array([1, 2]),
+            type: /** @type {const} */ ("u32"),
+            scale: rgba8Unorm,
+            components: /** @type {const} */ (4),
+        });
         const program = createSlotProgram(createMockRenderer(), {
             channels: {
                 uniqueId: { data: new Uint32Array([0, 1]), type: "u32" },
@@ -471,23 +478,21 @@ describe("BaseProgram slot handles", () => {
                                 selection: "brush",
                                 type: "single",
                             },
-                            channel: {
-                                data: new Float32Array(8),
-                                type: "f32",
-                                components: 4,
-                            },
+                            channel: input,
                         },
                     ],
                 },
             },
         });
-        const nextFill = new Float32Array([1, 0, 0, 1, 0, 1, 0, 1]);
+        input.data.buffer.transfer();
+        const nextFill = new Uint32Array([0xff0000ff]);
 
         program.getSlotHandles().series.replace({
-            uniqueId: new Uint32Array([2, 3]),
-            x: new Float32Array([2, 3]),
+            uniqueId: new Uint32Array([2]),
+            x: new Float32Array([2]),
             fill: nextFill,
         });
+        expect(program.count).toBe(1);
     });
 
     it("keeps multiple conditional series renderable but not replaceable", () => {

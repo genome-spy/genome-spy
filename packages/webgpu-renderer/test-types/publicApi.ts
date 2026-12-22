@@ -1,3 +1,4 @@
+import { series, prepareSeries } from "@genome-spy/webgpu-renderer/series";
 import {
     createRenderer,
     type ExtraValueMarkOptions,
@@ -216,3 +217,89 @@ export const publicApiSmokeValues = {
     packed: Uint32Array;
     emit: (pipeline: ScalePipeline) => string;
 };
+
+export function prepareIntervals(
+    renderer: import("@genome-spy/webgpu-renderer").Renderer,
+    variableWidth: boolean
+) {
+    const xScale = linearScale({ domain: [0, 1] });
+    const config = {
+        channels: {
+            x: { data: series(), scale: xScale },
+            x2: { data: series(), scale: xScale },
+            y: { value: 0, scale: identityScale() },
+            y2: { value: 1, scale: identityScale() },
+            uniqueId: { data: series() },
+        },
+    };
+    const layout = renderer.seriesLayout(rectMark, config);
+    const x = new Float32Array(2);
+    const columns = { x, x2: x, uniqueId: new Uint32Array(2) };
+    const packet = prepareSeries(layout, columns);
+    const mark = renderer.createMark(rectMark, config, { series: packet });
+    if (mark.series.canReplace(packet)) mark.series.replace(packet);
+    mark.series.replace(columns);
+    const xOnly = renderer.seriesLayout(rectMark, {
+        channels: { x: config.channels.x },
+    });
+    const incomplete = prepareSeries(xOnly, { x });
+    // @ts-expect-error A packet for just x cannot initialize all three columns.
+    renderer.createMark(rectMark, config, { series: incomplete });
+    // @ts-expect-error Prepared replacements also require the original columns.
+    mark.series.replace(incomplete);
+    const when = { selection: "selected", type: "single" } as const;
+    const conditional = renderer.seriesLayout(rectMark, {
+        channels: {
+            ...config.channels,
+            opacity: {
+                value: 1,
+                conditions: [
+                    { when, value: 0 },
+                    {
+                        when: { ...when, selection: "hover" },
+                        channel: { data: series(), type: "f32" },
+                    },
+                ],
+            },
+        },
+    });
+    prepareSeries(conditional, { ...columns, opacity: x });
+    // @ts-expect-error Conditional columns use their logical channel name.
+    prepareSeries(conditional, columns);
+    renderer.seriesLayout(rectMark, {
+        channels: {
+            fill: {
+                conditions: [
+                    // @ts-expect-error Conditional series require an explicit type.
+                    { when, channel: { data: series() } },
+                    {
+                        when,
+                        // @ts-expect-error Conditional data and value are exclusive.
+                        channel: { data: series(), type: "f32", value: 1 },
+                    },
+                ],
+            },
+        },
+    });
+    // @ts-expect-error All logical inputs are required.
+    prepareSeries(layout, { x, x2: x });
+    // @ts-expect-error Constants do not supply columns.
+    prepareSeries(layout, { ...columns, y: x });
+    // @ts-expect-error Deferred creation requires a packet.
+    renderer.createMark(rectMark, config);
+    const x2 = variableWidth ? config.channels.x2 : { value: 1 };
+    renderer.seriesLayout(rectMark, {
+        // @ts-expect-error The layout must know whether x2 needs a column.
+        channels: { x: config.channels.x, x2 },
+    });
+    renderer.seriesLayout(rectMark, {
+        // @ts-expect-error A deferred input cannot have a constant value.
+        channels: { x: { data: series(), value: 1 } },
+    });
+    renderer.seriesLayout(rectMark, {
+        // @ts-expect-error A misspelled channel is not a new input.
+        channels: { x: { data: series() }, xy: { data: series() } },
+    });
+    // @ts-expect-error The packet supplies the row count.
+    mark.series.replace(packet, 2);
+}

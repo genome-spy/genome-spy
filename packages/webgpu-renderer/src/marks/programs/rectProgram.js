@@ -2,9 +2,10 @@ import {
     POSITION_CLAMP_CHANNEL_SPECS,
     POSITION_CLAMP_WGSL,
 } from "./positionClamping.js";
+import { describeSeries } from "./internal/packedSeriesLayout.js";
 import BaseProgram from "./internal/baseProgram.js";
 import { linearScale } from "../../scales/linear.js";
-import { isValueChannelConfig } from "../../types.js";
+import { isSeriesChannelConfig, isValueChannelConfig } from "../../types.js";
 import { linearScaleDef } from "../scales/defs/linear.js";
 import { thresholdScaleDef } from "../scales/defs/threshold.js";
 import { DOMAIN_PREFIX, RANGE_PREFIX } from "../../wgsl/prefixes.js";
@@ -46,6 +47,20 @@ export const RECT_CHANNEL_SPECS = {
     shadowColor: { type: "f32", components: 4, default: [0.0, 0.0, 0.0, 1.0] },
     hatchPattern: { type: "u32", components: 1, default: 0 },
 };
+
+/**
+ * @param {string} name
+ * @param {import("../../index.d.ts").ChannelConfigResolved} channel
+ */
+function isFillRamp(name, channel) {
+    return (
+        (channel.conditionOf ?? name) === "fill" &&
+        isSeriesChannelConfig(channel) &&
+        channel.type === "f32" &&
+        channel.scale?.definition === linearScaleDef &&
+        channel.scale.clamp
+    );
+}
 
 const EDGE_CHANNELS = [
     "strokeWidth",
@@ -498,9 +513,18 @@ export default class RectProgram extends BaseProgram {
 
     #opaqueUniforms = false;
 
-    #finiteRampInputs = true;
+    /** @override @param {Parameters<typeof describeSeries>[0]} channels */
+    static describeSeries(channels) {
+        return describeSeries(
+            channels,
+            undefined,
+            determineRectAntialiasing(channels) === "multisample"
+                ? isFillRamp
+                : undefined
+        );
+    }
 
-    /** @type {{name: string, texture: import("./internal/scaleResources.js").RangeTexture}[]} */
+    /** @type {import("./internal/scaleResources.js").RangeTexture[]} */
     #ramps = [];
 
     /** @param {ConstructorParameters<typeof BaseProgram>} args */
@@ -525,14 +549,13 @@ export default class RectProgram extends BaseProgram {
             fills.every((check) => check()) &&
             (fullMinOpacity() || noExpansion.every((check) => check()));
         this.#opaqueUniforms = this._checkOpaqueUniforms();
-        this.#checkRampInputs();
     }
 
     /** @override @protected */
     get opaque() {
         // Texture writes take effect immediately, even inside a slot batch.
-        if (!this.#opaqueUniforms || !this.#finiteRampInputs) return false;
-        for (const { texture } of this.#ramps) {
+        if (!this.#opaqueUniforms || !this._seriesBuffers.finite) return false;
+        for (const texture of this.#ramps) {
             if (!texture.opaque) return false;
         }
         return true;
@@ -566,22 +589,6 @@ export default class RectProgram extends BaseProgram {
     }
 
     /**
-     * @override
-     * @param {Parameters<BaseProgram["updateSeries"]>} args
-     */
-    updateSeries(...args) {
-        super.updateSeries(...args);
-        this.#checkRampInputs();
-    }
-
-    #checkRampInputs() {
-        this.#finiteRampInputs = this.#ramps.every(({ name }) => {
-            const data = this._channels[name].data;
-            return data instanceof Float32Array && data.every(Number.isFinite);
-        });
-    }
-
-    /**
      * Track palette alpha for draw-time checks and return the domain check for
      * uniform uploads.
      * @param {string} name
@@ -595,7 +602,7 @@ export default class RectProgram extends BaseProgram {
         );
         if (!texture || !domain?.arrayLength) return;
 
-        this.#ramps.push({ name, texture });
+        this.#ramps.push(texture);
         const start = domain.offset / 4;
         const stops = values.subarray(start, start + domain.arrayLength * 4);
         return () => isFiniteLinearDomain(stops);
@@ -624,13 +631,7 @@ export default class RectProgram extends BaseProgram {
                 ? this._channels[channelName]
                 : undefined;
             const scale = channel?.scale;
-            if (
-                name === "fill" &&
-                scale?.type === "linear" &&
-                scale.definition === linearScaleDef &&
-                scale.clamp &&
-                channel.data instanceof Float32Array
-            ) {
+            if (channel && isFillRamp(channelName, channel)) {
                 const checkDomain = this.#registerRamp(channelName, values);
                 if (!checkDomain) return () => false;
                 checks.push(checkDomain);
@@ -683,7 +684,7 @@ export default class RectProgram extends BaseProgram {
     /**
      * @returns {Record<string, import("../utils/channelSpecUtils.js").ChannelSpec>}
      */
-    get channelSpecs() {
+    static get channelSpecs() {
         return RECT_CHANNEL_SPECS;
     }
 

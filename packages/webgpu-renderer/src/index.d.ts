@@ -1,3 +1,11 @@
+import type {
+    Series,
+    TypedArray,
+    SeriesLayout,
+    PreparedSeries,
+} from "./series.js";
+export type { TypedArray } from "./series.js";
+
 export type MarkType =
     "rect" | "point" | "rule" | "link" | "ribbon" | "arrow" | "text";
 export type MarkId = number & { __brand: "MarkId" };
@@ -9,16 +17,6 @@ export type ColorInterpolatorFactory = (
     a: string,
     b: string
 ) => ColorInterpolatorFn;
-
-export type TypedArray =
-    | Float32Array
-    | Float64Array
-    | Int32Array
-    | Uint32Array
-    | Int16Array
-    | Uint16Array
-    | Int8Array
-    | Uint8Array;
 
 /** A numeric scalar or vector for value-backed inputs. */
 export type NumericValue =
@@ -144,38 +142,26 @@ export type ScalarSlotHandle = {
     set(value: number): void;
 };
 
-export type ChannelCondition =
+type Condition<TChannel> = {
+    /** Selection predicate that guards the conditional branch. */
+    when: SelectionPredicate;
+} & (
     | {
-          /** Selection predicate that guards the conditional branch. */
-          when: SelectionPredicate;
           /** Range-space value to use when the predicate passes. */
           value: NumericValue;
-          /** Conditional channel config is not used for literal values. */
           channel?: never;
-          /**
-           * @internal Resolved conditional channel alias.
-           * Conditional channels are normalized into synthetic channels (e.g.,
-           * `fill__cond0`) used only inside the renderer.
-           */
-          channelName?: string;
       }
     | {
-          /** Selection predicate that guards the conditional branch. */
-          when: SelectionPredicate;
-          /**
-           * Channel config to evaluate when the predicate passes. This allows
-           * conditional series + scale evaluation (Vega-Lite-style).
-           */
-          channel: ConditionalChannelConfigInput;
-          /** Literal value is not used when a conditional channel is supplied. */
+          /** Channel and scale to evaluate when the predicate passes. */
+          channel: TChannel;
           value?: never;
-          /**
-           * @internal Resolved conditional channel alias.
-           * Conditional channels are normalized into synthetic channels (e.g.,
-           * `fill__cond0`) used only inside the renderer.
-           */
-          channelName?: string;
-      };
+      }
+);
+
+export type ChannelCondition = Condition<ConditionalChannelConfigInput> & {
+    /** @internal Synthetic name assigned during normalization, e.g. `fill__cond0`. */
+    channelName?: string;
+};
 
 export type ScaleSlotHandle = {
     /** Update band/index inner and outer padding without rebuilding geometry. */
@@ -836,6 +822,8 @@ export type ChannelConfigResolved = (
     | ValueChannelConfigWithScale
     | ValueChannelConfigWithoutScale
 ) & {
+    /** @internal Logical channel owning a synthetic conditional branch. */
+    conditionOf?: string;
     /** @internal Shared resource resolved during channel normalization. */
     sharedScale?: SharedScaleHandle;
 };
@@ -1417,7 +1405,7 @@ export type MarkProgram<
     /** Number of logical instances accepted by retained draw ranges. */
     readonly drawCount: number;
     readonly count: number;
-    readonly _placementIndex?: MarkConfig["placementIndex"];
+    readonly _placementIndex?: { source: "draw" | "series" };
     /** Renderer-internal normalized conditional ordering configuration. */
     readonly _order?: MarkOrder;
     /** Renderer-internal activity cache for the order predicate. */
@@ -1452,6 +1440,94 @@ export type MarkDefinition<
     ): MarkProgram<TSeries, TProperties>;
 }>;
 
+/** Built-in numeric marks with an independent series layout. */
+export type SeriesMarkDefinition<
+    TConfig,
+    TSeries extends object = Record<string, TypedArray>,
+    TProperties extends object = Record<never, never>,
+> = MarkDefinition<TConfig, TSeries, TProperties> & {
+    /** @internal */ readonly seriesLayout: (
+        renderer: Renderer,
+        config: TConfig
+    ) => unknown;
+};
+
+type DeferredData = Omit<SeriesChannelConfigInput, "data"> & {
+    data: Series;
+    default?: never;
+};
+type DeferredOptions = Omit<ChannelConfigCommon, "conditions" | "default"> & {
+    scale?: ChannelScale | SharedScaleHandle;
+};
+type DeferredBranch = DeferredOptions &
+    (
+        | RequireKeys<DeferredData, "type">
+        | RequireKeys<ValueChannelConfigInput, "value">
+    );
+type DeferredChannel = DeferredOptions &
+    (DeferredData | (ValueChannelConfigInput & { default?: NumericValue })) & {
+        conditions?: readonly Condition<DeferredBranch>[];
+    };
+
+type DeferredConfig<M extends { channels: object }> = Omit<
+    M,
+    "channels" | "inputs" | "placementIndex"
+> & {
+    channels: Partial<Record<keyof M["channels"], DeferredChannel>>;
+    inputs?: Record<string, { data: Series; type: ScalarType }>;
+    placementIndex?: { source: "draw" } | { data: Series; type: "u32" };
+};
+
+// Read data from each union member separately. A constant channel can omit
+// the property entirely, which would hide it from keyof on the union.
+type ChannelData<T> = T extends object ? T[keyof T & "data"] : never;
+
+// If a channel can supply a series, require it in every variant. Otherwise
+// ChannelSeriesKeys could omit a column that the runtime layout needs.
+type RequiredSeries<T> = {
+    [K in keyof T as Series extends ChannelData<T[K]> ? K : never]-?: {
+        data: Series;
+    };
+};
+
+type CheckedConfig<
+    M extends { channels: object },
+    C extends DeferredConfig<M>,
+> = C & {
+    channels: RequiredSeries<C["channels"]> &
+        Record<Exclude<keyof C["channels"], keyof M["channels"]>, never>;
+};
+
+type ChannelSeriesKeys<T> = {
+    [K in keyof T]: T[K] extends { data: Series }
+        ? K
+        : T[K] extends { conditions: readonly (infer Branch)[] }
+          ? Branch extends { channel: { data: Series } }
+              ? K
+              : never
+          : never;
+}[keyof T];
+
+type SeriesKeys<C extends { channels: object }> = Extract<
+    | ChannelSeriesKeys<C["channels"]>
+    | (C extends { inputs: infer I } ? keyof I : never)
+    | (C extends { placementIndex: { data: Series } }
+          ? "__placementIndex"
+          : never),
+    string
+>;
+
+export type PreparedMark<K extends string, P extends object> = MarkHandle<
+    Record<K, TypedArray>,
+    P
+> & {
+    series: {
+        /** Compare formats without uploading. A changed width or alias requires a new mark. */
+        canReplace(packet: PreparedSeries<K>): boolean;
+        replace(packet: PreparedSeries<K>): void;
+    };
+};
+
 export class Renderer {
     /** Update global viewport-related uniforms (pixel size + device pixel ratio). */
     updateGlobals(globals: GlobalUniforms): void;
@@ -1461,6 +1537,34 @@ export class Renderer {
         canvas: HTMLCanvasElement,
         globals: GlobalUniforms
     ): DetachedTargetHandle;
+
+    /**
+     * Derive cloneable requirements without creating a mark or GPU resources.
+     * Narrow optional series() markers first so the inferred column names
+     * match the layout.
+     */
+    seriesLayout<
+        M extends { channels: object },
+        S extends object,
+        P extends object,
+        const C extends DeferredConfig<M>,
+    >(
+        definition: SeriesMarkDefinition<M, S, P>,
+        config: CheckedConfig<M, C>
+    ): SeriesLayout<SeriesKeys<C>>;
+    /** Create the first drawable frame directly from the packed series. */
+    createMark<
+        M extends { channels: object },
+        S extends object,
+        P extends object,
+        const C extends DeferredConfig<M>,
+    >(
+        definition: SeriesMarkDefinition<M, S, P>,
+        config: CheckedConfig<M, C>,
+        options: MarkCreationOptions & {
+            series: PreparedSeries<NoInfer<SeriesKeys<C>>>;
+        }
+    ): PreparedMark<SeriesKeys<C>, P>;
 
     /** Create a retained mark from an explicitly imported definition. */
     createMark<TConfig, TSeries extends object, TProperties extends object>(

@@ -1,7 +1,7 @@
 import type {
     ArrowMarkProperties,
     MarkConfig,
-    MarkDefinition,
+    SeriesMarkDefinition,
     TypedArray,
 } from "../index.js";
 
@@ -13,7 +13,7 @@ export const ARROW_DIRECTIONS: Readonly<{
     none: 3;
 }>;
 
-export const arrowMark: MarkDefinition<
+export const arrowMark: SeriesMarkDefinition<
     MarkConfig<"arrow">,
     Record<string, TypedArray>,
     ArrowMarkProperties

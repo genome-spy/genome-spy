@@ -1,5 +1,10 @@
 import { mockGpuLimits } from "../../../testUtils/mockRenderer.js";
 import { describe, expect, it, vi } from "vitest";
+import {
+    buildPackedSeriesLayout,
+    describeSeries,
+    inferSeriesFormat,
+} from "./packedSeriesLayout.js";
 import { SeriesBufferManager } from "./seriesBuffers.js";
 
 /**
@@ -11,7 +16,11 @@ function createManager(
     channels,
     device = /** @type {GPUDevice} */ (/** @type {unknown} */ ({}))
 ) {
-    return new SeriesBufferManager(device, channels, {});
+    const { fields, arrays } = describeSeries(channels);
+    return new SeriesBufferManager(
+        device,
+        buildPackedSeriesLayout(fields, inferSeriesFormat(fields, arrays))
+    );
 }
 
 describe("SeriesBufferManager.inferCount", () => {
@@ -27,7 +36,7 @@ describe("SeriesBufferManager.inferCount", () => {
             });
         const manager = createManager(channels);
 
-        expect(manager.inferCount()).toBe(3);
+        expect(manager.inferCount(describeSeries(channels).arrays)).toBe(3);
     });
 
     it("throws when series counts mismatch", () => {
@@ -48,9 +57,9 @@ describe("SeriesBufferManager.inferCount", () => {
             });
         const manager = createManager(channels);
 
-        expect(() => manager.inferCount()).toThrow(
-            'Channel "y" count (3) does not match inferred count (2).'
-        );
+        expect(() =>
+            manager.inferCount(describeSeries(channels).arrays)
+        ).toThrow('Channel "y" count (3) does not match inferred count (2).');
     });
 
     it("infers count from Float64 index series", () => {
@@ -66,7 +75,7 @@ describe("SeriesBufferManager.inferCount", () => {
             });
         const manager = createManager(channels);
 
-        expect(manager.inferCount()).toBe(5);
+        expect(manager.inferCount(describeSeries(channels).arrays)).toBe(5);
     });
 
     it("returns null when there are no series channels", () => {
@@ -80,7 +89,7 @@ describe("SeriesBufferManager.inferCount", () => {
             });
         const manager = createManager(channels);
 
-        expect(manager.inferCount()).toBeNull();
+        expect(manager.inferCount(describeSeries(channels).arrays)).toBeNull();
     });
 });
 
@@ -99,7 +108,9 @@ describe("SeriesBufferManager uploads", () => {
                 },
             });
         const manager = createManager(channels, device);
-        expect(() => manager.updateSeries({}, 10000000)).toThrow(
+        expect(() =>
+            manager.updateSeries(describeSeries(channels).arrays, 10000000)
+        ).toThrow(
             "requires 160000000 bytes; maxStorageBufferBindingSize allows 134217728 bytes"
         );
         expect(createBuffer).not.toHaveBeenCalled();
@@ -115,7 +126,7 @@ describe("SeriesBufferManager uploads", () => {
             { x: { data: new Float32Array(2), type: "f32", components: 1 } },
             device
         );
-        manager.updateSeries({}, 2);
+        manager.updateSeries({ x: new Float32Array(2) }, 2);
         const retained = manager.getBuffer();
         expect(() =>
             manager.updateSeries({ x: new Float32Array(3) }, 3)

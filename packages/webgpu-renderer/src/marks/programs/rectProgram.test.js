@@ -148,7 +148,8 @@ it.each(["threshold", "linear"])(
             palette.setDomain([0, 1]);
             slots.series.replace({ fill: new Float32Array([NaN]) });
             expect(drawsWithBlend()).toBe(true);
-            slots.series.replace({ fill: new Float32Array([0.6]) });
+            // Spare capacity after the live prefix must not affect blending.
+            slots.series.replace({ fill: new Float32Array([0.6, NaN]) }, 1);
             expect(drawsWithBlend()).toBe(false);
         }
 

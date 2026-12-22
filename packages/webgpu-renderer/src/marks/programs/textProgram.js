@@ -1066,20 +1066,19 @@ export default class TextProgram extends BaseProgram {
             },
             context
         );
-        let seriesCount;
-        try {
-            seriesCount = this._seriesBuffers.inferCount();
-        } catch (error) {
-            this.destroy();
-            throw error;
-        }
-        if (seriesCount !== null && seriesCount !== normalized.count) {
-            this.destroy();
+        delete this._markConfig.textLayout;
+    }
+
+    /** @override @param {Parameters<BaseProgram["_resolveSeriesCount"]>} args */
+    _resolveSeriesCount(...args) {
+        const [arrays, count] = args;
+        const seriesCount = this._seriesBuffers.inferCount(arrays);
+        if (seriesCount !== null && seriesCount !== count) {
             throw new Error(
-                `Text series data count (${seriesCount}) does not match text count (${normalized.count}).`
+                `Text series data count (${seriesCount}) does not match text count (${count}).`
             );
         }
-        delete this._markConfig.textLayout;
+        return count;
     }
 
     /**
@@ -1101,7 +1100,7 @@ export default class TextProgram extends BaseProgram {
     /**
      * @returns {Record<string, import("../utils/channelSpecUtils.js").ChannelSpec>}
      */
-    get channelSpecs() {
+    static get channelSpecs() {
         return TEXT_CHANNEL_SPECS;
     }
 
@@ -1400,12 +1399,11 @@ export default class TextProgram extends BaseProgram {
             this._markConfig
         );
         const resolved = this._resolveSeries(channels);
-        const seriesCount = this._seriesBuffers.inferCount(resolved);
-        if (seriesCount !== null && seriesCount !== strings.length) {
-            throw new Error(
-                `Text series data count (${seriesCount}) does not match text count (${strings.length}).`
-            );
-        }
+        this._resolveSeriesCount(resolved, strings.length);
+        const prepared = this._seriesBuffers.prepareSeries(
+            resolved,
+            strings.length
+        );
         let textBuffersChanged = this._updateTextLayoutBuffers(layout);
         textBuffersChanged =
             this._updateOutlineGlyphMetrics(
@@ -1415,7 +1413,7 @@ export default class TextProgram extends BaseProgram {
                 ),
                 this._outlineAtlas
             ) || textBuffersChanged;
-        this.updateSeries(resolved, strings.length, textBuffersChanged);
+        this._applyPreparedSeries(prepared, strings.length, textBuffersChanged);
     }
 
     destroy() {

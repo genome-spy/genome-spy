@@ -74,7 +74,7 @@ import {
  * @prop {import("../../index.d.ts").MarkOrder} [order]
  * @prop {Record<string, import("../../index.d.ts").ScalarSlotConfig>} [scalarSlots]
  * @prop {ExtraResourceDef[]} [extraResources]
- * @prop {import("../../index.d.ts").MarkConfig["placementIndex"]} [placementIndex]
+ * @prop {import("../../index.d.ts").MarkProgram["_placementIndex"]} [placementIndex]
  */
 
 /**

@@ -1,11 +1,11 @@
 import type {
     RibbonMarkProperties,
     MarkConfig,
-    MarkDefinition,
+    SeriesMarkDefinition,
     TypedArray,
 } from "../index.js";
 
-export const ribbonMark: MarkDefinition<
+export const ribbonMark: SeriesMarkDefinition<
     MarkConfig<"ribbon">,
     Record<string, TypedArray>,
     RibbonMarkProperties
