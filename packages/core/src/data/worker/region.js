@@ -9,7 +9,8 @@ import { isSelfLookup } from "../transforms/auxiliaryData.js";
 /** @typedef {Exclude<Spec, Lookup | Linearize | {type:"identifier"}> | {type:"identifier", preserveExisting:boolean} | (Linearize & {assembly: import("../columnar/transforms/linearizeGenomicCoordinate.js").LinearizationAssembly}) | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
 /** @typedef {ReadonlyMap<symbol, import("../columnarViewBinding.js").TransformOrigin>} Origins */
 /** @typedef {Readonly<Record<string,string>>} FacetBindings */
-/** @typedef {{steps:{parent:number, operation:WorkerSpec, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], domains?:import("../fieldDomain.js").FieldDomain[][], parameterCount:number, sideCount:number}} Region */
+/** @typedef {{domains:import("../fieldDomain.js").FieldDomain[], index?:import("../columnarXIndex.js").IndexRequest}} OutputRequest */
+/** @typedef {{steps:{parent:number, operation:WorkerSpec, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], requests?:OutputRequest[], parameterCount:number, sideCount:number}} Region */
 
 /**
  * Use authored specs for reconstruction. Diagnostic operator names can include

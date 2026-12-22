@@ -1,3 +1,4 @@
+import { rangeIndexRequest } from "../../rendering/xIndex/markXIndex.js";
 import { isIntervalSelection } from "../../selection/selection.js";
 import { annotateSpecError } from "../../utils/specError.js";
 import IntervalUrlSource from "../sources/lazy/intervalUrlSource.js";
@@ -10,7 +11,7 @@ import { createTableClient } from "./tableClient.js";
 /** @typedef {import("../columnarViewBinding.js").BoundView} BoundView */
 /** @typedef {import("../columnar/graph.js").Graph} Graph */
 /** @typedef {import("./region.js").Spec} Spec */
-/** @typedef {import("../fieldDomain.js").FieldDomain} FieldDomain */
+/** @typedef {import("./region.js").OutputRequest} OutputRequest */
 /** @typedef {import("../sources/dataSource.js").default & {windowReader:import("./readerRunner.js").Reader, useLocalReader?:boolean}} DataSourceWithReader */
 /** @typedef {DataSourceWithReader | UrlSource | import("../sources/sequenceSource.js").default} ReaderSource */
 
@@ -200,13 +201,12 @@ export class WorkerBindings {
      * @param {BoundView[]} bound
      * @param {import("./region.js").Origins} origins
      * @param {import("../columnar/index.js").IdentifierPool} identifierPool
-     * @returns {import("../../scales/domainInputs.js").RequestDomains}
      */
     place(context, bound, origins, identifierPool) {
         const { graph } = this;
         const { dataflowWorkerFactory: workerFactory, reportError } = context;
         const regions = collectRegions(graph, bound, origins);
-        /** @type {Map<symbol, FieldDomain[]>} */
+        /** @type {Map<symbol, OutputRequest>} */
         const outputs = new Map();
         for (const [owner, region] of regions) {
             try {
@@ -220,17 +220,17 @@ export class WorkerBindings {
                     ((error) => {
                         throw error;
                     });
-                const domains = plan.outputs.map((slot) => {
+                const requests = plan.outputs.map((slot) => {
                     const handle = slot
                         ? plan.steps[slot - 1].handle
                         : region.sourceHandle;
-                    /** @type {FieldDomain[]} */
-                    const fields = [];
-                    outputs.set(handle, fields);
-                    return fields;
+                    /** @type {OutputRequest} */
+                    const request = { domains: [] };
+                    outputs.set(handle, request);
+                    return request;
                 });
                 const dispatch = createTableClient(plan, origins, {
-                    domains,
+                    requests,
                     source: region.source,
                     identifierPool,
                     complete: (reply) => this.complete(plan.output, reply),
@@ -274,14 +274,15 @@ export class WorkerBindings {
 
         // Only direct exports in this initialization batch can add requests.
         // The completion callback can retain this scope after a child detaches.
-        /** @type {WeakMap<import("../dataReadout.js").DataReadout, FieldDomain[]>} */
+        /** @type {WeakMap<import("../dataReadout.js").DataReadout, OutputRequest>} */
         const byReadout = new WeakMap();
         for (const { relation, readout } of bound) {
             if (readout && outputs.has(relation))
                 byReadout.set(readout, outputs.get(relation));
         }
-        return (readout, type, accessors) => {
-            const fields = byReadout.get(readout);
+        /** @type {import("../../scales/domainInputs.js").RequestDomains} */
+        const requestDomains = (readout, type, accessors) => {
+            const fields = byReadout.get(readout)?.domains;
             if (!fields) return;
             for (const accessor of accessors) {
                 const request = fieldDomain(type, accessor);
@@ -289,6 +290,17 @@ export class WorkerBindings {
                     fields.push(request);
             }
         };
+
+        /** @param {import("../../view/unitView.js").default[]} units */
+        function requestIndexes(units) {
+            for (const unit of units) {
+                const output = byReadout.get(unit.getDataReadout());
+                if (!output || output.index) continue;
+                // One index per export. Other field pairs still build locally.
+                output.index = rangeIndexRequest(unit.mark);
+            }
+        }
+        return { requestDomains, requestIndexes };
     }
 
     /** @param {Iterable<symbol>} handles */

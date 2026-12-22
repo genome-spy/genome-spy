@@ -4,6 +4,7 @@ import {
     createMarkXIndexSpec,
     getMarkXIndexScaleResolution,
     resolveMarkXIndexQuery,
+    preparedMarkXIndex,
 } from "../xIndex/markXIndex.js";
 
 /**
@@ -85,12 +86,13 @@ export default class CanvasXIndexManager {
 
         let index = markEntry.batches.get(data);
         if (index === undefined) {
-            index = buildMarkXIndex(markEntry.spec, data) ?? null;
-            markEntry.batches.set(data, index);
-            countPerformance("canvasXIndexBuilds");
+            index = preparedMarkXIndex(markEntry.spec, data);
             if (!index) {
-                countPerformance("canvasXIndexRejectedBuilds");
+                countPerformance("canvasXIndexBuilds");
+                index = buildMarkXIndex(markEntry.spec, data) ?? null;
+                if (!index) countPerformance("canvasXIndexRejectedBuilds");
             }
+            markEntry.batches.set(data, index);
         }
         if (!index) {
             return this.#fallback();

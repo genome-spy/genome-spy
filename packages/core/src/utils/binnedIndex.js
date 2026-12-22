@@ -29,178 +29,118 @@ export function createBinningRangeIndexer(
     accessor,
     accessor2 = accessor
 ) {
-    const startIndices = new Array(size);
-    startIndices.fill(MAX_INTEGER);
+    // Both halves travel together in a single transferable buffer.
+    const bounds = new Uint32Array(2 * size);
+    const starts = bounds.subarray(0, size).fill(MAX_INTEGER);
+    const ends = bounds.subarray(size);
+    const start = domain[0];
+    const divisor = (domain[1] - start) / size;
+    const getBin = binLocator(start, divisor, size);
+
+    const points = accessor === accessor2;
 
     let lastIndex = MIN_INTEGER;
     let lastStart = -Infinity;
     let unordered = false;
 
-    const endIndices = new Array(size);
-    endIndices.fill(0);
-
-    const start = domain[0];
-    const domainLength = domain[1] - domain[0];
-    const divisor = domainLength / size;
-
     /**
-     * @param {number} pos
-     * @param {boolean} end
-     */
-    const getBin = (pos, end) => {
-        const unfloored = (pos - start) / divisor;
-        const floored = Math.floor(unfloored);
-
-        // Special handling for the end coordinate because we are using half-open ranges.
-        return clamp(
-            end && floored == unfloored ? floored - 1 : floored,
-            0,
-            size - 1
-        );
-    };
-
-    /**
-     * Indexer for point items. Those have just a single coordinate.
-     *
+     * Points and coincident interval endpoints both occupy one bin. Read a
+     * shared accessor only once and keep nonzero intervals half-open.
      * @param {T} datum
-     * @param {number} startVertexIndex
-     * @param {number} endVertexIndex
+     * @param {number} first
+     * @param {number} end
      */
-    function binningIndexer(datum, startVertexIndex, endVertexIndex) {
-        if (unordered) {
-            return;
-        }
-
-        if (startVertexIndex > lastIndex) {
-            lastIndex = startVertexIndex;
-        } else {
+    function indexer(datum, first, end) {
+        if (unordered) return;
+        if (!(first > lastIndex)) {
             unordered = true;
             return;
         }
 
-        const value = accessor(datum);
-
-        if (!Number.isFinite(value) || value < lastStart) {
+        const x = accessor(datum);
+        const x2 = points ? x : accessor2(datum);
+        if (
+            !Number.isFinite(x) ||
+            !Number.isFinite(x2) ||
+            x < lastStart ||
+            x2 < x
+        ) {
             unordered = true;
             return;
         }
-        lastStart = value;
+        lastIndex = first;
+        lastStart = x;
 
-        const bin = getBin(value, false);
+        const startBin = getBin(x, false);
+        const endBin = x === x2 ? startBin : getBin(x2, true);
+        if (endBin < startBin) return; // Rounding can collapse a tiny range at a boundary.
 
-        if (startIndices[bin] > startVertexIndex) {
-            startIndices[bin] = startVertexIndex;
-        }
-
-        if (endIndices[bin] < endVertexIndex) {
-            endIndices[bin] = endVertexIndex;
-        }
+        // A query needs the earliest row ending at or after its left bin
+        // and the latest row starting at or before its right bin. Record
+        // just the endpoints and propagate them once in getData().
+        if (starts[endBin] > first) starts[endBin] = first;
+        if (ends[startBin] < end) ends[startBin] = end;
     }
 
-    /**
-     * Indexer for ranged items. Those have both start and end coordinates.
-     *
-     * @param {T} datum
-     * @param {number} startVertexIndex
-     * @param {number} endVertexIndex
-     */
-    function binningRangeIndexer(datum, startVertexIndex, endVertexIndex) {
-        if (unordered) {
-            return;
+    const getData = () => {
+        if (unordered) return;
+
+        for (let i = 1; i < size; i++) {
+            ends[i] = Math.max(ends[i - 1], ends[i]);
         }
 
-        if (startVertexIndex > lastIndex) {
-            lastIndex = startVertexIndex;
-        } else {
-            unordered = true;
-            // TODO: Contextual info like view path
-            console.debug(
-                "Items (vertices) are not ordered properly. Disabling binned index."
-            );
-            return;
+        // Keep the final empty bin at the end of the data. Earlier empty
+        // trailing bins retain the sentinel used by existing lookups.
+        let last = size - 1;
+        if (last > 0 && starts[last] === MAX_INTEGER) {
+            starts[last] = ends[last];
+            last--;
+        }
+        for (let i = last - 1; i >= 0; i--) {
+            starts[i] = Math.min(starts[i], starts[i + 1]);
         }
 
-        const start = accessor(datum);
-        const end = accessor2(datum);
-
-        if (!Number.isFinite(start) || !Number.isFinite(end)) {
-            unordered = true;
-            return;
-        } else if (start < lastStart) {
-            unordered = true;
-            return;
-        } else if (end < start) {
-            unordered = true;
-            return;
-        }
-        lastStart = start;
-
-        const startBin = getBin(start, false);
-        const endBin = start === end ? startBin : getBin(end, true);
-
-        // TODO: This loop could probably be done as a more efficient post processing
-        // step.
-        for (let bin = startBin; bin <= endBin; bin++) {
-            if (startIndices[bin] > startVertexIndex) {
-                startIndices[bin] = startVertexIndex;
-            }
-
-            if (endIndices[bin] < endVertexIndex) {
-                endIndices[bin] = endVertexIndex;
-            }
-        }
-    }
-
-    /**
-     * @type {Lookup}
-     */
-    const lookup = (start, end, arr = [0, 0]) => {
-        const startBin = getBin(start, false);
-        const endBin = getBin(end, true);
-        const startIndex = startIndices[startBin];
-        const endIndex = Math.max(endIndices[endBin], startIndex);
-
-        arr[0] = startIndex;
-        arr[1] = endIndex;
-        return arr;
+        return { start, divisor, bounds };
     };
 
-    /**
-     * Finalizes the index and returns a lookup function.
-     *
-     * @returns {Lookup}
-     */
-    const getIndex = () => {
-        if (unordered) {
-            return undefined;
-        }
-
-        for (let i = 1; i < endIndices.length; i++) {
-            if (endIndices[i] < endIndices[i - 1]) {
-                endIndices[i] = endIndices[i - 1];
-            }
-        }
-
-        let tail = true;
-
-        for (let i = startIndices.length - 1; i > 0; i--) {
-            if (tail && startIndices[i] == MAX_INTEGER) {
-                startIndices[i] = endIndices[i];
-                tail = false;
-            } else if (startIndices[i - 1] > startIndices[i]) {
-                startIndices[i - 1] = startIndices[i];
-            }
-        }
-
-        return lookup;
-    };
-
-    const indexer =
-        accessor === accessor2 ? binningIndexer : binningRangeIndexer;
     return Object.assign(indexer, {
-        getIndex,
+        getData,
+        getIndex: () => createBinnedLookup(getData()),
         // Treat both extrema as points so a zero-width last interval is included.
         sameBin: (/** @type {number} */ a, /** @type {number} */ b) =>
             getBin(a, false) === getBin(b, false),
     });
+}
+
+/** @typedef {{start:number, divisor:number, bounds:Uint32Array<ArrayBuffer>}} BinnedIndex */
+
+/**
+ * Apply the current draw offset to facet-relative bounds without copying them.
+ * @param {BinnedIndex | undefined} index
+ * @param {number} [offset]
+ * @returns {Lookup | undefined}
+ */
+export function createBinnedLookup(index, offset = 0) {
+    if (!index) return;
+    const { start, divisor, bounds } = index;
+    const size = bounds.length / 2;
+    const getBin = binLocator(start, divisor, size);
+    return (lo, hi, out = [0, 0]) => {
+        const first = bounds[getBin(lo, false)];
+        const end = bounds[size + getBin(hi, true)];
+        // Unfilled trailing bins retain the empty range sentinel.
+        out[0] = first === MAX_INTEGER ? first : first + offset;
+        out[1] = Math.max(out[0], end + offset);
+        return out;
+    };
+}
+
+/** @param {number} start @param {number} divisor @param {number} size */
+function binLocator(start, divisor, size) {
+    /** @param {number} pos @param {boolean} end */
+    return (pos, end) => {
+        const bin = (pos - start) / divisor;
+        // An exclusive end on a boundary belongs to the preceding bin.
+        return clamp(end ? Math.ceil(bin) - 1 : Math.floor(bin), 0, size - 1);
+    };
 }

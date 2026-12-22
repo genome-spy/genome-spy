@@ -1,3 +1,5 @@
+import { buildColumnarBins } from "../../data/columnarXIndex.js";
+import { createBinnedLookup } from "../../utils/binnedIndex.js";
 import { InternMap } from "internmap";
 import facetKey from "../../data/columnar/facetKey.js";
 import ColumnarReadout from "../../data/columnarReadout.js";
@@ -15,7 +17,7 @@ import { physicalIndex, rowCount } from "../../data/columnar/block.js";
 import { countPerformance } from "../../debug/performanceProfiler.js";
 import { bindDictionaryIds } from "../dictionaryIds.js";
 import {
-    createMarkXIndexer,
+    preparedMarkXIndex,
     createMarkXIndexSpec,
     getMarkXIndexScaleResolution,
 } from "../xIndex/markXIndex.js";
@@ -359,13 +361,9 @@ function createPackedRange(spec, blocks, firstInstance, instanceCount) {
     const range = { firstInstance, instanceCount };
     if (!spec || !instanceCount) return range;
 
-    countPerformance("webgpuXIndexBuilds");
-    const xIndex = buildColumnarXIndex(
-        spec,
-        blocks,
-        firstInstance,
-        instanceCount
-    );
+    const xIndex =
+        preparedMarkXIndex(spec, blocks, firstInstance) ??
+        buildColumnarXIndex(spec, blocks, firstInstance, instanceCount);
     if (!xIndex) {
         countPerformance("webgpuXIndexRejectedBuilds");
         return range;
@@ -381,6 +379,7 @@ function createPackedRange(spec, blocks, firstInstance, instanceCount) {
  * @param {number} count
  */
 function buildColumnarXIndex(spec, blocks, offset, count) {
+    countPerformance("webgpuXIndexBuilds");
     const x = spec.xAccessor.fieldBinding;
     const x2 = spec.x2Accessor?.fieldBinding;
     if (
@@ -399,77 +398,10 @@ function buildColumnarXIndex(spec, blocks, offset, count) {
         }
     }
 
-    /** @type {(row: number) => Scalar} */
-    let readX;
-    /** @type {(row: number) => Scalar} */
-    let readX2;
-    const indexer = createMarkXIndexer(
-        count,
-        spec.indexDomain,
-        (/** @type {number} */ row) => /** @type {number} */ (readX(row)),
-        spec.x2Accessor && ((row) => /** @type {number} */ (readX2(row)))
+    return createBinnedLookup(
+        buildColumnarBins(blocks, count, spec.indexDomain, x, x2),
+        offset
     );
-    if (x2 && x.field !== x2.field && !x.normalize && !x2.normalize) {
-        const span = singleBinSpan(blocks, x.field, x2.field, indexer.sameBin);
-        if (span) {
-            readX = () => span[0];
-            readX2 = () => span[1];
-            indexer(0, offset, offset + count);
-            return indexer.getIndex();
-        }
-    }
-
-    for (const block of blocks) {
-        const length = rowCount(block);
-        if (!length) continue;
-        const record = bindRecord(block);
-        readX = bindColumnarAccessor(block, spec.xAccessor, record);
-        readX2 =
-            spec.x2Accessor &&
-            bindColumnarAccessor(block, spec.x2Accessor, record);
-        for (let i = 0; i < length; i++, offset++) {
-            indexer(physicalIndex(block, i), offset, offset + 1);
-        }
-    }
-    return indexer.getIndex();
-}
-
-/**
- * A whole lazy window can fit in one bin of a genome-wide index.
- * @param {readonly Block[]} blocks
- * @param {string} startField
- * @param {string} endField
- * @param {(a: number, b: number) => boolean} sameBin
- */
-function singleBinSpan(blocks, startField, endField, sameBin) {
-    const x = fieldPath(startField);
-    const x2 = fieldPath(endField);
-    if (x.length !== 1 || x2.length !== 1) return;
-
-    let first = -1;
-    let previous = -1;
-    let maxEnd = 0;
-    for (const block of blocks) {
-        const count = rowCount(block);
-        if (!count) continue;
-        const starts = getDenseFlatColumn(block, x[0]);
-        const ends = getDenseFlatColumn(block, x2[0]);
-        if (!(starts instanceof Uint32Array && ends instanceof Uint32Array))
-            return;
-
-        const selection = block.selection;
-        if (first < 0) first = starts[physicalIndex(block, 0)];
-        if (!sameBin(first, starts[physicalIndex(block, count - 1)])) return;
-        for (let i = 0; i < count; i++) {
-            const row = selection ? selection[i] : i;
-            const start = starts[row];
-            const end = ends[row];
-            if (start < previous || end < start) return;
-            previous = start;
-            maxEnd = Math.max(maxEnd, end);
-        }
-    }
-    if (sameBin(first, maxEnd)) return [first, maxEnd];
 }
 
 /**

@@ -1,3 +1,4 @@
+import { inheritIndex } from "./columnarXIndex.js";
 import { InternMap } from "internmap";
 import facetKey from "./columnar/facetKey.js";
 import createDomain from "../utils/domainArray.js";
@@ -177,15 +178,17 @@ export default class ColumnarReadout {
             const facets = new InternMap([], facetKey);
             if (this.completed) {
                 for (const { key, blocks } of this.snapshot.facets) {
+                    const rows = {
+                        length: blocks.reduce(
+                            (total, block) => total + rowCount(block),
+                            0
+                        ),
+                        [Symbol.iterator]: () => materializeRows(blocks),
+                    };
+                    inheritIndex(blocks, rows);
                     facets.set(/** @type {FacetId} */ (key?.slice()), {
                         blocks,
-                        rows: {
-                            length: blocks.reduce(
-                                (total, block) => total + rowCount(block),
-                                0
-                            ),
-                            [Symbol.iterator]: () => materializeRows(blocks),
-                        },
+                        rows,
                     });
                 }
             }

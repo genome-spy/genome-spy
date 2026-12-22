@@ -85,7 +85,9 @@ test("worker extrema respect selections and leave missing-field diagnostics to t
             selection: Uint32Array.from(rows),
         };
         const { pack, domains } = createTablePacker();
-        const table = pack([{ key: null, blocks: [block] }], fields);
+        const table = pack([{ key: null, blocks: [block] }], {
+            domains: fields,
+        });
         const summaries = domains.get(table);
         expect(summaries).toContainEqual({ ...request, values: expected });
 

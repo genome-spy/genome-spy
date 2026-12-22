@@ -1,7 +1,12 @@
 import { isMarkClamped } from "../../marks/markUtils.js";
 import { isContinuous } from "vega-scale";
 import { getEncoderDataAccessor } from "../../encoder/encoder.js";
-import { createBinningRangeIndexer } from "../../utils/binnedIndex.js";
+import {
+    createRowIndexer,
+    preparedIndexes,
+} from "../../data/columnarXIndex.js";
+import { finiteNumber } from "../../encoder/accessor.js";
+import { createBinnedLookup } from "../../utils/binnedIndex.js";
 import forEachInBatch from "../../utils/forEachInBatch.js";
 
 /**
@@ -17,7 +22,7 @@ export function buildMarkXIndex(spec, data, start = 0, end = data.length) {
     if (start === end) {
         return undefined;
     }
-    const indexer = createMarkXIndexer(
+    const indexer = createRowIndexer(
         end - start,
         spec.indexDomain,
         spec.xAccessor,
@@ -28,16 +33,39 @@ export function buildMarkXIndex(spec, data, start = 0, end = data.length) {
 }
 
 /**
- * Builds the same bins for row arrays and ordered column selections.
- * @template T
- * @param {number} count
- * @param {[number, number]} domain
- * @param {(datum: T) => number} x
- * @param {(datum: T) => number} [x2]
+ * The binner already rejects non-numbers and non-finite values.
+ * @param {import("../../types/encoder.js").Accessor | undefined} accessor
  */
-export function createMarkXIndexer(count, domain, x, x2) {
-    const binCount = Math.min(256, Math.ceil(Math.sqrt(count)));
-    return createBinningRangeIndexer(binCount, domain, x, x2);
+function indexField(accessor) {
+    const binding = accessor?.fieldBinding;
+    if (binding && (!binding.normalize || binding.normalize === finiteNumber))
+        return binding.field;
+}
+
+/** @param {import("../../marks/mark.js").default} mark */
+export function rangeIndexRequest(mark) {
+    const spec = createMarkXIndexSpec(mark);
+    if (!spec) return;
+    const x = indexField(spec.xAccessor);
+    const x2 = indexField(spec.x2Accessor);
+    if (x && x2 && x !== x2) return { x, x2, domain: spec.indexDomain };
+}
+
+/**
+ * @param {MarkXIndexSpec} spec
+ * @param {import("../../data/columnarXIndex.js").Batch} batch
+ * @param {number} [offset]
+ */
+export function preparedMarkXIndex(spec, batch, offset) {
+    const index = preparedIndexes.get(batch);
+    if (
+        index &&
+        index.x === indexField(spec.xAccessor) &&
+        index.x2 === indexField(spec.x2Accessor) &&
+        index.domain[0] === spec.indexDomain[0] &&
+        index.domain[1] === spec.indexDomain[1]
+    )
+        return createBinnedLookup(index.bins, offset);
 }
 
 /**
@@ -100,47 +128,28 @@ export function getMarkXIndexScaleResolution(mark) {
  */
 export function createMarkXIndexSpec(mark) {
     const scaleResolution = getMarkXIndexScaleResolution(mark);
-    if (!scaleResolution) {
-        return undefined;
-    }
-    const xEncoder = mark.encoders.x;
-    const x2Encoder = mark.encoders.x2;
+    if (!scaleResolution) return;
 
-    const xAccessor = getEncoderDataAccessor(xEncoder)?.asNumberAccessor();
-    if (!xAccessor) {
-        return undefined;
-    }
+    const { x, x2 } = mark.encoders;
+    const xAccessor = getEncoderDataAccessor(x)?.asNumberAccessor();
+    const x2Accessor = x2 && getEncoderDataAccessor(x2)?.asNumberAccessor();
+    if (!xAccessor || (x2 && !x2Accessor)) return;
 
-    let x2Accessor;
-    if (x2Encoder) {
-        x2Accessor = getEncoderDataAccessor(x2Encoder)?.asNumberAccessor();
-        if (!x2Accessor) {
-            return undefined;
-        }
-    }
-
-    const zoomExtent = scaleResolution.zoomExtent;
-    if (
-        !zoomExtent ||
-        !Number.isFinite(zoomExtent[0]) ||
-        !Number.isFinite(zoomExtent[1]) ||
-        zoomExtent[1] <= zoomExtent[0]
-    ) {
-        return undefined;
-    }
-
+    const extent = scaleResolution.zoomExtent;
+    if (!extent || !validBounds(extent)) return;
     return {
         xAccessor,
         x2Accessor,
         scaleResolution,
-        indexDomain: /** @type {[number, number]} */ ([
-            zoomExtent[0],
-            zoomExtent[1],
-        ]),
-        domainStartOffset: ["index", "locus"].includes(xEncoder.scale.type)
-            ? -1
-            : 0,
+        indexDomain: [extent[0], extent[1]],
+        domainStartOffset: ["index", "locus"].includes(x.scale.type) ? -1 : 0,
     };
+}
+
+/** @param {number[]} domain */
+function validBounds(domain) {
+    const [start, end] = domain;
+    return Number.isFinite(start) && Number.isFinite(end) && start < end;
 }
 
 /**
@@ -152,16 +161,8 @@ export function createMarkXIndexSpec(mark) {
  * @returns {boolean}
  */
 export function resolveMarkXIndexQuery(spec, targetDomain) {
-    const scale = spec.scaleResolution.getScale();
-    const domain = scale.domain();
-    if (
-        domain.length !== 2 ||
-        !Number.isFinite(domain[0]) ||
-        !Number.isFinite(domain[1]) ||
-        domain[1] <= domain[0]
-    ) {
-        return false;
-    }
+    const domain = spec.scaleResolution.getScale().domain();
+    if (domain.length !== 2 || !validBounds(domain)) return false;
 
     const span = domain[1] - domain[0];
     targetDomain[0] = domain[0] + spec.domainStartOffset - span;
