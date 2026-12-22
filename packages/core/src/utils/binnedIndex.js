@@ -31,135 +31,78 @@ export function createBinningRangeIndexer(
 ) {
     // Both halves travel together in a single transferable buffer.
     const bounds = new Uint32Array(2 * size);
-    const startIndices = bounds.subarray(0, size).fill(MAX_INTEGER);
-    const endIndices = bounds.subarray(size);
+    const starts = bounds.subarray(0, size).fill(MAX_INTEGER);
+    const ends = bounds.subarray(size);
     const start = domain[0];
     const divisor = (domain[1] - start) / size;
     const getBin = binLocator(start, divisor, size);
+
+    const points = accessor === accessor2;
 
     let lastIndex = MIN_INTEGER;
     let lastStart = -Infinity;
     let unordered = false;
 
     /**
-     * Indexer for point items. Those have just a single coordinate.
-     *
+     * Points and coincident interval endpoints both occupy one bin. Read a
+     * shared accessor only once and keep nonzero intervals half-open.
      * @param {T} datum
-     * @param {number} startVertexIndex
-     * @param {number} endVertexIndex
+     * @param {number} first
+     * @param {number} end
      */
-    function binningIndexer(datum, startVertexIndex, endVertexIndex) {
-        if (unordered) {
-            return;
-        }
-
-        if (startVertexIndex > lastIndex) {
-            lastIndex = startVertexIndex;
-        } else {
+    function indexer(datum, first, end) {
+        if (unordered) return;
+        if (!(first > lastIndex)) {
             unordered = true;
             return;
         }
 
-        const value = accessor(datum);
-
-        if (!Number.isFinite(value) || value < lastStart) {
+        const x = accessor(datum);
+        const x2 = points ? x : accessor2(datum);
+        if (
+            !Number.isFinite(x) ||
+            !Number.isFinite(x2) ||
+            x < lastStart ||
+            x2 < x
+        ) {
             unordered = true;
             return;
         }
-        lastStart = value;
+        lastIndex = first;
+        lastStart = x;
 
-        const bin = getBin(value, false);
+        const startBin = getBin(x, false);
+        const endBin = x === x2 ? startBin : getBin(x2, true);
+        if (endBin < startBin) return; // Rounding can collapse a tiny range at a boundary.
 
-        if (startIndices[bin] > startVertexIndex) {
-            startIndices[bin] = startVertexIndex;
-        }
-
-        if (endIndices[bin] < endVertexIndex) {
-            endIndices[bin] = endVertexIndex;
-        }
-    }
-
-    /**
-     * Indexer for ranged items. Those have both start and end coordinates.
-     *
-     * @param {T} datum
-     * @param {number} startVertexIndex
-     * @param {number} endVertexIndex
-     */
-    function binningRangeIndexer(datum, startVertexIndex, endVertexIndex) {
-        if (unordered) {
-            return;
-        }
-
-        if (startVertexIndex > lastIndex) {
-            lastIndex = startVertexIndex;
-        } else {
-            unordered = true;
-            // TODO: Contextual info like view path
-            console.debug(
-                "Items (vertices) are not ordered properly. Disabling binned index."
-            );
-            return;
-        }
-
-        const start = accessor(datum);
-        const end = accessor2(datum);
-
-        if (!Number.isFinite(start) || !Number.isFinite(end)) {
-            unordered = true;
-            return;
-        } else if (start < lastStart) {
-            unordered = true;
-            return;
-        } else if (end < start) {
-            unordered = true;
-            return;
-        }
-        lastStart = start;
-
-        const startBin = getBin(start, false);
-        const endBin = start === end ? startBin : getBin(end, true);
-
-        // TODO: This loop could probably be done as a more efficient post processing
-        // step.
-        for (let bin = startBin; bin <= endBin; bin++) {
-            if (startIndices[bin] > startVertexIndex) {
-                startIndices[bin] = startVertexIndex;
-            }
-
-            if (endIndices[bin] < endVertexIndex) {
-                endIndices[bin] = endVertexIndex;
-            }
-        }
+        // A query needs the earliest row ending at or after its left bin
+        // and the latest row starting at or before its right bin. Record
+        // just the endpoints and propagate them once in getData().
+        if (starts[endBin] > first) starts[endBin] = first;
+        if (ends[startBin] < end) ends[startBin] = end;
     }
 
     const getData = () => {
-        if (unordered) {
-            return undefined;
+        if (unordered) return;
+
+        for (let i = 1; i < size; i++) {
+            ends[i] = Math.max(ends[i - 1], ends[i]);
         }
 
-        for (let i = 1; i < endIndices.length; i++) {
-            if (endIndices[i] < endIndices[i - 1]) {
-                endIndices[i] = endIndices[i - 1];
-            }
+        // Keep the final empty bin at the end of the data. Earlier empty
+        // trailing bins retain the sentinel used by existing lookups.
+        let last = size - 1;
+        if (last > 0 && starts[last] === MAX_INTEGER) {
+            starts[last] = ends[last];
+            last--;
         }
-
-        let tail = true;
-
-        for (let i = startIndices.length - 1; i > 0; i--) {
-            if (tail && startIndices[i] == MAX_INTEGER) {
-                startIndices[i] = endIndices[i];
-                tail = false;
-            } else if (startIndices[i - 1] > startIndices[i]) {
-                startIndices[i - 1] = startIndices[i];
-            }
+        for (let i = last - 1; i >= 0; i--) {
+            starts[i] = Math.min(starts[i], starts[i + 1]);
         }
 
         return { start, divisor, bounds };
     };
 
-    const indexer =
-        accessor === accessor2 ? binningIndexer : binningRangeIndexer;
     return Object.assign(indexer, {
         getData,
         getIndex: () => createBinnedLookup(getData()),

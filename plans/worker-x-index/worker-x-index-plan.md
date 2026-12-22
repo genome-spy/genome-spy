@@ -73,15 +73,21 @@ would add work without improving this contiguous draw-range contract.
 The independent plan review called out explicit scale domains and empty gaps at
 nonzero offsets. Tests now cover both. Implementation review found no blocking
 issues. Its comparison with the previous implementation matched 16,530 queries,
-including fractional and genome-scale domains. The trimming pass brought the net
-increase in production JavaScript from 96 to 85 lines.
+including fractional and genome-scale domains. The first trimming pass brought
+the net increase in production JavaScript from 96 to 85 lines.
 
-Chrome checks on the #900 zoom, followed by a small pan, compared the same build
-with and without worker index requests. The sampled candidate ranges matched for
-WebGPU and Canvas. Both reused all four large interval indexes in the
-intermediate reply. Sampled picking ID lookups and SVG export worked. The
-default locus also published both 279,648-row soft-clip layers in WebGPU and
-cleared them on toggle-off.
+A second pass reduced the branch to 16 net production lines by sharing point and
+interval indexing and the checks for finite, increasing bounds. Each row updates
+just its endpoint bins. The final scans propagate those bounds across the
+intervening bins. All 2,880 generated indexes had identical bounds before and
+after this change. The focused tests passed again.
+
+Before the second pass, Chrome checks on the #900 zoom, followed by a small pan,
+compared the same build with and without worker index requests. The sampled
+candidate ranges matched for WebGPU and Canvas. Both reused all four large
+interval indexes in the intermediate reply. Sampled picking ID lookups and SVG
+export worked. The default locus also published both 279,648-row soft-clip
+layers in WebGPU and cleared them on toggle-off.
 
 | Intermediate reply with 617,829 logical rows  | Two instrumented WebGPU runs |
 | --------------------------------------------- | ---------------------------- |

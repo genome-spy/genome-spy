@@ -128,47 +128,28 @@ export function getMarkXIndexScaleResolution(mark) {
  */
 export function createMarkXIndexSpec(mark) {
     const scaleResolution = getMarkXIndexScaleResolution(mark);
-    if (!scaleResolution) {
-        return undefined;
-    }
-    const xEncoder = mark.encoders.x;
-    const x2Encoder = mark.encoders.x2;
+    if (!scaleResolution) return;
 
-    const xAccessor = getEncoderDataAccessor(xEncoder)?.asNumberAccessor();
-    if (!xAccessor) {
-        return undefined;
-    }
+    const { x, x2 } = mark.encoders;
+    const xAccessor = getEncoderDataAccessor(x)?.asNumberAccessor();
+    const x2Accessor = x2 && getEncoderDataAccessor(x2)?.asNumberAccessor();
+    if (!xAccessor || (x2 && !x2Accessor)) return;
 
-    let x2Accessor;
-    if (x2Encoder) {
-        x2Accessor = getEncoderDataAccessor(x2Encoder)?.asNumberAccessor();
-        if (!x2Accessor) {
-            return undefined;
-        }
-    }
-
-    const zoomExtent = scaleResolution.zoomExtent;
-    if (
-        !zoomExtent ||
-        !Number.isFinite(zoomExtent[0]) ||
-        !Number.isFinite(zoomExtent[1]) ||
-        zoomExtent[1] <= zoomExtent[0]
-    ) {
-        return undefined;
-    }
-
+    const extent = scaleResolution.zoomExtent;
+    if (!extent || !validBounds(extent)) return;
     return {
         xAccessor,
         x2Accessor,
         scaleResolution,
-        indexDomain: /** @type {[number, number]} */ ([
-            zoomExtent[0],
-            zoomExtent[1],
-        ]),
-        domainStartOffset: ["index", "locus"].includes(xEncoder.scale.type)
-            ? -1
-            : 0,
+        indexDomain: [extent[0], extent[1]],
+        domainStartOffset: ["index", "locus"].includes(x.scale.type) ? -1 : 0,
     };
+}
+
+/** @param {number[]} domain */
+function validBounds(domain) {
+    const [start, end] = domain;
+    return Number.isFinite(start) && Number.isFinite(end) && start < end;
 }
 
 /**
@@ -180,16 +161,8 @@ export function createMarkXIndexSpec(mark) {
  * @returns {boolean}
  */
 export function resolveMarkXIndexQuery(spec, targetDomain) {
-    const scale = spec.scaleResolution.getScale();
-    const domain = scale.domain();
-    if (
-        domain.length !== 2 ||
-        !Number.isFinite(domain[0]) ||
-        !Number.isFinite(domain[1]) ||
-        domain[1] <= domain[0]
-    ) {
-        return false;
-    }
+    const domain = spec.scaleResolution.getScale().domain();
+    if (domain.length !== 2 || !validBounds(domain)) return false;
 
     const span = domain[1] - domain[0];
     targetDomain[0] = domain[0] + spec.domainStartOffset - span;
