@@ -272,7 +272,7 @@ Tentative commit
 - [x] Profile equivalent publications for extraction, packing, upload time and
       retained buffers. Keep forced GC out of CI. Investigate any extra scans or
       material regressions before enabling the path. No frame-rate claim.
-- [ ] Reconcile and retire this plan before merge.
+- [x] Reconcile the plan here and remove it in the following commit.
 
 ### Implementation results
 
@@ -285,13 +285,19 @@ Tentative commit
 - The first integrated version added 284 net production JS lines. Sharing enum
   readers and setting the ordinary count once reduced this to 230. After review,
   sharing category and integer conversions and dropping the duplicate retained
-  count brought it to 178 against `ed00235d7`, excluding comments, tests, and
-  declarations.
+  count brought it to 178. The shared scale lifetime fix brought the final
+  change to 205 against `ed00235d7`, excluding comments, tests and declarations.
 - Review identified indirect reads such as `(datum || {}).opacity` with no
   statically named fields. Eligibility now uses the same cached column
   expression as ordinary rendering. Empty publications also replace occurrence
   ranges so a sorted x index releases the old selection and block. The opacity
   regression and a forced-GC probe with shared x and x2 both passed.
+- Independent review exposed a shared scale lifetime bug. A failed resize could
+  displace a sibling's scale and retain an unused GPU buffer. Candidate handles
+  now stay local until mark creation succeeds. The regression test verifies that
+  the surviving scale receives the next zoom and the rejected handle is released
+  once, even with both x and x2 bound. A mock-device probe with an invalid arrow
+  direction confirmed cleanup and the correct buffer write.
 - Focused Vitest coverage, Core and renderer type checks, lint, minimal Core and
   renderer bundle checks, interactive legends and categorical selection passed.
   The selection probe timed out clicking during initial layout on the base
@@ -319,8 +325,13 @@ Tentative commit
   picking succeeded. A Node worker transferred packets with the same upload
   bytes as the ordinary path across four pileup layers and changed selections.
 
-PR 6 owns worker scheduling, category snapshot transport, revision acceptance
-and fallback dispatch. Measure repeated dense fills in the worker. Cloning
-creates new field bindings, so the current per-binding writer cache cannot reuse
-compiled writers across messages. Keep returning tables until later steps of
-#900. Projection, partial updates and broadening eligibility are separate work.
+### Follow-up decisions for #900
+
+PR 5 ends with local preparation. Before committing to worker scheduling,
+measure the cost of processing the overview during zoom and transferring unused
+columns. A worker experiment should account for initial scale binding, repeated
+dense fills, category IDs, handle recreation on unchanged data and peak memory
+while shipping both tables and packets. Cloning creates new field bindings, so
+the per-binding writer cache cannot reuse compiled writers across messages. Keep
+tables available for synchronous view readback. Removing them requires a
+separate decision about that public contract.
