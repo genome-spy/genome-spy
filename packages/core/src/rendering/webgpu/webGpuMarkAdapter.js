@@ -1,3 +1,9 @@
+import {
+    extractSeries,
+    getEnumValue,
+    readIndexValue,
+    readUnsignedInteger,
+} from "./webGpuSeries.js";
 import { pointStrokeAlign } from "../../marks/point.js";
 import RasterMark from "../../marks/raster.js";
 import { readNumericRasterCell } from "../../data/rasterTile.js";
@@ -60,7 +66,7 @@ import { measurePerformance } from "../../debug/performanceProfiler.js";
 /** @type {WeakMap<import("../../marks/mark.js").default, Map<string, {param: string, input: string, membership: boolean}>>} */
 const CATEGORY_SELECTION_BINDINGS = new WeakMap();
 
-/** @type {WeakMap<import("../../marks/mark.js").default, Map<string, 1|2|4>>} */
+/** @type {WeakMap<import("../../marks/mark.js").default, import("./webGpuSeries.js").CategoryWidths>} */
 const CATEGORY_SERIES_WIDTHS = new WeakMap();
 
 /** Values evaluated by Core can depend on scales without a renderer scale slot.
@@ -277,12 +283,12 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
         config.inputs ??= {};
         if (categoryIndexer) {
             config.inputs[name] = {
-                data: toCategorySeries(
+                data: numericSeries(
                     mark,
                     name,
                     data,
                     accessor,
-                    categoryIndexer,
+                    "category",
                     categoryIndexer
                 ),
                 type: "u32",
@@ -296,7 +302,7 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
                   type: "u32",
               }
             : {
-                  data: toFloat32Array(mark, input, data, accessor),
+                  data: numericSeries(mark, input, data, accessor),
                   type: "f32",
               };
     }
@@ -897,7 +903,11 @@ function packRasterTiles(mark, data, intern, cellInputs) {
         return packHighPrecisionU32Array(
             tiles.map((tile) => {
                 const { origin, step, count } = tile[dimension];
-                return readIndexValue(mark, axis + "2", origin + step * count);
+                return readIndexValue(
+                    seriesError(mark),
+                    axis + "2",
+                    origin + step * count
+                );
             })
         );
     };
@@ -923,7 +933,13 @@ function packRasterTiles(mark, data, intern, cellInputs) {
             rows,
             offsets,
             pickingIds: mark.isPickingParticipant()
-                ? pickingIds(mark, data)
+                ? numericSeries(
+                      mark,
+                      "uniqueId",
+                      data,
+                      mark.encoders.uniqueId.branches[0].accessor,
+                      "id"
+                  )
                 : undefined,
         },
     };
@@ -1049,7 +1065,9 @@ function createPointVisibilityConfig(mark, data) {
     }
 
     const accessor = encoder.branches[0].accessor;
-    const scoreData = toFloat32Array(mark, "semanticScore", data, accessor);
+    const scoreData = /** @type {Float32Array} */ (
+        numericSeries(mark, "semanticScore", data, accessor)
+    );
     const point = /** @type {import("../../marks/point.js").default} */ (mark);
     const appearance = collectAppearanceSelections(mark.encoders);
     const overrides = collectSamplingSelections(appearance);
@@ -1484,12 +1502,12 @@ function createPositionBranch(
         const input = encoder.constant
             ? liveValue(() => intern(data.readFirst(accessor)), "u32")
             : {
-                  data: toCategorySeries(
+                  data: numericSeries(
                       mark,
                       channel,
                       data,
                       accessor,
-                      intern,
+                      "category",
                       indexer
                   ),
                   type: /** @type {const} */ ("u32"),
@@ -1532,7 +1550,13 @@ function createPositionBranch(
                   large
               )
             : {
-                  data: toIndexArray(mark, channel, data, accessor, large),
+                  data: numericSeries(
+                      mark,
+                      channel,
+                      data,
+                      accessor,
+                      large ? "large" : "regular"
+                  ),
                   type: /** @type {const} */ ("u32"),
               };
         return Object.assign(input, {
@@ -1559,7 +1583,7 @@ function createPositionBranch(
               return value;
           }, "f32")
         : {
-              data: toFloat32Array(mark, channel, data, accessor),
+              data: numericSeries(mark, channel, data, accessor),
               type: /** @type {const} */ ("f32"),
           };
     return Object.assign(input, {
@@ -1763,7 +1787,7 @@ function createNumericBranch(mark, channel, data, encoder) {
         };
     }
     const config = {
-        data: toFloat32Array(mark, channel, data, accessor),
+        data: numericSeries(mark, channel, data, accessor),
         type: /** @type {const} */ ("f32"),
     };
     const scale = createNonPositionalScale(mark, channel, encoder.scale);
@@ -1796,7 +1820,7 @@ function createEnumBranch(mark, channel, data, values, encoder) {
         return liveValue(
             () =>
                 getEnumValue(
-                    mark,
+                    seriesError(mark),
                     channel,
                     values,
                     data.readFirst(encoder.branches[0].accessor)
@@ -1823,7 +1847,12 @@ function createEnumBranch(mark, channel, data, values, encoder) {
                     range: encoder.scale
                         .range()
                         .map((value) =>
-                            getEnumValue(mark, channel, values, value)
+                            getEnumValue(
+                                seriesError(mark),
+                                channel,
+                                values,
+                                value
+                            )
                         ),
                 }),
                 readDomain,
@@ -1831,7 +1860,12 @@ function createEnumBranch(mark, channel, data, values, encoder) {
                     encoder.scale
                         .range()
                         .map((value) =>
-                            getEnumValue(mark, channel, values, value)
+                            getEnumValue(
+                                seriesError(mark),
+                                channel,
+                                values,
+                                value
+                            )
                         )
             ),
         };
@@ -1839,7 +1873,7 @@ function createEnumBranch(mark, channel, data, values, encoder) {
 
     if (encoder.scale?.type == "threshold") {
         return {
-            data: toFloat32Array(mark, channel, data, accessor),
+            data: numericSeries(mark, channel, data, accessor),
             type: "f32",
             scale: retainScaleLeaves(
                 thresholdScale({
@@ -1864,9 +1898,7 @@ function createEnumBranch(mark, channel, data, values, encoder) {
     }
 
     return {
-        data: toCategorySeries(mark, channel, data, accessor, (value) =>
-            getEnumValue(mark, channel, values, value)
-        ),
+        data: numericSeries(mark, channel, data, accessor, values),
         type: "u32",
     };
 }
@@ -1908,7 +1940,11 @@ function createColorBranch(mark, channel, data, encoder) {
         return {
             data: getCachedSeries(mark, channel, data, accessor, () => {
                 try {
-                    return toUint32Array(data, accessor, packCssColor);
+                    return data.writeSeries(
+                        accessor,
+                        new Uint32Array(data.length),
+                        packCssColor
+                    );
                 } catch (error) {
                     throw unsupported(mark, error.message, error);
                 }
@@ -1935,7 +1971,7 @@ function createColorBranch(mark, channel, data, encoder) {
     }
 
     return {
-        data: toFloat32Array(mark, channel, data, accessor),
+        data: numericSeries(mark, channel, data, accessor),
         type: "f32",
         inputComponents: 1,
         scale: createColorScale(mark, channel, scale),
@@ -2257,20 +2293,6 @@ function getScaleProperty(scale, property, fallback) {
 }
 
 /**
- * @param {import("../../marks/mark.js").default} mark
- * @param {string} channel
- * @param {Map<string, number>} values
- * @param {unknown} raw
- */
-function getEnumValue(mark, channel, values, raw) {
-    const value = values.get(String(raw));
-    if (value === undefined) {
-        throw unsupported(mark, `Unsupported ${channel}: ${String(raw)}`);
-    }
-    return value;
-}
-
-/**
  * Core's configurable default shape range has five entries, while a
  * threshold with five domain breaks needs six slots. WebGL reuses the final
  * range entry for the open-ended last bucket; make that compatibility explicit.
@@ -2284,7 +2306,9 @@ function createEnumThresholdRange(mark, channel, values, scale) {
     const domain = scale.domain();
     const range = scale
         .range()
-        .map((value) => getEnumValue(mark, channel, values, value));
+        .map((value) =>
+            getEnumValue(seriesError(mark), channel, values, value)
+        );
     while (range.length < domain.length + 1) {
         range.push(range.at(-1));
     }
@@ -2307,7 +2331,7 @@ function createUniqueIdChannel(mark, data) {
             uniqueId: liveValue(
                 () =>
                     readUnsignedInteger(
-                        mark,
+                        seriesError(mark),
                         "uniqueId",
                         readFirstEncoded(data, encoder)
                     ),
@@ -2319,38 +2343,10 @@ function createUniqueIdChannel(mark, data) {
     const accessor = encoder.branches[0].accessor;
     return {
         uniqueId: {
-            data: getCachedSeries(mark, "uniqueId", data, accessor, () =>
-                pickingIds(mark, data)
-            ),
+            data: numericSeries(mark, "uniqueId", data, accessor, "id"),
             type: "u32",
         },
     };
-}
-
-/** @param {import("../../marks/mark.js").default} mark @param {MarkData} data */
-function pickingIds(mark, data) {
-    return data.writeSeries(
-        mark.encoders.uniqueId.branches[0].accessor,
-        new Uint32Array(data.length),
-        (value) => readUnsignedInteger(mark, "uniqueId", value),
-        { copy: "u32" }
-    );
-}
-
-/**
- * @param {import("../../marks/mark.js").default} mark
- * @param {string} channel
- * @param {unknown} raw
- */
-function readUnsignedInteger(mark, channel, raw) {
-    const value = Number(raw);
-    if (!Number.isSafeInteger(value) || value < 0 || value > 0xffffffff) {
-        throw unsupported(
-            mark,
-            `Channel "${channel}" must contain u32 integers.`
-        );
-    }
-    return value;
 }
 
 /**
@@ -2383,34 +2379,51 @@ function assertUnconditional(mark, channel, encoder) {
     }
 }
 
+/** @param {import("../../marks/mark.js").default} mark @returns {import("./webGpuSeries.js").ErrorFactory} */
+function seriesError(mark) {
+    return (message) => unsupported(mark, message);
+}
+
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
  * @param {MarkData} data
- * @param {import("../../types/encoder.js").Accessor} accessor
+ * @param {Accessor} accessor
+ * @param {import("./webGpuSeries.js").Conversion} [kind]
+ * @param {import("../dictionaryIds.js").CategoryIndexer} [indexer]
  */
-function toFloat32Array(mark, channel, data, accessor) {
-    const create = () =>
-        data.writeSeries(
-            accessor,
-            new Float32Array(data.length),
-            (rawValue) => {
-                const value = Number(rawValue);
-                if (!Number.isFinite(value) && !Number.isNaN(value)) {
-                    throw unsupported(
-                        mark,
-                        `Channel "${channel}" contains an infinite value.`
-                    );
-                }
-                return value;
-            },
-            { copy: "finite" }
-        );
-    const format =
-        channel === "fillOpacity" || channel === "strokeOpacity"
-            ? "opacity"
-            : undefined;
-    return getCachedSeries(mark, channel, data, accessor, create, format);
+function numericSeries(mark, channel, data, accessor, kind = "float", indexer) {
+    const index = kind === "large" || kind === "regular";
+    const format = index
+        ? kind
+        : channel === "fillOpacity" || channel === "strokeOpacity"
+          ? "opacity"
+          : undefined;
+    return getCachedSeries(
+        mark,
+        index ? `${channel}:${kind}` : channel,
+        data,
+        accessor,
+        () => {
+            let widths = CATEGORY_SERIES_WIDTHS.get(mark);
+            if (
+                !widths &&
+                !(mark instanceof RasterMark) &&
+                (kind === "category" || kind instanceof Map)
+            )
+                CATEGORY_SERIES_WIDTHS.set(mark, (widths = new Map()));
+            return extractSeries(
+                data,
+                data.seriesInput(accessor),
+                channel,
+                kind,
+                widths,
+                indexer,
+                seriesError(mark)
+            );
+        },
+        format
+    );
 }
 
 /** @param {MarkData} data @param {import("../../types/encoder.js").Encoder} encoder */
@@ -2420,132 +2433,22 @@ function readFirstEncoded(data, encoder) {
 }
 
 /**
- * @param {MarkData} data
- * @param {Accessor} accessor
- * @param {(value: Scalar) => number} convert
- * @param {import("../dictionaryIds.js").CategoryIndexer} [indexer]
- */
-function toUint32Array(data, accessor, convert, indexer) {
-    return data.writeSeries(accessor, new Uint32Array(data.length), convert, {
-        indexer,
-    });
-}
-
-/**
- * Cache single-character IDs for this conversion only, in encounter order.
- * @param {(value: Scalar) => number} convert
- */
-function cacheCharacterIds(convert) {
-    /** @type {number[]} */
-    const ids = [];
-    return (/** @type {Scalar} */ value) => {
-        if (typeof value !== "string" || value.length !== 1)
-            return convert(value);
-        const code = value.charCodeAt(0);
-        return code < 128 ? (ids[code] ??= convert(value)) : convert(value);
-    };
-}
-
-/**
- * @param {import("../../marks/mark.js").default} mark
- * @param {string} channel
- * @param {MarkData} data
- * @param {Accessor} accessor
- * @param {(value: Scalar) => number} convert
- * @param {import("../dictionaryIds.js").CategoryIndexer} [indexer]
- */
-function toCategorySeries(mark, channel, data, accessor, convert, indexer) {
-    return getCachedSeries(mark, channel, data, accessor, () => {
-        const encode = data.length > 500 ? cacheCharacterIds(convert) : convert;
-        const values = toUint32Array(data, accessor, encode, indexer);
-        // Raster strip endpoints go into the tile buffer's full-word layout.
-        if (mark instanceof RasterMark) return values;
-
-        let widths = CATEGORY_SERIES_WIDTHS.get(mark);
-        if (!widths) CATEGORY_SERIES_WIDTHS.set(mark, (widths = new Map()));
-
-        // Keep the format across filtering and updates that happen to omit large IDs.
-        let width = widths.get(channel) ?? 1;
-        if (width === 4) return values;
-        for (let i = 0; i < values.length; i++) {
-            const id = values[i];
-            if (id > 0xffff) {
-                width = 4;
-                break;
-            }
-            if (id > 0xff) width = 2;
-        }
-        widths.set(channel, width);
-        return width === 1
-            ? new Uint8Array(values)
-            : width === 2
-              ? new Uint16Array(values)
-              : values;
-    });
-}
-
-/**
- * Only large domains need two u32 words per index.
- *
- * @param {import("../../marks/mark.js").default} mark
- * @param {string} channel
- * @param {MarkData} data
- * @param {import("../../types/encoder.js").Accessor} accessor
- * @param {boolean} large
- */
-function toIndexArray(mark, channel, data, accessor, large) {
-    const indexFormat = large ? "large" : "regular";
-    return getCachedSeries(
-        mark,
-        `${channel}:${indexFormat}`,
-        data,
-        accessor,
-        () => {
-            const ArrayType = large ? Float64Array : Uint32Array;
-            const values = data.writeSeries(
-                accessor,
-                new ArrayType(data.length),
-                (value) => readIndexValue(mark, channel, value),
-                { copy: large ? undefined : "u32" }
-            );
-            return large ? packHighPrecisionU32Array(values) : values;
-        },
-        indexFormat
-    );
-}
-
-/**
- * @param {import("../../marks/mark.js").default} mark
- * @param {string} channel
- * @param {unknown} rawValue
- */
-function readIndexValue(mark, channel, rawValue) {
-    const value = Math.floor(Number(rawValue));
-    if (!Number.isSafeInteger(value) || value < 0) {
-        throw unsupported(
-            mark,
-            `Channel "${channel}" must contain finite non-negative values within the safe integer range.`
-        );
-    }
-    return value;
-}
-
-/**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
  * @param {() => unknown} read
  * @param {boolean} large
  */
 function createIndexValue(mark, channel, read, large) {
+    const fail = seriesError(mark);
     if (!large) {
-        return liveValue(() => readIndexValue(mark, channel, read()), "u32");
+        return liveValue(() => readIndexValue(fail, channel, read()), "u32");
     }
 
     // Reuse the packing buffers when a parameter-backed datum changes.
     const source = [0];
     const packed = new Uint32Array(2);
     return liveValue(() => {
-        source[0] = readIndexValue(mark, channel, read());
+        source[0] = readIndexValue(fail, channel, read());
         packHighPrecisionU32ArrayInto(source, packed);
         return packed;
     }, "u32");
@@ -2559,17 +2462,17 @@ function createIndexValue(mark, channel, read, large) {
  * @param {import("../../types/encoder.js").VegaScale} scale
  */
 function toCategoricalArray(mark, channel, data, accessor, scale) {
-    const { intern, indexer, readDomain, readViewport } = getCategoricalMapping(
+    const { indexer, readDomain, readViewport } = getCategoricalMapping(
         mark,
         channel,
         scale
     );
-    const values = toCategorySeries(
+    const values = numericSeries(
         mark,
         channel,
         data,
         accessor,
-        intern,
+        "category",
         indexer
     );
     return { values, readDomain, readViewport };
@@ -2582,9 +2485,10 @@ function toCategoricalArray(mark, channel, data, accessor, scale) {
  */
 function getCategoricalMapping(mark, channel, scale) {
     const indexer = /** @type {any} */ (scale).props?.domainIndexer;
+    const fail = seriesError(mark);
     /** @param {import("../../spec/channel.js").Scalar} value */
     const intern = (value) =>
-        readUnsignedInteger(mark, channel, indexer ? indexer(value) : value);
+        readUnsignedInteger(fail, channel, indexer ? indexer(value) : value);
 
     const key = /** @type {import("../../spec/channel.js").Channel} */ (
         channel

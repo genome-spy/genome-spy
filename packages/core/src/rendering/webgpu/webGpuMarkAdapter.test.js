@@ -1,4 +1,5 @@
 import * as blocksApi from "../../data/columnar/block.js";
+import { dictionaryColumn } from "../../data/columnar/dictionaryColumn.js";
 import { packRows } from "../../data/columnar/fromRows.js";
 import ColumnarReadout from "../../data/columnarReadout.js";
 import { snapshot } from "../../data/columnar/collector.js";
@@ -1649,6 +1650,45 @@ describe("WebGPU mark adapter", () => {
                 }),
             })
         );
+    });
+
+    test("maps selected dictionary entries and nulls through the scale indexer", () => {
+        const indexer = vi.fn((value) => (value === null ? 7 : 256));
+        const mark = createMark("point", [], {
+            fill: createEncoder((datum) => datum.state, {
+                scale: {
+                    type: "ordinal",
+                    domain: () => /** @type {string[]} */ ([]),
+                    range: () => ["red"],
+                    props: { domainIndexer: indexer },
+                },
+                channelDef: { field: "state", type: "nominal" },
+            }),
+        });
+        mark.encoders.fill.branches[0].accessor.fieldBinding = {
+            field: "state",
+        };
+        const state = dictionaryColumn(
+            Uint8Array.of(0, 1, 2),
+            ["unused", "missing", "C"],
+            Uint8Array.of(5)
+        );
+        const data = new ColumnarMarkData(
+            [
+                {
+                    length: 3,
+                    columns: { state },
+                    selection: Uint32Array.of(2, 1, 2),
+                },
+            ],
+            3,
+            mark.unitView
+        );
+        const { channels } = /** @type {any} */ (
+            createWebGpuMarkConfig(mark, Rectangle.ZERO, data).config
+        );
+        expect(channels.fill.data).toEqual(Uint16Array.of(256, 7, 256));
+        expect(indexer.mock.calls.flat()).toEqual(["C", null]);
     });
 
     test("widens categorical series without truncating IDs or shrinking after filtering", () => {

@@ -155,7 +155,7 @@ focused diffs. Fold duplicated work back into existing helpers.
 
 ### 1. Isolate field extraction
 
-- [ ] Extract the field-writing portion of
+- [x] Extract the field-writing portion of
       [ColumnarMarkData.writeSeries](../../packages/core/src/rendering/webgpu/webGpuMarkData.js)
       into a worker-safe module under the adapter. Keep live expression binding,
       record fallback, facet order and x indexes with their current owners.
@@ -165,12 +165,12 @@ focused diffs. Fold duplicated work back into existing helpers.
       parameter of
       [bindDictionaryIds](../../packages/core/src/rendering/dictionaryIds.js) to
       the field binding it reads, keeping other callers working.
-- [ ] Share finite/NaN handling, ordinary and high-precision index conversion,
+- [x] Share finite/NaN handling, ordinary and high-precision index conversion,
       u32 picking validation, enum checks and categorical narrowing with the
       ordinary path. Preserve the original `fieldBinding.diagnostic` locally.
       Reattach field and view context on the host for failures from cloned
       inputs. Do not duplicate the writer or retain arrays in the new module.
-- [ ] Extend existing mark data and adapter tests for selections, dictionary
+- [x] Extend existing mark data and adapter tests for selections, dictionary
       validity, aliasing, width growth and malformed values. Exercise a
       neighboring ordinary mark and expression fallback. No caller migration.
 
