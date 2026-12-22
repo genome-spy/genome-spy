@@ -6,7 +6,7 @@ calls and workers. A worker can produce the first upload before a mark exists. A
 live mark retains the GPU buffer and small metadata. It releases its references
 to the source series and packed upload as soon as the writes return.
 
-## Proposed API
+## Implemented API
 
 Keep `renderer.createMark(rectMark, config)` with typed arrays and
 `mark.series.replace({ x, x2, uniqueId })` unchanged. The opt-in version uses
@@ -74,8 +74,9 @@ Scratch probes used synthetic data and renderer code matching `5302d6c9d`.
   matched unmodified programs for 2 → 128,132 → 1 → 0 rows and a final raw
   replacement of 3 rows. Upload bytes and offsets, allocations, bind group
   counts and picking invalidations matched, including aliased x/x2, Float64
-  positions above 2³³, high-bit IDs, 8/16-bit fields and split point paint.
-  Browser pixels, picks and Core worker dispatch remain untested.
+  positions above 2³³, high-bit IDs, 8/16-bit fields and split point paint. The
+  integration checks below cover pixels and picking. Core worker dispatch
+  belongs to PR 6.
 - Different field orders or paint splits produced different bytes at the same
   length. A format comparison detected both, plus a width change from 8 to 16
   bits (both uploads were 32 bytes) and an alias split across transfers.
@@ -134,7 +135,7 @@ Paths are relative to [the renderer](../../packages/webgpu-renderer/).
       and limit failures in existing tests. Check pure imports in a worker. No
       public API or migration yet.
 
-Tentative commit
+Implemented in
 `refactor(webgpu-renderer): separate series packing from GPU uploads`.
 
 ### 2. Release ordinary numeric inputs after upload
@@ -158,8 +159,7 @@ Tentative commit
       with a live mark. Avoid GC timing assertions in CI. Document borrowed
       inputs in `docs/retained-updates.md`. No caller migration.
 
-Tentative commit
-`refactor(webgpu-renderer): release numeric series after upload`.
+Implemented in `refactor(webgpu-renderer): release numeric series after upload`.
 
 ### 3. Expose prepared creation and replacement together
 
@@ -204,7 +204,7 @@ Tentative commit
       Core. Document the workflow in the retained updates guide and a
       renderer-only story.
 
-Tentative commit `feat(webgpu-renderer): accept transferable prepared series`.
+Implemented in `feat(webgpu-renderer): accept transferable prepared series`.
 
 ## Integration and review gates
 
@@ -217,14 +217,19 @@ Tentative commit `feat(webgpu-renderer): accept transferable prepared series`.
       detachment and a rejected replacement. Shrinking, emptying and refilling
       points returned the expected hits. Panning only wrote uniforms.
 - [x] Check renderer types, Vitest, lint, packaging, bundle isolation and
-      Storybook. Exercise a real worker using the built bar example. Compile
-      a worker-only TypeScript consumer without DOM libraries.
-- [x] Check Core types and the WebGPU adapter and surface suites. Smoke-test
-      the [ONT pileup](../../examples/core/lazy-data/na12878-ont-pileup.json)
-      from 100 kb to chr6:36,580,307–36,580,356 with a local WebGPU build.
-      Check backbone, deletion and base labels and confirm stable hover IDs
-      through a two-base pan. Core still uses ordinary calls.
-- [x] Run the complete renderer Playwright GPU suite. All 165 tests passed
-      after updating the two atlas comparison fixtures to use the assembled
-      path shader. The unmodified base reproduced the missing helper.
-- [ ] Retire this temporary plan before merge.
+      Storybook. Exercise a real worker using the built bar example. Compile a
+      worker-only TypeScript consumer without DOM libraries.
+- [x] Check Core types and the WebGPU adapter and surface suites. Smoke-test the
+      [ONT pileup](../../examples/core/lazy-data/na12878-ont-pileup.json) from
+      100 kb to chr6:36,580,307–36,580,356 with a local WebGPU build. Check
+      backbone, deletion and base labels and confirm stable hover IDs through a
+      two-base pan. Core still uses ordinary calls.
+- [x] Run the complete renderer Playwright GPU suite. All 165 tests passed after
+      updating the two atlas comparison fixtures to use the assembled path
+      shader. The unmodified base reproduced the missing helper.
+- [x] Reject ambiguous series markers before inferring column names. A
+      regression test covers an interval endpoint that can be a series or a
+      constant. A strict consumer also rejected `Series | undefined` and
+      accepted optional constants.
+- [x] Reconcile the completed work for retirement. Remove this plan in the next
+      commit. Steps 5 and 6 of #900 cover Core extraction and worker dispatch.
