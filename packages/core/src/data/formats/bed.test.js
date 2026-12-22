@@ -38,8 +38,8 @@ test("keeps missing names and scores addressable in BED6 and BED12", async () =>
         "chr1\t0\t10\t.\t.\t+\n" + "chr1\t0\t10\t\t\t+\t1\t9\t0\t2\t4,6,\t0,4,"
     );
     expect(rows).toMatchObject([
-        { name: null, score: null },
-        { name: null, score: null, blockStarts: [0, 4] },
+        { name: null, score: NaN },
+        { name: null, score: NaN, blockStarts: [0, 4] },
     ]);
 });
 

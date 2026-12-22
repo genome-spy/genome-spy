@@ -4,5 +4,6 @@
 
 <!-- category: fix -->
 
-Read empty values and `.` as `null` in BED and BigBed names and scores. BigBed
-also preserves missing values in other numeric columns.
+Read empty values and `.` as `NaN` for numeric BED and BigBed fields and as
+`null` for names and item colors. Use `isValid(datum.score)` to exclude missing
+scores while keeping zeroes.

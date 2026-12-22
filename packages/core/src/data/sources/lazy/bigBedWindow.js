@@ -1,4 +1,8 @@
-import { isBedPlaceholder, parseBedRow } from "../../formats/bedFields.js";
+import {
+    isBedItemColor,
+    isBedPlaceholder,
+    parseBedRow,
+} from "../../formats/bedFields.js";
 import { createDescriptorFieldAttacher } from "../urlDescriptor.js";
 import { createWindowReader } from "./windowReader.js";
 import { packRows } from "../../columnar/fromRows.js";
@@ -115,25 +119,6 @@ function writeCoordinate(column, index, value) {
 }
 
 /**
- * A typed array would coerce null to zero. Switch only columns that
- * actually encounter a placeholder to ordinary arrays.
- * @param {(Float64Array | (number | null)[])[]} buffers
- * @param {number} field
- * @param {number} index
- * @param {number | null} value
- */
-function writeNumber(buffers, field, index, value) {
-    const column = buffers[field];
-    if (value === null && column instanceof Float64Array) {
-        // Only the prefix has been filled when the first placeholder arrives.
-        const promoted = new Array(column.length);
-        for (let j = 0; j < index; j++) promoted[j] = column[j];
-        buffers[field] = promoted;
-    }
-    buffers[field][index] = value;
-}
-
-/**
  * An optimized parser for Hautaniemi Lab's Methylation project, where
  * we have hundreds of columns having small integers (0-100). This is over 5x
  * faster than @gmod/bed's parser.
@@ -164,11 +149,7 @@ function makeFastParser(bed, descriptorFields) {
     // BED column 9 can contain RGB triples even when AutoSQL declares a
     // uint. Both the reader and its column buffer must allow strings here.
     const ninth = fields[5];
-    const itemColor =
-        ninth?.isNumeric &&
-        ["reserved", "itemrgb"].includes(ninth.name.toLowerCase())
-            ? ninth
-            : undefined;
+    const itemColor = ninth && isBedItemColor(ninth.name) ? ninth : undefined;
 
     let i = 0;
     let currentLine = "";
@@ -190,14 +171,14 @@ function makeFastParser(bed, descriptorFields) {
         return str;
     }
 
-    function parseName() {
+    function parseOptionalString() {
         const value = parseString();
         return isBedPlaceholder(value) ? null : value;
     }
 
     function parseNumber() {
         const value = parseString();
-        return isBedPlaceholder(value) ? null : Number(value);
+        return isBedPlaceholder(value) ? NaN : Number(value);
     }
 
     function parseItemColor() {
@@ -274,11 +255,12 @@ function makeFastParser(bed, descriptorFields) {
      */
     const fieldReads = fields.map((field) => {
         const { type, isNumeric, isArray } = field;
-        if (field === itemColor) return "parseItemColor()";
+        if (field === itemColor && isNumeric) return "parseItemColor()";
         if (isArray) throw new Error("Array fields require the BED parser.");
         if (["ubyte", "int", "uint"].includes(type)) return "parseInt()";
         if (isNumeric) return "parseNumber()";
-        if (field.name === "name") return "parseName()";
+        if (field.name === "name" || field === itemColor)
+            return "parseOptionalString()";
         if (["char", "string", "lstring"].includes(type))
             return "parseString()";
         throw new Error("Unsupported type: " + type);
@@ -293,9 +275,8 @@ function makeFastParser(bed, descriptorFields) {
         parseInt,
         parseString,
         parseItemColor,
-        parseName,
+        parseOptionalString,
         parseNumber,
-        writeNumber,
     };
 
     /** @param {string} parameters @param {string[]} writes */
@@ -366,14 +347,10 @@ function makeFastParser(bed, descriptorFields) {
         uniform
             ? [
                   `for (let j = 0; j < buffers.length; j++) {
-                    writeNumber(buffers, j, index, ${fieldReads[0]});
+                    buffers[j][index] = ${fieldReads[0]};
                 }`,
               ]
-            : fieldReads.map((read, i) =>
-                  numeric[i]
-                      ? `writeNumber(buffers, ${i}, index, ${read});`
-                      : `buffers[${i}][index] = ${read};`
-              )
+            : fieldReads.map((read, i) => `buffers[${i}][index] = ${read};`)
     );
 
     /** @param {FeatureChunk[]} chunks */

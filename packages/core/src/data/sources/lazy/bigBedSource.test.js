@@ -278,6 +278,7 @@ describe("BigBedSource", () => {
             featuresByUrl.set(url, [
                 { start: 1, end: 4, rest: "a\t10\t+\t1\t4\t255,0,0\tprom" },
                 { start: 7, end: 9, rest: "b\t20\t-\t7\t9\t0\tother" },
+                { start: 10, end: 11, rest: "c\t.\t+\t10\t11\t.\tunknown" },
             ]);
             const source = new BigBedSource(
                 { type: "bigbed", url },
@@ -288,6 +289,7 @@ describe("BigBedSource", () => {
             expect(Array.from(readout.getData())).toMatchObject([
                 { reserved: "255,0,0", label: "prom" },
                 { reserved: 0, label: "other" },
+                { score: NaN, reserved: null, label: "unknown" },
             ]);
         }
     );
@@ -323,8 +325,8 @@ describe("BigBedSource", () => {
             await source.requestWindow([0, 100]);
             expect(Array.from(readout.getData())).toMatchObject([
                 { name: "a", score: -2, weight: 0.25 },
-                { name: null, score: null, weight: null },
-                { name: null, score: null, weight: null },
+                { name: null, score: NaN, weight: NaN },
+                { name: null, score: NaN, weight: NaN },
                 { name: "b", score: 0, weight: -0.5 },
             ]);
         }
@@ -355,10 +357,13 @@ describe("BigBedSource", () => {
             /** @type {any} */ (createViewStub())
         );
         const readout = readoutForSource(source, { acceptColumns: true });
+        const publish = vi.spyOn(source, "acceptColumnBlock");
         await source.requestWindow([0, 100]);
+        // A placeholder must not force a numeric sample into a boxed array.
+        expect(publish.mock.calls[0][1].columns.b).toBeInstanceOf(Float64Array);
         expect(Array.from(readout.getData())).toMatchObject([
             { a: 0, b: 30, c: -1 },
-            { a: 42, b: null, c: 100 },
+            { a: 42, b: NaN, c: 100 },
             { a: -1, b: 10, c: 0 },
         ]);
     });
@@ -377,7 +382,7 @@ describe("BigBedSource", () => {
         const readout = readoutForSource(source);
         await source.requestWindow([0, 100]);
         expect(Array.from(readout.getData())).toMatchObject([
-            { name: null, score: null, blockSizes: [2, 3] },
+            { name: null, score: NaN, blockSizes: [2, 3] },
             { name: "b", score: 0, blockSizes: [2, 3] },
         ]);
     });

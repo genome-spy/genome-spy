@@ -36,13 +36,13 @@ zero-based. Additional columns can supply `name`, `score` and `strand`.
 
 - Leading `browser`, `track`, and `#` lines are skipped before the first data
   row.
-- `name` and `score` are `null` when the corresponding column is empty or
-  contains `.`.
-  BED3 records have neither field.
+- An empty field or `.` gives `null` for `name` and `NaN` for `score`.
+  Use [`isValid(datum.score)`](../../expressions.md) to keep only intervals
+  with a score. BED3 records have neither field.
 - BED12 rows use BED12 field names (for example `thickStart`, `thickEnd`,
   `blockCount`, `blockSizes`, `blockStarts`).
 - `itemRgb` contains the raw text from column 9, or `null` when the column is
-  absent or contains `.`.
+  absent, empty, or contains `.`.
 - `strand` is normalized to numeric codes: `"+"` -> `1`, `"-"` -> `-1`, and
   any other value -> `0`.
 - `blockSizes` and `blockStarts` are parsed from comma-separated text into
