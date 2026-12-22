@@ -125,7 +125,10 @@ function writeCoordinate(column, index, value) {
 function writeNumber(buffers, field, index, value) {
     const column = buffers[field];
     if (value === null && column instanceof Float64Array) {
-        buffers[field] = Array.from(column);
+        // Only the prefix has been filled when the first placeholder arrives.
+        const promoted = new Array(column.length);
+        for (let j = 0; j < index; j++) promoted[j] = column[j];
+        buffers[field] = promoted;
     }
     buffers[field][index] = value;
 }
@@ -350,13 +353,27 @@ function makeFastParser(bed, descriptorFields) {
         return { parseLine };
     }
 
+    const numeric = fields.map(
+        (field) => field.isNumeric && field !== itemColor
+    );
+    // Wide sample matrices often use the same parser for every column.
+    // One small loop lets the VM inline it even for hundreds of samples.
+    const uniform =
+        fields.length > 0 &&
+        fields.every((_, i) => numeric[i] && fieldReads[i] === fieldReads[0]);
     const writeColumns = compileWriters(
         "buffers, index",
-        fields.map((field, i) =>
-            field.isNumeric && field !== itemColor
-                ? `writeNumber(buffers, ${i}, index, ${fieldReads[i]});`
-                : `buffers[${i}][index] = ${fieldReads[i]};`
-        )
+        uniform
+            ? [
+                  `for (let j = 0; j < buffers.length; j++) {
+                    writeNumber(buffers, j, index, ${fieldReads[0]});
+                }`,
+              ]
+            : fieldReads.map((read, i) =>
+                  numeric[i]
+                      ? `writeNumber(buffers, ${i}, index, ${read});`
+                      : `buffers[${i}][index] = ${read};`
+              )
     );
 
     /** @param {FeatureChunk[]} chunks */
@@ -377,10 +394,8 @@ function makeFastParser(bed, descriptorFields) {
         let starts = new Uint32Array(length);
         /** @type {CoordinateColumn} */
         let ends = new Uint32Array(length);
-        const buffers = fields.map((field) =>
-            field.isNumeric && field !== itemColor
-                ? new Float64Array(length)
-                : new Array(length)
+        const buffers = numeric.map((isNumeric) =>
+            isNumeric ? new Float64Array(length) : new Array(length)
         );
         let index = 0;
         for (const [code, { features }] of chunks.entries()) {

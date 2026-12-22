@@ -330,6 +330,39 @@ describe("BigBedSource", () => {
         }
     );
 
+    it("preserves sample order and missing values across integer columns", async () => {
+        const url = "https://example.org/samples.bb";
+        autoSqlByUrl.set(
+            url,
+            `table samples
+            "Measurements"
+            (
+                string chrom; "Chromosome"
+                uint chromStart; "Start"
+                uint chromEnd; "End"
+                int a; "Sample A"
+                int b; "Sample B"
+                int c; "Sample C"
+            )`
+        );
+        featuresByUrl.set(url, [
+            { start: 1, end: 2, rest: "0\t30\t-1" },
+            { start: 3, end: 4, rest: "42\t.\t100" },
+            { start: 5, end: 6, rest: "-1\t10\t0" },
+        ]);
+        const source = new BigBedSource(
+            { type: "bigbed", url },
+            /** @type {any} */ (createViewStub())
+        );
+        const readout = readoutForSource(source, { acceptColumns: true });
+        await source.requestWindow([0, 100]);
+        expect(Array.from(readout.getData())).toMatchObject([
+            { a: 0, b: 30, c: -1 },
+            { a: 42, b: null, c: 100 },
+            { a: -1, b: 10, c: 0 },
+        ]);
+    });
+
     it("keeps placeholder fields on BED12 records without AutoSQL", async () => {
         const url = "https://example.org/blocks.bb";
         autoSqlByUrl.set(url, "");
