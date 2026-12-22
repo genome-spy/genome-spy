@@ -2,7 +2,7 @@ import { isObject, isString } from "vega-util";
 
 import { createEmbedResult } from "./embedApi.js";
 import { createEmbedErrorHandler } from "./embedError.js";
-import { loadSpec } from "./spec.js";
+import { loadSpec } from "./utils/loadSpec.js";
 
 export { loadSpec };
 

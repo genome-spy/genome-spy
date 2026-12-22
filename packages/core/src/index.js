@@ -11,5 +11,6 @@ export { GenomeSpy, html, icon, favIcon };
 
 export const embed = /* @__PURE__ */ createEmbed(GenomeSpy);
 
-export { loadSpec, getSpecErrorLocation } from "./spec.js";
+export { loadSpec } from "./utils/loadSpec.js";
+export { getSpecErrorLocation } from "./utils/specError.js";
 export { intervalSelection } from "./selection/index.js";

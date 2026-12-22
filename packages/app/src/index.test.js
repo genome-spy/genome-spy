@@ -38,12 +38,12 @@ vi.mock("./app.js", () => ({
     default: AppMock,
 }));
 
-vi.mock("@genome-spy/core/index.js", () => ({
+vi.mock("@genome-spy/core/utils/loadSpec.js", () => ({
     loadSpec: vi.fn(async () => ({})),
 }));
 
 import { embed } from "./index.js";
-import { loadSpec } from "@genome-spy/core/index.js";
+import { loadSpec } from "@genome-spy/core/utils/loadSpec.js";
 
 describe("embed", () => {
     beforeEach(() => {

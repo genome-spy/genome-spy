@@ -1,7 +1,5 @@
-import { fetchJson } from "./utils/fetchUtils.js";
-import inferSpecBaseUrl from "./utils/inferSpecBaseUrl.js";
-
-export { getSpecErrorLocation } from "./utils/specError.js";
+import { fetchJson } from "./fetchUtils.js";
+import inferSpecBaseUrl from "./inferSpecBaseUrl.js";
 
 /**
  * Loads a JSON specification and infers its base URL when omitted.

@@ -17,8 +17,6 @@
     "./worker": "./src/worker.js",
     "./minimal": "./src/minimal.js",
     "./full": "./src/full.js",
-    "./spec": "./src/spec.js",
-    "./selection": "./src/selection/index.js",
     "./search": "./src/search.js",
     "./coordinates": "./src/coordinates.js",
     "./headless": "./src/headless.js",

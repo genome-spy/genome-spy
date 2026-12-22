@@ -1,7 +1,7 @@
 import { isObject, isString } from "vega-util";
 
 import GenomeSpy from "@genome-spy/core/genomeSpy.js";
-import { loadSpec } from "@genome-spy/core/index.js";
+import { loadSpec } from "@genome-spy/core/utils/loadSpec.js";
 import { createEmbedResult } from "@genome-spy/core/embedApi.js";
 import { createEmbedErrorHandler } from "@genome-spy/core/embedError.js";
 import App from "./app.js";
