@@ -66,6 +66,18 @@ function createFixture(type = "point") {
 }
 
 describe("buildMarkXIndex", () => {
+    test("retains earlier long intervals beyond the final row and points on boundaries", () => {
+        const { mark, scale, resolution } = createFixture("rect");
+        resolution.zoomExtent = [0, 1e9];
+        mark.encoders.x2 = createEncoder("x2", scale);
+        const data = Array.from({ length: 100 }, (_, x) => ({ x, x2: x + 1 }));
+        data[20].x2 = 20;
+        data[90].x2 = 200;
+        const lookup = buildMarkXIndex(createMarkXIndexSpec(mark), data);
+        expect(lookup(20, 21)).toEqual([20, 30]);
+        expect(lookup(150, 160)).toEqual([90, 100]);
+    });
+
     test.each(["point", "rect"])(
         "preserves conservative %s ranges for a large batch",
         (type) => {

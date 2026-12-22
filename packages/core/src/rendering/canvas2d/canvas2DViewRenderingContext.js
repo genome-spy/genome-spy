@@ -1,8 +1,6 @@
+import { visitCanvasRows } from "./canvasMarkRows.js";
 import { peek } from "../../utils/arrayUtils.js";
-import {
-    SampleFacetCoordsResolver,
-    visitMarkOccurrences,
-} from "../immediate/markData.js";
+import { SampleFacetCoordsResolver } from "../immediate/markData.js";
 import {
     getViewClipFlags,
     normalizeClipOptions,
@@ -273,7 +271,6 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
             inheritedClip,
             mark.properties.cullByVisibleRange
         );
-        const useXIndex = this.#xIndexManager?.prepare(mark) ?? false;
 
         const context = this.context;
         context.save();
@@ -292,26 +289,14 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
         try {
             const order = mark.getOrder?.();
             const orderActive = order && order.isActive();
-            visitMarkOccurrences(
+            visitCanvasRows(
                 mark,
                 options,
                 coords,
                 this.#sampleFacetCoords,
-                (occurrenceCoords, data) => {
-                    let start = 0;
-                    let end = data.length;
-                    const edge = mark.unitView.navigationEdge;
-                    const range = edge?.getRange(data.length);
-                    if (range) {
-                        [start, end] = range;
-                    } else if (
-                        useXIndex &&
-                        this.#xIndexManager.query(data, this.#indexedRange)
-                    ) {
-                        start = this.#indexedRange[0];
-                        end = this.#indexedRange[1];
-                    }
-
+                this.#xIndexManager,
+                this.#indexedRange,
+                (occurrenceCoords, data, start, end) => {
                     /**
                      * @param {object[]} renderData
                      * @param {number} renderStart

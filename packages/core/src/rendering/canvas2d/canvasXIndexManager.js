@@ -1,3 +1,6 @@
+import { buildColumnarBins } from "../../data/columnarXIndex.js";
+import { createBinnedLookup } from "../../utils/binnedIndex.js";
+import { getFacetRowArray } from "../facetRows.js";
 import { countPerformance } from "../../debug/performanceProfiler.js";
 import {
     buildMarkXIndex,
@@ -6,6 +9,8 @@ import {
     resolveMarkXIndexQuery,
     preparedMarkXIndex,
 } from "../xIndex/markXIndex.js";
+
+/** @typedef {import("../../data/dataReadout.js").FacetRows} FacetRows */
 
 /**
  * Owns source-row x indexes shared by live Canvas rendering and picking.
@@ -72,7 +77,7 @@ export default class CanvasXIndexManager {
     /**
      * Writes the candidate source-row range for the prepared mark.
      *
-     * @param {object[]} data
+     * @param {FacetRows} data
      * @param {[number, number]} target
      * @returns {boolean}
      */
@@ -86,10 +91,11 @@ export default class CanvasXIndexManager {
 
         let index = markEntry.batches.get(data);
         if (index === undefined) {
-            index = preparedMarkXIndex(markEntry.spec, data);
+            index =
+                data.blocks && preparedMarkXIndex(markEntry.spec, data.blocks);
             if (!index) {
                 countPerformance("canvasXIndexBuilds");
-                index = buildMarkXIndex(markEntry.spec, data) ?? null;
+                index = buildFacetIndex(markEntry.spec, data) ?? null;
                 if (!index) countPerformance("canvasXIndexRejectedBuilds");
             }
             markEntry.batches.set(data, index);
@@ -124,5 +130,26 @@ export default class CanvasXIndexManager {
  * @property {number | undefined} xIndexDomainStart
  * @property {number | undefined} xIndexDomainEnd
  * @property {import("../xIndex/markXIndex.js").MarkXIndexSpec | undefined} spec
- * @property {WeakMap<object[], import("../../utils/binnedIndex.js").Lookup | null>} batches
+ * @property {WeakMap<FacetRows, import("../../utils/binnedIndex.js").Lookup | null>} batches
  */
+
+/**
+ * @param {import("../xIndex/markXIndex.js").MarkXIndexSpec} spec
+ * @param {FacetRows} facet
+ */
+function buildFacetIndex(spec, facet) {
+    const x = spec.xAccessor.fieldBinding;
+    const x2 = spec.x2Accessor?.fieldBinding;
+    if (facet.blocks && x && (!spec.x2Accessor || x2)) {
+        return createBinnedLookup(
+            buildColumnarBins(
+                facet.blocks,
+                facet.length,
+                spec.indexDomain,
+                x,
+                x2
+            )
+        );
+    }
+    return buildMarkXIndex(spec, getFacetRowArray(facet));
+}

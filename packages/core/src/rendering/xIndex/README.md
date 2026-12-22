@@ -15,13 +15,18 @@ Endpoint-bounded link shapes are eligible; generic arcs and expression-driven
 link shapes fall back because endpoint coordinates do not prove their bounds.
 Cache owners share the same eligibility check before reading live zoom extents.
 
-Canvas2D indexes stable source-row batches. The Core WebGPU adapter indexes its
-packed instance ranges. Both can use worker-prepared bins for a sorted facet
-with distinct x and x2 fields. The lookup adds the current placement offset to
-the facet's row bounds. The index follows the exact block array through Canvas
-row materialization, so changes to row order invalidate it. If fields or the
-zoom extent differ, the adapter builds its own index. WebGPU retains its binary
-search for sorted points.
+Bins span the first start through the final row’s end in logical order. Earlier
+intervals extending farther right and queries beyond the data clamp to the last
+bin. Degenerate extents and indexes with no interior bins keep the scale extent.
+
+Canvas2D indexes stable source-row batches before materializing records. Drawing
+and picking reuse one materialized range per facet while it covers the requested
+range. The Core WebGPU adapter indexes its packed instance ranges. Both can use
+worker-prepared bins for a sorted facet with distinct x and x2 fields. The
+lookup adds the current placement offset to the facet's row bounds. The index
+follows the exact block array to the published facet, so changes to row order
+invalidate it. If fields or the zoom extent differ, the adapter builds its own
+index. WebGPU retains its binary search for sorted points.
 
 WebGL retains its private vertex index as a behavioral compatibility oracle, and
 SVG does not use viewport-dependent indexing.

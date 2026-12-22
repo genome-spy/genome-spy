@@ -106,9 +106,6 @@ export function createBinningRangeIndexer(
     return Object.assign(indexer, {
         getData,
         getIndex: () => createBinnedLookup(getData()),
-        // Treat both extrema as points so a zero-width last interval is included.
-        sameBin: (/** @type {number} */ a, /** @type {number} */ b) =>
-            getBin(a, false) === getBin(b, false),
     });
 }
 

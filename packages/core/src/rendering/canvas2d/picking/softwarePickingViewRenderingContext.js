@@ -1,3 +1,4 @@
+import { visitCanvasRows } from "../canvasMarkRows.js";
 import { peek } from "../../../utils/arrayUtils.js";
 import {
     normalizeClipOptions,
@@ -10,10 +11,7 @@ import {
     createVisibleBounds,
     hasVisibleArea,
 } from "../../immediate/bounds.js";
-import {
-    SampleFacetCoordsResolver,
-    visitMarkOccurrences,
-} from "../../immediate/markData.js";
+import { SampleFacetCoordsResolver } from "../../immediate/markData.js";
 import {
     isSoftwarePickingMarkSupported,
     renderMarkSoftwarePicking,
@@ -136,28 +134,14 @@ export default class SoftwarePickingViewRenderingContext extends ViewRenderingCo
             inheritedClip,
             mark.properties.cullByVisibleRange
         );
-        const useXIndex = this.#xIndexManager?.prepare(mark) ?? false;
-        visitMarkOccurrences(
+        visitCanvasRows(
             mark,
             options,
             coords,
             this.#sampleFacetCoords,
-            (occurrenceCoords, data) => {
-                if (data.length == 0) {
-                    return;
-                }
-                let start = 0;
-                let end = data.length;
-                if (
-                    useXIndex &&
-                    this.#xIndexManager.query(data, this.#indexedRange)
-                ) {
-                    start = this.#indexedRange[0];
-                    end = this.#indexedRange[1];
-                    if (start === end) {
-                        return;
-                    }
-                }
+            this.#xIndexManager,
+            this.#indexedRange,
+            (occurrenceCoords, data, start, end) => {
                 const rasterizer = this.getRasterizer();
                 rasterizer.setClip(
                     visibleBounds.x1,
