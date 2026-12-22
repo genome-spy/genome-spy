@@ -94,8 +94,12 @@ export class ColumnarMarkData {
         return this.#bindAccessor(block, accessor)(physicalIndex(block, 0));
     }
 
-    /** @param {Block} block @param {Accessor} accessor @returns {ReadValue} */
-    #bindAccessor(block, accessor) {
+    /**
+     * An expression can read the entire datum even when the encoder reports
+     * no individual fields. Use the same decision for translation and binding.
+     * @param {Accessor} accessor
+     */
+    getColumnExpression(accessor) {
         const def = accessor.channelDef;
         const source = isExprDef(def)
             ? def
@@ -110,8 +114,14 @@ export class ColumnarMarkData {
                 bind = bindEncodingExpression(this.view, source);
                 columnExpressions.set(accessor, bind);
             }
-            if (bind) return bind(block);
+            return bind;
         }
+    }
+
+    /** @param {Block} block @param {Accessor} accessor @returns {ReadValue} */
+    #bindAccessor(block, accessor) {
+        const bind = this.getColumnExpression(accessor);
+        if (bind) return bind(block);
         if (accessor.constant) return () => accessor(emptyDatum);
         return bindColumnarAccessor(block, accessor, bindRecord(block));
     }

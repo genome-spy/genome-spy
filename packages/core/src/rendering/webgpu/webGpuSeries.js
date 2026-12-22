@@ -223,23 +223,15 @@ export function extractSeries(
             { copy: "finite" }
         );
     }
-    if (kind === "id") {
-        return writeSeries(
-            data,
-            input,
-            new Uint32Array(data.length),
-            (raw) => readUnsignedInteger(fail, channel, raw),
-            { copy: "u32" }
-        );
-    }
-    if (kind === "large" || kind === "regular") {
+    if (kind === "id" || kind === "large" || kind === "regular") {
+        const read = kind === "id" ? readUnsignedInteger : readIndexValue;
         const large = kind === "large";
         const ArrayType = large ? Float64Array : Uint32Array;
         const values = writeSeries(
             data,
             input,
             new ArrayType(data.length),
-            (raw) => readIndexValue(fail, channel, raw),
+            (raw) => read(fail, channel, raw),
             { copy: large ? undefined : "u32" }
         );
         return large ? packHighPrecisionU32Array(values) : values;

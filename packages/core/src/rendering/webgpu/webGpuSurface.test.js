@@ -186,8 +186,9 @@ describe("WebGpuSurface", () => {
                 x: {
                     field: "x",
                     type: "index",
+                    buildIndex: true,
                     axis: null,
-                    scale: { domain: [0, 10] },
+                    scale: { domain: [0, 10], zoom: true },
                 },
                 x2: { field: "x", band: 1 },
                 y: { value: 0 },
@@ -219,11 +220,11 @@ describe("WebGpuSurface", () => {
         frame.renderMark(unit.mark, {});
         frame.popView(unit);
         frame.finish();
+
+        const latestSeries = () => vi.mocked(prepareSeries).mock.lastCall[1];
         frame.render();
         expect(mocks.renderer.seriesLayout).toHaveBeenCalledOnce();
-        expect(vi.mocked(prepareSeries).mock.lastCall[1].fill).toBeInstanceOf(
-            Uint8Array
-        );
+        expect(latestSeries().fill).toBeInstanceOf(Uint8Array);
         frame.renderPicking();
 
         const update = (/** @type {boolean} */ prepare) =>
@@ -246,12 +247,11 @@ describe("WebGpuSurface", () => {
         expect(mocks.handle.series.replace.mock.lastCall[0]).toBe(
             vi.mocked(prepareSeries).mock.results.at(-1).value
         );
-        expect(vi.mocked(prepareSeries).mock.lastCall[1].x).toEqual(
-            Uint32Array.of(2)
-        );
+        expect(latestSeries().x).toEqual(Uint32Array.of(2));
 
         datasets.set("cells", []);
         frame.render();
+        expect(frame.renderPicking()).toHaveLength(0);
         expect(prepareSeries).toHaveBeenCalledTimes(2);
 
         // A wider category changes GPU storage. Switching to ordinary inputs
@@ -262,9 +262,8 @@ describe("WebGpuSurface", () => {
         mocks.handle.series.canReplace.mockReturnValueOnce(false);
         datasets.set("cells", [{ x: 3, base: "259" }]);
         frame.render();
-        expect(vi.mocked(prepareSeries).mock.lastCall[1].fill).toBeInstanceOf(
-            Uint16Array
-        );
+        expect(latestSeries().fill).toBeInstanceOf(Uint16Array);
+        expect(frame.renderPicking()).toHaveLength(1);
         expect(mocks.renderer.createMark).toHaveBeenCalledTimes(2);
         datasets.set("cells", [{ x: 4, base: "A" }]);
         update(false);
@@ -273,9 +272,7 @@ describe("WebGpuSurface", () => {
         ).toBeInstanceOf(Uint16Array);
         update(true);
         expect(mocks.renderer.createMark).toHaveBeenCalledTimes(4);
-        expect(vi.mocked(prepareSeries).mock.lastCall[1].fill).toBeInstanceOf(
-            Uint16Array
-        );
+        expect(latestSeries().fill).toBeInstanceOf(Uint16Array);
     });
 
     test("shares cut updates and recompiles borrowers when static gap mode changes", async () => {

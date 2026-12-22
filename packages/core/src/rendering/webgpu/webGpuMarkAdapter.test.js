@@ -1578,12 +1578,17 @@ describe("WebGPU mark adapter", () => {
         );
     });
 
-    test.each(["raw color", "expression", "named input"])(
+    test.each(["raw color", "expression", "indirect datum", "named input"])(
         "keeps all channels ordinary for a late %s",
         async (reason) => {
+            // Whole-datum reads can have an empty static field list.
+            const expr =
+                reason === "indirect datum"
+                    ? "(datum || {}).opacity || 0"
+                    : "datum.opacity";
             const { view } = await createHeadlessEngine({
                 mark: "rect",
-                data: { values: [{ x: 3, c: "red" }] },
+                data: { values: [{ x: 3, c: "red", opacity: 0.8 }] },
                 encoding: {
                     x: { field: "x", type: "index" },
                     x2: { value: 1 },
@@ -1593,14 +1598,10 @@ describe("WebGPU mark adapter", () => {
                         reason === "raw color"
                             ? { field: "c", type: "nominal", scale: null }
                             : { value: "red" },
-                    ...(reason === "expression"
-                        ? {
-                              fillOpacity: {
-                                  expr: "datum.x * 2",
-                                  type: "quantitative",
-                              },
-                          }
-                        : {}),
+                    fillOpacity:
+                        reason === "expression" || reason === "indirect datum"
+                            ? { expr, type: "quantitative", scale: null }
+                            : { value: 1 },
                 },
             });
             onTestFinished(() => view.disposeSubtree());
@@ -1617,6 +1618,11 @@ describe("WebGPU mark adapter", () => {
             expect(translation.config).toMatchObject({
                 channels: { x: { data: Uint32Array.of(3) } },
             });
+            if (reason === "indirect datum") {
+                expect(translation.config).toMatchObject({
+                    channels: { fillOpacity: { value: 0.8 } },
+                });
+            }
         }
     );
 

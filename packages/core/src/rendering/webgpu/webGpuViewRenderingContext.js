@@ -433,8 +433,18 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             state.mark,
             state.generatedSource ? undefined : state.source
         );
+        const packedChanged = state.packed !== packed;
+        if (packedChanged) {
+            // Even an empty publication must release indexes over old blocks.
+            for (const occurrence of state.occurrences) {
+                occurrence.range = getPackedMarkRange(
+                    occurrence.options,
+                    packed
+                );
+            }
+        }
         if (!packed.data.length) {
-            state.packed = undefined;
+            state.packed = packed;
             state.translation = undefined;
             return;
         }
@@ -448,7 +458,6 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
         const configRevision = getWebGpuMarkConfigRevision(state.mark);
         const resourceRevision = getWebGpuMarkResourceRevision(state.mark);
         const resourcesChanged = resourceRevision !== state.resourceRevision;
-        const packedChanged = state.packed !== packed;
         const expressionChanged = state.configRevision !== configRevision;
         // Positional channels are translated into the owner's coordinate
         // range when the config is created. Most owner rectangles are fixed
@@ -482,14 +491,6 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             state.packed = packed;
             state.configRevision = configRevision;
             state.configBounds = { width, height };
-        }
-        if (packedChanged) {
-            for (const occurrence of state.occurrences) {
-                occurrence.range = getPackedMarkRange(
-                    occurrence.options,
-                    packed
-                );
-            }
         }
         const visibility = state.translation?.pointVisibility;
         state.semanticRangeActive =

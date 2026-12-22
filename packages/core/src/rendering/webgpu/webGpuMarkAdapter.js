@@ -274,9 +274,10 @@ class SeriesRequests {
 /**
  * Decide for the whole mark before the first channel can allocate an array.
  * @param {import("../../marks/mark.js").default} mark
+ * @param {MarkData} data
  * @param {import("@genome-spy/webgpu-renderer").MarkConfig["placementIndex"]} placement
  */
-function canPrepare(mark, placement) {
+function canPrepare(mark, data, placement) {
     if (
         mark.nonvisualInputs.size ||
         mark.getOrder?.() ||
@@ -285,8 +286,9 @@ function canPrepare(mark, placement) {
         return false;
     for (const [channel, encoder] of Object.entries(mark.encoders)) {
         if (encoder.branches.length !== 1) return false;
-        if (encoder.constant) continue;
-        const binding = encoder.branches[0].accessor.fieldBinding;
+        const { accessor } = encoder.branches[0];
+        if (encoder.constant && !data.getColumnExpression(accessor)) continue;
+        const binding = accessor.fieldBinding;
         if (
             !binding ||
             (binding.normalize && binding.normalize !== finiteNumber)
@@ -329,7 +331,7 @@ export function createWebGpuMarkConfig(
     const requests =
         prepare &&
         (markType === "rect" || markType === "rule" || markType === "arrow") &&
-        canPrepare(mark, placementIndex)
+        canPrepare(mark, data, placementIndex)
             ? new SeriesRequests()
             : undefined;
 
@@ -391,33 +393,20 @@ export function createWebGpuMarkConfig(
     }
     for (const [name, input] of inputs) {
         const encoder = requireEncoder(mark, input);
-        const accessor = getEncoderDataAccessor(encoder);
         const { scale, categoryIndexer } = encoder;
+        const categorical = !!(scale || categoryIndexer);
         config.inputs ??= {};
-        if (categoryIndexer) {
-            config.inputs[name] = {
-                data: numericSeries(
-                    mark,
-                    name,
-                    data,
-                    accessor,
-                    "category",
-                    categoryIndexer
-                ),
-                type: "u32",
-            };
-            continue;
-        }
-        config.inputs[name] = scale
-            ? {
-                  data: toCategoricalArray(mark, input, data, accessor, scale)
-                      .values,
-                  type: "u32",
-              }
-            : {
-                  data: numericSeries(mark, input, data, accessor),
-                  type: "f32",
-              };
+        config.inputs[name] = {
+            data: numericSeries(
+                mark,
+                input,
+                data,
+                getEncoderDataAccessor(encoder),
+                categorical ? "category" : "float",
+                categoryIndexer ?? getDomainIndexer(scale)
+            ),
+            type: categorical ? "u32" : "f32",
+        };
     }
 
     const properties = config.retainedProperties ?? {};
@@ -869,15 +858,12 @@ function createRasterConfig(mark, data, coords, placementIndex) {
                     Object.hasOwn(cellInputs, input)
                 )
                     continue;
-                const inputEncoder = requireEncoder(mark, input);
+                const { scale, branches } = requireEncoder(mark, input);
                 cellInputs[input] = /** @type {Uint32Array} */ (
-                    toCategoricalArray(
-                        mark,
-                        input,
+                    getCategoricalMapping(mark, input, scale).readSeries(
                         data,
-                        inputEncoder.branches[0].accessor,
-                        inputEncoder.scale
-                    ).values
+                        branches[0].accessor
+                    )
                 );
             }
             cached = {
@@ -1624,19 +1610,12 @@ function createPositionBranch(
         scale?.type == "point" ||
         scale?.type == "ordinal"
     ) {
-        const { intern, indexer, readDomain, readViewport } =
+        const { intern, readSeries, readDomain, readViewport } =
             getCategoricalMapping(mark, channel, scale);
         const input = encoder.constant
             ? liveValue(() => intern(data.readFirst(accessor)), "u32")
             : {
-                  data: numericSeries(
-                      mark,
-                      channel,
-                      data,
-                      accessor,
-                      "category",
-                      indexer
-                  ),
+                  data: readSeries(data, accessor),
                   type: /** @type {const} */ ("u32"),
               };
         return Object.assign(input, {
@@ -1883,15 +1862,9 @@ function createNumericBranch(mark, channel, data, encoder) {
         encoder.scale?.type == "band" ||
         encoder.scale?.type == "point"
     ) {
-        const { values, readDomain, readViewport } = toCategoricalArray(
-            mark,
-            channel,
-            data,
-            accessor,
-            encoder.scale
-        );
+        const mapping = getCategoricalMapping(mark, channel, encoder.scale);
         return {
-            data: values,
+            data: mapping.readSeries(data, accessor),
             type: "u32",
             scale:
                 encoder.scale.type == "ordinal"
@@ -1899,13 +1872,13 @@ function createNumericBranch(mark, channel, data, encoder) {
                           mark,
                           channel,
                           encoder.scale,
-                          readDomain
+                          mapping.readDomain
                       )
                     : createBandPositionScale(
                           encoder.scale,
                           [0, 1],
-                          readDomain,
-                          readViewport,
+                          mapping.readDomain,
+                          mapping.readViewport,
                           /** @type {import("../../spec/channel.js").BandMixins} */ (
                               encoder.channelDef
                           ).band ?? 0.5,
@@ -1953,20 +1926,17 @@ function createEnumBranch(mark, channel, data, values, encoder) {
 
     const scale = encoder.scale;
     if (scale?.type == "ordinal") {
-        const { values: ids, readDomain } = toCategoricalArray(
-            mark,
-            channel,
-            data,
-            accessor,
-            scale
-        );
+        const mapping = getCategoricalMapping(mark, channel, scale);
         const readRange = () => scale.range().map(encode);
         return {
-            data: ids,
+            data: mapping.readSeries(data, accessor),
             type: "u32",
             scale: retainScaleLeaves(
-                ordinalScale({ domain: readDomain(), range: readRange() }),
-                readDomain,
+                ordinalScale({
+                    domain: mapping.readDomain(),
+                    range: readRange(),
+                }),
+                mapping.readDomain,
                 readRange
             ),
         };
@@ -2052,18 +2022,12 @@ function createColorBranch(mark, channel, data, encoder) {
     }
 
     if (scale.type == "ordinal") {
-        const { values, readDomain } = toCategoricalArray(
-            mark,
-            channel,
-            data,
-            accessor,
-            scale
-        );
+        const mapping = getCategoricalMapping(mark, channel, scale);
         return {
-            data: values,
+            data: mapping.readSeries(data, accessor),
             type: "u32",
             inputComponents: 1,
-            scale: createColorScale(mark, channel, scale, readDomain),
+            scale: createColorScale(mark, channel, scale, mapping.readDomain),
         };
     }
 
@@ -2553,28 +2517,11 @@ function createIndexValue(mark, channel, read, large) {
     }, "u32");
 }
 
-/**
- * @param {import("../../marks/mark.js").default} mark
- * @param {string} channel
- * @param {Inputs} data
- * @param {import("../../types/encoder.js").Accessor} accessor
- * @param {import("../../types/encoder.js").VegaScale} scale
- */
-function toCategoricalArray(mark, channel, data, accessor, scale) {
-    const { indexer, readDomain, readViewport } = getCategoricalMapping(
-        mark,
-        channel,
-        scale
-    );
-    const values = numericSeries(
-        mark,
-        channel,
-        data,
-        accessor,
-        "category",
-        indexer
-    );
-    return { values, readDomain, readViewport };
+/** @param {import("../../types/encoder.js").VegaScale | undefined} scale */
+function getDomainIndexer(scale) {
+    return /** @type {{domainIndexer?: import("../dictionaryIds.js").CategoryIndexer}} */ (
+        scale?.props
+    )?.domainIndexer;
 }
 
 /**
@@ -2583,11 +2530,14 @@ function toCategoricalArray(mark, channel, data, accessor, scale) {
  * @param {import("../../types/encoder.js").VegaScale} scale
  */
 function getCategoricalMapping(mark, channel, scale) {
-    const indexer = /** @type {any} */ (scale).props?.domainIndexer;
+    const indexer = getDomainIndexer(scale);
     const fail = seriesError(mark);
     /** @param {import("../../spec/channel.js").Scalar} value */
     const intern = (value) =>
         readUnsignedInteger(fail, channel, indexer ? indexer(value) : value);
+    /** @param {Inputs} data @param {Accessor} accessor */
+    const readSeries = (data, accessor) =>
+        numericSeries(mark, channel, data, accessor, "category", indexer);
 
     const key = /** @type {import("../../spec/channel.js").Channel} */ (
         channel
@@ -2618,7 +2568,7 @@ function getCategoricalMapping(mark, channel, scale) {
     // Completed mappings retain owned viewport snapshots; the public scale
     // getter validates and copies the same value on every read.
     const readViewport = () => mappingRef.get()?.viewport ?? null;
-    return { intern, indexer, readDomain, readViewport };
+    return { intern, readSeries, readDomain, readViewport };
 }
 
 /**

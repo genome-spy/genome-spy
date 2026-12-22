@@ -464,7 +464,6 @@ export default class WebGpuSurface {
                     config,
                     properties
                 ),
-                count: config.count,
                 selections: new Map(),
                 resourceExpressionsRevision: undefined,
             };
@@ -490,14 +489,13 @@ export default class WebGpuSurface {
                     ? config.data !== retained.config.data ||
                       config.placementIndex?.data !==
                           retained.config.placementIndex?.data
-                    : config.count !== retained.count ||
+                    : config.count !== retained.config.count ||
                       Object.entries(series).some(
                           ([name, data]) => data !== retained.series[name]
                       );
                 if (seriesChanged) {
                     retained.handle.series.replace(series, config.count);
                     retained.series = series;
-                    retained.count = config.count;
                     writes++;
                 }
             }
@@ -1200,7 +1198,6 @@ function getLogicalChannelSeries(channel) {
  * @prop {SharedMappings} sharedMappings
  * @prop {Record<string, {value: any, dynamic?: boolean}>} properties
  * @prop {ResourceBindings} bindings
- * @prop {number} count
  * @prop {Map<string, number | import("../../types/selectionTypes.js").IntervalSelection | IntegerSetSnapshot>} selections
  * @prop {number | undefined} resourceExpressionsRevision
  */

@@ -283,8 +283,15 @@ Tentative commit
   renderer gained declaration support for dynamic channels with no runtime
   changes.
 - The first integrated version added 284 net production JS lines. Sharing enum
-  readers and setting the ordinary count once reduced this to 230 against
-  `ed00235d7`, excluding comments, tests, and declarations.
+  readers and setting the ordinary count once reduced this to 230. After review,
+  sharing category and integer conversions and dropping the duplicate retained
+  count brought it to 178 against `ed00235d7`, excluding comments, tests, and
+  declarations.
+- Review identified indirect reads such as `(datum || {}).opacity` with no
+  statically named fields. Eligibility now uses the same cached column
+  expression as ordinary rendering. Empty publications also replace occurrence
+  ranges so a sorted x index releases the old selection and block. The opacity
+  regression and a forced-GC probe with shared x and x2 both passed.
 - Focused Vitest coverage, Core and renderer type checks, lint, minimal Core and
   renderer bundle checks, interactive legends and categorical selection passed.
   The selection probe timed out clicking during initial layout on the base
@@ -313,5 +320,7 @@ Tentative commit
   bytes as the ordinary path across four pileup layers and changed selections.
 
 PR 6 owns worker scheduling, category snapshot transport, revision acceptance
-and fallback dispatch. Keep returning tables until later steps of #900.
-Projection, partial updates and broadening eligibility are separate work.
+and fallback dispatch. Measure repeated dense fills in the worker. Cloning
+creates new field bindings, so the current per-binding writer cache cannot reuse
+compiled writers across messages. Keep returning tables until later steps of
+#900. Projection, partial updates and broadening eligibility are separate work.
