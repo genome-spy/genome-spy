@@ -6,7 +6,13 @@ test.each(["Roboto Condensed", undefined])(
     async (font) => {
         const { view } = await createHeadlessEngine(
             {
-                data: { values: [{ label: "abc" }, { label: undefined }] },
+                data: {
+                    values: [
+                        { label: "abc" },
+                        { label: null },
+                        { label: undefined },
+                    ],
+                },
                 params: [{ name: "labelSize", value: 5 }],
                 transform: [
                     {
@@ -47,10 +53,10 @@ test.each(["Roboto Condensed", undefined])(
 
         const widths = () =>
             Array.from(view.getDataReadout().getData(), (row) => row.width);
-        expect(widths()).toEqual([30, 0]);
+        expect(widths()).toEqual([30, 0, 0]);
 
         view.paramRuntime.setValue("labelSize", 7);
         await view.paramRuntime.whenPropagated();
-        expect(widths()).toEqual([42, 0]);
+        expect(widths()).toEqual([42, 0, 0]);
     }
 );
