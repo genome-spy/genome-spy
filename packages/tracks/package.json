@@ -1,0 +1,16 @@
+{
+  "name": "@genome-spy/tracks",
+  "description": "Typed generators for genomic views in GenomeSpy.",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/signal.js",
+  "scripts": {
+    "test": "vitest run",
+    "test:tsc": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@genome-spy/core": "*"
+  }
+}
