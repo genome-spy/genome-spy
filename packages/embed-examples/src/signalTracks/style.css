@@ -11,6 +11,9 @@
         15px/1.5 system-ui,
         sans-serif;
 }
+:root[data-appearance="dark"] {
+    color-scheme: dark;
+}
 body {
     max-width: 1100px;
     margin: 0 auto;

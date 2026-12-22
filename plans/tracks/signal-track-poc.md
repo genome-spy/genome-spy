@@ -58,3 +58,22 @@ existing snippet and example machinery. Document the provisional API, local
 setup, interpretation at different resolutions and data provenance. Check
 the built page, linked JSON, schema and browser rendering. Keep the private
 package outside the fixed release group.
+
+## Local BigWig experiment
+
+A one-off Playwright check used [pyBigWig's 12,966-byte test file](https://github.com/deeptools/pyBigWig/blob/master/pyBigWigTest/test.bw)
+from disk in Chromium, Firefox and WebKit. With no `baseUrl`, all three
+engines returned the requested eight bytes for a range request (HTTP 206).
+The embed then read the file through the existing BigWig source.
+
+To repeat, select the file with a file input, call `URL.createObjectURL(file)`
+and insert two scoped copies of the JSON-round-tripped `signal({ url })` view.
+Use contig names `1` and `10`. Both copies returned five records near the
+start of contig `1`. After removing one copy and navigating to contig `10`,
+the other returned score 2 for the interval [200, 300). After removing the
+last copy and revoking the URL, a fresh fetch failed as expected.
+
+One issue remains. With a nonempty `baseUrl`, [URL descriptor normalization](../../packages/core/src/data/sources/urlDescriptor.js)
+uses [`concatUrl`](../../packages/core/src/utils/url.js), which prepends the
+base directory to `blob:` URLs. The experiment confirmed this separately.
+It did not measure large-file memory use or exercise separate index files.

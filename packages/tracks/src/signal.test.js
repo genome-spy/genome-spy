@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { expect, test } from "vitest";
+import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js";
+import "@genome-spy/core/data/sources/lazy/registerCoreLazySources.js";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
 import { signal } from "./signal.js";
@@ -74,4 +76,32 @@ test("a fixed scale cannot omit the baseline", () => {
     expect(() => signal({ url: "example.bw", domain: [1, 10] })).toThrow(
         /zero/
     );
+});
+
+test("the host can style signal labels through track-title", async () => {
+    const { view } = await createHeadlessEngine(
+        {
+            assembly: "hg38",
+            config: { style: { "track-title": { fontSize: 17 } } },
+            vconcat: [
+                {
+                    ...signal({ url: "example.bw", title: "Coverage" }),
+                    data: { values: [] },
+                },
+            ],
+        },
+        { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
+    );
+    try {
+        const { svg } = createSvg({
+            viewRoot: view,
+            logicalWidth: 320,
+            logicalHeight: 120,
+        });
+        const label = svg.querySelector('[data-name="title"] text');
+        expect(label.textContent).toBe("Coverage");
+        expect(label.parentElement.getAttribute("font-size")).toBe("17");
+    } finally {
+        view.disposeSubtree();
+    }
 });
