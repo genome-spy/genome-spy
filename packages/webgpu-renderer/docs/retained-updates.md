@@ -49,6 +49,66 @@ Packed series data can exceed the device's storage binding limit even when each
 source array fits individually. Mark creation and replacement report the
 required and available capacity when the packed data exceeds the limit.
 
+### Preparing numeric series in a worker
+
+For rect, point, link, ribbon, arrow and rule marks, a worker can pack the first
+upload before you create the mark. Use the same package version on both threads.
+Keep scales, predicates and constants on the host. Put `series()` in every data
+slot and send the resulting layout to the worker. You can reuse the layout when
+the row count, viewport or scale domain changes.
+
+```js
+import { series } from "@genome-spy/webgpu-renderer/series";
+
+const config = {
+  channels: {
+    x: { data: series(), scale: xScale },
+    x2: { data: series(), scale: xScale },
+    y: { value: 0, scale: yScale },
+    y2: { value: 1, scale: yScale },
+    uniqueId: { data: series() },
+  },
+};
+
+let mark;
+worker.onmessage = ({ data }) => {
+  if (mark?.series.canReplace(data)) {
+    mark.series.replace(data);
+  } else {
+    const next = renderer.createMark(rectMark, config, { series: data });
+    if (mark) renderer.destroyMark(mark.markId);
+    mark = next;
+  }
+  renderer.render();
+};
+worker.postMessage(renderer.seriesLayout(rectMark, config));
+```
+
+In the worker, supply a typed array for each logical channel, including any
+channel with a single series in a conditional branch. Include named scalar
+inputs by name and per-instance placement as `__placementIndex`. Pass the same
+typed array object for two compatible channels to share their storage.
+
+```js
+import { prepareSeries } from "@genome-spy/webgpu-renderer/series";
+
+// The worker already has the source columns.
+self.onmessage = ({ data: layout }) => {
+  const packet = prepareSeries(layout, { x: starts, x2: ends, uniqueId: ids });
+  self.postMessage(packet, packet.transferables);
+};
+```
+
+Only the new packed storage changes hands. Pass an optional third argument to
+`prepareSeries` to use a prefix of each column. The packet carries its row
+count. You can also replace all columns with the ordinary typed array map.
+
+If the storage widths and sharing stay fixed, call `mark.series.replace(packet)`
+directly. Otherwise, check `canReplace` as shown above. Creating a new mark
+resets any slot changes you made after creation. Reapply those changes before
+drawing. [Interactive bar example](../examples/barScene.js) and
+[its worker](../examples/barWorker.js)
+
 ### Text strings
 
 Text marks take strings, and each position or style series has one entry per

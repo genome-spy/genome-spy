@@ -1,3 +1,3 @@
-import type { MarkConfig, MarkDefinition } from "../index.js";
+import type { MarkConfig, SeriesMarkDefinition } from "../index.js";
 
-export const rectMark: MarkDefinition<MarkConfig<"rect">>;
+export const rectMark: SeriesMarkDefinition<MarkConfig<"rect">>;

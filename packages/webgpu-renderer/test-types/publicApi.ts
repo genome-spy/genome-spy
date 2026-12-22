@@ -1,3 +1,4 @@
+import { series, prepareSeries } from "@genome-spy/webgpu-renderer/series";
 import {
     createRenderer,
     type ExtraValueMarkOptions,
@@ -216,3 +217,41 @@ export const publicApiSmokeValues = {
     packed: Uint32Array;
     emit: (pipeline: ScalePipeline) => string;
 };
+
+export function prepareIntervals(
+    renderer: import("@genome-spy/webgpu-renderer").Renderer
+) {
+    const xScale = linearScale({ domain: [0, 1] });
+    const config = {
+        channels: {
+            x: { data: series(), scale: xScale },
+            x2: { data: series(), scale: xScale },
+            y: { value: 0, scale: identityScale() },
+            y2: { value: 1, scale: identityScale() },
+            uniqueId: { data: series() },
+        },
+    };
+    const layout = renderer.seriesLayout(rectMark, config);
+    const x = new Float32Array(2);
+    const columns = { x, x2: x, uniqueId: new Uint32Array(2) };
+    const packet = prepareSeries(layout, columns);
+    const mark = renderer.createMark(rectMark, config, { series: packet });
+    if (mark.series.canReplace(packet)) mark.series.replace(packet);
+    mark.series.replace(columns);
+    // @ts-expect-error All logical inputs are required.
+    prepareSeries(layout, { x, x2: x });
+    // @ts-expect-error Constants do not supply columns.
+    prepareSeries(layout, { ...columns, y: x });
+    // @ts-expect-error Deferred creation requires a packet.
+    renderer.createMark(rectMark, config);
+    renderer.seriesLayout(rectMark, {
+        // @ts-expect-error A deferred input cannot have a constant value.
+        channels: { x: { data: series(), value: 1 } },
+    });
+    renderer.seriesLayout(rectMark, {
+        // @ts-expect-error A misspelled channel is not a new input.
+        channels: { x: { data: series() }, xy: { data: series() } },
+    });
+    // @ts-expect-error The packet supplies the row count.
+    mark.series.replace(packet, 2);
+}

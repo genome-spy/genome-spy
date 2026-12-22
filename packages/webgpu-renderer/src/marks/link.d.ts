@@ -1,11 +1,11 @@
 import type {
     LinkMarkProperties,
     MarkConfig,
-    MarkDefinition,
+    SeriesMarkDefinition,
     TypedArray,
 } from "../index.js";
 
-export const linkMark: MarkDefinition<
+export const linkMark: SeriesMarkDefinition<
     MarkConfig<"link">,
     Record<string, TypedArray>,
     LinkMarkProperties

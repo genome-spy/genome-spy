@@ -186,7 +186,7 @@ export default class RibbonProgram extends BaseProgram {
         initializePropertySlots(this, this.propertySlotDefinitions);
     }
 
-    get channelSpecs() {
+    static get channelSpecs() {
         return RIBBON_CHANNEL_SPECS;
     }
     get shaderBody() {

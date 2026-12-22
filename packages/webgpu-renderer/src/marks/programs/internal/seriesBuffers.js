@@ -101,6 +101,32 @@ export class SeriesBufferManager {
         return packSeries(layout, channels, count);
     }
 
+    /** @param {ReturnType<typeof packSeries>} packet */
+    validateUpload(packet) {
+        const { words, count, finite } = packet;
+        const size = count * this.#packedSeriesLayout.stride * 4;
+        if (
+            !Number.isSafeInteger(count) ||
+            count < 0 ||
+            !Number.isSafeInteger(size) ||
+            typeof finite !== "boolean" ||
+            !(words instanceof Uint32Array) ||
+            !(words.buffer instanceof ArrayBuffer) ||
+            words.buffer.detached ||
+            words.byteOffset !== 0 ||
+            words.byteLength !== size ||
+            words.buffer.byteLength !== size
+        ) {
+            throw new Error("Invalid prepared series upload.");
+        }
+        validateStorageBufferSize(
+            this.#device,
+            Math.max(4, size),
+            this.#label + " series"
+        );
+        return packet;
+    }
+
     /**
      * @param {ReturnType<SeriesBufferManager["prepareSeries"]>} prepared
      * @returns {boolean} Whether a packed buffer identity changed.

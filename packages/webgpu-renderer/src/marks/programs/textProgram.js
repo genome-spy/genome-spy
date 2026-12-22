@@ -1100,7 +1100,7 @@ export default class TextProgram extends BaseProgram {
     /**
      * @returns {Record<string, import("../utils/channelSpecUtils.js").ChannelSpec>}
      */
-    get channelSpecs() {
+    static get channelSpecs() {
         return TEXT_CHANNEL_SPECS;
     }
 

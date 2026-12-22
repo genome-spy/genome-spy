@@ -1,3 +1,4 @@
+import { series } from "./programs/internal/seriesPreparation.js";
 import PointProgram from "./programs/pointProgram.js";
 import PathPointProgram from "./programs/pathPointProgram.js";
 import { OrderCompaction } from "./programs/internal/orderCompaction.js";
@@ -16,6 +17,15 @@ function resolvePathConfig(config) {
     if (shape === "circle") {
         return null;
     }
+    const channel = config.channels.shape;
+    if (
+        shape !== undefined &&
+        (channel?.data === series() ||
+            channel?.conditions?.some(
+                ({ channel }) => channel?.data === series()
+            ))
+    )
+        throw new Error("A fixed path overrides the shape series.");
     const table = shapes ?? [shape];
     const paths = table.map(resolvePointShape);
     return {
@@ -36,7 +46,7 @@ function resolvePathConfig(config) {
  * Immutable point-mark behavior. Mutable GPU resources are created per renderer
  * by `createProgram` and are never stored on this definition.
  *
- * @type {import("../index.d.ts").MarkDefinition<import("../index.d.ts").PointMarkConfig>}
+ * @type {import("../index.d.ts").SeriesMarkDefinition<import("../index.d.ts").PointMarkConfig>}
  */
 export const pointMark = Object.freeze({
     type: "point",
@@ -48,6 +58,12 @@ export const pointMark = Object.freeze({
             return `shapes:${JSON.stringify(config.shapes)}`;
         }
         return "legacy";
+    },
+    seriesLayout(renderer, config) {
+        return PointProgram.seriesLayout(
+            /** @type {any} */ (renderer),
+            resolvePathConfig(config) ?? config
+        );
     },
     createProgram(renderer, config, context) {
         const pathConfig = resolvePathConfig(config);

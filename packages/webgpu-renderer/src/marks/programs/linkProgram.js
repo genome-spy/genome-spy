@@ -516,7 +516,7 @@ export default class LinkProgram extends BaseProgram {
         }
     }
 
-    get channelSpecs() {
+    static get channelSpecs() {
         return LINK_CHANNEL_SPECS;
     }
 

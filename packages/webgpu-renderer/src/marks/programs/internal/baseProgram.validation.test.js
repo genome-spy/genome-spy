@@ -29,7 +29,7 @@ const TEST_CHANNEL_SPECS = {
 };
 
 class TestProgram extends BaseProgram {
-    get channelSpecs() {
+    static get channelSpecs() {
         return TEST_CHANNEL_SPECS;
     }
 
@@ -58,7 +58,7 @@ const SERIES_CHANNEL_SPECS = {
 };
 
 class SeriesTypeProgram extends BaseProgram {
-    get channelSpecs() {
+    static get channelSpecs() {
         return SERIES_CHANNEL_SPECS;
     }
 

@@ -1,3 +1,3 @@
-import type { MarkDefinition, PointMarkConfig } from "../index.js";
+import type { SeriesMarkDefinition, PointMarkConfig } from "../index.js";
 
-export const pointMark: MarkDefinition<PointMarkConfig>;
+export const pointMark: SeriesMarkDefinition<PointMarkConfig>;

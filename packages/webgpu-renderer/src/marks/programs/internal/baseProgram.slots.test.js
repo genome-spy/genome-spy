@@ -5,7 +5,7 @@ import { createMockRenderer } from "../../../testUtils/mockRenderer.js";
 import { attachScaleDefinitions } from "../../../../testUtils/scaleDefinitions.js";
 
 class SlotProgram extends BaseProgram {
-    get channelSpecs() {
+    static get channelSpecs() {
         return /** @type {Record<string, import("../../utils/channelSpecUtils.js").ChannelSpec>} */ ({
             uniqueId: { type: "u32", components: 1 },
             x: { type: "f32", components: 1 },

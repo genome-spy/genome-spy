@@ -87,6 +87,7 @@ export const Hatch = withSource("runHatchScene", null, {
 });
 
 export const Bars = withSource("runBarScene", null, {
+    name: "Bars prepared in a worker (click to reverse)",
     render: (args) => renderScene(runBarScene, args),
 });
 

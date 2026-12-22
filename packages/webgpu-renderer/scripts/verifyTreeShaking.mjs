@@ -18,6 +18,7 @@ const packageName = "@genome-spy/webgpu-renderer";
 
 const fixtures = [
     "rendererOnly",
+    "series",
     "ribbon",
     "link",
     "pointLinear",
@@ -113,6 +114,16 @@ async function bundleFixture(name) {
 }
 
 function assertTreeShaking(result) {
+    if (result.name === "series") {
+        for (const id of result.modules) {
+            assert.doesNotMatch(
+                id,
+                /renderer\.js$|Program\.js$|\/shaders\/|\.wgsl\.js$/
+            );
+        }
+        return;
+    }
+
     if (result.name === "ribbon" || result.name === "link") {
         // Marks that share span channels must still bundle independently.
         const programs = Array.from(result.modules).filter((id) =>

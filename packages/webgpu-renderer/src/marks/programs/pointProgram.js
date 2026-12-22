@@ -2,6 +2,7 @@ import {
     POSITION_CLAMP_CHANNEL_SPECS,
     POSITION_CLAMP_WGSL,
 } from "./positionClamping.js";
+import { describeSeries } from "./internal/packedSeriesLayout.js";
 import BaseProgram from "./internal/baseProgram.js";
 import { linearScale } from "../../scales/linear.js";
 import { isValueChannelConfig } from "../../types.js";
@@ -275,8 +276,9 @@ const POINT_PAINT_CHANNELS = new Set([
 ]);
 
 export default class PointProgram extends BaseProgram {
-    get seriesPaintChannels() {
-        return POINT_PAINT_CHANNELS;
+    /** @override @param {Parameters<typeof describeSeries>[0]} channels */
+    static describeSeries(channels) {
+        return describeSeries(channels, POINT_PAINT_CHANNELS);
     }
 
     get usesPickingEnabledInVertex() {
@@ -296,7 +298,7 @@ export default class PointProgram extends BaseProgram {
     /**
      * @returns {Record<string, import("../utils/channelSpecUtils.js").ChannelSpec>}
      */
-    get channelSpecs() {
+    static get channelSpecs() {
         return POINT_CHANNEL_SPECS;
     }
 

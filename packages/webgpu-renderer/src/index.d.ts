@@ -1,3 +1,11 @@
+import type {
+    Series,
+    TypedArray,
+    SeriesLayout,
+    PreparedSeries,
+} from "./series.js";
+export type { TypedArray } from "./series.js";
+
 export type MarkType =
     "rect" | "point" | "rule" | "link" | "ribbon" | "arrow" | "text";
 export type MarkId = number & { __brand: "MarkId" };
@@ -9,16 +17,6 @@ export type ColorInterpolatorFactory = (
     a: string,
     b: string
 ) => ColorInterpolatorFn;
-
-export type TypedArray =
-    | Float32Array
-    | Float64Array
-    | Int32Array
-    | Uint32Array
-    | Int16Array
-    | Uint16Array
-    | Int8Array
-    | Uint8Array;
 
 /** A numeric scalar or vector for value-backed inputs. */
 export type NumericValue =
@@ -1452,6 +1450,68 @@ export type MarkDefinition<
     ): MarkProgram<TSeries, TProperties>;
 }>;
 
+/** Built-in numeric marks with an independent series layout. */
+export type SeriesMarkDefinition<
+    TConfig,
+    TSeries extends object = Record<string, TypedArray>,
+    TProperties extends object = Record<never, never>,
+> = MarkDefinition<TConfig, TSeries, TProperties> & {
+    /** @internal */ readonly seriesLayout: (
+        renderer: Renderer,
+        config: TConfig
+    ) => unknown;
+};
+
+type DeferredSource =
+    | { data: Series; type?: ScalarType; value?: never; default?: never }
+    | ValueChannelConfigInput;
+type DeferredChannel = Omit<ChannelConfigCommon, "conditions"> &
+    DeferredSource & {
+        scale?: ChannelScale | SharedScaleHandle;
+        conditions?: readonly ({ when: SelectionPredicate } & (
+            | { value: NumericValue; channel?: never }
+            | {
+                  channel: Omit<DeferredChannel, "conditions" | "default">;
+                  value?: never;
+              }
+        ))[];
+    };
+type DeferredConfig<M extends { channels: object }> = Omit<
+    M,
+    "channels" | "inputs" | "placementIndex"
+> & {
+    channels: Partial<Record<keyof M["channels"], DeferredChannel>>;
+    inputs?: Record<string, { data: Series; type: ScalarType }>;
+    placementIndex?: { source: "draw" } | { data: Series; type: "u32" };
+};
+type SeriesKeys<C extends { channels: object }> = Extract<
+    | {
+          [K in keyof C["channels"]]: C["channels"][K] extends { data: Series }
+              ? K
+              : C["channels"][K] extends { conditions: readonly (infer B)[] }
+                ? Extract<B, { channel: { data: Series } }> extends never
+                    ? never
+                    : K
+                : never;
+      }[keyof C["channels"]]
+    | (C extends { inputs: infer I } ? keyof I : never)
+    | (C extends { placementIndex: { data: Series } }
+          ? "__placementIndex"
+          : never),
+    string
+>;
+
+export type PreparedMark<K extends string, P extends object> = Omit<
+    MarkHandle<Record<K, TypedArray>, P>,
+    "series"
+> & {
+    series: SeriesSlotHandle<Record<K, TypedArray>> & {
+        /** Compare formats without uploading. A changed width or alias requires a new mark. */
+        canReplace(packet: PreparedSeries<K>): boolean;
+        replace(packet: PreparedSeries<K>): void;
+    };
+};
+
 export class Renderer {
     /** Update global viewport-related uniforms (pixel size + device pixel ratio). */
     updateGlobals(globals: GlobalUniforms): void;
@@ -1461,6 +1521,40 @@ export class Renderer {
         canvas: HTMLCanvasElement,
         globals: GlobalUniforms
     ): DetachedTargetHandle;
+
+    /** Derive cloneable requirements without creating a mark or GPU resources. */
+    seriesLayout<
+        M extends { channels: object },
+        S extends object,
+        P extends object,
+        const C extends DeferredConfig<M>,
+    >(
+        definition: SeriesMarkDefinition<M, S, P>,
+        config: C & {
+            channels: Record<
+                Exclude<keyof C["channels"], keyof M["channels"]>,
+                never
+            >;
+        }
+    ): SeriesLayout<SeriesKeys<C>>;
+    /** Create the first drawable frame directly from the packed series. */
+    createMark<
+        M extends { channels: object },
+        S extends object,
+        P extends object,
+        const C extends DeferredConfig<M>,
+    >(
+        definition: SeriesMarkDefinition<M, S, P>,
+        config: C & {
+            channels: Record<
+                Exclude<keyof C["channels"], keyof M["channels"]>,
+                never
+            >;
+        },
+        options: MarkCreationOptions & {
+            series: PreparedSeries<NoInfer<SeriesKeys<C>>>;
+        }
+    ): PreparedMark<SeriesKeys<C>, P>;
 
     /** Create a retained mark from an explicitly imported definition. */
     createMark<TConfig, TSeries extends object, TProperties extends object>(

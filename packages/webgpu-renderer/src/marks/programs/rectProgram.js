@@ -2,6 +2,7 @@ import {
     POSITION_CLAMP_CHANNEL_SPECS,
     POSITION_CLAMP_WGSL,
 } from "./positionClamping.js";
+import { describeSeries } from "./internal/packedSeriesLayout.js";
 import BaseProgram from "./internal/baseProgram.js";
 import { linearScale } from "../../scales/linear.js";
 import { isSeriesChannelConfig, isValueChannelConfig } from "../../types.js";
@@ -512,9 +513,15 @@ export default class RectProgram extends BaseProgram {
 
     #opaqueUniforms = false;
 
-    /** @override */
-    get checkFinite() {
-        return this.antialiasing === "multisample" ? isFillRamp : undefined;
+    /** @override @param {Parameters<typeof describeSeries>[0]} channels */
+    static describeSeries(channels) {
+        return describeSeries(
+            channels,
+            undefined,
+            determineRectAntialiasing(channels) === "multisample"
+                ? isFillRamp
+                : undefined
+        );
     }
 
     /** @type {import("./internal/scaleResources.js").RangeTexture[]} */
@@ -677,7 +684,7 @@ export default class RectProgram extends BaseProgram {
     /**
      * @returns {Record<string, import("../utils/channelSpecUtils.js").ChannelSpec>}
      */
-    get channelSpecs() {
+    static get channelSpecs() {
         return RECT_CHANNEL_SPECS;
     }
 

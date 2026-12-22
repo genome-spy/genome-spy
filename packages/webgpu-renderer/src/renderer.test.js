@@ -1,3 +1,8 @@
+import { series, prepareSeries } from "./series.js";
+import { rectMark } from "./marks/rect.js";
+import { pointMark } from "./marks/point.js";
+import { identityScale } from "./scales/identity.js";
+import { mockGpuLimits } from "./testUtils/mockRenderer.js";
 import { linearScale } from "./scales/linear.js";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -40,6 +45,138 @@ test.each([134217728, 536870912])(
         }
     }
 );
+
+describe("transferable series", () => {
+    const constant = { value: 1, scale: identityScale() };
+    const position = { data: series(), scale: identityScale() };
+    const config = {
+        channels: {
+            x: position,
+            x2: position,
+            y: constant,
+            y2: constant,
+            uniqueId: { data: series() },
+        },
+        inputs: { category: { data: series(), type: "u32" } },
+    };
+    test("transfers only packed storage and detects structural changes before replacement", () => {
+        const { renderer } = createRendererHarness();
+        const { queue, createBuffer } = renderer.device;
+        const before = vi.mocked(createBuffer).mock.calls.length;
+        const layout = structuredClone(renderer.seriesLayout(rectMark, config));
+        expect(createBuffer).toHaveBeenCalledTimes(before);
+        const x = new Float32Array([1, 2]);
+        const columns = {
+            x,
+            x2: x,
+            uniqueId: new Uint32Array([0xffff_ffff, 0x80000001]),
+            category: new Uint8Array([0, 5]),
+        };
+        expect(() => prepareSeries(layout, columns, 3)).toThrow(/length/);
+        const prepared = prepareSeries(layout, columns);
+        const packet = structuredClone(prepared, {
+            transfer: prepared.transferables,
+        });
+        expect(prepared.transferables[0].byteLength).toBe(0);
+        expect(x.length).toBe(2);
+        // Three words per row since x and x2 share one field.
+        expect(packet.transferables[0].byteLength).toBe(24);
+        const mark = renderer.createMark(rectMark, config, { series: packet });
+        const writes = vi.mocked(queue.writeBuffer);
+        expect(new Uint32Array(packet.transferables[0])[0]).toBe(0xffff_ffff);
+        const wider = prepareSeries(layout, {
+            ...columns,
+            category: new Uint16Array([0, 256]),
+        });
+        const split = prepareSeries(layout, { ...columns, x2: x.subarray() });
+        expect(mark.series.canReplace(wider)).toBe(false);
+        expect(mark.series.canReplace(split)).toBe(false);
+        const other = renderer.seriesLayout(rectMark, {
+            ...config,
+            inputs: { other: config.inputs.category },
+        });
+        const wrong = prepareSeries(other, {
+            x,
+            x2: x,
+            uniqueId: columns.uniqueId,
+            other: columns.category,
+        });
+        writes.mockClear();
+        for (const invalid of [
+            wider,
+            split,
+            wrong,
+            prepared,
+            { ...packet, count: 1 },
+        ]) {
+            expect(() => mark.series.replace(invalid)).toThrow();
+        }
+        expect(() =>
+            renderer.createMark(rectMark, config, { series: wrong })
+        ).toThrow();
+        // Simulate a malformed message that references a missing column.
+        const corrupt = /** @type {any} */ (structuredClone(packet));
+        corrupt.format[0] = "invalid";
+        expect(() =>
+            renderer.createMark(rectMark, config, { series: corrupt })
+        ).toThrow(/alias/);
+        Object.defineProperty(
+            renderer.device.limits,
+            "maxStorageBufferBindingSize",
+            { value: 12 }
+        );
+        expect(() => mark.series.replace(packet)).toThrow(
+            /maxStorageBufferBindingSize/
+        );
+        expect(writes).not.toHaveBeenCalled();
+        const next = prepareSeries(layout, columns, 1);
+        expect(mark.series.canReplace(next)).toBe(true);
+        mark.series.replace(next);
+        next.transferables[0].transfer();
+        mark.series.replace(columns, 1);
+        expect(writes).toHaveBeenCalledTimes(2);
+    });
+
+    test("rejects markers lost to normalization and mixed sources", () => {
+        const { renderer } = createRendererHarness();
+        for (const channels of [
+            { ...config.channels, typo: position },
+            {
+                ...config.channels,
+                x: {
+                    ...position,
+                    conditions: [
+                        {
+                            when: { selection: "selected", type: "single" },
+                            channel: position,
+                        },
+                    ],
+                },
+            },
+            {
+                ...config.channels,
+                x: { data: new Float32Array(2), scale: identityScale() },
+            },
+        ]) {
+            expect(() =>
+                renderer.seriesLayout(rectMark, { channels })
+            ).toThrow();
+        }
+        expect(() =>
+            renderer.seriesLayout(pointMark, {
+                shape: "square",
+                channels: { shape: { data: series() } },
+            })
+        ).toThrow("overrides");
+        expect(() =>
+            renderer.seriesLayout(rectMark, {
+                ...config,
+                placementIndex: { data: series(), type: "u32" },
+                inputs: { __placementIndex: config.inputs.category },
+            })
+        ).toThrow("conflicts");
+    });
+});
 
 describe("Renderer mark definitions", () => {
     test("rejects a repeated invalid shared gap update before writing", () => {
@@ -1293,7 +1430,7 @@ function createRendererHarness({ mapAsync = async () => {} } = {}) {
     const device = /** @type {GPUDevice} */ (
         /** @type {unknown} */ ({
             lost,
-            limits: { minUniformBufferOffsetAlignment: 256 },
+            limits: { ...mockGpuLimits, minUniformBufferOffsetAlignment: 256 },
             createBuffer: vi.fn(
                 (/** @type {GPUBufferDescriptor} */ { size, label }) => ({
                     size,

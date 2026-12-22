@@ -400,7 +400,7 @@ export default class RasterProgram extends BaseProgram {
         delete this._markConfig.initialCells;
     }
 
-    get channelSpecs() {
+    static get channelSpecs() {
         return channels;
     }
 

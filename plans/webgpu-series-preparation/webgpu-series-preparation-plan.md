@@ -163,41 +163,41 @@ Tentative commit
 
 ### 3. Expose prepared creation and replacement together
 
-- [ ] Add the typed `./series` export, `Renderer.seriesLayout` and opt-in
+- [x] Add the typed `./series` export, `Renderer.seriesLayout` and opt-in
       signatures in `src/index.d.ts` and `src/renderer.js`. Have built-in
       numeric definitions share the program's channel specs, paint policy and
       config resolution, including point shapes and ribbon validation. Reject
       preparation for custom definitions, text and raster. Preserve their
       ordinary calls.
-- [ ] Reuse host normalization in spec order, shared-scale validation and
+- [x] Reuse host normalization in spec order, shared-scale validation and
       `BaseProgram`'s logical targets. Include named inputs and
       `__placementIndex` for per-instance placement, as in raw replacement. Use
       the public name for a conditional series. Project cloneable requirements
       without GPU allocations.
-- [ ] Check each marker resolves once and every series is marked. Reject unknown
+- [x] Check each marker resolves once and every series is marked. Reject unknown
       names, `shape` overridden by a fixed path, `__placementIndex` collisions
       and multiple series branches of one logical channel. Exercise these with
       JS callers. Keep the extra checks local to deferred configs.
-- [ ] `prepareSeries(layout, arrays, count?)` validates complete inputs and uses
+- [x] `prepareSeries(layout, arrays, count?)` validates complete inputs and uses
       stage 1. Return a plain tagged packet for matching package builds.
       Transfer only fresh packed storage. Require agreement with any explicit
       creation count. Reject a separate count on prepared replacement.
-- [ ] Before mutation, verify the packet against current config or retained
+- [x] Before mutation, verify the packet against current config or retained
       layout. Check ordered names and targets, scalar types, components, index
       conversion, paint policy, required summaries, widths and aliases. Derive
       offsets locally. Check safe size arithmetic, live storage, exact length
       and device limits. Distinguish packets from raw maps without class
       identity.
-- [ ] `series.canReplace` compares formats, ignoring row count. Share this check
+- [x] `series.canReplace` compares formats, ignoring row count. Share this check
       with `replace`, which always validates the packet. Test widening and alias
       changes across transfer with the recreation order used by
       [WebGpuSurface](../../packages/core/src/rendering/webgpu/webGpuSurface.js).
-- [ ] Use `_applyPreparedSeries` for both uploads. Preserve capacity-relative
+- [x] Use `_applyPreparedSeries` for both uploads. Preserve capacity-relative
       paint offsets, binding reuse, order invalidation, count and picking. Do no
       per-row host work. Test equal-length mismatches, detached buffers, bad
       counts, invalid aliases and limit errors. Validation failures must leave
       the previous mark drawable and pickable without any writes.
-- [ ] Extend `test-types/publicApi.ts` for the example and invalid calls. Keep
+- [x] Extend `test-types/publicApi.ts` for the example and invalid calls. Keep
       shared types in the pure subpath. Compile a worker consumer with ESNext
       and WebWorker alone and `skipLibCheck: false`. Exercise actual transfer.
       Check the production entry imports no DOM, device, shaders, programs or

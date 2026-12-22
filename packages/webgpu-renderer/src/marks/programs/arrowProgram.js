@@ -568,7 +568,7 @@ export default class ArrowProgram extends BaseProgram {
         initializePropertySlots(this, this.propertySlotDefinitions);
     }
 
-    get channelSpecs() {
+    static get channelSpecs() {
         return ARROW_CHANNEL_SPECS;
     }
 
