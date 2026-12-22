@@ -1,5 +1,5 @@
 import { isSeriesChannelConfig } from "../../../types.js";
-import { packHighPrecisionU32ArrayInto } from "../../../utils/highPrecision.js";
+import { packHighPrecisionU32Array } from "../../../utils/highPrecision.js";
 
 const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
 
@@ -9,7 +9,7 @@ const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
  * @typedef {import("../../../types.js").ScalarType} ScalarType
  *
  * @typedef {Record<string, TypedArray>} SeriesArrays
- * @typedef {{name:string, type:ScalarType, components:1|2|4, index:boolean, paint:boolean}} SeriesField
+ * @typedef {{name:string, type:ScalarType, components:1|2|4, index:boolean, paint:boolean, checkFinite:boolean}} SeriesField
  * @typedef {(8|16|32|string)[]} SeriesFormat Storage width in bits, or the name of an earlier field sharing the same array.
  *
  * @typedef {object} PackedSeriesLayoutEntry
@@ -27,6 +27,7 @@ const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
  *
  * @typedef {object} PackedSeriesLayout
  * @prop {Map<string, PackedSeriesLayoutEntry>} entries
+ * @prop {string[]} finiteInputs
  * @prop {number} stride Total words per instance for the full layout.
  * @prop {number} [geometryStride] Words per geometry record when paint is split out.
  */
@@ -35,8 +36,9 @@ const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
  * Project normalized channels into data-independent requirements in shader order.
  * @param {Record<string, ChannelConfigResolved>} channels
  * @param {ReadonlySet<string>} [paintChannels]
+ * @param {(name:string, channel:ChannelConfigResolved)=>boolean} [checkFinite]
  */
-export function describeSeries(channels, paintChannels) {
+export function describeSeries(channels, paintChannels, checkFinite) {
     /** @type {SeriesField[]} */
     const fields = [];
     /** @type {SeriesArrays} */
@@ -49,6 +51,7 @@ export function describeSeries(channels, paintChannels) {
             components: channel.inputComponents ?? channel.components ?? 1,
             index: channel.scale?.type === "index",
             paint: paintChannels?.has(name) ?? false,
+            checkFinite: checkFinite?.(name, channel) ?? false,
         });
         arrays[name] = channel.data;
     }
@@ -95,6 +98,14 @@ export function buildPackedSeriesLayout(fields, format) {
         i,
         { name, type: scalarType, components, index },
     ] of fields.entries()) {
+        if (
+            !Object.hasOwn(WORD_ARRAYS, scalarType) ||
+            ![1, 2, 4].includes(components)
+        ) {
+            throw new Error(
+                `Invalid series type or component count for "${name}": ${scalarType} x ${components}.`
+            );
+        }
         const storage = format[i];
         if (typeof storage === "string") {
             const owner = entries.get(storage);
@@ -145,7 +156,10 @@ export function buildPackedSeriesLayout(fields, format) {
     }
     const stride = Math.ceil(bitOffset / 32);
     for (const entry of unique) entry.stride = stride;
-    const layout = { entries, stride };
+    const finiteInputs = fields
+        .filter((field) => field.checkFinite)
+        .map((field) => field.name);
+    const layout = { entries, stride, finiteInputs };
     if (!fields.some((field) => field.paint)) return layout;
 
     // Partition whole words after packing so the split adds no padding.
@@ -213,6 +227,20 @@ export function inferSeriesCount(layout, arrays) {
  * @param {SeriesArrays} arrays
  * @param {number} count
  */
+export function packSeries(layout, arrays, count) {
+    const words = packSeriesArrays(layout, arrays, count);
+    // Only clamped rectangle fill ramps need this summary to select opaque rendering.
+    const finite = layout.finiteInputs.every((name) =>
+        arrays[name].subarray(0, count).every(Number.isFinite)
+    );
+    return { words, finite, count };
+}
+
+/**
+ * @param {PackedSeriesLayout} layout
+ * @param {SeriesArrays} arrays
+ * @param {number} count
+ */
 export function packSeriesArrays(layout, arrays, count) {
     const words = new Uint32Array(count * layout.stride);
     const paintStart = count * (layout.geometryStride ?? 0);
@@ -240,9 +268,7 @@ export function packSeriesArrays(layout, arrays, count) {
                     `Channel "${entry.name}" requires inputComponents: 2 when providing Float64Array data.`
                 );
             }
-            const packed = new Uint32Array(source.length * 2);
-            packHighPrecisionU32ArrayInto(source, packed);
-            source = packed;
+            source = packHighPrecisionU32Array(source.subarray(0, count));
         }
 
         const {

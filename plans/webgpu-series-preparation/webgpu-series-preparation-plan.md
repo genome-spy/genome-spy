@@ -139,21 +139,21 @@ Tentative commit
 
 ### 2. Release ordinary numeric inputs after upload
 
-- [ ] Separate transient inputs before retaining configs, analysis and slot
+- [x] Separate transient inputs before retaining configs, analysis and slot
       closures in `baseProgram.js`, `channelConfigResolver.js` and
       `scaleResources.js`. Include nested `conditions[].channel`, scalar inputs
       and placement. Keep placement mode only. Remove the write-back in
       `SeriesBufferManager.applySeries` and fallback to previous data. Leave
       caller objects untouched.
-- [ ] Identify series without arrays in `src/types.js`, `channelAnalysis.js` and
+- [x] Identify series without arrays in `src/types.js`, `channelAnalysis.js` and
       `rgba8Unorm.js`. Distinguish fragment inputs and values. Exercise a nested
       RGBA8 fill and ordinary creation with multiple series branches.
-- [ ] For `rectProgram.js` derive finiteness only for eligible clamped linear
+- [x] For `rectProgram.js` derive finiteness only for eligible clamped linear
       fill branches during preparation. Store that summary with each upload and
       read it after `super()` initializes the base program. Test nonfinite →
       finite replacement. Check text counts while inputs exist and preserve
       raster cells.
-- [ ] Detach inputs after calls, redraw and replace. Cover text count errors,
+- [x] Detach inputs after calls, redraw and replace. Cover text count errors,
       raster tiles, visibility and placement. Inspect retaining paths separately
       with a live mark. Avoid GC timing assertions in CI. Document borrowed
       inputs in `docs/retained-updates.md`. No caller migration.

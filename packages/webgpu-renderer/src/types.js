@@ -8,6 +8,15 @@
 // Internal shader source, set only by mark programs.
 export const fragmentInput = Symbol();
 
+// A normalized channel keeps its source kind after its array is consumed.
+const uploadedSeries = Symbol();
+
+/** @param {ChannelConfigInput} channel */
+export function releaseSeriesData(channel) {
+    Object.assign(channel, { [uploadedSeries]: true });
+    delete channel.data;
+}
+
 /** @typedef {{type: ScalarType, [fragmentInput]: string}} FragmentInput */
 
 /** @param {object} config @returns {string | undefined} */
@@ -20,7 +29,7 @@ export function getFragmentInput(config) {
  * @returns {config is SeriesChannelConfigInput}
  */
 export function isSeriesChannelConfig(config) {
-    return !!config && "data" in config && config.data != null;
+    return !!config && (config.data != null || uploadedSeries in config);
 }
 
 /**

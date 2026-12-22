@@ -5,10 +5,16 @@ import {
 import {
     fragmentInput,
     getFragmentInput,
+    releaseSeriesData,
     isSeriesChannelConfig,
     isValueChannelConfig,
 } from "../../../types.js";
 import { UniformBuffer } from "../../../utils/uniformBuffer.js";
+import {
+    buildPackedSeriesLayout,
+    describeSeries,
+    inferSeriesFormat,
+} from "./packedSeriesLayout.js";
 import { SeriesBufferManager } from "./seriesBuffers.js";
 import { buildBindGroup } from "./bindGroupBuilder.js";
 import { ScaleResourceManager } from "./scaleResources.js";
@@ -268,6 +274,11 @@ export default class BaseProgram {
         return undefined;
     }
 
+    /** @returns {Parameters<typeof describeSeries>[2]} */
+    get checkFinite() {
+        return undefined;
+    }
+
     /**
      * @typedef {import("../../../index.d.ts").TypedArray} TypedArray
      * @typedef {import("../../../index.d.ts").ChannelConfigInput} ChannelConfigInput
@@ -290,12 +301,17 @@ export default class BaseProgram {
         this.renderer = renderer;
         this.device = renderer.device;
         this.label = context.label;
-        /** @type {{ channels: Record<string, ChannelConfigInput>, count?: number, [key: string]: unknown }} * @internal
-         */
-        this._markConfig = config;
+        const {
+            channels,
+            inputs: scalarInputs,
+            placementIndex: placement,
+            ...options
+        } = config;
+        /** @internal @type {Record<string, unknown>} */
+        this._markConfig = options;
 
         const normalizedChannels = normalizeChannels({
-            channels: config.channels,
+            channels,
             context: { channelSpecs: this.channelSpecs, renderer },
         });
         /** @protected */
@@ -307,20 +323,21 @@ export default class BaseProgram {
         for (const name of this.#conditionalChannelNames) {
             publicChannelNames.delete(name);
         }
-        /** @internal */
-        this._placementIndex =
+        const placementIndex =
             /** @type {import("../../../index.d.ts").MarkConfig["placementIndex"]} */ (
-                config.placementIndex
+                placement
             );
+        /** @internal @type {import("../../../index.d.ts").MarkProgram["_placementIndex"]} */
+        this._placementIndex =
+            placementIndex &&
+            ("data" in placementIndex ? { source: "series" } : placementIndex);
         const inputs =
-            this._placementIndex && "data" in this._placementIndex
+            placementIndex && "data" in placementIndex
                 ? {
-                      .../** @type {Record<string, unknown>} */ (
-                          config.inputs ?? {}
-                      ),
-                      __placementIndex: this._placementIndex,
+                      .../** @type {Record<string, unknown>} */ (scalarInputs),
+                      __placementIndex: placementIndex,
                   }
-                : config.inputs;
+                : scalarInputs;
         const normalizedInputs = normalizeScalarInputs(
             inputs,
             visualChannelNames
@@ -357,16 +374,25 @@ export default class BaseProgram {
                     : undefined,
         });
         this.#logicalSeriesTargets = this.#collectLogicalSeriesTargets();
+        const { fields, arrays } = describeSeries(
+            this._channels,
+            this.seriesPaintChannels,
+            this.checkFinite
+        );
+        const format = inferSeriesFormat(fields, arrays, !cellPredicates);
         /** @protected */
         this._seriesBuffers = new SeriesBufferManager(
             this.device,
-            this._channels,
-            this.label,
-            !cellPredicates,
-            this.seriesPaintChannels
+            buildPackedSeriesLayout(fields, format),
+            this.label
         );
-        this.count = config.count ?? this._seriesBuffers.inferCount() ?? 1;
-        const initialSeries = this._seriesBuffers.prepareSeries({}, this.count);
+        this.count = this._resolveSeriesCount(arrays, config.count);
+        const initialSeries = this._seriesBuffers.prepareSeries(
+            arrays,
+            this.count
+        );
+        for (const { name } of fields) releaseSeriesData(this._channels[name]);
+
         this.#scaleResources = new ScaleResourceManager({
             device: this.device,
             analysisByChannel: compiledChannels.analysisByChannel,
@@ -729,17 +755,25 @@ export default class BaseProgram {
     }
 
     /**
+     * @protected
+     * @param {Record<string, TypedArray>} arrays
+     * @param {number} [count]
+     * @returns {number}
+     */
+    _resolveSeriesCount(arrays, count) {
+        return (
+            count ?? this._seriesBuffers.inferCount(arrays) ?? this.count ?? 1
+        );
+    }
+
+    /**
      * @param {Record<string, TypedArray>} channels
      * @param {number} [count]
      * @param {boolean} [boundResourcesChanged]
      * @returns {void}
      */
     updateSeries(channels, count, boundResourcesChanged = false) {
-        const nextCount =
-            count ??
-            this._seriesBuffers.inferCount(channels) ??
-            this.count ??
-            1;
+        const nextCount = this._resolveSeriesCount(channels, count);
         this._applyPreparedSeries(
             this._seriesBuffers.prepareSeries(channels, nextCount),
             nextCount,

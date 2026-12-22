@@ -1,16 +1,10 @@
-import {
-    buildPackedSeriesLayout,
-    describeSeries,
-    inferSeriesFormat,
-    inferSeriesCount,
-    packSeriesArrays,
-} from "./packedSeriesLayout.js";
+import { inferSeriesCount, packSeries } from "./packedSeriesLayout.js";
 import { asGpuBufferSource } from "../../../utils/webgpuTextureUtils.js";
 import { validateStorageBufferSize } from "../../../utils/bufferLimits.js";
 import { gpuLabel } from "../../../utils/gpuLabel.js";
 
 /**
- * @typedef {import("../../../index.d.ts").ChannelConfigResolved} ChannelConfigResolved
+ * @typedef {import("./packedSeriesLayout.js").PackedSeriesLayout} PackedSeriesLayout
  * @typedef {import("../../../index.d.ts").TypedArray} TypedArray
  */
 
@@ -21,8 +15,7 @@ export class SeriesBufferManager {
     /** @type {GPUDevice} */
     #device;
 
-    /** @type {Record<string, ChannelConfigResolved>} */
-    #channels;
+    finite = true;
 
     /** @type {string} */
     #label;
@@ -38,28 +31,13 @@ export class SeriesBufferManager {
 
     /**
      * @param {GPUDevice} device
-     * @param {Record<string, ChannelConfigResolved>} channels
+     * @param {PackedSeriesLayout} layout
      * @param {string} [label]
-     * @param {boolean} [aliasByIdentity]
-     * @param {ReadonlySet<string>} [paintChannels]
      */
-    constructor(
-        device,
-        channels,
-        label = "mark",
-        aliasByIdentity = true,
-        paintChannels
-    ) {
+    constructor(device, layout, label = "mark") {
         this.#device = device;
-        this.#channels = channels;
-
         this.#label = label;
-
-        const { fields, arrays } = describeSeries(channels, paintChannels);
-        this.#packedSeriesLayout = buildPackedSeriesLayout(
-            fields,
-            inferSeriesFormat(fields, arrays, aliasByIdentity)
-        );
+        this.#packedSeriesLayout = layout;
     }
 
     /**
@@ -97,20 +75,16 @@ export class SeriesBufferManager {
     /**
      * Infer the instance count from series buffers when possible.
      *
-     * @param {Record<string, TypedArray>} [channels]
+     * @param {Record<string, TypedArray>} channels
      * @returns {number | null}
      */
     inferCount(channels) {
-        return inferSeriesCount(
-            this.#packedSeriesLayout,
-            channels ?? describeSeries(this.#channels).arrays
-        );
+        return inferSeriesCount(this.#packedSeriesLayout, channels);
     }
 
     /**
      * @param {Record<string, TypedArray>} channels
      * @param {number} count
-     * @returns {{ arrays: Record<string, TypedArray>, words: Uint32Array } | undefined}
      */
     prepareSeries(channels, count) {
         const layout = this.#packedSeriesLayout;
@@ -124,11 +98,7 @@ export class SeriesBufferManager {
             this.#label + " series"
         );
 
-        const arrays = Object.keys(channels).length
-            ? channels
-            : describeSeries(this.#channels).arrays;
-        const words = packSeriesArrays(layout, arrays, count);
-        return { arrays, words };
+        return packSeries(layout, channels, count);
     }
 
     /**
@@ -138,9 +108,7 @@ export class SeriesBufferManager {
     applySeries(prepared) {
         if (!prepared) return false;
         const changed = this.#ensurePackedBuffer(prepared.words);
-        for (const [name, data] of Object.entries(prepared.arrays)) {
-            this.#channels[name].data = data;
-        }
+        this.finite = prepared.finite;
         return changed;
     }
 

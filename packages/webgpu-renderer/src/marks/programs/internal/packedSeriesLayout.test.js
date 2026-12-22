@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { indexScale } from "../../../scales/index.js";
 import {
     buildPackedSeriesLayout,
     describeSeries,
@@ -117,5 +118,23 @@ test("keeps words shared with geometry together when paint is split out", () => 
     // geometry records and contains just the IDs.
     expect(packSeriesArrays(layout, arrays, 2)).toEqual(
         new Uint32Array([10, 0x124567, 20, 0x3489ab, 7, 9])
+    );
+});
+
+test("converts only the live prefix of an index column", () => {
+    const { fields, arrays } = describeSeries({
+        x: {
+            type: "u32",
+            inputComponents: 2,
+            scale: indexScale(),
+            data: new Float64Array([2 ** 33 + 2, NaN]),
+        },
+    });
+    const layout = buildPackedSeriesLayout(
+        fields,
+        inferSeriesFormat(fields, arrays)
+    );
+    expect(packSeriesArrays(layout, arrays, 1)).toEqual(
+        new Uint32Array([2 ** 21, 2])
     );
 });

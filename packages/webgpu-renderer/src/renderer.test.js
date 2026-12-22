@@ -273,7 +273,7 @@ describe("Renderer mark definitions", () => {
         });
         const program = Object.assign(createProgram(), {
             _placementIndex:
-                /** @type {import("./index.d.ts").MarkConfig["placementIndex"]} */ ({
+                /** @type {import("./index.d.ts").MarkProgram["_placementIndex"]} */ ({
                     source: "draw",
                 }),
         });
@@ -539,7 +539,7 @@ describe("Renderer mark definitions", () => {
         const markBindGroup = /** @type {GPUBindGroup} */ ({});
         const program = Object.assign(createProgram(), {
             _placementIndex:
-                /** @type {import("./index.d.ts").MarkConfig["placementIndex"]} */ ({
+                /** @type {import("./index.d.ts").MarkProgram["_placementIndex"]} */ ({
                     source: "draw",
                 }),
         });

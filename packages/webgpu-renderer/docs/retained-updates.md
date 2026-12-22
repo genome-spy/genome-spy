@@ -1,8 +1,8 @@
 # Retained updates
 
-A mark created with `renderer.createMark()` keeps its data and the resources
-needed to draw it across frames. The handle exposes update slots for the parts
-of the configuration that can change. Submit a frame after applying updates.
+A mark created with `renderer.createMark()` keeps its GPU resources across
+frames. The handle exposes update slots for the parts of the configuration that
+can change. Submit a frame after applying updates.
 
 ## Updating values and scales
 
@@ -37,6 +37,10 @@ count can change. Preserve the configured channel shape and any sharing between
 channels. If two channels used the same typed array at creation, give them the
 same replacement array. Recreate the mark when those structural requirements
 change or when one channel has multiple series-backed branches.
+
+For numeric series, `createMark()` and `replace()` read the arrays
+synchronously. The renderer keeps the uploaded data on the GPU. You can reuse or
+transfer the source arrays as soon as the call returns.
 
 The renderer infers the instance count from series data. Value-only marks
 normally draw one instance and take an explicit `count` for another count.

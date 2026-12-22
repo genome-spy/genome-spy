@@ -1417,7 +1417,7 @@ export type MarkProgram<
     /** Number of logical instances accepted by retained draw ranges. */
     readonly drawCount: number;
     readonly count: number;
-    readonly _placementIndex?: MarkConfig["placementIndex"];
+    readonly _placementIndex?: { source: "draw" | "series" };
     /** Renderer-internal normalized conditional ordering configuration. */
     readonly _order?: MarkOrder;
     /** Renderer-internal activity cache for the order predicate. */

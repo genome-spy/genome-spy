@@ -26,7 +26,7 @@ import { gpuLabel, RENDERER_GPU_OWNER } from "../../../utils/gpuLabel.js";
  * @property {import("../../shaders/markShaderBuilder.js").ExtraResourceDef[]} [extraResources]
  * @property {GPUPrimitiveTopology} [primitiveTopology]
  * @property {GPUBindGroupLayout} [placementBindGroupLayout]
- * @property {import("../../../index.d.ts").MarkConfig["placementIndex"]} [placementIndex]
+ * @property {import("../../../index.d.ts").MarkProgram["_placementIndex"]} [placementIndex]
  * @property {boolean} [specializePlacementClip]
  * @property {string} label
  *

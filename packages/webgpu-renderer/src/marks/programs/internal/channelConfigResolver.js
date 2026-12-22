@@ -189,12 +189,8 @@ function normalizeChannelConditions(channels, analysisByChannel, context) {
         /** @type {ChannelCondition[]} */
         const resolvedConditions = [];
         for (const condition of conditions) {
-            const normalizedCondition = /** @type {ChannelCondition} */ ({
-                ...condition,
-                when: condition.when,
-            });
             if (!("channel" in condition) || !condition.channel) {
-                resolvedConditions.push(normalizedCondition);
+                resolvedConditions.push(condition);
                 continue;
             }
             const conditionName = `${name}__cond${conditionIndex++}`;
@@ -208,7 +204,8 @@ function normalizeChannelConditions(channels, analysisByChannel, context) {
             analysisByChannel.set(conditionName, resolved.analysis);
             resolvedConditions.push(
                 /** @type {ChannelCondition} */ ({
-                    ...normalizedCondition,
+                    when: condition.when,
+                    channel: resolved.channel,
                     channelName: conditionName,
                 })
             );
