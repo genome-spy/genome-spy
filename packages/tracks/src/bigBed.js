@@ -193,7 +193,7 @@ function pileup(coordinates, label, tieBreaker) {
         // changes neither the projected width nor the label anchor.
         transforms.push({
             type: "formula",
-            expr: `datum._end + (datum._labelWidth + ${2 * gap}) * bpPerPixel`,
+            expr: `datum._labelWidth > 0 ? datum._end + (datum._labelWidth + ${2 * gap}) * bpPerPixel : datum._end`,
             as: "_occupiedEnd",
             debounce: 120,
         });

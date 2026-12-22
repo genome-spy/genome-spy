@@ -157,6 +157,8 @@ test("pack reserves space after the transcript while squish reuses the lane", as
     const lanes = (svg) => new Set(exonRects(svg).map(laneCenter));
     const packed = await renderGenes([coding, adjacent]);
     expect(lanes(packed).size).toBe(2);
+    const unnamed = await renderGenes([{ ...coding, geneName: "" }, adjacent]);
+    expect(lanes(unnamed).size).toBe(1);
     const compact = await renderGenes([coding, adjacent], 100, "squish");
     expect(lanes(compact).size).toBe(1);
     expect(compact.querySelector('[data-name="labels"]')).toBeNull();
