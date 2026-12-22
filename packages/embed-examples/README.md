@@ -9,9 +9,10 @@ example-specific styles. Open the package root in development to browse the
 examples by topic.
 
 Open `/signalTracks/` to try the experimental `@genome-spy/tracks` workspace.
-The page shares its presets with `examples/docs/tracks/`. Edit `genes.js`
-or `signal.js` in `packages/tracks/src/` while the dev server runs. The demo
-reads remote hg38 BigBed and BigWig files and keeps saved tracks in memory.
+The page shares its presets with `examples/docs/tracks/`. Edit `genes.js`,
+`intervals.js` or `signal.js` in `packages/tracks/src/` while the dev server
+runs. The demo reads remote hg38 BigBed and BigWig files and keeps saved
+tracks in memory.
 
 The `cooperativeWheel/` example demonstrates page scrolling, scrollable Core
 viewports, and App overview/closeup behavior with inline data. Its host page

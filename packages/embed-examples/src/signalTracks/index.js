@@ -1,14 +1,16 @@
 import { embed } from "@genome-spy/core";
-import { genes, signal } from "@genome-spy/tracks";
+import { genes, intervals, signal } from "@genome-spy/tracks";
 import { html, render } from "lit";
 import { gencode } from "../../../../examples/docs/tracks/genes.js";
+import { ccres } from "../../../../examples/docs/tracks/intervals.js";
 import example, { signals } from "../../../../examples/docs/tracks/signal.js";
 
 /**
- * @typedef {{url:string, title:string, color:string, negativeColor?:string,
+ * @typedef {{kind:"signal", url:string, title:string, color:string, negativeColor?:string,
  * height:number, domain?:[number,number], visible:boolean}} SignalSettings
- * @typedef {typeof gencode & {layout:"pack"|"squish", visible:boolean}} GeneSettings
- * @typedef {SignalSettings | GeneSettings} Settings
+ * @typedef {(({kind:"genes"} & typeof gencode) | ({kind:"intervals"} & typeof ccres))
+ * & {layout:"pack"|"squish", visible:boolean}} AnnotationSettings
+ * @typedef {SignalSettings | AnnotationSettings} Settings
  * @typedef {{settings:Settings, scope:string,
  * handle:import("@genome-spy/core/types/embedApi.js").ViewHandle}} Track
  */
@@ -40,12 +42,36 @@ let nextId = 0;
 /** @param {typeof signals[number]} preset
  * @returns {SignalSettings} */
 function defaults(preset) {
-    return { visible: true, color: "#287da1", height: 76, ...preset };
+    return {
+        kind: "signal",
+        visible: true,
+        color: "#287da1",
+        height: 76,
+        ...preset,
+    };
 }
 
-/** @type {GeneSettings} */
-const transcripts = { ...gencode, layout: "pack", visible: true };
-let saved = [transcripts, ...signals.map(defaults)];
+/** @type {Settings[]} */
+const presets = [
+    { ...gencode, kind: "genes", layout: "pack", visible: true },
+    { ...ccres, kind: "intervals", layout: "pack", visible: true },
+    ...signals.map(defaults),
+];
+let saved = presets;
+
+/** @param {Settings} settings @param {boolean} [editable] */
+function trackSpec(settings, editable = false) {
+    switch (settings.kind) {
+        case "genes":
+            return genes(settings);
+        case "intervals":
+            return intervals(settings);
+        case "signal":
+            return editable ? editableSignal(settings) : signal(settings);
+        default:
+            throw new Error("Unknown track type.");
+    }
+}
 
 /**
  * Bind editable values to local parameters. Each insertion has its own scope,
@@ -59,8 +85,7 @@ async function insert(
     index = tracks.length,
     scope = "track" + ++nextId
 ) {
-    const view =
-        "layout" in settings ? genes(settings) : editableSignal(settings);
+    const view = trackSpec(settings, true);
     const handle = await api.views.insert(
         stack,
         { ...view, visible: settings.visible },
@@ -110,14 +135,14 @@ async function toggle({ handle, settings }) {
 }
 
 /**
- * A signal domain or transcript layout changes the spec structure.
+ * A signal domain or annotation layout changes the spec structure.
  * Replace the child in place, keeping the other tracks and locus.
  * @param {number} index
  * @param {Settings} updated
  */
 async function replace(index, updated) {
     const { scope } = tracks[index];
-    if (!("layout" in updated)) signal(updated); // Validate before removal.
+    trackSpec(updated); // Validate before removal.
     await api.views.transaction(async () => {
         await remove(index);
         await insert(updated, index, scope);
@@ -236,8 +261,8 @@ function signalControls(s, handle, index) {
     `;
 }
 
-/** @param {GeneSettings} settings @param {number} index */
-function geneControls(settings, index) {
+/** @param {AnnotationSettings} settings @param {number} index */
+function annotationControls(settings, index) {
     /** @param {Event} event */
     function changeLayout(event) {
         const select = /** @type {HTMLSelectElement} */ (event.currentTarget);
@@ -269,7 +294,7 @@ function row(track, index) {
             ${s.visible ? "Hide" : "Show"}
         </button>
         <strong class=${s.visible ? "" : "muted"}>${s.title}</strong>
-        ${"layout" in s ? geneControls(s, index) : signalControls(s, handle, index)}
+        ${s.kind === "signal" ? signalControls(s, handle, index) : annotationControls(s, index)}
         <div class="actions">
             <button
                 aria-label="Move up"
@@ -323,10 +348,7 @@ function update() {
             </div>
             ${tracks.map(row)}
             <div class="add">
-                <button @click=${() => edit(() => insert({ ...transcripts }))}>
-                    + ${gencode.title}
-                </button>
-                ${signals.map((preset) => html`<button @click=${() => edit(() => insert(defaults(preset)))}>+ ${preset.title}</button>`)}
+                ${presets.map((preset) => html`<button @click=${() => edit(() => insert(structuredClone(preset)))}>+ ${preset.title}</button>`)}
                 <details>
                     <summary>Custom BigWig</summary>
                     <form @submit=${addCustom}>
@@ -361,7 +383,7 @@ function showSpec() {
             x: { ...example.scales.x, domain: genome.getComplexDomain() },
         },
         vconcat: tracks.map(({ settings }) => ({
-            ...("layout" in settings ? genes(settings) : signal(settings)),
+            ...trackSpec(settings),
             ...(!settings.visible && { visible: false }),
         })),
     };

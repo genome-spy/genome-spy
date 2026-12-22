@@ -4,7 +4,8 @@
 
 <!-- category: feature -->
 
-Try the experimental BigBed gene and BigWig signal tracks in the embedding examples.
+Try the experimental gene, interval and signal tracks in the embedding examples.
 
-Compare transcript isoforms in packed or compact lanes. Add, style and reorder
-tracks on a shared genome axis and inspect the generated JSON.
+Compare GENCODE transcripts, ENCODE regulatory elements and BigWig signals
+on a shared genome axis. Switch annotation layouts, reorder tracks and
+inspect the generated JSON.

@@ -1,5 +1,7 @@
 /** @import { LayerSpec, MultiscaleSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
-/** @import { FormulaParams, TransformParams } from "@genome-spy/core/spec/transform.js" */
+/** @import { FormulaParams } from "@genome-spy/core/spec/transform.js" */
+
+import { packedBigBed } from "./packedBigBed.js";
 
 /**
  * @typedef {object} GenesOptions
@@ -11,9 +13,6 @@
  * @property {number} [windowSize=1000000] Largest visible span to load, in bases (default 1 Mb).
  */
 
-const labelSize = 11;
-const gap = 5;
-
 /**
  * Each transcript occupies one lane. Its exons and coding blocks inherit
  * that assignment, even when two isoforms share most of their exons.
@@ -21,113 +20,20 @@ const gap = 5;
  * @param {GenesOptions} options
  * @returns {MultiscaleSpec}
  */
-export function genes({
-    url,
-    title,
-    layout = "pack",
-    label = "name",
-    offsets = "chromStarts",
-    windowSize = 1000000,
-}) {
-    if (typeof url !== "string" || !url.trim()) {
-        throw new Error("A BigBed URL is required.");
-    }
-    if (!Number.isSafeInteger(windowSize) || windowSize < 1) {
-        throw new Error("windowSize must be a positive number of whole bases.");
-    }
-    if (layout !== "pack" && layout !== "squish") {
-        throw new Error("Expected pack or squish layout.");
-    }
-
-    const packed = layout === "pack";
-    const step = packed ? 18 : 10;
-
-    return {
-        description:
-            "Transcript models with strand arrows, thin untranslated regions and thick coding regions.",
-        ...(title && { title: { text: title, style: "track-title" } }),
-        params: [
-            { name: "windowSize", value: windowSize },
-            { name: "spanBp", expr: "abs(span(domain('x')))" },
-            { name: "showDetail", expr: "spanBp <= windowSize" },
-            // Collapse the scroll range when the hint replaces the models.
-            // Otherwise the hint can be centered far outside the viewport.
-            {
-                name: "contentHeight",
-                expr: `showDetail ? max(1, span(domain('y'))) * ${step} : 32`,
+export function genes({ label = "name", offsets = "chromStarts", ...options }) {
+    return packedBigBed(
+        { ...options, label },
+        {
+            name: "transcripts",
+            description:
+                "Transcript models with strand arrows, thin untranslated regions and thick coding regions.",
+            coordinates: {
+                type: "linearizeGenomicCoordinate",
+                chrom: "chrom",
+                pos: ["chromStart", "chromEnd", "thickStart", "thickEnd"],
+                as: ["_start", "_end", "_cdsStart", "_cdsEnd"],
             },
-        ],
-        height: { expr: "contentHeight" },
-        viewportHeight: { expr: "min(contentHeight, 180)" },
-        stops: {
-            channel: "x",
-            // Transitioned stops use a strict comparison. Include the last
-            // base without admitting fractional spans beyond the source limit.
-            values: [
-                {
-                    expr: "(showDetail ? windowSize + 1 : windowSize) / max(width, 1)",
-                },
-            ],
-            transition: { type: "lerp", halfLife: 50 },
-        },
-        multiscale: [
-            {
-                name: "zoomHint",
-                data: { values: [{}] },
-                mark: {
-                    type: "text",
-                    style: "zoom-hint",
-                    opacity: 0.7,
-                    text: {
-                        expr: "'Zoom in to ' + formatUnit(windowSize, 'bp') + (width < 240 ? ' or closer.' : ' or closer to see transcripts.')",
-                    },
-                },
-            },
-            transcriptModels(url, label, offsets, packed),
-        ],
-    };
-}
-
-/**
- * @param {string} url
- * @param {string} label
- * @param {string} offsets
- * @param {boolean} packed
- * @returns {LayerSpec}
- */
-function transcriptModels(url, label, offsets, packed) {
-    return {
-        name: "transcripts",
-        ...(packed && {
-            params: [
-                {
-                    name: "bpPerPixel",
-                    expr: "min(spanBp, windowSize) / max(width, 1)",
-                },
-            ],
-        }),
-        data: {
-            lazy: {
-                type: "bigbed",
-                url,
-                windowSize: { expr: "windowSize" },
-            },
-        },
-        transform: transcriptLayout(packed, label),
-        encoding: {
-            y: {
-                field: "_lane",
-                type: "index",
-                // Only visible transcripts should contribute to the scroll range.
-                scale: {
-                    domain: { source: "viewport" },
-                    zoom: false,
-                    paddingInner: 0.3,
-                    paddingOuter: 0.15,
-                    reverse: true,
-                },
-                axis: null,
-            },
+            tieBreaker: "name",
             tooltip: [
                 ...(label === "name" ? [] : [{ field: label, title: "Label" }]),
                 { field: "name", title: "Transcript" },
@@ -140,13 +46,12 @@ function transcriptModels(url, label, offsets, packed) {
                     title: "Transcript span",
                 },
             ],
-        },
-        layer: [
-            transcriptBodies(packed),
-            exonBlocks(offsets),
-            ...(packed ? [transcriptLabels(label)] : []),
-        ],
-    };
+            layer: [
+                transcriptBodies(options.layout !== "squish"),
+                exonBlocks(offsets),
+            ],
+        }
+    );
 }
 
 /**
@@ -184,55 +89,6 @@ function transcriptBodies(packed) {
             },
         },
     };
-}
-
-/**
- * Project only the trailing label into bases. The sort order is independent
- * of zoom and pan, so collect can cache both ordering and text measurements.
- * @param {boolean} packed
- * @param {string} label
- * @returns {TransformParams[]}
- */
-function transcriptLayout(packed, label) {
-    /** @type {TransformParams[]} */
-    const transforms = [
-        {
-            type: "linearizeGenomicCoordinate",
-            chrom: "chrom",
-            pos: ["chromStart", "chromEnd", "thickStart", "thickEnd"],
-            as: ["_start", "_end", "_cdsStart", "_cdsEnd"],
-        },
-    ];
-    if (packed) {
-        transforms.push({
-            type: "measureText",
-            field: label,
-            fontSize: labelSize,
-            as: "_labelWidth",
-        });
-    }
-    transforms.push({
-        type: "collect",
-        sort: { field: ["_start", "_end", "name"] },
-    });
-    if (packed) {
-        // Keep the previous lanes during zoom. A pan at constant scale
-        // changes neither the projected width nor the label anchor.
-        transforms.push({
-            type: "formula",
-            expr: `datum._end + (datum._labelWidth + ${2 * gap}) * bpPerPixel`,
-            as: "_occupiedEnd",
-            debounce: 120,
-        });
-    }
-    transforms.push({
-        type: "pileup",
-        start: "_start",
-        end: packed ? "_occupiedEnd" : "_end",
-        spacing: 0,
-        as: "_lane",
-    });
-    return transforms;
 }
 
 /**
@@ -298,23 +154,4 @@ function exonSegment(name, start, end, band) {
  */
 function formula(as, expr) {
     return { type: "formula", expr, as };
-}
-
-/** @param {string} label @returns {UnitSpec} */
-function transcriptLabels(label) {
-    return {
-        name: "labels",
-        mark: {
-            type: "text",
-            size: labelSize,
-            align: "left",
-            baseline: "middle",
-            dx: gap,
-            clip: true,
-        },
-        encoding: {
-            x: { field: "_end", type: "locus", band: 0 },
-            text: { field: label },
-        },
-    };
 }
