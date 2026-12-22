@@ -52,7 +52,7 @@ test("empty series use a valid minimum-sized GPU buffer", async ({ page }) => {
         };
 
         device.pushErrorScope("validation");
-        const manager = new SeriesBufferManager(device, channels, {});
+        const manager = new SeriesBufferManager(device, channels);
         manager.updateSeries({ x: data }, 0);
         await device.queue.onSubmittedWorkDone();
         const error = await device.popErrorScope();

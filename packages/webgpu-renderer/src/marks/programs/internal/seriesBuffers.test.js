@@ -11,7 +11,7 @@ function createManager(
     channels,
     device = /** @type {GPUDevice} */ (/** @type {unknown} */ ({}))
 ) {
-    return new SeriesBufferManager(device, channels, {});
+    return new SeriesBufferManager(device, channels);
 }
 
 describe("SeriesBufferManager.inferCount", () => {

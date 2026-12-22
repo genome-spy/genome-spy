@@ -1,6 +1,8 @@
-import { isSeriesChannelConfig } from "../../../types.js";
 import {
     buildPackedSeriesLayout,
+    describeSeries,
+    inferSeriesFormat,
+    inferSeriesCount,
     packSeriesArrays,
 } from "./packedSeriesLayout.js";
 import { asGpuBufferSource } from "../../../utils/webgpuTextureUtils.js";
@@ -10,12 +12,10 @@ import { gpuLabel } from "../../../utils/gpuLabel.js";
 /**
  * @typedef {import("../../../index.d.ts").ChannelConfigResolved} ChannelConfigResolved
  * @typedef {import("../../../index.d.ts").TypedArray} TypedArray
- * @typedef {import("../../utils/channelSpecUtils.js").ChannelSpec} ChannelSpec
  */
 
 /**
- * Manages per-mark series buffers: alias grouping, packing, validation,
- * and GPU buffer upload/reuse for columnar storage.
+ * Owns device limits, storage allocation and upload for one retained mark.
  */
 export class SeriesBufferManager {
     /** @type {GPUDevice} */
@@ -26,12 +26,6 @@ export class SeriesBufferManager {
 
     /** @type {string} */
     #label;
-
-    /**
-     * Channel name -> alias group key (single source of truth).
-     * @type {Map<string, string>}
-     */
-    #seriesBufferAliases = new Map();
 
     /**
      * One packed layout for all channels, including any separate paint region.
@@ -45,7 +39,6 @@ export class SeriesBufferManager {
     /**
      * @param {GPUDevice} device
      * @param {Record<string, ChannelConfigResolved>} channels
-     * @param {Record<string, ChannelSpec>} channelSpecs
      * @param {string} [label]
      * @param {boolean} [aliasByIdentity]
      * @param {ReadonlySet<string>} [paintChannels]
@@ -53,7 +46,6 @@ export class SeriesBufferManager {
     constructor(
         device,
         channels,
-        channelSpecs,
         label = "mark",
         aliasByIdentity = true,
         paintChannels
@@ -63,12 +55,10 @@ export class SeriesBufferManager {
 
         this.#label = label;
 
-        if (aliasByIdentity) this.#initializeSeriesAliases();
+        const { fields, arrays } = describeSeries(channels, paintChannels);
         this.#packedSeriesLayout = buildPackedSeriesLayout(
-            channels,
-            channelSpecs,
-            this.#seriesBufferAliases,
-            paintChannels
+            fields,
+            inferSeriesFormat(fields, arrays, aliasByIdentity)
         );
     }
 
@@ -92,7 +82,7 @@ export class SeriesBufferManager {
                     channels: Array.from(layout.entries, ([name, entry]) => ({
                         ...entry,
                         name,
-                        alias: this.#seriesBufferAliases.get(name) ?? name,
+                        alias: entry.name,
                     })),
                 },
             ],
@@ -111,69 +101,10 @@ export class SeriesBufferManager {
      * @returns {number | null}
      */
     inferCount(channels) {
-        let inferred = null;
-
-        for (const [name, channel] of Object.entries(this.#channels)) {
-            if (!isSeriesChannelConfig(channel)) {
-                continue;
-            }
-            const data = channels?.[name] ?? channel.data;
-            if (!data) {
-                throw new Error(`Missing data for channel "${name}"`);
-            }
-            const inputComponents =
-                channel.inputComponents ?? channel.components ?? 1;
-            const scaleType = channel.scale?.type ?? "identity";
-            const divisor =
-                scaleType === "index" &&
-                data instanceof Float64Array &&
-                inputComponents === 2
-                    ? 1
-                    : inputComponents;
-            if (divisor <= 0) {
-                throw new Error(`Invalid input component count for "${name}"`);
-            }
-            if (data.length % divisor !== 0) {
-                throw new Error(
-                    `Channel "${name}" length (${data.length}) must be divisible by ${divisor}.`
-                );
-            }
-            const count = data.length / divisor;
-            if (inferred === null) {
-                inferred = count;
-            } else if (count !== inferred) {
-                throw new Error(
-                    `Channel "${name}" count (${count}) does not match inferred count (${inferred}).`
-                );
-            }
-        }
-
-        return inferred;
-    }
-
-    /**
-     * @returns {void}
-     */
-    #initializeSeriesAliases() {
-        this.#seriesBufferAliases.clear();
-
-        const groupByArray = new Map();
-
-        for (const [name, channel] of Object.entries(this.#channels)) {
-            if (!isSeriesChannelConfig(channel)) {
-                continue;
-            }
-            const array = channel.data;
-            if (!array) {
-                continue;
-            }
-            let group = groupByArray.get(array);
-            if (!group) {
-                group = name;
-                groupByArray.set(array, group);
-            }
-            this.#seriesBufferAliases.set(name, group);
-        }
+        return inferSeriesCount(
+            this.#packedSeriesLayout,
+            channels ?? describeSeries(this.#channels).arrays
+        );
     }
 
     /**
@@ -193,39 +124,10 @@ export class SeriesBufferManager {
             this.#label + " series"
         );
 
-        /** @type {Map<string, TypedArray>} */
-        const groupArrays = new Map();
-        /** @type {Record<string, TypedArray>} */
-        const arrays = {};
-
-        for (const [name, channel] of Object.entries(this.#channels)) {
-            if (!isSeriesChannelConfig(channel)) {
-                continue;
-            }
-            const sourceArray = channels[name] ?? channel.data;
-            if (!sourceArray) {
-                throw new Error(`Missing data for channel "${name}"`);
-            }
-            const group = this.#seriesBufferAliases.get(name) ?? name;
-            const existing = groupArrays.get(group);
-            if (existing && existing !== sourceArray) {
-                const members = this.#getAliasMembers(group);
-                throw new Error(
-                    `Series channels ${members
-                        .map((member) => `"${member}"`)
-                        .join(", ")} must share the same buffer.`
-                );
-            }
-            groupArrays.set(group, sourceArray);
-            arrays[name] = sourceArray;
-        }
-
-        const words = packSeriesArrays({
-            channels: this.#channels,
-            arrays,
-            layout,
-            count,
-        });
+        const arrays = Object.keys(channels).length
+            ? channels
+            : describeSeries(this.#channels).arrays;
+        const words = packSeriesArrays(layout, arrays, count);
         return { arrays, words };
     }
 
@@ -248,18 +150,6 @@ export class SeriesBufferManager {
      */
     updateSeries(channels, count) {
         return this.applySeries(this.prepareSeries(channels, count));
-    }
-
-    /**
-     * @param {string} group
-     * @returns {string[]}
-     */
-    #getAliasMembers(group) {
-        return this.#seriesBufferAliases
-            .entries()
-            .filter(([, alias]) => alias === group)
-            .map(([name]) => name)
-            .toArray();
     }
 
     /**

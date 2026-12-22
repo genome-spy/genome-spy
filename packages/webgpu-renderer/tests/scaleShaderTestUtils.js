@@ -13,6 +13,8 @@ import {
 } from "../testUtils/scaleDefinitions.js";
 import {
     buildPackedSeriesLayout,
+    describeSeries,
+    inferSeriesFormat,
     packSeriesArrays,
 } from "../src/marks/programs/internal/packedSeriesLayout.js";
 import { buildUniformData } from "./gpuTestUtils.js";
@@ -203,7 +205,11 @@ export function buildScaleComputeShader({
     readVisibility = false,
     dumpLabel,
 }) {
-    const packedSeriesLayout = buildPackedSeriesLayout(channels, {}).entries;
+    const { fields, arrays } = describeSeries(channels);
+    const packedSeriesLayout = buildPackedSeriesLayout(
+        fields,
+        inferSeriesFormat(fields, arrays)
+    ).entries;
     const initial = buildMarkShader({
         channels,
         uniformLayout,
@@ -717,12 +723,12 @@ export async function runScaleCase(
     });
     const debugCopySeries = process.env.SCALE_TEST_COPY_SERIES === "1";
     const bindings = mapScaleBindings(result);
-    const layout = buildPackedSeriesLayout(channels, {});
-    const packed = packSeriesArrays({
-        channels,
-        layout,
-        count,
-    });
+    const { fields, arrays } = describeSeries(channels);
+    const layout = buildPackedSeriesLayout(
+        fields,
+        inferSeriesFormat(fields, arrays)
+    );
+    const packed = packSeriesArrays(layout, arrays, count);
     const seriesBuffers = [];
     const toSerializable = (data) =>
         ArrayBuffer.isView(data) ? Array.from(data) : data;
@@ -876,12 +882,12 @@ export async function runSeriesCopyCase(
         logSeriesBuffers = process.env.SCALE_TEST_LOG_BUFFERS === "1",
     }
 ) {
-    const layout = buildPackedSeriesLayout(channels, {});
-    const packed = packSeriesArrays({
-        channels,
-        layout,
-        count,
-    });
+    const { fields, arrays } = describeSeries(channels);
+    const layout = buildPackedSeriesLayout(
+        fields,
+        inferSeriesFormat(fields, arrays)
+    );
+    const packed = packSeriesArrays(layout, arrays, count);
     const hasUniforms = uniformLayout.length > 0;
     const normalizedUniformLayout = hasUniforms
         ? uniformLayout

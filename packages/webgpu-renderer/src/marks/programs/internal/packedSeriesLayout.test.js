@@ -1,11 +1,13 @@
 import { expect, test } from "vitest";
 import {
     buildPackedSeriesLayout,
+    describeSeries,
+    inferSeriesFormat,
     packSeriesArrays,
 } from "./packedSeriesLayout.js";
 
 test("mixed scalar and vector channels share one record while aliases share an offset", () => {
-    const x = new Float32Array([1, 2]);
+    const x = new Float32Array([0, 1, 2, 3]).subarray(1);
     const channels =
         /** @type {Record<string, import("../../../index.d.ts").ChannelConfigResolved>} */ ({
             x: { data: x, type: "f32", components: 1 },
@@ -26,14 +28,17 @@ test("mixed scalar and vector channels share one record while aliases share an o
                 components: 1,
             },
         });
+    const { fields, arrays } = describeSeries(channels);
     const layout = buildPackedSeriesLayout(
-        channels,
-        {},
-        new Map([["x2", "x"]])
+        fields,
+        inferSeriesFormat(fields, arrays)
     );
     expect(layout.stride).toBe(7);
+    expect(() =>
+        packSeriesArrays(layout, { ...arrays, x2: x.subarray() }, 2)
+    ).toThrow("must share");
     expect(layout.entries.get("x2")).toBe(layout.entries.get("x"));
-    const words = packSeriesArrays({ channels, layout, count: 2 });
+    const words = packSeriesArrays(layout, arrays, 2);
     const floats = new Float32Array(words.buffer);
     expect(Array.from(floats.slice(0, 5))).toEqual([1, 0, 0, 0, 1]);
     expect(Array.from(floats.slice(7, 12))).toEqual([2, 1, 0, 0, 1]);
@@ -51,8 +56,12 @@ test("packing preserves exact floating-point bits, including NaN payloads and ne
                 components: 1,
             },
         });
-    const layout = buildPackedSeriesLayout(channels, {});
-    expect(packSeriesArrays({ channels, layout, count: 2 })).toEqual(bits);
+    const { fields, arrays } = describeSeries(channels);
+    const layout = buildPackedSeriesLayout(
+        fields,
+        inferSeriesFormat(fields, arrays)
+    );
+    expect(packSeriesArrays(layout, arrays, 2)).toEqual(bits);
 });
 
 test("packs mixed-width categorical fields across words and preserves aliases", () => {
@@ -65,23 +74,22 @@ test("packs mixed-width categorical fields across words and preserves aliases", 
         cohort: { data: new Uint8Array([0x22, 0xbb]), type: "u32" },
         region: { data: new Uint8Array([0x33, 0xdd]), type: "u32" },
     };
+    const { fields, arrays } = describeSeries(channels);
     const layout = buildPackedSeriesLayout(
-        channels,
-        {},
-        new Map([["alias", "group"]])
+        fields,
+        inferSeriesFormat(fields, arrays)
     );
 
     expect(layout.entries.get("alias")).toBe(layout.entries.get("group"));
-    expect(packSeriesArrays({ channels, layout, count: 2 })).toEqual(
+    expect(packSeriesArrays(layout, arrays, 2)).toEqual(
         new Uint32Array([0x22111234, 0x33, 0xbbcc5678, 0xdd])
     );
     expect(() =>
-        packSeriesArrays({
-            channels,
+        packSeriesArrays(
             layout,
-            count: 2,
-            arrays: { group: new Uint16Array([256, 1]) },
-        })
+            { ...arrays, group: new Uint16Array([256, 1]) },
+            2
+        )
     ).toThrow("expects a Uint8Array");
 });
 
@@ -95,17 +103,19 @@ test("keeps words shared with geometry together when paint is split out", () => 
         shape: { data: new Uint8Array([0x12, 0x34]), type: "u32" },
         colorIndex: { data: new Uint16Array([0x4567, 0x89ab]), type: "u32" },
     };
-    const layout = buildPackedSeriesLayout(
+    const { fields, arrays } = describeSeries(
         channels,
-        {},
-        new Map([["opacity", "x"]]),
         new Set(["opacity", "uniqueId", "colorIndex"])
+    );
+    const layout = buildPackedSeriesLayout(
+        fields,
+        inferSeriesFormat(fields, arrays)
     );
 
     expect(layout.entries.get("opacity")).toBe(layout.entries.get("x"));
     // Shape and colorIndex share a word. The paint region starts after both
     // geometry records and contains just the IDs.
-    expect(packSeriesArrays({ channels, layout, count: 2 })).toEqual(
+    expect(packSeriesArrays(layout, arrays, 2)).toEqual(
         new Uint32Array([10, 0x124567, 20, 0x3489ab, 7, 9])
     );
 });

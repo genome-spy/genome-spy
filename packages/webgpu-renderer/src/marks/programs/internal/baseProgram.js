@@ -361,7 +361,6 @@ export default class BaseProgram {
         this._seriesBuffers = new SeriesBufferManager(
             this.device,
             this._channels,
-            this.channelSpecs,
             this.label,
             !cellPredicates,
             this.seriesPaintChannels

@@ -119,18 +119,18 @@ Paths are relative to [the renderer](../../packages/webgpu-renderer/).
 
 ### 1. Share device-independent preparation
 
-- [ ] Extract the pure work from `src/marks/programs/internal/seriesBuffers.js`
+- [x] Extract the pure work from `src/marks/programs/internal/seriesBuffers.js`
       and `packedSeriesLayout.js`. Use one count check, alias policy, layout
       builder and packer for creation and replacement. Return packed words,
       count and compact facts. Keep current readers of the source arrays working
       until stage 2.
-- [ ] Infer narrow widths and aliases by typed array identity on first pack.
+- [x] Infer narrow widths and aliases by typed array identity on first pack.
       Keep required aliases and widths for raw updates. Preserve cell
       predicates' disabled aliasing, explicit count prefixes, index conversion
       and exact bits. Keep device checks before local staging, including the
       minimum four-byte GPU binding for zero rows. The manager owns allocation,
       upload and destruction.
-- [ ] Cover mixed types, subviews, sharing, growth, shrink, zero, split paint
+- [x] Cover mixed types, subviews, sharing, growth, shrink, zero, split paint
       and limit failures in existing tests. Check pure imports in a worker. No
       public API or migration yet.
 

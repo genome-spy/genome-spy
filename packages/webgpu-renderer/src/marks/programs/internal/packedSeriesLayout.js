@@ -6,13 +6,17 @@ const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
 /**
  * @typedef {import("../../../index.d.ts").ChannelConfigResolved} ChannelConfigResolved
  * @typedef {import("../../../index.d.ts").TypedArray} TypedArray
- * @typedef {import("../../utils/channelSpecUtils.js").ChannelSpec} ChannelSpec
  * @typedef {import("../../../types.js").ScalarType} ScalarType
+ *
+ * @typedef {Record<string, TypedArray>} SeriesArrays
+ * @typedef {{name:string, type:ScalarType, components:1|2|4, index:boolean, paint:boolean}} SeriesField
+ * @typedef {(8|16|32|string)[]} SeriesFormat Storage width in bits, or the name of an earlier field sharing the same array.
  *
  * @typedef {object} PackedSeriesLayoutEntry
  * @prop {string} name
  * @prop {"f32"|"u32"|"i32"} scalarType
  * @prop {1|2|4} components
+ * @prop {boolean} [index]
  * @prop {number} offset
  *   Element offset within a packed per-instance struct.
  * @prop {number} stride
@@ -28,66 +32,82 @@ const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
  */
 
 /**
- * Build per-instance packed layout metadata for series channels.
- * Offsets are relative to a record in its region and stay stable as count changes.
- *
+ * Project normalized channels into data-independent requirements in shader order.
  * @param {Record<string, ChannelConfigResolved>} channels
- * @param {Record<string, ChannelSpec>} channelSpecs
- * @param {Map<string, string>} [seriesBufferAliases]
  * @param {ReadonlySet<string>} [paintChannels]
+ */
+export function describeSeries(channels, paintChannels) {
+    /** @type {SeriesField[]} */
+    const fields = [];
+    /** @type {SeriesArrays} */
+    const arrays = Object.create(null);
+    for (const [name, channel] of Object.entries(channels)) {
+        if (!isSeriesChannelConfig(channel)) continue;
+        fields.push({
+            name,
+            type: channel.type,
+            components: channel.inputComponents ?? channel.components ?? 1,
+            index: channel.scale?.type === "index",
+            paint: paintChannels?.has(name) ?? false,
+        });
+        arrays[name] = channel.data;
+    }
+    return { fields, arrays };
+}
+
+/**
+ * @param {SeriesField[]} fields
+ * @param {SeriesArrays} arrays
+ * @param {boolean} [aliasByIdentity]
+ * @returns {SeriesFormat}
+ */
+export function inferSeriesFormat(fields, arrays, aliasByIdentity = true) {
+    /** @type {Map<TypedArray, string>} */
+    const owners = new Map();
+    return fields.map(({ name, type, components }) => {
+        const data = arrays[name];
+        const alias = owners.get(data);
+        if (alias) return alias;
+        if (aliasByIdentity) owners.set(data, name);
+        if (type === "u32" && components === 1) {
+            if (data instanceof Uint8Array) return 8;
+            if (data instanceof Uint16Array) return 16;
+        }
+        return 32;
+    });
+}
+
+/**
+ * Build a count-independent layout for shader generation and packing.
+ * @param {SeriesField[]} fields
+ * @param {SeriesFormat} format
  * @returns {PackedSeriesLayout}
  */
-export function buildPackedSeriesLayout(
-    channels,
-    channelSpecs,
-    seriesBufferAliases = new Map(),
-    paintChannels
-) {
+export function buildPackedSeriesLayout(fields, format) {
     /** @type {Map<string, PackedSeriesLayoutEntry>} */
     const entries = new Map();
-    /** @type {Map<string, PackedSeriesLayoutEntry>} */
-    const entriesByAlias = new Map();
+    /** @type {PackedSeriesLayoutEntry[]} */
+    const unique = [];
     /** @type {Record<8|16, PackedSeriesLayoutEntry[]>} */
     const narrowEntries = { 8: [], 16: [] };
     let offset = 0;
-
-    for (const [name, channel] of Object.entries(channels)) {
-        if (!isSeriesChannelConfig(channel)) {
-            continue;
-        }
-        const scalarType = channel.type ?? channelSpecs[name]?.type;
-        if (!scalarType) {
-            throw new Error(`Missing type for series channel "${name}".`);
-        }
-        if (
-            scalarType !== "f32" &&
-            scalarType !== "u32" &&
-            scalarType !== "i32"
-        ) {
-            throw new Error(
-                `Packed series only supports f32/u32/i32 channels. "${name}" is ${scalarType}.`
-            );
-        }
-        const components = /** @type {1|2|4} */ (
-            channel.inputComponents ?? channel.components ?? 1
-        );
-        if (components !== 1 && components !== 2 && components !== 4) {
-            throw new Error(
-                `Packed series only supports 1, 2, or 4 components. "${name}" is ${components}.`
-            );
-        }
-        const aliasKey = seriesBufferAliases.get(name) ?? name;
-        const existing = entriesByAlias.get(aliasKey);
-        if (existing) {
+    for (const [
+        i,
+        { name, type: scalarType, components, index },
+    ] of fields.entries()) {
+        const storage = format[i];
+        if (typeof storage === "string") {
+            const owner = entries.get(storage);
             if (
-                existing.scalarType !== scalarType ||
-                existing.components !== components
+                owner?.name !== storage ||
+                owner.scalarType !== scalarType ||
+                owner.components !== components
             ) {
                 throw new Error(
-                    `Packed alias "${aliasKey}" must keep type/components consistent.`
+                    `Invalid packed alias "${storage}" for "${name}".`
                 );
             }
-            entries.set(name, existing);
+            entries.set(name, owner);
             continue;
         }
         /** @type {PackedSeriesLayoutEntry} */
@@ -95,20 +115,22 @@ export function buildPackedSeriesLayout(
             name,
             scalarType,
             components,
+            index,
             offset,
             stride: 0,
         };
         entries.set(name, entry);
-        entriesByAlias.set(aliasKey, entry);
-        const array = channel.data;
-        if (
-            scalarType === "u32" &&
-            components === 1 &&
-            (array instanceof Uint8Array || array instanceof Uint16Array)
-        ) {
-            narrowEntries[array instanceof Uint8Array ? 8 : 16].push(entry);
-        } else {
+        unique.push(entry);
+        if (storage === 32) {
             offset += components;
+        } else if (
+            (storage === 8 || storage === 16) &&
+            scalarType === "u32" &&
+            components === 1
+        ) {
+            narrowEntries[storage].push(entry);
+        } else {
+            throw new Error(`Invalid series width for "${name}".`);
         }
     }
 
@@ -122,15 +144,16 @@ export function buildPackedSeriesLayout(
         }
     }
     const stride = Math.ceil(bitOffset / 32);
-    for (const entry of entriesByAlias.values()) entry.stride = stride;
+    for (const entry of unique) entry.stride = stride;
     const layout = { entries, stride };
-    if (!paintChannels) return layout;
+    if (!fields.some((field) => field.paint)) return layout;
 
     // Partition whole words after packing so the split adds no padding.
     // A word stays in geometry if any channel or alias in it is needed there.
     const geometryWords = new Uint8Array(stride);
-    for (const [name, { offset, components }] of entries) {
-        if (!paintChannels.has(name)) {
+    for (const { name, paint } of fields) {
+        if (!paint) {
+            const { offset, components } = entries.get(name);
             geometryWords.fill(1, offset, offset + components);
         }
     }
@@ -145,7 +168,7 @@ export function buildPackedSeriesLayout(
     if (!geometryStride || !paintStride) return layout;
 
     const paintRegion = { geometryStride, totalStride: stride };
-    for (const entry of entriesByAlias.values()) {
+    for (const entry of unique) {
         const geometry = geometryWords[entry.offset];
         entry.offset = offsets[entry.offset];
         entry.stride = geometry ? geometryStride : paintStride;
@@ -155,40 +178,61 @@ export function buildPackedSeriesLayout(
 }
 
 /**
- * Pack series arrays into per-instance interleaved buffers for the layout.
- *
- * @param {object} params
- * @param {Record<string, ChannelConfigResolved>} params.channels
- * @param {Record<string, TypedArray>} [params.arrays]
- * @param {PackedSeriesLayout} params.layout
- * @param {number} params.count
- * @returns {Uint32Array}
+ * @param {PackedSeriesLayout} layout
+ * @param {SeriesArrays} arrays
  */
-export function packSeriesArrays({ channels, arrays, layout, count }) {
+export function inferSeriesCount(layout, arrays) {
+    let inferred = null;
+    for (const [name, entry] of layout.entries) {
+        const data = arrays[name];
+        if (!data) throw new Error(`Missing data for channel "${name}"`);
+        const divisor =
+            entry.index &&
+            data instanceof Float64Array &&
+            entry.components === 2
+                ? 1
+                : entry.components;
+        if (data.length % divisor) {
+            throw new Error(
+                `Channel "${name}" length (${data.length}) must be divisible by ${divisor}.`
+            );
+        }
+        const count = data.length / divisor;
+        if (inferred !== null && count !== inferred) {
+            throw new Error(
+                `Channel "${name}" count (${count}) does not match inferred count (${inferred}).`
+            );
+        }
+        inferred = count;
+    }
+    return inferred;
+}
+
+/**
+ * @param {PackedSeriesLayout} layout
+ * @param {SeriesArrays} arrays
+ * @param {number} count
+ */
+export function packSeriesArrays(layout, arrays, count) {
     const words = new Uint32Array(count * layout.stride);
     const paintStart = count * (layout.geometryStride ?? 0);
-    const packedEntries = new Set();
-
-    for (const entry of layout.entries.values()) {
-        if (packedEntries.has(entry)) {
+    for (const [name, entry] of layout.entries) {
+        let source = arrays[name];
+        if (!source) throw new Error(`Missing data for channel "${name}"`);
+        if (entry.name !== name) {
+            if (source !== arrays[entry.name]) {
+                throw new Error(
+                    `Series channels "${entry.name}", "${name}" must share the same buffer.`
+                );
+            }
             continue;
         }
-        packedEntries.add(entry);
-        const channel = channels[entry.name];
-        if (!channel || !isSeriesChannelConfig(channel)) {
-            throw new Error(`Missing series data for "${entry.name}".`);
-        }
-        const inputComponents =
-            channel.inputComponents ?? channel.components ?? entry.components;
+        const inputComponents = entry.components;
         const required = count * inputComponents;
-        let source = arrays?.[entry.name] ?? channel.data;
-        if (!source) {
-            throw new Error(`Missing data for "${entry.name}".`);
-        }
 
         if (
             entry.scalarType === "u32" &&
-            channel.scale?.type === "index" &&
+            entry.index &&
             source instanceof Float64Array
         ) {
             if (inputComponents !== 2) {
