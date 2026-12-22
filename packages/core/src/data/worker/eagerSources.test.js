@@ -1,7 +1,7 @@
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { startPerformanceProfiler } from "../../debug/performanceProfiler.js";
 import CanvasXIndexManager from "../../rendering/canvas2d/canvasXIndexManager.js";
-import { getMarkData } from "../../rendering/immediate/markData.js";
+import { getMarkFacet } from "../../rendering/immediate/markData.js";
 import { getPackedMarkData } from "../../rendering/webgpu/webGpuMarkData.js";
 import PlacementSource from "../../view/layout/placementSource.js";
 import { getSpecErrorLocation } from "../../utils/specError.js";
@@ -172,7 +172,7 @@ test("worker ranges follow facet order in Canvas and reordered WebGPU placements
                     buildIndex: true,
                     scale: {
                         domain: [400, 410],
-                        zoom: { extent: [0, 1024] },
+                        zoom: { extent: [0, 1000000000] },
                         zero: false,
                         nice: false,
                     },
@@ -192,9 +192,9 @@ test("worker ranges follow facet order in Canvas and reordered WebGPU placements
     const target = /** @type {[number, number]} */ ([0, 0]);
     expect(canvas.prepare(mark)).toBe(true);
     for (const id of ["A", "B"]) {
-        expect(canvas.query(getMarkData(mark, { facetId: [id] }), target)).toBe(
-            true
-        );
+        expect(
+            canvas.query(getMarkFacet(mark, { facetId: [id] }), target)
+        ).toBe(true);
         // The viewport includes one span of guard space on either side.
         expect(target).toEqual([id === "A" ? 0 : 384, 448]);
     }
@@ -212,17 +212,18 @@ test("worker ranges follow facet order in Canvas and reordered WebGPU placements
 
     view.paramRuntime.setValue("shortOnly", true);
     await vi.waitFor(() =>
-        expect(getMarkData(mark, { facetId: ["A"] })).toHaveLength(1023)
+        expect(getMarkFacet(mark, { facetId: ["A"] })).toHaveLength(1023)
     );
     expect(canvas.prepare(mark)).toBe(true);
-    canvas.query(getMarkData(mark, { facetId: ["A"] }), target);
-    expect(target).toEqual([383, 447]);
+    canvas.query(getMarkFacet(mark, { facetId: ["A"] }), target);
+    // Removing the long row shifts the first bin to start at 1.
+    expect(target).toEqual([383, 448]);
 
-    // The recipe is fixed. A wider extent needs different bins on the host.
+    // The host rebuild for a different zoom extent still fits the same facet.
     const resolution = mark.unitView.getEncodingScaleResolution("x");
     vi.spyOn(resolution, "zoomExtent", "get").mockReturnValue([0, 4096]);
     const changed = getPackedMarkData(mark, source);
-    expect(changed.placementRanges[0].xIndex(390, 420)).toEqual([384, 512]);
+    expect(changed.placementRanges[0].xIndex(390, 420)).toEqual([384, 448]);
 });
 
 test("worker domains follow facet and file order and leave large unions local", async () => {

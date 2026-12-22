@@ -1,4 +1,3 @@
-import { inheritIndex } from "./columnarXIndex.js";
 import { InternMap } from "internmap";
 import facetKey from "./columnar/facetKey.js";
 import createDomain from "../utils/domainArray.js";
@@ -25,7 +24,7 @@ import {
 /** @typedef {import("./dataReadout.js").Datum} Datum */
 /** @typedef {import("./dataReadout.js").FacetId} FacetId */
 /** @typedef {import("./dataReadout.js").FacetRows} FacetRows */
-/** @typedef {{ blocks: readonly import("./columnar/block.js").Block[], rows: FacetRows }} FacetBatch */
+/** @typedef {FacetRows & { blocks: readonly import("./columnar/block.js").Block[] }} FacetBatch */
 
 /** @implements {DataReadout} */
 export default class ColumnarReadout {
@@ -159,17 +158,11 @@ export default class ColumnarReadout {
 
     /** @type {DataReadout["getFacetRows"]} */
     getFacetRows(facetId) {
-        return this.#getFacetBatches().get(/** @type {FacetId} */ (facetId))
-            ?.rows;
+        return this.#getFacetBatches().get(/** @type {FacetId} */ (facetId));
     }
 
     getFacetBatches() {
-        return this.#getFacetBatches()
-            .entries()
-            .map(
-                ([id, { rows }]) =>
-                    /** @type {[FacetId, FacetRows]} */ ([id, rows])
-            );
+        return this.#getFacetBatches().entries();
     }
 
     #getFacetBatches() {
@@ -179,17 +172,14 @@ export default class ColumnarReadout {
             if (this.completed) {
                 for (const { key, blocks } of this.snapshot.facets) {
                     const rows = {
+                        blocks,
                         length: blocks.reduce(
                             (total, block) => total + rowCount(block),
                             0
                         ),
                         [Symbol.iterator]: () => materializeRows(blocks),
                     };
-                    inheritIndex(blocks, rows);
-                    facets.set(/** @type {FacetId} */ (key?.slice()), {
-                        blocks,
-                        rows,
-                    });
+                    facets.set(/** @type {FacetId} */ (key?.slice()), rows);
                 }
             }
             this.#facetBatches = facets;

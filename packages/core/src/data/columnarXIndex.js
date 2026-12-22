@@ -1,35 +1,36 @@
 import { createBinningRangeIndexer } from "../utils/binnedIndex.js";
 import { bindAccessorField } from "./columnar/accessors.js";
 import { physicalIndex, rowCount } from "./columnar/block.js";
-import { fieldPath, getDenseFlatColumn } from "./columnar/fields.js";
 
 /** @typedef {import("./columnar/block.js").Block} Block */
 /** @typedef {import("../spec/channel.js").Scalar} Scalar */
 /** @typedef {NonNullable<import("../types/encoder.js").Accessor["fieldBinding"]>} Field */
 /** @typedef {{x:string,x2:string,domain:[number,number]}} IndexRequest */
 /** @typedef {IndexRequest & {bins:import("../utils/binnedIndex.js").BinnedIndex}} PreparedIndex */
-/** @typedef {readonly Block[] | import("./dataReadout.js").FacetRows} Batch */
 
-// A facet, its iterable and the corresponding Canvas array share one immutable order.
-/** @type {WeakMap<Batch, PreparedIndex>} */
+// The facet iterable preserves the immutable order of the published blocks.
+/** @type {WeakMap<readonly Block[], PreparedIndex>} */
 export const preparedIndexes = new WeakMap();
-
-/** @param {Batch} from @param {Batch} to */
-export function inheritIndex(from, to) {
-    const index = preparedIndexes.get(from);
-    if (index) preparedIndexes.set(to, index);
-}
 
 /**
  * Builds the same bins for row arrays and ordered column selections.
  * @template T
  * @param {number} count
  * @param {[number, number]} domain
+ * @param {number} first
+ * @param {number} last
  * @param {(datum: T) => number} x
  * @param {(datum: T) => number} [x2]
  */
-export function createRowIndexer(count, domain, x, x2) {
+export function createRowIndexer(count, domain, first, last, x, x2) {
+    // With no interior bins, keep the scale extent for out-of-facet queries.
+    // Longer intervals than the final row still populate the last
+    // bin because both indexing and lookup clamp overflow to that bin.
     const binCount = Math.min(256, Math.ceil(Math.sqrt(count)));
+    const span = last - first;
+    if (binCount > 2 && Number.isFinite(span) && span / binCount > 0) {
+        domain = [first, last];
+    }
     return createBinningRangeIndexer(binCount, domain, x, x2);
 }
 
@@ -46,22 +47,24 @@ export function buildColumnarBins(blocks, count, domain, x, x2) {
     let readX;
     /** @type {(row: number) => Scalar} */
     let readX2;
+    if (!count) return;
+    const first = blocks.find((b) => rowCount(b));
+    const last = blocks.findLast((b) => rowCount(b));
     const indexer = createRowIndexer(
         count,
         domain,
+        /** @type {number} */ (
+            bindAccessorField(first, x)(physicalIndex(first, 0))
+        ),
+        /** @type {number} */ (
+            bindAccessorField(
+                last,
+                x2 ?? x
+            )(physicalIndex(last, rowCount(last) - 1))
+        ),
         (/** @type {number} */ row) => /** @type {number} */ (readX(row)),
         x2 && ((row) => /** @type {number} */ (readX2(row)))
     );
-    if (x2 && x.field !== x2.field && !x.normalize && !x2.normalize) {
-        const span = singleBinSpan(blocks, x.field, x2.field, indexer.sameBin);
-        if (span) {
-            readX = () => span[0];
-            readX2 = () => span[1];
-            indexer(0, 0, count);
-            return indexer.getData();
-        }
-    }
-
     let offset = 0;
     for (const block of blocks) {
         const length = rowCount(block);
@@ -73,42 +76,4 @@ export function buildColumnarBins(blocks, count, domain, x, x2) {
         }
     }
     return indexer.getData();
-}
-
-/**
- * A whole lazy window can fit in one bin of a genome-wide index.
- * @param {readonly Block[]} blocks
- * @param {string} startField
- * @param {string} endField
- * @param {(a: number, b: number) => boolean} sameBin
- */
-function singleBinSpan(blocks, startField, endField, sameBin) {
-    const x = fieldPath(startField);
-    const x2 = fieldPath(endField);
-    if (x.length !== 1 || x2.length !== 1) return;
-
-    let first = -1;
-    let previous = -1;
-    let maxEnd = 0;
-    for (const block of blocks) {
-        const count = rowCount(block);
-        if (!count) continue;
-        const starts = getDenseFlatColumn(block, x[0]);
-        const ends = getDenseFlatColumn(block, x2[0]);
-        if (!(starts instanceof Uint32Array && ends instanceof Uint32Array))
-            return;
-
-        const selection = block.selection;
-        if (first < 0) first = starts[physicalIndex(block, 0)];
-        if (!sameBin(first, starts[physicalIndex(block, count - 1)])) return;
-        for (let i = 0; i < count; i++) {
-            const row = selection ? selection[i] : i;
-            const start = starts[row];
-            const end = ends[row];
-            if (start < previous || end < start) return;
-            previous = start;
-            maxEnd = Math.max(maxEnd, end);
-        }
-    }
-    if (sameBin(first, maxEnd)) return [first, maxEnd];
 }

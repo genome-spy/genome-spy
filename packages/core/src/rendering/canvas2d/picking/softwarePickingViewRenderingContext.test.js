@@ -4,6 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createSinglePointSelection } from "../../../selection/selection.js";
 import Rectangle from "../../../view/layout/rectangle.js";
+import CanvasXIndexManager from "../canvasXIndexManager.js";
 import SoftwarePickingBuffer from "./softwarePickingBuffer.js";
 import SoftwarePickingRasterizer from "./softwarePickingRasterizer.js";
 import SoftwarePickingViewRenderingContext from "./softwarePickingViewRenderingContext.js";
@@ -122,36 +123,36 @@ describe("SoftwarePickingViewRenderingContext", () => {
         }
     });
 
-    test("uses indexed source-row bounds for picking", async () => {
+    test("indexed picking matches full traversal after zooming into a cached range", async () => {
         const { view } = await createHeadlessEngine({
-            data: { values: [{ x: 0.1 }, { x: 0.5 }, { x: 0.9 }] },
+            data: { values: Array.from({ length: 1000 }, (_, x) => ({ x })) },
             mark: "point",
             encoding: {
                 x: {
                     field: "x",
                     type: "quantitative",
-                    scale: { domain: [0, 1] },
+                    buildIndex: true,
+                    scale: {
+                        domain: [450, 550],
+                        zoom: { extent: [0, 1000000000] },
+                        nice: false,
+                        zero: false,
+                    },
                 },
                 y: { value: 0.5 },
                 size: { value: 4 },
-                color: { value: "black" },
             },
         });
-        const xIndexManager = /** @type {any} */ ({
-            prepare: vi.fn(() => true),
-            query: vi.fn((_data, target) => {
-                target[0] = 1;
-                target[1] = 2;
-                return true;
-            }),
-        });
-        const buffer = render(view, xIndexManager);
-
-        expect(xIndexManager.prepare).toHaveBeenCalledOnce();
-        expect(xIndexManager.query).toHaveBeenCalledOnce();
-        expect(buffer.read(50, 50)).toBeGreaterThan(0);
-        expect(buffer.read(10, 50)).toBe(0);
-        expect(buffer.read(90, 50)).toBe(0);
+        try {
+            const manager = new CanvasXIndexManager();
+            render(view, manager);
+            view.getScaleResolution("x").getScale().domain([490, 510]);
+            const indexed = render(view, manager);
+            expect(indexed.read(50, 50)).toBeGreaterThan(0);
+            expect(indexed.ids).toEqual(render(view).ids);
+        } finally {
+            view.disposeSubtree();
+        }
     });
 
     test("writes topmost rect and point IDs using conservative point bounds", async () => {

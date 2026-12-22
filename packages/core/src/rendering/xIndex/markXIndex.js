@@ -25,6 +25,8 @@ export function buildMarkXIndex(spec, data, start = 0, end = data.length) {
     const indexer = createRowIndexer(
         end - start,
         spec.indexDomain,
+        spec.xAccessor(data[start]),
+        (spec.x2Accessor ?? spec.xAccessor)(data[end - 1]),
         spec.xAccessor,
         spec.x2Accessor
     );
@@ -53,7 +55,7 @@ export function rangeIndexRequest(mark) {
 
 /**
  * @param {MarkXIndexSpec} spec
- * @param {import("../../data/columnarXIndex.js").Batch} batch
+ * @param {readonly import("../../data/columnar/block.js").Block[]} batch
  * @param {number} [offset]
  */
 export function preparedMarkXIndex(spec, batch, offset) {
