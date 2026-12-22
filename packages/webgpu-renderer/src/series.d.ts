@@ -17,12 +17,18 @@ declare const packet: unique symbol;
 export type Series = { readonly [marker]: true };
 export function series(): Series;
 
+// Require the same keys in both directions. A packet with a subset or a
+// superset of columns cannot satisfy a known layout.
+type Columns<K extends string> = Record<K, K>;
+
 /** Opaque, cloneable requirements for a complete set of numeric series. */
-export type SeriesLayout<K extends string = string> = { readonly [layout]: K };
+export type SeriesLayout<K extends string = string> = {
+    readonly [layout]: Columns<K>;
+};
 
 /** Pass to createMark or series.replace. Only newly allocated storage is transferred. */
 export type PreparedSeries<K extends string = string> = {
-    readonly [packet]: K;
+    readonly [packet]: Columns<K>;
     readonly count: number;
     readonly transferables: ArrayBuffer[];
 };

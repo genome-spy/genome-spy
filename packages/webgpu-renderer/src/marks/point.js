@@ -1,11 +1,13 @@
-import { series } from "./programs/internal/seriesPreparation.js";
 import PointProgram from "./programs/pointProgram.js";
 import PathPointProgram from "./programs/pathPointProgram.js";
 import { OrderCompaction } from "./programs/internal/orderCompaction.js";
 import { resolvePointShape } from "../symbols/pointShapes.js";
 
-/** @param {import("../index.d.ts").PointMarkConfig} config */
-function resolvePathConfig(config) {
+/**
+ * @param {import("../index.d.ts").PointMarkConfig} config
+ * @param {boolean} deferred
+ */
+function resolvePathConfig(config, deferred) {
     const shape = config.shape;
     const shapes = config.shapes;
     if (shape !== undefined && shapes !== undefined) {
@@ -17,14 +19,7 @@ function resolvePathConfig(config) {
     if (shape === "circle") {
         return null;
     }
-    const channel = config.channels.shape;
-    if (
-        shape !== undefined &&
-        (channel?.data === series() ||
-            channel?.conditions?.some(
-                ({ channel }) => channel?.data === series()
-            ))
-    )
+    if (deferred && shape !== undefined && config.channels.shape !== undefined)
         throw new Error("A fixed path overrides the shape series.");
     const table = shapes ?? [shape];
     const paths = table.map(resolvePointShape);
@@ -62,11 +57,11 @@ export const pointMark = Object.freeze({
     seriesLayout(renderer, config) {
         return PointProgram.seriesLayout(
             /** @type {any} */ (renderer),
-            resolvePathConfig(config) ?? config
+            resolvePathConfig(config, true) ?? config
         );
     },
     createProgram(renderer, config, context) {
-        const pathConfig = resolvePathConfig(config);
+        const pathConfig = resolvePathConfig(config, "series" in context);
         const Program = pathConfig ? PathPointProgram : PointProgram;
         // TODO: Extend stable GPU draw lists to atlas-backed points for
         // viewport culling, semantic zoom, and conditional paint order.

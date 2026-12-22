@@ -1462,18 +1462,25 @@ export type SeriesMarkDefinition<
     ) => unknown;
 };
 
-type DeferredSource =
-    | { data: Series; type?: ScalarType; value?: never; default?: never }
-    | ValueChannelConfigInput;
-type DeferredChannel = Omit<ChannelConfigCommon, "conditions"> &
-    DeferredSource & {
-        scale?: ChannelScale | SharedScaleHandle;
+type DeferredData = {
+    data: Series;
+    type?: ScalarType;
+    value?: never;
+    default?: never;
+};
+type DeferredOptions = Omit<ChannelConfigCommon, "conditions" | "default"> & {
+    scale?: ChannelScale | SharedScaleHandle;
+};
+type DeferredBranch = DeferredOptions &
+    (
+        | RequireKeys<DeferredData, "type">
+        | RequireKeys<ValueChannelConfigInput, "value">
+    );
+type DeferredChannel = DeferredOptions &
+    (DeferredData | (ValueChannelConfigInput & { default?: NumericValue })) & {
         conditions?: readonly ({ when: SelectionPredicate } & (
             | { value: NumericValue; channel?: never }
-            | {
-                  channel: Omit<DeferredChannel, "conditions" | "default">;
-                  value?: never;
-              }
+            | { channel: DeferredBranch; value?: never }
         ))[];
     };
 type DeferredConfig<M extends { channels: object }> = Omit<
@@ -1483,6 +1490,12 @@ type DeferredConfig<M extends { channels: object }> = Omit<
     channels: Partial<Record<keyof M["channels"], DeferredChannel>>;
     inputs?: Record<string, { data: Series; type: ScalarType }>;
     placementIndex?: { source: "draw" } | { data: Series; type: "u32" };
+};
+type CheckedConfig<
+    M extends { channels: object },
+    C extends DeferredConfig<M>,
+> = C & {
+    channels: Record<Exclude<keyof C["channels"], keyof M["channels"]>, never>;
 };
 type SeriesKeys<C extends { channels: object }> = Extract<
     | {
@@ -1530,12 +1543,7 @@ export class Renderer {
         const C extends DeferredConfig<M>,
     >(
         definition: SeriesMarkDefinition<M, S, P>,
-        config: C & {
-            channels: Record<
-                Exclude<keyof C["channels"], keyof M["channels"]>,
-                never
-            >;
-        }
+        config: CheckedConfig<M, C>
     ): SeriesLayout<SeriesKeys<C>>;
     /** Create the first drawable frame directly from the packed series. */
     createMark<
@@ -1545,12 +1553,7 @@ export class Renderer {
         const C extends DeferredConfig<M>,
     >(
         definition: SeriesMarkDefinition<M, S, P>,
-        config: C & {
-            channels: Record<
-                Exclude<keyof C["channels"], keyof M["channels"]>,
-                never
-            >;
-        },
+        config: CheckedConfig<M, C>,
         options: MarkCreationOptions & {
             series: PreparedSeries<NoInfer<SeriesKeys<C>>>;
         }

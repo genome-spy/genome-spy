@@ -192,6 +192,17 @@ export function buildPackedSeriesLayout(fields, format) {
 }
 
 /**
+ * A Float64 index expands to two words when packed.
+ * @param {PackedSeriesLayoutEntry} entry
+ * @param {TypedArray} data
+ */
+function columnWidth(entry, data) {
+    return entry.index && data instanceof Float64Array && entry.components === 2
+        ? 1
+        : entry.components;
+}
+
+/**
  * @param {PackedSeriesLayout} layout
  * @param {SeriesArrays} arrays
  */
@@ -200,12 +211,7 @@ export function inferSeriesCount(layout, arrays) {
     for (const [name, entry] of layout.entries) {
         const data = arrays[name];
         if (!data) throw new Error(`Missing data for channel "${name}"`);
-        const divisor =
-            entry.index &&
-            data instanceof Float64Array &&
-            entry.components === 2
-                ? 1
-                : entry.components;
+        const divisor = columnWidth(entry, data);
         if (data.length % divisor) {
             throw new Error(
                 `Channel "${name}" length (${data.length}) must be divisible by ${divisor}.`
@@ -242,11 +248,24 @@ export function packSeries(layout, arrays, count) {
  * @param {number} count
  */
 export function packSeriesArrays(layout, arrays, count) {
+    // Validate live prefixes before allocating any staging storage.
+    if (!Number.isSafeInteger(count) || count < 0)
+        throw new Error("Invalid series count.");
+    for (const [name, entry] of layout.entries) {
+        const data = arrays[name];
+        if (!data) throw new Error(`Missing data for channel "${name}"`);
+        if (data.buffer instanceof ArrayBuffer && data.buffer.detached)
+            throw new Error(`Channel "${name}" has a detached buffer.`);
+        if (data.length < count * columnWidth(entry, data))
+            throw new Error(
+                `Channel "${name}" length (${data.length}) is less than count (${count}).`
+            );
+    }
+
     const words = new Uint32Array(count * layout.stride);
     const paintStart = count * (layout.geometryStride ?? 0);
     for (const [name, entry] of layout.entries) {
         let source = arrays[name];
-        if (!source) throw new Error(`Missing data for channel "${name}"`);
         if (entry.name !== name) {
             if (source !== arrays[entry.name]) {
                 throw new Error(
@@ -256,7 +275,6 @@ export function packSeriesArrays(layout, arrays, count) {
             continue;
         }
         const inputComponents = entry.components;
-        const required = count * inputComponents;
 
         if (
             entry.scalarType === "u32" &&
@@ -288,11 +306,6 @@ export function packSeriesArrays(layout, arrays, count) {
             const article = scalarType === "i32" ? "an" : "a";
             throw new Error(
                 `Channel "${entry.name}" expects ${article} ${ArrayType.name} for ${scalarType} data`
-            );
-        }
-        if (source.length < required) {
-            throw new Error(
-                `Channel "${entry.name}" length (${source.length}) is less than count (${count}).`
             );
         }
 

@@ -120,6 +120,15 @@ describe("transferable series", () => {
         expect(() =>
             renderer.createMark(rectMark, config, { series: corrupt })
         ).toThrow(/alias/);
+        expect(() => mark.series.replace(columns, 1.5)).toThrow(/count/);
+        const category = new Uint8Array(2);
+        category.buffer.transfer();
+        expect(() => mark.series.replace({ ...columns, category }, 0)).toThrow(
+            /detached/
+        );
+        expect(() =>
+            prepareSeries(layout, { ...columns, category }, 0)
+        ).toThrow(/detached/);
         Object.defineProperty(
             renderer.device.limits,
             "maxStorageBufferBindingSize",
@@ -139,29 +148,34 @@ describe("transferable series", () => {
 
     test("rejects markers lost to normalization and mixed sources", () => {
         const { renderer } = createRendererHarness();
-        for (const channels of [
-            { ...config.channels, typo: position },
-            {
-                ...config.channels,
+        const when = { selection: "selected", type: "single" };
+        const layout = (/** @type {object} */ channels) =>
+            renderer.seriesLayout(rectMark, {
+                channels: { ...config.channels, ...channels },
+            });
+        expect(() => layout({ typo: position })).toThrow(/typo/);
+        expect(() =>
+            layout({
+                uniqueId: {
+                    conditions: [
+                        { when, channel: { type: "u32", data: series() } },
+                    ],
+                },
+            })
+        ).toThrow(/unresolved channel: uniqueId/);
+        expect(() =>
+            layout({
                 x: {
                     ...position,
                     conditions: [
-                        {
-                            when: { selection: "selected", type: "single" },
-                            channel: position,
-                        },
+                        { when, channel: { ...position, type: "f32" } },
                     ],
                 },
-            },
-            {
-                ...config.channels,
-                x: { data: new Float32Array(2), scale: identityScale() },
-            },
-        ]) {
-            expect(() =>
-                renderer.seriesLayout(rectMark, { channels })
-            ).toThrow();
-        }
+            })
+        ).toThrow(/exactly one/);
+        expect(() =>
+            layout({ x: { ...position, data: new Float32Array(2) } })
+        ).toThrow(/exactly one/);
         expect(() =>
             renderer.seriesLayout(pointMark, {
                 shape: "square",

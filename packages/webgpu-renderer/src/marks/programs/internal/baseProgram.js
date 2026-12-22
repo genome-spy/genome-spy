@@ -69,7 +69,7 @@ function normalizeScalarInputs(inputs, channelNames) {
             inputs
         );
     for (const [name, config] of Object.entries(inputConfigs)) {
-        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+        if (name === "__proto__" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
             throw new Error(
                 `Scalar input "${name}" must be a valid identifier.`
             );
@@ -240,8 +240,8 @@ function normalizeProgramChannels(renderer, config, channelSpecs, deferred) {
     const perInstance = placementIndex && "data" in placementIndex;
     if (deferred) {
         for (const name of Object.keys(visual)) {
-            if (!Object.hasOwn(channelSpecs, name))
-                throw new Error(`Unknown channel: ${name}`);
+            if (!Object.hasOwn(channelSpecs, name) || !visualNames.has(name))
+                throw new Error(`Unknown or unresolved channel: ${name}`);
         }
         if (
             perInstance &&
@@ -965,6 +965,11 @@ export default class BaseProgram {
     _resolveSeries(channels) {
         /** @type {Record<string, TypedArray>} */
         const resolved = {};
+        if (
+            this.#prepared &&
+            Object.keys(channels).length !== this.#logicalSeriesTargets.size
+        )
+            throw new Error("Expected a complete series replacement.");
         for (const [name, targets] of this.#logicalSeriesTargets) {
             if (targets.length > 1) {
                 throw new Error(

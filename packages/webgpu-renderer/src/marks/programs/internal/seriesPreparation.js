@@ -30,16 +30,7 @@ export function prepareSeries(fields, inputs, count) {
     for (const { key, name } of fields) {
         if (!Object.hasOwn(inputs, key))
             throw new Error(`Missing series "${key}".`);
-        const data = inputs[key];
-        if (
-            !ArrayBuffer.isView(data) ||
-            (data.buffer instanceof ArrayBuffer && data.buffer.detached)
-        )
-            throw new Error(`Expected a live typed array for "${key}".`);
-        // Reject impossible prefixes before allocating the staging buffer.
-        if (count > data.length)
-            throw new Error(`Series "${key}" length is less than count.`);
-        arrays[name] = data;
+        arrays[name] = inputs[key];
     }
     if (Object.keys(inputs).length !== fields.length)
         throw new Error("Unexpected series input.");
@@ -47,8 +38,6 @@ export function prepareSeries(fields, inputs, count) {
     const format = inferSeriesFormat(fields, arrays);
     const layout = buildPackedSeriesLayout(fields, format);
     const rows = count ?? inferSeriesCount(layout, arrays);
-    if (!Number.isSafeInteger(rows) || rows < 0)
-        throw new Error("Invalid series count.");
     const packed = packSeries(layout, arrays, rows);
     return {
         kind: "webgpu-series-v1",

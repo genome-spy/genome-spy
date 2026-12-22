@@ -238,6 +238,31 @@ export function prepareIntervals(
     const mark = renderer.createMark(rectMark, config, { series: packet });
     if (mark.series.canReplace(packet)) mark.series.replace(packet);
     mark.series.replace(columns);
+    const xOnly = renderer.seriesLayout(rectMark, {
+        channels: { x: config.channels.x },
+    });
+    const incomplete = prepareSeries(xOnly, { x });
+    // @ts-expect-error A packet for just x cannot initialize all three columns.
+    renderer.createMark(rectMark, config, { series: incomplete });
+    // @ts-expect-error Prepared replacements also require the original columns.
+    mark.series.replace(incomplete);
+    const when = { selection: "selected", type: "single" } as const;
+    renderer.seriesLayout(rectMark, {
+        channels: {
+            fill: {
+                value: [1, 0, 0, 1],
+                conditions: [
+                    // @ts-expect-error Conditional series require an explicit type.
+                    { when, channel: { data: series() } },
+                    {
+                        when,
+                        // @ts-expect-error Conditional data and value are exclusive.
+                        channel: { data: series(), type: "f32", value: 1 },
+                    },
+                ],
+            },
+        },
+    });
     // @ts-expect-error All logical inputs are required.
     prepareSeries(layout, { x, x2: x });
     // @ts-expect-error Constants do not supply columns.
