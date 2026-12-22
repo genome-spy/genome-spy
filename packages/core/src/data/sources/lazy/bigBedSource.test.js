@@ -253,6 +253,140 @@ describe("BigBedSource", () => {
         expect(openedUrls).toEqual(["https://example.org/spec/features.bb"]);
     });
 
+    it.each([true, false])(
+        "preserves BED item colors declared as integers (acceptColumns=%s)",
+        async (acceptColumns) => {
+            // The ENCODE cCRE schema declares reserved as uint even for RGB triples.
+            const url = "https://example.org/items.bb";
+            autoSqlByUrl.set(
+                url,
+                `table items
+                "Colored intervals"
+                (
+                    string chrom; "Chromosome"
+                    uint chromStart; "Start"
+                    uint chromEnd; "End"
+                    string name; "Name"
+                    uint score; "Score"
+                    char[1] strand; "Strand"
+                    uint thickStart; "Thick start"
+                    uint thickEnd; "Thick end"
+                    uint reserved; "RGB color"
+                    string label; "Label"
+                )`
+            );
+            featuresByUrl.set(url, [
+                { start: 1, end: 4, rest: "a\t10\t+\t1\t4\t255,0,0\tprom" },
+                { start: 7, end: 9, rest: "b\t20\t-\t7\t9\t0\tother" },
+                { start: 10, end: 11, rest: "c\t.\t+\t10\t11\t.\tunknown" },
+            ]);
+            const source = new BigBedSource(
+                { type: "bigbed", url },
+                /** @type {any} */ (createViewStub())
+            );
+            const readout = readoutForSource(source, { acceptColumns });
+            await source.requestWindow([0, 100]);
+            expect(Array.from(readout.getData())).toMatchObject([
+                { reserved: "255,0,0", label: "prom" },
+                { reserved: 0, label: "other" },
+                { score: NaN, reserved: null, label: "unknown" },
+            ]);
+        }
+    );
+
+    it.each([true, false])(
+        "distinguishes missing BigBed values from numbers (acceptColumns=%s)",
+        async (acceptColumns) => {
+            const url = "https://example.org/scores.bb";
+            autoSqlByUrl.set(
+                url,
+                `table scores
+                "Scored intervals"
+                (
+                    string chrom; "Chromosome"
+                    uint chromStart; "Start"
+                    uint chromEnd; "End"
+                    string name; "Name"
+                    int score; "Score"
+                    float weight; "Weight"
+                )`
+            );
+            featuresByUrl.set(url, [
+                { start: 1, end: 2, rest: "a\t-2\t0.25" },
+                { start: 2, end: 3, rest: ".\t.\t" },
+                { start: 3, end: 4, rest: "\t\t." },
+                { start: 4, end: 5, rest: "b\t0\t-0.5" },
+            ]);
+            const source = new BigBedSource(
+                { type: "bigbed", url },
+                /** @type {any} */ (createViewStub())
+            );
+            const readout = readoutForSource(source, { acceptColumns });
+            await source.requestWindow([0, 100]);
+            expect(Array.from(readout.getData())).toMatchObject([
+                { name: "a", score: -2, weight: 0.25 },
+                { name: null, score: NaN, weight: NaN },
+                { name: null, score: NaN, weight: NaN },
+                { name: "b", score: 0, weight: -0.5 },
+            ]);
+        }
+    );
+
+    it("preserves sample order and missing values across integer columns", async () => {
+        const url = "https://example.org/samples.bb";
+        autoSqlByUrl.set(
+            url,
+            `table samples
+            "Measurements"
+            (
+                string chrom; "Chromosome"
+                uint chromStart; "Start"
+                uint chromEnd; "End"
+                int a; "Sample A"
+                int b; "Sample B"
+                int c; "Sample C"
+            )`
+        );
+        featuresByUrl.set(url, [
+            { start: 1, end: 2, rest: "0\t30\t-1" },
+            { start: 3, end: 4, rest: "42\t.\t100" },
+            { start: 5, end: 6, rest: "-1\t10\t0" },
+        ]);
+        const source = new BigBedSource(
+            { type: "bigbed", url },
+            /** @type {any} */ (createViewStub())
+        );
+        const readout = readoutForSource(source, { acceptColumns: true });
+        const publish = vi.spyOn(source, "acceptColumnBlock");
+        await source.requestWindow([0, 100]);
+        // A placeholder must not force a numeric sample into a boxed array.
+        expect(publish.mock.calls[0][1].columns.b).toBeInstanceOf(Float64Array);
+        expect(Array.from(readout.getData())).toMatchObject([
+            { a: 0, b: 30, c: -1 },
+            { a: 42, b: NaN, c: 100 },
+            { a: -1, b: 10, c: 0 },
+        ]);
+    });
+
+    it("keeps placeholder fields on BED12 records without AutoSQL", async () => {
+        const url = "https://example.org/blocks.bb";
+        autoSqlByUrl.set(url, "");
+        featuresByUrl.set(url, [
+            { start: 1, end: 9, rest: ".\t.\t+\t1\t9\t0\t2\t2,3\t0,5" },
+            { start: 11, end: 19, rest: "b\t0\t-\t11\t19\t0\t2\t2,3\t0,5" },
+        ]);
+        const source = new BigBedSource(
+            { type: "bigbed", url },
+            /** @type {any} */ (createViewStub())
+        );
+        const readout = readoutForSource(source);
+        await source.requestWindow([0, 100]);
+        expect(Array.from(readout.getData())).toMatchObject([
+            { name: null, score: NaN, blockSizes: [2, 3] },
+            { name: "b", score: 0, blockSizes: [2, 3] },
+        ]);
+    });
+
     it("publishes native windows with the same records, descriptor, and coverage as the row path", async () => {
         const url = "https://example.org/spec/features/A.bb";
         autoSqlByUrl.set(

@@ -1,3 +1,4 @@
+import { isBedPlaceholder, parseBedRow } from "./bedFields.js";
 import { registerReader } from "./builtInReader.js";
 
 const blankLinePattern = /^\s*$/;
@@ -41,10 +42,11 @@ export default async function bed(data) {
         }
 
         try {
-            const row = parser.parseLine(line);
+            const row = parseBedRow(parser, line.split("\t"));
             // The parser uses a positional name for column 9 in shorter BED rows.
             const itemRgb = row.itemRgb ?? row.field8;
-            row.itemRgb = itemRgb === "." ? null : (itemRgb ?? null);
+            row.itemRgb =
+                itemRgb == null || isBedPlaceholder(itemRgb) ? null : itemRgb;
             rows.push(row);
         } catch (error) {
             throw new Error(

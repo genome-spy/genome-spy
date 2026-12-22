@@ -33,6 +33,16 @@ chr19\t49302000\t49302300`;
     ]);
 });
 
+test("keeps missing names and scores addressable in BED6 and BED12", async () => {
+    const rows = await bed(
+        "chr1\t0\t10\t.\t.\t+\n" + "chr1\t0\t10\t\t\t+\t1\t9\t0\t2\t4,6,\t0,4,"
+    );
+    expect(rows).toMatchObject([
+        { name: null, score: NaN },
+        { name: null, score: NaN, blockStarts: [0, 4] },
+    ]);
+});
+
 test("keeps fallback fieldN names from parser output", async () => {
     const data = "chr1\t0\t10\titem\t7\t+\t1\t9\t255,0,0\t2\t4,6,";
 
