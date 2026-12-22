@@ -15,7 +15,7 @@ const coding = {
     strand: 1,
     thickStart: 20,
     thickEnd: 65,
-    chromStarts: [0, 50],
+    blockStarts: [0, 50],
     blockSizes: [25, 20],
 };
 const noncoding = {
@@ -134,7 +134,7 @@ test("a subpixel coding exon is painted only once", async () => {
         chromEnd: 5001,
         thickStart: 5000,
         thickEnd: 5001,
-        chromStarts: [0],
+        blockStarts: [0],
         blockSizes: [1],
     };
     const rects = exonRects(await renderGenes([short], 10000));
@@ -150,7 +150,7 @@ test("pack reserves space after the transcript while squish reuses the lane", as
         chromEnd: 99,
         thickStart: 81,
         thickEnd: 81,
-        chromStarts: [0],
+        blockStarts: [0],
         blockSizes: [18],
     };
     /** @param {SVGSVGElement} svg */

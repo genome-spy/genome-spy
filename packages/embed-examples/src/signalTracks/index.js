@@ -1,6 +1,8 @@
 import { embed } from "@genome-spy/core";
+import { formatCoordinates } from "@genome-spy/core/coordinates";
 import { genes, intervals, signal } from "@genome-spy/tracks";
 import { html, render } from "lit";
+import { live } from "lit/directives/live.js";
 import { gencode } from "../../../../examples/docs/tracks/genes.js";
 import { ccres } from "../../../../examples/docs/tracks/intervals.js";
 import example, { signals } from "../../../../examples/docs/tracks/signal.js";
@@ -191,7 +193,7 @@ function colorInput(settings, handle, key) {
     }
     return html`<label>
         ${negative ? "Below 0" : "Color"}
-        <input type="color" .value=${settings[key]} @input=${change} />
+        <input type="color" .value=${live(settings[key])} @input=${change} />
     </label>`;
 }
 
@@ -233,7 +235,7 @@ function signalControls(s, handle, index) {
                 min="40"
                 max="200"
                 step="4"
-                .value=${String(s.height)}
+                .value=${live(String(s.height))}
                 @input=${(/** @type {Event} */ event) => {
                     s.height = input(event).valueAsNumber;
                     handle.params.get("plotHeight").setValue(s.height);
@@ -410,14 +412,15 @@ function showSpec() {
 }
 
 function updateLocus() {
-    locus.value = genome
-        .getComplexDomain()
-        .map((point) =>
-            typeof point === "number"
-                ? point
-                : point.chrom + ":" + point.pos.toLocaleString("en-US")
-        )
-        .join(" – ");
+    // The locus domain includes the last base. The formatter takes a half-open interval.
+    const [begin, end] =
+        /** @type {import("@genome-spy/core/types/coordinates.js").CoordinateLocus[]} */ (
+            genome.getComplexDomain()
+        );
+    locus.value = formatCoordinates([
+        begin,
+        { chrom: end.chrom, pos: end.pos + 1 },
+    ]);
     showSpec();
 }
 

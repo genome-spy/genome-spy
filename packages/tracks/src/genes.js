@@ -9,7 +9,7 @@ import { packedBigBed } from "./bigBed.js";
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
  * @property {"pack" | "squish"} [layout="pack"] Pack with labels (default) or squish into shorter, unlabeled lanes.
  * @property {string} [label="name"] Field to display. Defaults to the transcript name.
- * @property {"chromStarts" | "blockStarts"} [offsets="chromStarts"] Exon offsets field in the file's AutoSQL schema (default `chromStarts`).
+ * @property {"blockStarts" | "chromStarts"} [offsets="blockStarts"] Relative exon starts field (default `blockStarts` for BED12).
  * @property {number} [windowSize=1000000] Largest visible span to load, in bases (default 1 Mb).
  */
 
@@ -20,7 +20,7 @@ import { packedBigBed } from "./bigBed.js";
  * @param {GenesOptions} options
  * @returns {MultiscaleSpec}
  */
-export function genes({ label = "name", offsets = "chromStarts", ...options }) {
+export function genes({ label = "name", offsets = "blockStarts", ...options }) {
     return packedBigBed(
         { ...options, label },
         {

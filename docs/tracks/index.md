@@ -28,9 +28,10 @@ GENERATED_EXAMPLE examples/docs/tracks/genes.json height=auto spechidden
 
 The [GENCODE v49 annotations](https://hgdownload.soe.ucsc.edu/gbdb/hg38/gencode/)
 load directly from UCSC. This file uses `geneName` for the label and `name`
-for the Ensembl transcript ID. Check the AutoSQL schema when using another
-BED12 or bigGenePred file. For example, set `offsets: "blockStarts"` if
-the array of relative exon starts has that name.
+for the Ensembl transcript ID. By default, `genes()` reads relative exon
+starts from `blockStarts`, the field GenomeSpy uses for BED12 files without
+an AutoSQL schema. GENCODE calls this field `chromStarts`, so the example
+sets `offsets` explicitly.
 
 ### Choose a layout
 
