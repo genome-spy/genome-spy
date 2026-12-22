@@ -157,9 +157,27 @@ structure; immutable snapshots still detect in-place array changes. Selection
 slots retain their separate type-specific synchronization. Changing the
 renderer definition recreates the handle.
 
-Collector data revision and placement topology control packed-series caches.
-Layout-only geometry changes update placement resources without repacking
-stable mark data. Draw-command, viewport, scissor, visible-range, and placement
+For field-backed rect, rule, and arrow marks, the adapter can describe all
+numeric columns during translation. On the first drawable occurrence,
+`webGpuSeries.js` reads the ordered blocks and prepares one packet using the
+renderer’s layout. The surface uploads it and keeps only the GPU handle and
+input metadata. The collector owns the source columns. The frame holds the
+current blocks, and the temporary field arrays and packet can be collected
+after upload. Preparation runs locally.
+
+The publication identity changes with the readout, data revision, or placement
+topology. Rebuilding an x index alone preserves it. A new publication, field
+request, or category indexer triggers another upload. A change in storage
+width or sharing can require a new handle. The scale owns category IDs, and
+the adapter preserves the widest format used by each mark channel.
+
+If any input needs ordinary translation, the entire mark uses that path.
+This includes conditional branches, expressions that read rows, raw CSS
+colors, and named inputs. Ordinary marks retain their series arrays for
+identity checks. Layout-only geometry changes update placement resources
+without repacking stable mark data.
+
+Draw-command, viewport, scissor, visible-range, and placement
 envelope identity remains stable between paints; mutable numeric fields are
 refreshed before culling and submission.
 

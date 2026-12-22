@@ -2,6 +2,7 @@ import { series } from "@genome-spy/webgpu-renderer/series";
 import { finiteNumber } from "../../encoder/accessor.js";
 import {
     extractSeries,
+    prepareWebGpuSeries,
     getEnumValue,
     readIndexValue,
     readUnsignedInteger,
@@ -211,21 +212,48 @@ const SERIES_CACHE = new WeakMap();
 /** @typedef {{channels:Record<string,DeferredChannel>,placementIndex?:{source:"draw"}}} DirectConfig */
 /**
  * @typedef {{
- *   properties: Record<string, {value: any, dynamic?: boolean}>,
+ *   properties?: Record<string, {value: any, dynamic?: boolean}>,
  *   pointVisibility?: {resolveRange: (range: [number, number]) => boolean, isSparse: () => boolean}
  * } & (
- *   {prepared: SeriesRequests, definition: typeof rectMark | typeof ruleMark | typeof arrowMark, config: DirectConfig} |
- *   {prepared?: undefined, definition: import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>, config: object}
+ *   {prepared: PreparedInputs, definition: typeof rectMark | typeof ruleMark | typeof arrowMark, config: DirectConfig} |
+ *   {definition: import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>, config: object}
  * )} MarkTranslation
  */
 
 const emptyDatum = Object.freeze({});
 
-class SeriesRequests {
-    // The packet supplies the count. Constant getters must never capture blocks.
-    /** @type {undefined} */
-    length = undefined;
+/**
+ * Only the key survives synchronization on the surface. Keep blocks and
+ * diagnostic bindings with the frame that is about to draw them.
+ * @typedef {object} PreparedInputs
+ * @prop {{publication:symbol, fields:SeriesRequests["fields"], indexers:SeriesRequests["indexers"]}} key
+ * @prop {SeriesRequests["bindings"]} bindings
+ * @prop {MarkData["blocks"]} blocks
+ */
 
+/**
+ * Use the owning scale indexers locally. Only publish width changes once the
+ * renderer accepts the packet, including on a switch from ordinary data.
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {PreparedInputs} inputs
+ * @param {import("@genome-spy/webgpu-renderer/series").SeriesLayout} layout
+ */
+export function prepareMarkSeries(mark, { key, bindings, blocks }, layout) {
+    const { packet, widths } = prepareWebGpuSeries(
+        {
+            layout,
+            fields: key.fields,
+            blocks,
+            widths: CATEGORY_SERIES_WIDTHS.get(mark),
+        },
+        { bindings, indexers: key.indexers },
+        seriesError(mark)
+    );
+    return { packet, accept: () => CATEGORY_SERIES_WIDTHS.set(mark, widths) };
+}
+
+// Shared by constant getters. Never attach a block or a typed array here.
+class SeriesRequests {
     /** @type {import("./webGpuSeries.js").FieldRequest[]} */
     fields = [];
 
@@ -397,8 +425,14 @@ export function createWebGpuMarkConfig(
     delete config.retainedProperties;
     delete config.pointVisibility;
     if (requests?.fields.length) {
+        SERIES_CACHE.delete(mark);
+        const { fields, indexers, bindings } = requests;
         return {
-            prepared: requests,
+            prepared: {
+                key: { publication: data.publication, fields, indexers },
+                bindings,
+                blocks: data.blocks,
+            },
             definition:
                 /** @type {typeof rectMark | typeof ruleMark | typeof arrowMark} */ (
                     definition
@@ -407,7 +441,10 @@ export function createWebGpuMarkConfig(
             properties,
         };
     }
-    if (requests) config.count = data.length;
+
+    // A prepared packet supplies its own count. All other non-raster marks
+    // use the number of logical rows, including constant-only marks.
+    config.count = data.length;
     return {
         definition,
         config,
@@ -723,7 +760,6 @@ function createRectConfig(mark, data, coords) {
         "hatch",
     ]);
     return {
-        count: data.length,
         channels: {
             ...createSpanChannels(mark, data, coords),
             ...createPaintChannels(mark, data),
@@ -1062,7 +1098,6 @@ function createPointConfig(mark, data, coords) {
     const shape = createPointShapeConfig(mark, data);
     return {
         ...shape.config,
-        count: data.length,
         channels: {
             ...createUniqueIdChannel(mark, data),
             x: createPositionChannel(mark, "x", data, coords),
@@ -1260,7 +1295,6 @@ function createRuleConfig(mark, data, coords) {
     const strokeDash = readProperty(mark, "strokeDash");
 
     return {
-        count: data.length,
         channels: {
             ...createSpanChannels(mark, data, coords),
             size: createNumericChannel(mark, "size", data),
@@ -1352,7 +1386,6 @@ function createTextConfig(mark, data, coords) {
         throw unsupported(mark, "Outline font is not prepared.");
     }
     return {
-        count: data.length,
         channels: {
             ...createUniqueIdChannel(mark, data),
             x: createPositionChannel(mark, "x", data, coords),
@@ -1428,7 +1461,6 @@ function createRibbonConfig(mark, data, coords) {
     const end = vertical ? "xEnd" : "yEnd";
     const end2 = vertical ? "x2End" : "y2End";
     return {
-        count: data.length,
         channels: {
             ...createSpanChannels(mark, data, coords),
             [end]: createPositionChannel(mark, end, data, coords),
@@ -1457,7 +1489,6 @@ function createLinkConfig(mark, data, coords) {
         minPickingSize: (value) => value,
     });
     return {
-        count: data.length,
         channels: {
             ...createSpanChannels(mark, data, coords),
             size: createNumericChannel(mark, "size", data),
@@ -1501,7 +1532,6 @@ function createArrowConfig(mark, data, coords) {
     const headAngle = readNumericProperty(mark, "headAngle", 45);
     const headNotchAngle = readNumericProperty(mark, "headNotchAngle", 90);
     return {
-        count: data.length,
         channels: {
             ...createSpanChannels(mark, data, coords),
             ...createPaintChannels(mark, data),
@@ -1913,83 +1943,51 @@ function createEnumChannel(mark, channel, data, values) {
  * @returns {ChannelInput}
  */
 function createEnumBranch(mark, channel, data, values, encoder) {
+    const accessor = encoder.branches[0].accessor;
+    const fail = seriesError(mark);
+    /** @param {unknown} value */
+    const encode = (value) => getEnumValue(fail, channel, values, value);
     if (encoder.constant) {
-        return liveValue(
-            () =>
-                getEnumValue(
-                    seriesError(mark),
-                    channel,
-                    values,
-                    data.readFirst(encoder.branches[0].accessor)
-                ),
-            "u32"
-        );
+        return liveValue(() => encode(data.readFirst(accessor)), "u32");
     }
 
-    const accessor = encoder.branches[0].accessor;
-    if (encoder.scale?.type == "ordinal") {
-        const { values: categoryValues, readDomain } = toCategoricalArray(
+    const scale = encoder.scale;
+    if (scale?.type == "ordinal") {
+        const { values: ids, readDomain } = toCategoricalArray(
             mark,
             channel,
             data,
             accessor,
-            encoder.scale
+            scale
         );
+        const readRange = () => scale.range().map(encode);
         return {
-            data: categoryValues,
+            data: ids,
             type: "u32",
             scale: retainScaleLeaves(
-                ordinalScale({
-                    domain: readDomain(),
-                    range: encoder.scale
-                        .range()
-                        .map((value) =>
-                            getEnumValue(
-                                seriesError(mark),
-                                channel,
-                                values,
-                                value
-                            )
-                        ),
-                }),
+                ordinalScale({ domain: readDomain(), range: readRange() }),
                 readDomain,
-                () =>
-                    encoder.scale
-                        .range()
-                        .map((value) =>
-                            getEnumValue(
-                                seriesError(mark),
-                                channel,
-                                values,
-                                value
-                            )
-                        )
+                readRange
             ),
         };
     }
 
-    if (encoder.scale?.type == "threshold") {
+    if (scale?.type == "threshold") {
+        const readDomain = () => scale.domain().map(Number);
+        const readRange = () => {
+            const range = scale.range().map(encode);
+            // Five default shapes and five breaks need a sixth, open-ended bucket.
+            const breaks = scale.domain().length;
+            while (range.length < breaks + 1) range.push(range.at(-1));
+            return range;
+        };
         return {
             data: numericSeries(mark, channel, data, accessor),
             type: "f32",
             scale: retainScaleLeaves(
-                thresholdScale({
-                    domain: encoder.scale.domain().map(Number),
-                    range: createEnumThresholdRange(
-                        mark,
-                        channel,
-                        values,
-                        encoder.scale
-                    ),
-                }),
-                () => encoder.scale.domain().map(Number),
-                () =>
-                    createEnumThresholdRange(
-                        mark,
-                        channel,
-                        values,
-                        encoder.scale
-                    )
+                thresholdScale({ domain: readDomain(), range: readRange() }),
+                readDomain,
+                readRange
             ),
         };
     }
@@ -2392,29 +2390,6 @@ function getScaleProperty(scale, property, fallback) {
 }
 
 /**
- * Core's configurable default shape range has five entries, while a
- * threshold with five domain breaks needs six slots. WebGL reuses the final
- * range entry for the open-ended last bucket; make that compatibility explicit.
- *
- * @param {import("../../marks/mark.js").default} mark
- * @param {string} channel
- * @param {Map<string, number>} values
- * @param {import("../../types/encoder.js").VegaScale} scale
- */
-function createEnumThresholdRange(mark, channel, values, scale) {
-    const domain = scale.domain();
-    const range = scale
-        .range()
-        .map((value) =>
-            getEnumValue(seriesError(mark), channel, values, value)
-        );
-    while (range.length < domain.length + 1) {
-        range.push(range.at(-1));
-    }
-    return range;
-}
-
-/**
  * @param {import("../../marks/mark.js").default} mark
  * @param {Inputs} data
  * @returns {Record<string, ChannelInput>}
@@ -2495,13 +2470,13 @@ function numericSeries(mark, channel, data, accessor, kind = "float", indexer) {
     const index = kind === "large" || kind === "regular";
     const format = index
         ? kind
-        : channel === "fillOpacity" || channel === "strokeOpacity"
+        : kind === "float" &&
+            (channel === "fillOpacity" || channel === "strokeOpacity")
           ? "opacity"
           : undefined;
     if (data instanceof SeriesRequests) {
-        const binding = accessor.fieldBinding;
-        const field = binding.field;
-        const finite = !!binding.normalize;
+        const { field, normalize } = accessor.fieldBinding;
+        const finite = !!normalize;
         const alias =
             format &&
             data.fields.find(
@@ -2519,7 +2494,7 @@ function numericSeries(mark, channel, data, accessor, kind = "float", indexer) {
             alias,
             indexed: !!indexer,
         });
-        data.bindings[channel] = binding;
+        data.bindings[channel] = accessor.fieldBinding;
         if (indexer) data.indexers[channel] = indexer;
         return series();
     }

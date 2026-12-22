@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 
+import { prepareSeries } from "@genome-spy/webgpu-renderer/series";
+import { createViewMutationApi } from "../../view/viewMutationApi.js";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
     const handle = {
         markId: 7,
         batchUpdates: vi.fn((update) => update()),
-        series: { replace: vi.fn() },
+        series: { replace: vi.fn(), canReplace: vi.fn(() => true) },
         scales: {
             x: {
                 default: {
@@ -34,6 +36,7 @@ const mocks = vi.hoisted(() => {
         destroy: vi.fn(),
     };
     const renderer = {
+        seriesLayout: vi.fn(() => ({})),
         createMark: vi.fn(
             (/** @type {unknown} */ _definition, /** @type {any} */ config) =>
                 "update" in (config.channels?.x?.scale ?? {})
@@ -68,6 +71,11 @@ const mocks = vi.hoisted(() => {
         ),
     };
 });
+
+vi.mock("@genome-spy/webgpu-renderer/series", async (importOriginal) => ({
+    ...(await importOriginal()),
+    prepareSeries: vi.fn(() => ({})),
+}));
 
 vi.mock("@genome-spy/webgpu-renderer", () => ({
     createRenderer: mocks.createRenderer,
@@ -132,7 +140,7 @@ beforeEach(() => {
  */
 function useMark(surface, mark, definition, config, options, properties) {
     configureMockMark(mark, definition);
-    surface.updateMark(mark, definition, config, properties);
+    surface.updateMark(mark, { definition, config, properties });
     const { placement, ...drawOptions } = options ?? {};
     const draw = {
         mark: mocks.handle,
@@ -169,6 +177,107 @@ function configureMockMark(mark, definition) {
 }
 
 describe("WebGpuSurface", () => {
+    test("reuses prepared fields on redraw and replaces them on publication", async () => {
+        const { view } = await createHeadlessEngine({
+            mark: "rect",
+            datasets: { cells: [{ x: 1, base: "A" }] },
+            data: { name: "cells" },
+            encoding: {
+                x: {
+                    field: "x",
+                    type: "index",
+                    axis: null,
+                    scale: { domain: [0, 10] },
+                },
+                x2: { field: "x", band: 1 },
+                y: { value: 0 },
+                y2: { value: 1 },
+                fill: {
+                    field: "base",
+                    type: "nominal",
+                    scale: { domain: ["A", "C"] },
+                    legend: null,
+                },
+            },
+        });
+        const unit = /** @type {UnitView} */ (view);
+        const surface = new WebGpuSurface(
+            /** @type {any} */ ({
+                container: document.body,
+                onCanvasResize: vi.fn(),
+            })
+        );
+        await surface.initialize();
+        onTestFinished(() => {
+            surface.finalize();
+            view.disposeSubtree();
+        });
+        const datasets = createViewMutationApi({ viewRoot: view }).root()
+            .datasets;
+        const frame = new WebGpuViewRenderingContext({ surface });
+        frame.pushView(unit, Rectangle.create(0, 0, 100, 50));
+        frame.renderMark(unit.mark, {});
+        frame.popView(unit);
+        frame.finish();
+        frame.render();
+        expect(mocks.renderer.seriesLayout).toHaveBeenCalledOnce();
+        expect(vi.mocked(prepareSeries).mock.lastCall[1].fill).toBeInstanceOf(
+            Uint8Array
+        );
+        frame.renderPicking();
+
+        const update = (/** @type {boolean} */ prepare) =>
+            surface.updateMark(
+                unit.mark,
+                translateMark(
+                    unit.mark,
+                    Rectangle.create(0, 0, 120, 50),
+                    getPackedMarkData(unit.mark).data,
+                    undefined,
+                    prepare
+                )
+            );
+        update(true);
+        expect(prepareSeries).toHaveBeenCalledOnce();
+
+        datasets.set("cells", [{ x: 2, base: "C" }]);
+        frame.render();
+        expect(mocks.handle.series.replace).toHaveBeenCalledOnce();
+        expect(mocks.handle.series.replace.mock.lastCall[0]).toBe(
+            vi.mocked(prepareSeries).mock.results.at(-1).value
+        );
+        expect(vi.mocked(prepareSeries).mock.lastCall[1].x).toEqual(
+            Uint32Array.of(2)
+        );
+
+        datasets.set("cells", []);
+        frame.render();
+        expect(prepareSeries).toHaveBeenCalledTimes(2);
+
+        // A wider category changes GPU storage. Switching to ordinary inputs
+        // afterwards must preserve the width even for a small ID.
+        const indexer = /** @type {any} */ (unit.mark.encoders.fill.scale.props)
+            .domainIndexer;
+        indexer.addAll(Array.from({ length: 260 }, (_, i) => String(i)));
+        mocks.handle.series.canReplace.mockReturnValueOnce(false);
+        datasets.set("cells", [{ x: 3, base: "259" }]);
+        frame.render();
+        expect(vi.mocked(prepareSeries).mock.lastCall[1].fill).toBeInstanceOf(
+            Uint16Array
+        );
+        expect(mocks.renderer.createMark).toHaveBeenCalledTimes(2);
+        datasets.set("cells", [{ x: 4, base: "A" }]);
+        update(false);
+        expect(
+            mocks.renderer.createMark.mock.lastCall[1].channels.fill.data
+        ).toBeInstanceOf(Uint16Array);
+        update(true);
+        expect(mocks.renderer.createMark).toHaveBeenCalledTimes(4);
+        expect(vi.mocked(prepareSeries).mock.lastCall[1].fill).toBeInstanceOf(
+            Uint16Array
+        );
+    });
+
     test("shares cut updates and recompiles borrowers when static gap mode changes", async () => {
         const scale = {
             type: /** @type {const} */ ("index"),
@@ -413,7 +522,7 @@ describe("WebGpuSurface", () => {
                         mark,
                         Rectangle.create(0, 0, 100, 50)
                     );
-                surface.updateMark(mark, definition, config, properties);
+                surface.updateMark(mark, { definition, config, properties });
             }
             const endpoints = mocks.renderer.createMark.mock.calls.flatMap(
                 ([, config]) => {
@@ -667,12 +776,15 @@ describe("WebGpuSurface", () => {
             ...createConfig(0),
             shape: "circle",
         };
-        surface.updateMark(mark, definition, config);
-        surface.updateMark(mark, definition, config);
+        surface.updateMark(mark, { definition, config });
+        surface.updateMark(mark, { definition, config });
         expect(getProgramKey).toHaveBeenCalledOnce();
-        surface.updateMark(mark, definition, {
-            ...createConfig(0),
-            shape: "square",
+        surface.updateMark(mark, {
+            definition,
+            config: {
+                ...createConfig(0),
+                shape: "square",
+            },
         });
 
         expect(mocks.renderer.createMark).toHaveBeenCalledTimes(2);
@@ -696,9 +808,12 @@ describe("WebGpuSurface", () => {
         configureMockMark(mark, definition);
         const config = createConfig(0);
         const update = (/** @type {Uint8Array | Uint16Array} */ data) =>
-            surface.updateMark(mark, definition, {
-                ...config,
-                inputs: { category: { data, type: "u32" } },
+            surface.updateMark(mark, {
+                definition,
+                config: {
+                    ...config,
+                    inputs: { category: { data, type: "u32" } },
+                },
             });
 
         update(new Uint8Array([0, 1]));
@@ -780,11 +895,17 @@ describe("WebGpuSurface", () => {
             ...config,
             placementIndex: { data: new Uint32Array([0, 1]), type: "u32" },
         };
-        surface.updateMark(mark, definition, instance);
+        surface.updateMark(mark, {
+            definition,
+            config: instance,
+        });
         const indices = new Uint32Array([1, 0]);
-        surface.updateMark(mark, definition, {
-            ...instance,
-            placementIndex: { data: indices, type: "u32" },
+        surface.updateMark(mark, {
+            definition,
+            config: {
+                ...instance,
+                placementIndex: { data: indices, type: "u32" },
+            },
         });
         expect(mocks.renderer.createMark).toHaveBeenCalledOnce();
         expect(mocks.handle.series.replace).toHaveBeenCalledWith(
@@ -792,12 +913,18 @@ describe("WebGpuSurface", () => {
             config.count
         );
 
-        surface.updateMark(mark, definition, {
-            ...config,
-            placementIndex: { source: "draw" },
+        surface.updateMark(mark, {
+            definition,
+            config: {
+                ...config,
+                placementIndex: { source: "draw" },
+            },
         });
-        surface.updateMark(mark, definition, instance);
-        surface.updateMark(mark, definition, config);
+        surface.updateMark(mark, {
+            definition,
+            config: instance,
+        });
+        surface.updateMark(mark, { definition, config });
         expect(mocks.renderer.createMark).toHaveBeenCalledTimes(4);
         expect(mocks.renderer.destroyMark).toHaveBeenCalledTimes(3);
     });
@@ -819,14 +946,20 @@ describe("WebGpuSurface", () => {
             data,
             placementIndex: { data: new Uint32Array([0]), type: "u32" },
         };
-        surface.updateMark(mark, definition, config);
-        surface.updateMark(mark, definition, { ...config });
+        surface.updateMark(mark, { definition, config });
+        surface.updateMark(mark, {
+            definition,
+            config: { ...config },
+        });
         expect(mocks.handle.series.replace).not.toHaveBeenCalled();
 
         const indices = new Uint32Array([1]);
-        surface.updateMark(mark, definition, {
-            ...config,
-            placementIndex: { data: indices, type: "u32" },
+        surface.updateMark(mark, {
+            definition,
+            config: {
+                ...config,
+                placementIndex: { data: indices, type: "u32" },
+            },
         });
         expect(mocks.renderer.createMark).toHaveBeenCalledOnce();
         expect(mocks.handle.series.replace).toHaveBeenCalledExactlyOnceWith(
@@ -933,10 +1066,10 @@ describe("WebGpuSurface", () => {
         onTestFinished(() => surface.finalize());
 
         const { definition, config, properties } = translated;
-        surface.updateMark(mark, definition, config, properties);
+        surface.updateMark(mark, { definition, config, properties });
         view.paramRuntime.setValue("padding", 0.4);
         await view.paramRuntime.whenPropagated();
-        surface.updateMark(mark, definition, config, properties);
+        surface.updateMark(mark, { definition, config, properties });
 
         expect(
             mocks.handle.scales.x.default.setPadding
@@ -1175,7 +1308,7 @@ describe("WebGpuSurface", () => {
             }));
         const synchronize = () => {
             for (const { mark, definition, config, properties } of translations)
-                surface.updateMark(mark, definition, config, properties);
+                surface.updateMark(mark, { definition, config, properties });
         };
         synchronize();
         expect(encodedPosition).toEqual(new Uint32Array([1048576, 4]));
@@ -1264,12 +1397,7 @@ describe("WebGpuSurface", () => {
         );
         await surface.initialize();
         onTestFinished(() => surface.finalize());
-        surface.updateMark(
-            point.mark,
-            translated.definition,
-            config,
-            translated.properties
-        );
+        surface.updateMark(point.mark, translated);
         thresholdSet.mockClear();
         ySet.mockClear();
         const readSize = vi.spyOn(config.channels.size, "value", "get");
@@ -1278,12 +1406,7 @@ describe("WebGpuSurface", () => {
         // Exercise native Mark revisions and adapter getters together, rather
         // than synthesizing a scale-only revision in the surface mock.
         await resolution.zoomTo([0, 2]);
-        surface.updateMark(
-            point.mark,
-            translated.definition,
-            config,
-            translated.properties
-        );
+        surface.updateMark(point.mark, translated);
         expect(readSize).not.toHaveBeenCalled();
         expect(ySet).not.toHaveBeenCalled();
         expect(mocks.handle.scales.x.default.setDomain).toHaveBeenCalledWith([
@@ -1298,22 +1421,12 @@ describe("WebGpuSurface", () => {
         expect(point.mark.getRenderingRevision("resources")).toBeGreaterThan(
             revision
         );
-        surface.updateMark(
-            point.mark,
-            translated.definition,
-            config,
-            translated.properties
-        );
+        surface.updateMark(point.mark, translated);
         expect(selectedThresholdSet).toHaveBeenLastCalledWith(0.375);
 
         view.paramRuntime.setValue("baseFraction", 0.375);
         await view.paramRuntime.whenPropagated();
-        surface.updateMark(
-            point.mark,
-            translated.definition,
-            config,
-            translated.properties
-        );
+        surface.updateMark(point.mark, translated);
         expect(thresholdSet).toHaveBeenLastCalledWith(0.375);
 
         view.paramRuntime.runInTransaction(() => {
@@ -1321,12 +1434,7 @@ describe("WebGpuSurface", () => {
             resolution.getScale().domain([0, 1]);
         });
         await view.paramRuntime.whenPropagated();
-        surface.updateMark(
-            point.mark,
-            translated.definition,
-            config,
-            translated.properties
-        );
+        surface.updateMark(point.mark, translated);
         expect(readSize).toHaveBeenCalled();
         expect(mocks.handle.values.size.default.set).toHaveBeenCalledWith(8);
 
@@ -1336,12 +1444,11 @@ describe("WebGpuSurface", () => {
             "value",
             "get"
         );
-        surface.updateMark(
-            point.mark,
-            replacement.definition,
-            replacement.config,
-            translated.properties
-        );
+        surface.updateMark(point.mark, {
+            definition: replacement.definition,
+            config: replacement.config,
+            properties: translated.properties,
+        });
         expect(readReplacementSize).toHaveBeenCalled();
         expect(mocks.renderer.createMark).toHaveBeenCalledOnce();
         expect(mocks.handle.series.replace).not.toHaveBeenCalled();
@@ -1387,12 +1494,7 @@ describe("WebGpuSurface", () => {
         );
         await surface.initialize();
         onTestFinished(() => surface.finalize());
-        surface.updateMark(
-            point.mark,
-            translated.definition,
-            config,
-            translated.properties
-        );
+        surface.updateMark(point.mark, translated);
 
         // Constant appearance branches can depend on a scale without exposing
         // a renderer scale object; their live value getter must still run.
@@ -1401,12 +1503,7 @@ describe("WebGpuSurface", () => {
         const readBranch = vi.spyOn(branch, "value", "get");
         const readFallback = vi.spyOn(config.channels.size, "value", "get");
         point.getScaleResolution("size").getScale().domain([0, 2]);
-        surface.updateMark(
-            point.mark,
-            translated.definition,
-            config,
-            translated.properties
-        );
+        surface.updateMark(point.mark, translated);
         expect(readBranch).toHaveBeenCalledOnce();
         expect(readFallback).not.toHaveBeenCalled();
         expect(mocks.handle.series.replace).not.toHaveBeenCalled();
@@ -1455,10 +1552,10 @@ describe("WebGpuSurface", () => {
         };
 
         configureMockMark(mark, definition);
-        surface.updateMark(mark, definition, config);
+        surface.updateMark(mark, { definition, config });
         readSeries.mockClear();
         inspectChannels.mockClear();
-        surface.updateMark(mark, definition, config);
+        surface.updateMark(mark, { definition, config });
 
         expect(readSeries).not.toHaveBeenCalled();
         expect(inspectChannels).not.toHaveBeenCalled();
@@ -1497,35 +1594,32 @@ describe("WebGpuSurface", () => {
         });
 
         configureMockMark(mark, definition);
-        surface.updateMark(
-            mark,
+        surface.updateMark(mark, {
             definition,
-            config([
+            config: config([
                 [0, 0, 0, 1],
                 [1, 1, 1, 1],
-            ])
-        );
-        surface.updateMark(
-            mark,
+            ]),
+        });
+        surface.updateMark(mark, {
             definition,
-            config([
+            config: config([
                 [0, 0, 0, 1],
                 [1, 1, 1, 1],
-            ])
-        );
+            ]),
+        });
 
         expect(mocks.handle.scales.x.default.setDomain).not.toHaveBeenCalled();
         expect(mocks.handle.scales.x.default.setRange).not.toHaveBeenCalled();
         expect(mocks.handle.series.replace).not.toHaveBeenCalled();
 
-        surface.updateMark(
-            mark,
+        surface.updateMark(mark, {
             definition,
-            config([
+            config: config([
                 [0, 0, 0, 1],
                 [1, 0, 0, 1],
-            ])
-        );
+            ]),
+        });
         expect(mocks.handle.scales.x.default.setRange).toHaveBeenCalledOnce();
     });
 

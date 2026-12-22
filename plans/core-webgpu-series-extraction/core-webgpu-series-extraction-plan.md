@@ -168,8 +168,10 @@ focused diffs. Fold duplicated work back into existing helpers.
 - [x] Share finite/NaN handling, ordinary and high-precision index conversion,
       u32 picking validation, enum checks and categorical narrowing with the
       ordinary path. Preserve the original `fieldBinding.diagnostic` locally.
-      Reattach field and view context on the host for failures from cloned
-      inputs. Do not duplicate the writer or retain arrays in the new module.
+      Use the existing mark and view context for local conversion errors.
+      Reattaching diagnostics to failures returned over the worker transport
+      belongs to PR 6. Do not duplicate the writer or retain arrays in the new
+      module.
 - [x] Extend existing mark data and adapter tests for selections, dictionary
       validity, aliasing, width growth and malformed values. Exercise a
       neighboring ordinary mark and expression fallback. No caller migration.
@@ -221,12 +223,12 @@ Tentative commit
 
 ### 3. Upload locally and release temporary arrays
 
-- [ ] Carry the description alongside the translated config through
+- [x] Carry the description alongside the translated config through
       [webGpuViewRenderingContext.js](../../packages/core/src/rendering/webgpu/webGpuViewRenderingContext.js).
       Preserve `getPackedMarkData` and per-occurrence ranges. Keep
       synchronization lazy at the first drawable occurrence and shared by
       painting and picking.
-- [ ] In
+- [x] In
       [WebGpuSurface.updateMark](../../packages/core/src/rendering/webgpu/webGpuSurface.js),
       resolve and bind shared scales before deriving the layout. Prepare once on
       a data miss or handle creation. Use `createMark(..., { series })`,
@@ -236,7 +238,7 @@ Tentative commit
       destroying its predecessor. Commit widths and reuse state only after
       success. Exercise widening, filtering back to low IDs and switching
       between ordinary and prepared calls without narrowing storage.
-- [ ] Bypass `SERIES_CACHE`, `collectSeries` and raw identity checks for this
+- [x] Bypass `SERIES_CACHE`, `collectSeries` and raw identity checks for this
       path. Release any stale ordinary cache when transitioning. Retain the
       config with markers and small reuse metadata. Leave columns and ranges
       with Core. Inspect live closures and bindings after an offscreen or empty
@@ -250,27 +252,65 @@ Tentative commit
 
 ## Integration and review gates
 
-- [ ] Review the complete diff, fallback boundaries and retained references. Run
+- [x] Review the complete diff, fallback boundaries and retained references. Run
       focused adapter, mark data, surface and frame tests, renderer and Core
       type checks, lint, Core's `verify:bundle:minimal` and the renderer's
       `test:bundle`. Inspect the isolated executor's production imports. Check
       empty/refill, same-size data replacement, changing placement order,
       repeated facets, conditional and text fallback, and width/alias changes.
-- [ ] Compare browser WebGPU pixels and picked IDs against the ordinary path.
+- [x] Compare browser WebGPU pixels and picked IDs against the ordinary path.
       Exercise the original 100 kb → chr6:36,580,307–36,580,356 zoom, a two-base
       pan, soft clips, filtering and hover. Include a shared-scale faceted
       example and a detached export followed by a live draw. Check one pack per
       changed logical mark and zero series writes on navigation alone.
-- [ ] Keep `seriesExtraction.<channel>` around each distinct local fill when
+- [x] Keep `seriesExtraction.<channel>` around each distinct local fill when
       bypassing `getCachedSeries`. The
       [legend](../../packages/core/scripts/testInteractiveLegends.mjs) and
       [selection](../../packages/core/scripts/testCategoricalSelectionIntegration.mjs)
       probes rely on these measurements. Assert activity on first upload before
       checking for zero additional fills and writes on pan and pick.
-- [ ] Profile equivalent publications for extraction, packing, upload time and
+- [x] Profile equivalent publications for extraction, packing, upload time and
       retained buffers. Keep forced GC out of CI. Investigate any extra scans or
       material regressions before enabling the path. No frame-rate claim.
 - [ ] Reconcile and retire this plan before merge.
+
+### Implementation results
+
+- The production frame selects prepared fields for eligible rect, rule and arrow
+  marks. Ordered blocks stay with the frame. The surface retains a publication
+  symbol and the extraction metadata. A change to the x-index extent alone
+  preserves that symbol. The adapter still owns scale IDs and width floors. The
+  renderer gained declaration support for dynamic channels with no runtime
+  changes.
+- The first integrated version added 284 net production JS lines. Sharing enum
+  readers and setting the ordinary count once reduced this to 230 against
+  `ed00235d7`, excluding comments, tests, and declarations.
+- Focused Vitest coverage, Core and renderer type checks, lint, minimal Core and
+  renderer bundle checks, interactive legends and categorical selection passed.
+  The selection probe timed out clicking during initial layout on the base
+  revision too. It now waits for fonts and animations to settle. The
+  shared-scale, five-track BigWig facet passed in Chrome.
+- On the worker-enabled BAM example in Chrome, the prepared and ordinary paths
+  produced identical settled canvas screenshots at overview, detail, pan, soft
+  clips, filtering and after detached export. Hover IDs matched before and after
+  filtering. The two-base pan uploaded only axis ticks and labels. An initial
+  interval with exactly 100,000 between its endpoints timed out waiting for lazy
+  readiness. Using hg38 chr6 positions 36,530,331 and 36,630,330 loaded the
+  overview. The detail interval used zero-based positions 36,580,306 and
+  36,580,356. No source or readiness changes here.
+- In one Chrome comparison, aggregate series extraction during the zoom measured
+  21.4 ms prepared and 23.1 ms ordinary. Series buffer writes took 4.6 and 5.6
+  ms respectively. These include multiple publications and axes. In a separate
+  mock-device probe over 20 warm replacements of 25,000 mismatch rows, median
+  translation and synchronization took 0.39 ms prepared and 0.45 ms ordinary.
+  Isolated packing took 0.13 ms. These are local checks for regressions, with no
+  speed or frame-rate guarantee.
+- In a scratch Node probe with forced GC and cleared mock history, a live
+  mismatch mark retained zero of six extracted buffers on the prepared path and
+  six of six on the ordinary path. Both packed uploads were collectible.
+  Replaced blocks were collectible after emptying a live frame. Refill and
+  picking succeeded. A Node worker transferred packets with the same upload
+  bytes as the ordinary path across four pileup layers and changed selections.
 
 PR 6 owns worker scheduling, category snapshot transport, revision acceptance
 and fallback dispatch. Keep returning tables until later steps of #900.

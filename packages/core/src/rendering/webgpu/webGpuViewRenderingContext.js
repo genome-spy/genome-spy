@@ -434,6 +434,8 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             state.generatedSource ? undefined : state.source
         );
         if (!packed.data.length) {
+            state.packed = undefined;
+            state.translation = undefined;
             return;
         }
         state.xQueryEnabled =
@@ -473,7 +475,8 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
                     state.mark,
                     state.ownerCoords.presented(),
                     packed.data,
-                    createPlacementIndexConfig(state)
+                    createPlacementIndexConfig(state),
+                    true
                 )
             );
             state.packed = packed;
@@ -643,9 +646,7 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
                     () =>
                         this.surface.updateMark(
                             state.mark,
-                            translation.definition,
-                            translation.config,
-                            translation.properties ?? {},
+                            translation,
                             this.#layout
                         )
                 );

@@ -226,6 +226,7 @@ describe("WebGPU mark data", () => {
         const second = getPackedMarkData(fixture.mark);
 
         expect(second).not.toBe(first);
+        expect(second.data.publication).toBe(first.data.publication);
         expect(second.xIndexSpec.indexDomain).toEqual([0, 200]);
         expect(getPackedMarkData(fixture.mark)).toBe(second);
     });
@@ -304,6 +305,10 @@ describe("WebGPU mark data", () => {
             }
         );
         expect(getPackedMarkData(fixture.mark, source)).toBe(packed);
+        source.replaceTopology([lastFacet, firstFacet], new Float32Array(8));
+        const reordered = getPackedMarkData(fixture.mark, source);
+        expect(reordered.data.publication).not.toBe(packed.data.publication);
+        expect(reordered.ranges.get(firstFacet).firstInstance).toBe(2);
     });
 
     test("packs a ready unfaceted publication across placement topology", () => {

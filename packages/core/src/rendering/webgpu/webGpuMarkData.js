@@ -75,8 +75,14 @@ function bindEncodingExpression(view, source) {
 
 /** Published blocks in packed instance order, including each logical selection. */
 export class ColumnarMarkData {
-    /** @param {readonly Block[]} blocks Nonempty blocks in draw order. @param {number} length @param {import("../../view/unitView.js").default} view */
-    constructor(blocks, length, view) {
+    /**
+     * @param {readonly Block[]} blocks Nonempty blocks in draw order.
+     * @param {number} length
+     * @param {import("../../view/unitView.js").default} view
+     * @param {symbol} [publication] Identity of the ordered inputs, independent of x indexing.
+     */
+    constructor(blocks, length, view, publication = Symbol()) {
+        this.publication = publication;
         this.blocks = blocks;
         this.length = length;
         this.view = view;
@@ -164,10 +170,13 @@ export function getPackedMarkData(mark, placementSource) {
     const xScaleResolution = getMarkXIndexScaleResolution(mark);
     const xIndexDomain = xScaleResolution?.zoomExtent;
     const cached = PACKED_DATA_CACHE.get(mark);
-    if (
+    // Range-index changes alone leave the ordered column inputs intact.
+    const samePublication =
         cached?.readout === readout &&
         cached.revision === readout.dataRevision &&
-        cached.topology === topology &&
+        cached.topology === topology;
+    if (
+        samePublication &&
         cached.xEncoder === xEncoder &&
         cached.x2Encoder === x2Encoder &&
         cached.xScaleResolution === xScaleResolution &&
@@ -232,7 +241,8 @@ export function getPackedMarkData(mark, placementSource) {
     const data = new ColumnarMarkData(
         orderedBlocks,
         firstInstance,
-        mark.unitView
+        mark.unitView,
+        samePublication ? cached.data.publication : undefined
     );
 
     const packed = {

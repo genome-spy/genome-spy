@@ -8,6 +8,7 @@ import {
     getWebGpuCategorySelectionBinding,
     getWebGpuChannelResolution,
     isWebGpuScaleDependentValue,
+    prepareMarkSeries,
 } from "./webGpuMarkAdapter.js";
 
 import CanvasSizeHelper from "../canvasSizeHelper.js";
@@ -346,19 +347,14 @@ export default class WebGpuSurface {
 
     /**
      * @param {import("../../marks/mark.js").default} mark
-     * @param {import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>} definition
-     * @param {any} config
-     * @param {Record<string, {value: any, dynamic?: boolean}>} [properties]
+     * @param {import("./webGpuMarkAdapter.js").MarkTranslation} translation
      * @param {symbol} [layout] Frame-plan identity used to select compatible ranges.
      * @returns {number} Number of retained resource writes.
      */
-    updateMark(
-        mark,
-        definition,
-        config,
-        properties = EMPTY_PROPERTIES,
-        layout = DEFAULT_LAYOUT
-    ) {
+    updateMark(mark, translation, layout = DEFAULT_LAYOUT) {
+        const { definition, properties = EMPTY_PROPERTIES } = translation;
+        const direct = "prepared" in translation ? translation : undefined;
+        const config = /** @type {any} */ (translation.config);
         if (!this.#renderer) {
             throw new Error("The WebGPU surface has not been initialized.");
         }
@@ -366,7 +362,13 @@ export default class WebGpuSurface {
         this.#registerMarkOwner(mark);
         let retained = this.#marks.get(mark);
         const configChanged = retained?.config !== config;
-        const series = configChanged ? collectSeries(config) : retained.series;
+        const previous =
+            retained && "prepared" in retained ? retained : undefined;
+        const series = direct
+            ? undefined
+            : configChanged
+              ? collectSeries(config)
+              : retained.series;
         const sharedMappings = configChanged
             ? this.#resolveSharedScales(mark, config, layout)
             : retained.sharedMappings;
@@ -377,11 +379,13 @@ export default class WebGpuSurface {
             retained?.definition === definition && !configChanged
                 ? retained.programKey
                 : definition.getProgramKey?.(config);
-        if (
+        const recreate =
             !retained ||
+            !!direct !== !!previous ||
             retained.definition !== definition ||
             !Object.is(retained.programKey, programKey) ||
-            (configChanged &&
+            (!direct &&
+                configChanged &&
                 narrowSeriesFormatChanged(retained.series, series)) ||
             (configChanged &&
                 positionalChannels.some(
@@ -398,13 +402,49 @@ export default class WebGpuSurface {
                 )) ||
             !!retained.config.placementIndex !== !!config.placementIndex ||
             retained.config.placementIndex?.source !==
-                config.placementIndex?.source
+                config.placementIndex?.source;
+
+        // Only compare small input descriptions on a translation miss. A
+        // new handle always needs storage, even with the same publication.
+        const needsPacket =
+            direct &&
+            (recreate ||
+                (configChanged &&
+                    !deepEqual(previous.prepared, direct.prepared.key)));
+        const bound = needsPacket
+            ? bindSharedScales(direct.config, sharedMappings)
+            : undefined;
+        const result = needsPacket
+            ? prepareMarkSeries(
+                  mark,
+                  direct.prepared,
+                  this.#renderer.seriesLayout(direct.definition, bound)
+              )
+            : undefined;
+
+        if (
+            recreate ||
+            (result && !previous.handle.series.canReplace(result.packet))
         ) {
-            const handle = this.#renderer.createMark(
-                definition,
-                bindSharedScales(config, sharedMappings),
-                { label: getGpuMarkLabel(mark) }
-            );
+            const label = getGpuMarkLabel(mark);
+            const storage = direct
+                ? {
+                      prepared: direct.prepared.key,
+                      handle: this.#renderer.createMark(
+                          direct.definition,
+                          bound,
+                          { label, series: result.packet }
+                      ),
+                  }
+                : {
+                      series,
+                      handle: this.#renderer.createMark(
+                          definition,
+                          bindSharedScales(config, sharedMappings),
+                          { label }
+                      ),
+                  };
+            result?.accept();
             if (retained) {
                 this.#renderer.destroyMark(retained.handle.markId);
             }
@@ -415,12 +455,15 @@ export default class WebGpuSurface {
             retained = {
                 definition,
                 programKey,
-                handle,
+                ...storage,
                 config,
                 sharedMappings,
                 properties,
-                bindings: compileResourceBindings(handle, config, properties),
-                series,
+                bindings: compileResourceBindings(
+                    storage.handle,
+                    config,
+                    properties
+                ),
                 count: config.count,
                 selections: new Map(),
                 resourceExpressionsRevision: undefined,
@@ -437,7 +480,12 @@ export default class WebGpuSurface {
                 resourceExpressionsRevision !== undefined &&
                 retained.resourceExpressionsRevision ===
                     resourceExpressionsRevision;
-            if (configChanged) {
+            if (configChanged && "prepared" in retained && result) {
+                retained.handle.series.replace(result.packet);
+                result.accept();
+                retained.prepared = direct.prepared.key;
+                writes++;
+            } else if (configChanged && !("prepared" in retained)) {
                 const seriesChanged = config.data
                     ? config.data !== retained.config.data ||
                       config.placementIndex?.data !==
@@ -698,8 +746,10 @@ function equalFloat32Arrays(first, second) {
 }
 
 /**
- * @param {import("@genome-spy/webgpu-renderer").MarkConfig | RasterConfig} config
+ * @template {import("@genome-spy/webgpu-renderer").MarkConfig | RasterConfig | import("./webGpuMarkAdapter.js").DirectConfig} T
+ * @param {T} config
  * @param {SharedMappings} sharedMappings
+ * @returns {T}
  */
 function bindSharedScales(config, sharedMappings) {
     if (!sharedMappings.size) return config;
@@ -1139,15 +1189,17 @@ function getLogicalChannelSeries(channel) {
 /** @typedef {Map<import("../../spec/channel.js").PositionalChannel, SharedMapping>} SharedMappings */
 
 /**
- * @typedef {object} RetainedMark
+ * @typedef {RetainedResources & (
+ *   {prepared: import("./webGpuMarkAdapter.js").PreparedInputs["key"], handle:import("@genome-spy/webgpu-renderer").PreparedMark<string,Record<never,never>>, series?: undefined} |
+ *   {handle:import("@genome-spy/webgpu-renderer").MarkHandle<any, Record<string, any>>, series:Record<string, import("@genome-spy/webgpu-renderer").SeriesData>}
+ * )} RetainedMark
+ * @typedef {object} RetainedResources
  * @prop {import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>} definition
  * @prop {unknown} programKey
- * @prop {import("@genome-spy/webgpu-renderer").MarkHandle<any, Record<string, any>>} handle
  * @prop {any} config
  * @prop {SharedMappings} sharedMappings
  * @prop {Record<string, {value: any, dynamic?: boolean}>} properties
  * @prop {ResourceBindings} bindings
- * @prop {Record<string, import("@genome-spy/webgpu-renderer").SeriesData>} series
  * @prop {number} count
  * @prop {Map<string, number | import("../../types/selectionTypes.js").IntervalSelection | IntegerSetSnapshot>} selections
  * @prop {number | undefined} resourceExpressionsRevision

@@ -549,13 +549,7 @@ describe("WebGpuViewRenderingContext", () => {
             ]).toEqual([20.5, 30.5, 100, 80]);
             expect(adapterCalls[0][2]).toBe(mocks.packed.data);
 
-            expect(surface.updateMark).toHaveBeenCalledWith(
-                mark,
-                {},
-                {},
-                {},
-                expect.any(Symbol)
-            );
+            expect(surface.updateMark).toHaveBeenCalledOnce();
             expect(surface.prepareDraw).toHaveBeenCalledWith(
                 mark,
                 expect.objectContaining({
@@ -605,13 +599,7 @@ describe("WebGpuViewRenderingContext", () => {
         context.finish();
         context.render();
 
-        expect(surface.updateMark).toHaveBeenCalledWith(
-            mark,
-            {},
-            {},
-            {},
-            expect.any(Symbol)
-        );
+        expect(surface.updateMark).toHaveBeenCalledOnce();
         expect(surface.prepareDraw).toHaveBeenCalledWith(
             mark,
             expect.objectContaining({

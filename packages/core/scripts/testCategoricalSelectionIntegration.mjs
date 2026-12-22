@@ -455,6 +455,14 @@ await testRenderers(variants, async (page, renderer, variant) => {
         await new Promise((resolve) =>
             requestAnimationFrame(() => requestAnimationFrame(resolve))
         );
+        // The title and legends can still move the plot during initial layout.
+        // Wait for the same stable click coordinates as the legend probe.
+        await document.fonts.ready;
+        await Promise.all(
+            host
+                .getAnimations({ subtree: true })
+                .map((animation) => animation.finished)
+        );
         const focus = api.params.getSelection("focus");
         focus.setValue([["resting"]]);
         const snapshot = async () => {

@@ -1531,7 +1531,9 @@ describe("WebGPU mark adapter", () => {
             undefined,
             true
         );
-        const { fields, indexers } = translated.prepared;
+        if (!("prepared" in translated))
+            throw new Error("Expected prepared fields");
+        const { fields, indexers } = translated.prepared.key;
         expect(first).not.toHaveBeenCalled();
         const blocks = [
             { ...data.blocks[0], selection: Uint32Array.of(1, 0, 1) },
@@ -1555,7 +1557,7 @@ describe("WebGPU mark adapter", () => {
         onTestFinished(() => pack.mockRestore());
         const local = prepareWebGpuSeries(
             { layout: request.layout, blocks, fields },
-            translated.prepared
+            { bindings: translated.prepared.bindings, indexers }
         );
         const cloned = prepareWebGpuSeries(request);
         expect(cloned.widths).toEqual(local.widths);
@@ -1611,7 +1613,7 @@ describe("WebGPU mark adapter", () => {
                 undefined,
                 true
             );
-            expect(translation.prepared).toBeUndefined();
+            expect("prepared" in translation).toBe(false);
             expect(translation.config).toMatchObject({
                 channels: { x: { data: Uint32Array.of(3) } },
             });
