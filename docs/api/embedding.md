@@ -60,6 +60,21 @@ Import `svg.js` when using SVG export. You can omit
 any renderer capability the host application does not use; Core reports the
 required import if an unavailable capability is requested.
 
+### Standalone helpers
+
+Code that prepares a specification or selection before loading the visualization
+can import these helpers without loading the embedding runtime.
+
+```js
+import { loadSpec, getSpecErrorLocation } from "@genome-spy/core/spec";
+import { intervalSelection } from "@genome-spy/core/selection";
+```
+
+`loadSpec(url)` loads JSON and infers the base URL for relative data paths when
+the specification omits it. See [editor integration](./editor-integration.md)
+for locating errors and [runtime state](./runtime-state.md) for setting
+selections.
+
 ## API object
 
 The `embed` function returns a promise that resolves into an object that

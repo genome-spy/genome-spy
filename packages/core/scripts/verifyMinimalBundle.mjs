@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { build } from "vite";
 import glsl from "rollup-plugin-glsl";
@@ -290,6 +291,23 @@ try {
             `Production bundle should not include ${webGpuRenderingDirectory}, but it does.`
         );
     }
+    for (const helper of ["spec", "selection"]) {
+        const entry = import.meta.resolve("@genome-spy/core/" + helper);
+        const output = await buildEntry(
+            fileURLToPath(entry),
+            "genomeSpy_" + helper,
+            path.join(tempDir, helper)
+        );
+        const runtime = readAllOutputSources(output).find((source) =>
+            /src\/(?:view\/|rendering\/|genomeSpy|embed|data\/)/.test(source)
+        );
+        if (runtime) {
+            throw new Error(
+                `Standalone ${helper} helpers pulled in runtime code from ${runtime}.`
+            );
+        }
+    }
+
     const coordinateOutput = await buildEntry(
         "coordinates.js",
         "genomeSpyCoordinates",

@@ -12,14 +12,12 @@ import { html } from "lit";
 import GenomeSpy from "./genomeSpyBase.js";
 import icon from "./img/bowtie.svg";
 import favIcon from "./img/genomespy-favicon.svg";
-import { createEmbed, loadSpec } from "./embedFactory.js";
+import { createEmbed } from "./embedFactory.js";
 import "./data/sources/lazy/registerCoreLazySources.js";
 
 export { GenomeSpy, html, icon, favIcon };
 
-export const embed = createEmbed(GenomeSpy);
+export const embed = /* @__PURE__ */ createEmbed(GenomeSpy);
 
-export { loadSpec };
+export { loadSpec, getSpecErrorLocation } from "./spec.js";
 export { intervalSelection } from "./selection/index.js";
-
-export { getSpecErrorLocation } from "./utils/specError.js";

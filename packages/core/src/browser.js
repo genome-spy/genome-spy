@@ -19,7 +19,7 @@ export class GenomeSpy extends Core {
         });
     }
 }
-export const embed = createEmbed(GenomeSpy);
+export const embed = /* @__PURE__ */ createEmbed(GenomeSpy);
 
 /** Create a dedicated table worker alongside this ES browser bundle.
  * @returns {Worker}
