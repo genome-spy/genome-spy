@@ -1,4 +1,4 @@
-import SampleView from "../sampleView/sampleView.js";
+import { isSampleSpec } from "../sampleView/specGuards.js";
 import { contextMenu } from "../utils/ui/contextMenu.js";
 import {
     MULTIPLE_POINT_SELECTION_PARAMS_REASON,
@@ -81,5 +81,5 @@ function isInsideSampleView(view) {
 
     return view
         .getLayoutAncestors()
-        .some((ancestor) => ancestor instanceof SampleView);
+        .some((ancestor) => isSampleSpec(ancestor.spec));
 }
