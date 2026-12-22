@@ -148,6 +148,9 @@ input[type="url"] {
     padding-top: 12px;
     font-size: 14px;
 }
+.actions {
+    grid-column: -2;
+}
 .track strong {
     overflow-wrap: anywhere;
 }

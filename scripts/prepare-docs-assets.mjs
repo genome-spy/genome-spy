@@ -11,7 +11,7 @@ import {
 import { constants } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { stageSignalExample } from "./prepare-track-docs.mjs";
+import { stageTrackExample } from "./prepare-track-docs.mjs";
 import {
     parseStableVersion,
     preparePublishedExample,
@@ -160,8 +160,11 @@ async function stageExampleAssets(sourceDir, targetDir, versions) {
         );
 
         await mkdir(path.dirname(targetPath), { recursive: true });
-        if (relativePath === path.join("docs", "tracks", "signal.js")) {
-            await stageSignalExample(
+        if (
+            path.dirname(relativePath) === path.join("docs", "tracks") &&
+            path.extname(relativePath) === ".js"
+        ) {
+            await stageTrackExample(
                 sourcePath,
                 targetPath,
                 docsGeneratedSnippetsDir,

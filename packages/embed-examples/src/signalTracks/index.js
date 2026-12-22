@@ -1,11 +1,14 @@
 import { embed } from "@genome-spy/core";
-import { signal } from "@genome-spy/tracks";
+import { genes, signal } from "@genome-spy/tracks";
 import { html, render } from "lit";
+import { gencode } from "../../../../examples/docs/tracks/genes.js";
 import example, { signals } from "../../../../examples/docs/tracks/signal.js";
 
 /**
  * @typedef {{url:string, title:string, color:string, negativeColor?:string,
- * height:number, domain?:[number,number], visible:boolean}} Settings
+ * height:number, domain?:[number,number], visible:boolean}} SignalSettings
+ * @typedef {typeof gencode & {layout:"pack"|"squish", visible:boolean}} GeneSettings
+ * @typedef {SignalSettings | GeneSettings} Settings
  * @typedef {{settings:Settings, scope:string,
  * handle:import("@genome-spy/core/types/embedApi.js").ViewHandle}} Track
  */
@@ -22,7 +25,7 @@ document.getElementById("theme").onchange = (event) => {
         : "light";
 };
 
-// Keep the coordinate system alive even when the last signal is removed.
+// Keep the coordinate system alive even when the last track is removed.
 const api = await embed(document.getElementById("chart"), {
     ...example,
     name: "tracks",
@@ -35,12 +38,14 @@ const tracks = [];
 let nextId = 0;
 
 /** @param {typeof signals[number]} preset
- * @returns {Settings} */
+ * @returns {SignalSettings} */
 function defaults(preset) {
     return { visible: true, color: "#287da1", height: 76, ...preset };
 }
 
-let saved = signals.map(defaults);
+/** @type {GeneSettings} */
+const transcripts = { ...gencode, layout: "pack", visible: true };
+let saved = [transcripts, ...signals.map(defaults)];
 
 /**
  * Bind editable values to local parameters. Each insertion has its own scope,
@@ -52,31 +57,37 @@ let saved = signals.map(defaults);
 async function insert(
     settings,
     index = tracks.length,
-    scope = "signal" + ++nextId
+    scope = "track" + ++nextId
 ) {
-    const { color, negativeColor, height, visible } = settings;
-    const view = signal({
-        ...settings,
-        color: { expr: "barColor" },
-        negativeColor: negativeColor && { expr: "belowColor" },
-        height: { expr: "plotHeight" },
-    });
+    const view =
+        "layout" in settings ? genes(settings) : editableSignal(settings);
     const handle = await api.views.insert(
         stack,
-        {
-            ...view,
-            visible,
-            params: [
-                { name: "barColor", value: color },
-                { name: "plotHeight", value: height },
-                ...(negativeColor
-                    ? [{ name: "belowColor", value: negativeColor }]
-                    : []),
-            ],
-        },
+        { ...view, visible: settings.visible },
         { scope, index }
     );
     tracks.splice(index, 0, { handle, settings, scope });
+}
+
+/** @param {SignalSettings} settings
+ * @returns {import("@genome-spy/core/spec/view.js").UnitSpec} */
+function editableSignal(settings) {
+    const { color, negativeColor, height } = settings;
+    return {
+        ...signal({
+            ...settings,
+            color: { expr: "barColor" },
+            negativeColor: negativeColor && { expr: "belowColor" },
+            height: { expr: "plotHeight" },
+        }),
+        params: [
+            { name: "barColor", value: color },
+            { name: "plotHeight", value: height },
+            ...(negativeColor
+                ? [{ name: "belowColor", value: negativeColor }]
+                : []),
+        ],
+    };
 }
 
 /** @param {number} index */
@@ -99,15 +110,14 @@ async function toggle({ handle, settings }) {
 }
 
 /**
- * The scale definition is structural. Replace this child at the same
- * position while retaining the other tracks and the current locus.
+ * A signal domain or transcript layout changes the spec structure.
+ * Replace the child in place, keeping the other tracks and locus.
  * @param {number} index
- * @param {[number, number]} [domain]
+ * @param {Settings} updated
  */
-async function setDomain(index, domain) {
-    const { scope, settings } = tracks[index];
-    const updated = { ...settings, domain };
-    signal(updated); // Validate limits before removing a working track.
+async function replace(index, updated) {
+    const { scope } = tracks[index];
+    if (!("layout" in updated)) signal(updated); // Validate before removal.
     await api.views.transaction(async () => {
         await remove(index);
         await insert(updated, index, scope);
@@ -141,10 +151,11 @@ function input(event) {
 }
 
 /**
- * @param {Track} track
+ * @param {SignalSettings} settings
+ * @param {Track["handle"]} handle
  * @param {"color" | "negativeColor"} key
  */
-function colorInput({ settings, handle }, key) {
+function colorInput(settings, handle, key) {
     const negative = key === "negativeColor";
     /** @param {Event} event */
     function change(event) {
@@ -159,9 +170,8 @@ function colorInput({ settings, handle }, key) {
     </label>`;
 }
 
-/** @param {Track} track @param {number} index */
-function row(track, index) {
-    const { settings: s, handle } = track;
+/** @param {SignalSettings} s @param {Track["handle"]} handle @param {number} index */
+function signalControls(s, handle, index) {
     /** @type {[number, number]} */
     const limits = s.domain ?? (s.negativeColor ? [-5, 5] : [0, 100]);
 
@@ -170,7 +180,10 @@ function row(track, index) {
         const mode = /** @type {HTMLSelectElement} */ (event.currentTarget)
             .value;
         return edit(() =>
-            setDomain(index, mode === "auto" ? undefined : limits)
+            replace(index, {
+                ...s,
+                domain: mode === "auto" ? undefined : limits,
+            })
         );
     }
 
@@ -181,17 +194,13 @@ function row(track, index) {
         input(event).value = limits[i].toString();
         const domain = structuredClone(limits);
         domain[i] = next;
-        return edit(() => setDomain(index, domain));
+        return edit(() => replace(index, { ...s, domain }));
     }
 
-    return html`<div class="track">
-        <button @click=${() => edit(() => toggle(track))}>
-            ${s.visible ? "Hide" : "Show"}
-        </button>
-        <strong class=${s.visible ? "" : "muted"}>${s.title}</strong>
+    return html`
         <div class="colors">
-            ${colorInput(track, "color")}
-            ${s.negativeColor ? colorInput(track, "negativeColor") : null}
+            ${colorInput(s, handle, "color")}
+            ${s.negativeColor ? colorInput(s, handle, "negativeColor") : null}
         </div>
         <label
             >Height<input
@@ -224,6 +233,43 @@ function row(track, index) {
                     /></label>`
             )}
         </div>
+    `;
+}
+
+/** @param {GeneSettings} settings @param {number} index */
+function geneControls(settings, index) {
+    /** @param {Event} event */
+    function changeLayout(event) {
+        const select = /** @type {HTMLSelectElement} */ (event.currentTarget);
+        const layout = select.value === "pack" ? "pack" : "squish";
+        return edit(() => replace(index, { ...settings, layout }));
+    }
+    return html`<div class="colors">
+        <label
+            >Layout<select @change=${changeLayout}>
+                <option value="pack" .selected=${settings.layout === "pack"}>
+                    Pack
+                </option>
+                <option
+                    value="squish"
+                    .selected=${settings.layout === "squish"}
+                >
+                    Squish
+                </option>
+            </select></label
+        >
+    </div>`;
+}
+
+/** @param {Track} track @param {number} index */
+function row(track, index) {
+    const { settings: s, handle } = track;
+    return html`<div class="track">
+        <button @click=${() => edit(() => toggle(track))}>
+            ${s.visible ? "Hide" : "Show"}
+        </button>
+        <strong class=${s.visible ? "" : "muted"}>${s.title}</strong>
+        ${"layout" in s ? geneControls(s, index) : signalControls(s, handle, index)}
         <div class="actions">
             <button
                 aria-label="Move up"
@@ -277,6 +323,9 @@ function update() {
             </div>
             ${tracks.map(row)}
             <div class="add">
+                <button @click=${() => edit(() => insert({ ...transcripts }))}>
+                    + ${gencode.title}
+                </button>
                 ${signals.map((preset) => html`<button @click=${() => edit(() => insert(defaults(preset)))}>+ ${preset.title}</button>`)}
                 <details>
                     <summary>Custom BigWig</summary>
@@ -312,7 +361,7 @@ function showSpec() {
             x: { ...example.scales.x, domain: genome.getComplexDomain() },
         },
         vconcat: tracks.map(({ settings }) => ({
-            ...signal(settings),
+            ...("layout" in settings ? genes(settings) : signal(settings)),
             ...(!settings.visible && { visible: false }),
         })),
     };

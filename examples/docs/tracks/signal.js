@@ -31,8 +31,8 @@ const example = {
             name: "genome",
             type: "locus",
             domain: [
-                { chrom: "chr11", pos: 5220000 },
-                { chrom: "chr11", pos: 5235000 },
+                { chrom: "chr11", pos: 5222000 },
+                { chrom: "chr11", pos: 5237000 },
             ],
         },
     },
