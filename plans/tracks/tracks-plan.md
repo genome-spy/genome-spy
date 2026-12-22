@@ -50,6 +50,13 @@ const handle = await api.views.insert(tracks, gc, { scope: "gc-content" });
   of expanding a shorthand into ordinary layers from
   [Vega-Lite composite marks](https://github.com/vega/vega-lite/tree/v6.4.3/src/compositemark).
   Share calculations when useful and keep the resulting view easy to follow.
+- **Name styles by role across track types.** When a track has a title, emit
+  `title: { text: title, style: "track-title" }`. Leave typography, placement
+  and spacing to GenomeSpy's [themes and configuration](../../docs/grammar/config.md).
+  The built-in style reserves space to the left. Hosts can override
+  `config.style["track-title"]` once to overlay titles on the plots or choose
+  another layout for the whole stack. Reuse the same style name wherever
+  generators share a visual role.
 - **Separate file format from presentation.** A BigBed may describe intervals,
   peaks or transcripts. Offer convenient defaults for common formats and let
   callers select the appropriate interpretation. Take inspiration from
@@ -97,6 +104,28 @@ handles for controls. Hide a track to retain its state. Remove it to let
 [Core dispose the subtree](../../packages/core/docs/architecture/views-and-dataflow.md#dynamic-view-lifecycle).
 Hosts can persist ordered options, instance identities and user choices, then
 rebuild with fresh handles. Keep this policy outside the generators.
+
+## Opening local files
+
+The eventual genome browser should let users browse local files without
+uploading them. Keep the generator input serializable. The host can turn a
+selected `File` into a temporary [object URL](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Schemes/blob)
+and pass it to the same `signal({ url })` function used for remote data.
+Core handles random access as the user navigates.
+
+- The host owns the URL. Keep it alive while any track needs it, including
+  hidden tracks and duplicates. Revoke it after the last use or on teardown.
+- A saved session should identify the files to reconnect. On restore, ask the
+  user to reselect missing files and create fresh URLs. A JSON export with
+  `blob:` URLs alone cannot reopen the files in another session.
+- For BAM, Tabix and indexed FASTA, let the user select the companion index
+  and pass its own `indexUrl`. Appending a filename suffix to an object URL
+  cannot locate another file.
+
+The [local BigWig experiment](signal-track-poc.md#local-bigwig-experiment)
+supports keeping the current API. Defer the file picker and session UI until
+the browser work. Revisit direct file handles if large-file tests reveal a
+limitation of object URLs.
 
 ## The quality bar for each track
 
@@ -240,6 +269,11 @@ example and documented limits. Compare a composed browser view with the
 including a custom authored view alongside the generated tracks. Verify
 alignment, hover targets and zoom transitions in a browser and inspect
 representative SVG output for marks shared across renderers.
+
+Before adding BAM or Tabix tracks, verify local range reads on a large file
+and check explicit data and index URLs under a nonempty `baseUrl`. Cover
+the URL resolution issue from the BigWig experiment in Core and test that
+relative remote paths still resolve correctly.
 
 Tentative first commit `feat(tracks): add reference sequence and cytoband views`
 

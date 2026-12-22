@@ -17,7 +17,7 @@ const copy = document.getElementById("copy");
 const locus = document.querySelector("output");
 const empty = document.getElementById("empty");
 document.getElementById("theme").onchange = (event) => {
-    document.documentElement.style.colorScheme = input(event).checked
+    document.documentElement.dataset.appearance = input(event).checked
         ? "dark"
         : "light";
 };

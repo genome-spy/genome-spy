@@ -3,7 +3,7 @@
 /**
  * @typedef {object} SignalOptions
  * @property {string} url BigWig file for the host assembly.
- * @property {string} [title] Label above the plot.
+ * @property {string} [title] Track label styled by `config.style["track-title"]`.
  * @property {number | ExprRef} [height=76] Plot height in pixels (default 76).
  * @property {string | ExprRef} [color="#287da1"] Bar color (default `#287da1`).
  * @property {string | ExprRef} [negativeColor] Color for scores below zero. Defaults to the bar color.
@@ -45,9 +45,7 @@ export function signal({
     return {
         description:
             "Bars extend from zero to the BigWig score. At broad zoom levels the score can be a mean over bases with data.",
-        ...(title && {
-            title: { text: title, anchor: "start", fontSize: 12, offset: 6 },
-        }),
+        ...(title && { title: { text: title, style: "track-title" } }),
         height,
         data: { lazy: { type: "bigwig", url } },
         mark: { type: "rect", clip: true },
