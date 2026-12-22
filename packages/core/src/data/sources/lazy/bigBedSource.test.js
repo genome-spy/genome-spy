@@ -253,6 +253,45 @@ describe("BigBedSource", () => {
         expect(openedUrls).toEqual(["https://example.org/spec/features.bb"]);
     });
 
+    it.each([true, false])(
+        "preserves BED item colors declared as integers (acceptColumns=%s)",
+        async (acceptColumns) => {
+            // The ENCODE cCRE schema declares reserved as uint even for RGB triples.
+            const url = "https://example.org/items.bb";
+            autoSqlByUrl.set(
+                url,
+                `table items
+                "Colored intervals"
+                (
+                    string chrom; "Chromosome"
+                    uint chromStart; "Start"
+                    uint chromEnd; "End"
+                    string name; "Name"
+                    uint score; "Score"
+                    char[1] strand; "Strand"
+                    uint thickStart; "Thick start"
+                    uint thickEnd; "Thick end"
+                    uint reserved; "RGB color"
+                    string label; "Label"
+                )`
+            );
+            featuresByUrl.set(url, [
+                { start: 1, end: 4, rest: "a\t10\t+\t1\t4\t255,0,0\tprom" },
+                { start: 7, end: 9, rest: "b\t20\t-\t7\t9\t0\tother" },
+            ]);
+            const source = new BigBedSource(
+                { type: "bigbed", url },
+                /** @type {any} */ (createViewStub())
+            );
+            const readout = readoutForSource(source, { acceptColumns });
+            await source.requestWindow([0, 100]);
+            expect(Array.from(readout.getData())).toMatchObject([
+                { reserved: "255,0,0", label: "prom" },
+                { reserved: 0, label: "other" },
+            ]);
+        }
+    );
+
     it("publishes native windows with the same records, descriptor, and coverage as the row path", async () => {
         const url = "https://example.org/spec/features/A.bb";
         autoSqlByUrl.set(
