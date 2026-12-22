@@ -1,12 +1,20 @@
 import { intervals, signal } from "@genome-spy/tracks";
 
-// Use ENCODE's short class labels and the original BED item colors.
+// Fix the class order and colors so the legend stays the same as you pan.
 /** @type {import("@genome-spy/tracks").IntervalsOptions} */
 export const ccres = {
     title: "ENCODE cCREs",
     url: "https://data.genomespy.app/sample-data/encodeCcreCombined.hg38.bb",
-    label: "encodeLabel",
-    color: { expr: "bedColor(datum.reserved)", scale: null },
+    layout: "dense",
+    color: {
+        field: "encodeLabel",
+        title: "cCRE class",
+        type: "nominal",
+        scale: {
+            domain: ["PLS", "pELS", "dELS", "DNase-H3K4me3", "CTCF-only"],
+            range: ["#ff0000", "#ffa700", "#ffcd00", "#ffaaaa", "#00b0f0"],
+        },
+    },
     tooltip: [
         { field: "name", title: "Accession" },
         { field: "ccre", title: "Class" },

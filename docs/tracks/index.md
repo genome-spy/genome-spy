@@ -55,10 +55,17 @@ title use `arrow-transcript`, `zoom-hint` and `track-title`.
 ## Inspect regulatory elements
 
 The only columns `intervals({ url })` needs are `chrom`, `chromStart` and
-`chromEnd`. Each record draws one block. Overlapping blocks occupy separate
-lanes. Set `label` to reserve space for a field beside each block, or use
-`layout: "squish"` for shorter lanes without labels. If the file includes
-strand information, set `strand: true` to draw arrows.
+`chromEnd`. Each record draws one block. Set `strand: true` to draw arrows
+when the file includes strand information.
+
+Choose a layout based on how much the intervals overlap.
+
+- `pack` (default) places overlapping intervals in separate lanes. Set
+  `label` to reserve space beside each block for a field such as `name`.
+- `squish` keeps overlaps separate in shorter lanes and hides the labels.
+- `dense` draws a single row without labels. It works well for mostly
+  disjoint intervals such as regulatory elements or chromatin states.
+  Later blocks can cover earlier ones where intervals overlap.
 
 The example below compares ENCODE candidate cis-regulatory elements (cCREs)
 with the H3K27ac signal in blood. Look for red promoter-like signatures
@@ -70,9 +77,16 @@ SNIPPET tracks/intervals.js
 GENERATED_EXAMPLE examples/docs/tracks/intervals.json height=auto spechidden
 
 GenomeSpy mirrors the [ENCODE BigBed file from UCSC](https://hgdownload.soe.ucsc.edu/gbdb/hg38/encode3/ccre/encodeCcreCombined.bb).
-Its ninth column, `reserved`, contains RGB triples. The expression
-`bedColor(datum.reserved)` converts them to colors. Setting `scale: null`
-uses those colors directly.
+The nominal color scale maps `encodeLabel` to the five ENCODE colors.
+An explicit domain keeps the [legend](../grammar/legend.md#track-like-legends)
+stable even when only some classes appear in the visible region.
+
+The color channel’s title identifies the legend when you
+[collect legends](../grammar/legend.md#collected-legends) below several tracks.
+To hide track legend titles, set `config.legendTrack.title` to `null`.
+
+To use the file's RGB triples directly without a legend, set
+`color: { expr: "bedColor(datum.reserved)", scale: null }`.
 
 You can also pass a CSS color or map a field to color. For example, to
 shade elements by their score on the BED scale from 0 to 1000, replace
@@ -83,9 +97,9 @@ intervals({
     ...ccres,
     color: {
         field: "score",
+        title: "BED score",
         type: "quantitative",
         scale: { domain: [0, 1000], range: ["#deebf7", "#08519c"] },
-        legend: null,
     },
 });
 ```
@@ -133,9 +147,9 @@ can use the same parameter names.
 
 ## Try the editor
 
-[Open the track editor](/docs/api/embed-examples/signalTracks/) to switch
-between pack and squish, add a second copy, reorder tracks and inspect the
-resulting specification.
+[Open the track editor](/docs/api/embed-examples/signalTracks/) to compare
+dense, pack and squish layouts for the ENCODE track. Add a second copy,
+reorder tracks and inspect the resulting specification.
 
 The package is private to the repository while its API evolves. To experiment
 locally, run the following from the GenomeSpy checkout with dependencies installed.

@@ -1,7 +1,7 @@
 /** @import { LayerSpec, MultiscaleSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
 /** @import { FormulaParams } from "@genome-spy/core/spec/transform.js" */
 
-import { packedBigBed } from "./packedBigBed.js";
+import { packedBigBed } from "./bigBed.js";
 
 /**
  * @typedef {object} GenesOptions

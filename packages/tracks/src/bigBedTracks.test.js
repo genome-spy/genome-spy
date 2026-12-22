@@ -187,6 +187,57 @@ test("BED3 needs only coordinates to separate overlaps and reuse lanes", async (
     expect(+rects[2].getAttribute("width")).toBeCloseTo(5, 0);
 });
 
+test("dense intervals share one row and keep the full legend", async () => {
+    const track = intervals({
+        url: "regions.bb",
+        layout: "dense",
+        label: "name",
+        color: {
+            field: "category",
+            title: "Element class",
+            type: "nominal",
+            scale: {
+                domain: ["Promoter", "Enhancer", "Insulator"],
+                range: ["#ff0000", "#ffaa00", "#0000ff"],
+            },
+        },
+    });
+    // Equal starts keep file order. Sorting by end for pileup would hide B.
+    const svg = await renderTrack(track, [
+        {
+            chrom: "chr1",
+            chromStart: 20,
+            chromEnd: 40,
+            name: "A",
+            category: "Enhancer",
+        },
+        {
+            chrom: "chr1",
+            chromStart: 20,
+            chromEnd: 30,
+            name: "B",
+            category: "Promoter",
+        },
+    ]);
+    const rects = Array.from(
+        svg.querySelectorAll('[data-name="intervals"] rect')
+    );
+    expect(rects.map((rect) => rect.getAttribute("fill"))).toEqual([
+        "#ffaa00",
+        "#ff0000",
+    ]);
+    expect(laneCenter(rects[0])).toBe(laneCenter(rects[1]));
+    expect(svg.querySelector('[data-name="intervals"] text')).toBeNull();
+    expect(svg.textContent).toContain("Element class");
+    // The legend includes categories absent from this window.
+    const labels = svg.querySelectorAll('[data-name="legendBody"] text');
+    expect(Array.from(labels, (label) => label.textContent)).toEqual([
+        "Promoter",
+        "Enhancer",
+        "Insulator",
+    ]);
+});
+
 test("BED item colors apply to intervals independently of their labels", async () => {
     const track = intervals({
         url: "regions.bb",
