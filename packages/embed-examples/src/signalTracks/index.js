@@ -8,8 +8,8 @@ import example, { signals } from "../../../../examples/docs/tracks/signal.js";
 /**
  * @typedef {{kind:"signal", url:string, title:string, color:string, negativeColor?:string,
  * height:number, domain?:[number,number], visible:boolean}} SignalSettings
- * @typedef {(({kind:"genes"} & typeof gencode) | ({kind:"intervals"} & typeof ccres))
- * & {layout:"pack"|"squish", visible:boolean}} AnnotationSettings
+ * @typedef {(({kind:"genes", layout:"pack"|"squish"} & typeof gencode)
+ * | ({kind:"intervals"} & typeof ccres)) & {visible:boolean}} AnnotationSettings
  * @typedef {SignalSettings | AnnotationSettings} Settings
  * @typedef {{settings:Settings, scope:string,
  * handle:import("@genome-spy/core/types/embedApi.js").ViewHandle}} Track
@@ -54,7 +54,7 @@ function defaults(preset) {
 /** @type {Settings[]} */
 const presets = [
     { ...gencode, kind: "genes", layout: "pack", visible: true },
-    { ...ccres, kind: "intervals", layout: "pack", visible: true },
+    { ...ccres, kind: "intervals", label: "encodeLabel", visible: true },
     ...signals.map(defaults),
 ];
 let saved = presets;
@@ -265,9 +265,18 @@ function signalControls(s, handle, index) {
 function annotationControls(settings, index) {
     /** @param {Event} event */
     function changeLayout(event) {
-        const select = /** @type {HTMLSelectElement} */ (event.currentTarget);
-        const layout = select.value === "pack" ? "pack" : "squish";
-        return edit(() => replace(index, { ...settings, layout }));
+        const { value } = /** @type {HTMLSelectElement} */ (
+            event.currentTarget
+        );
+        const updated = { ...settings };
+        if (value === "pack" || value === "squish") {
+            updated.layout = value;
+        } else if (value === "dense" && updated.kind === "intervals") {
+            updated.layout = value;
+        } else {
+            throw new Error("Unknown annotation layout.");
+        }
+        return edit(() => replace(index, updated));
     }
     return html`<div class="colors">
         <label
@@ -281,6 +290,16 @@ function annotationControls(settings, index) {
                 >
                     Squish
                 </option>
+                ${
+                    settings.kind === "intervals"
+                        ? html`<option
+                              value="dense"
+                              .selected=${settings.layout === "dense"}
+                          >
+                              Dense
+                          </option>`
+                        : null
+                }
             </select></label
         >
     </div>`;

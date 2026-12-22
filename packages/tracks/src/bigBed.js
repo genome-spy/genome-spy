@@ -2,85 +2,32 @@
 /** @import { LinearizeGenomicCoordinateParams, TransformParams } from "@genome-spy/core/spec/transform.js" */
 /** @import { TooltipDef } from "@genome-spy/core/spec/channel.js" */
 
-const labelSize = 11;
-const gap = 5;
-
 /**
- * Pack BigBed records before any per-layer expansion. Both generators
- * provide linearized _start and _end fields and draw on the resulting _lane.
- *
+ * Keep the zoom hint and lazy source on the same window limit. Attach
+ * data only to the detail view so the hint can render without any records.
  * @param {object} options
  * @param {string} options.url
  * @param {string} [options.title]
- * @param {"pack" | "squish"} [options.layout]
- * @param {string} [options.label]
  * @param {number} [options.windowSize]
  * @param {object} content
  * @param {"transcripts" | "intervals"} content.name
  * @param {string} content.description
- * @param {LinearizeGenomicCoordinateParams} content.coordinates
- * @param {string} [content.tieBreaker]
- * @param {TooltipDef} [content.tooltip]
- * @param {LayerSpec["layer"]} content.layer
+ * @param {UnitSpec | LayerSpec} content.detail
+ * @param {Pick<MultiscaleSpec, "height" | "viewportHeight" | "params">} content.size
  * @returns {MultiscaleSpec}
  */
-export function packedBigBed(options, content) {
-    const { url, title, layout = "pack", windowSize = 1000000 } = options;
-    const { name, description, coordinates, tieBreaker, tooltip, layer } =
-        content;
-
+export function bigBedTrack(
+    { url, title, windowSize = 1000000 },
+    { name, description, detail, size }
+) {
     if (typeof url !== "string" || !url.trim()) {
         throw new Error("A BigBed URL is required.");
     }
     if (!Number.isSafeInteger(windowSize) || windowSize < 1) {
         throw new Error("windowSize must be a positive number of whole bases.");
     }
-    if (layout !== "pack" && layout !== "squish") {
-        throw new Error("Expected pack or squish layout.");
-    }
 
-    const packed = layout === "pack";
-    const label = packed ? options.label : undefined;
-    const step = packed ? 18 : 10;
-
-    /** @type {LayerSpec} */
-    const detail = {
-        name,
-        ...(label && {
-            params: [
-                {
-                    name: "bpPerPixel",
-                    expr: "min(spanBp, windowSize) / max(width, 1)",
-                },
-            ],
-        }),
-        data: {
-            lazy: {
-                type: "bigbed",
-                url,
-                windowSize: { expr: "windowSize" },
-            },
-        },
-        transform: pileup(coordinates, label, tieBreaker),
-        encoding: {
-            y: {
-                field: "_lane",
-                type: "index",
-                // Only visible features should contribute to the scroll range.
-                scale: {
-                    domain: { source: "viewport" },
-                    zoom: false,
-                    paddingInner: 0.3,
-                    paddingOuter: 0.15,
-                    reverse: true,
-                },
-                axis: null,
-            },
-            ...(tooltip !== undefined && { tooltip }),
-        },
-        layer: label ? [...layer, labels(label)] : layer,
-    };
-
+    const { params = [], ...dimensions } = size;
     return {
         description,
         ...(title && { title: { text: title, style: "track-title" } }),
@@ -88,15 +35,9 @@ export function packedBigBed(options, content) {
             { name: "windowSize", value: windowSize },
             { name: "spanBp", expr: "abs(span(domain('x')))" },
             { name: "showDetail", expr: "spanBp <= windowSize" },
-            // Collapse the scroll range when the hint replaces the features.
-            // Otherwise the hint can be centered far outside the viewport.
-            {
-                name: "contentHeight",
-                expr: `showDetail ? max(1, span(domain('y'))) * ${step} : 32`,
-            },
+            ...params,
         ],
-        height: { expr: "contentHeight" },
-        viewportHeight: { expr: "min(contentHeight, 180)" },
+        ...dimensions,
         stops: {
             channel: "x",
             // Transitioned stops use a strict comparison. Include the last
@@ -121,9 +62,103 @@ export function packedBigBed(options, content) {
                     },
                 },
             },
-            detail,
+            {
+                name,
+                data: {
+                    lazy: {
+                        type: "bigbed",
+                        url,
+                        windowSize: { expr: "windowSize" },
+                    },
+                },
+                ...detail,
+            },
         ],
     };
+}
+
+const labelSize = 11;
+const gap = 5;
+
+/**
+ * Pack BigBed records before any per-layer expansion. Both generators
+ * provide linearized _start and _end fields and draw on the resulting _lane.
+ *
+ * @param {object} options
+ * @param {string} options.url
+ * @param {string} [options.title]
+ * @param {"pack" | "squish"} [options.layout]
+ * @param {string} [options.label]
+ * @param {number} [options.windowSize]
+ * @param {object} content
+ * @param {"transcripts" | "intervals"} content.name
+ * @param {string} content.description
+ * @param {LinearizeGenomicCoordinateParams} content.coordinates
+ * @param {string} [content.tieBreaker]
+ * @param {TooltipDef} [content.tooltip]
+ * @param {LayerSpec["layer"]} content.layer
+ * @returns {MultiscaleSpec}
+ */
+export function packedBigBed(options, content) {
+    const { layout = "pack" } = options;
+    const { name, description, coordinates, tieBreaker, tooltip, layer } =
+        content;
+
+    if (layout !== "pack" && layout !== "squish") {
+        throw new Error("Expected pack or squish layout.");
+    }
+
+    const packed = layout === "pack";
+    const label = packed ? options.label : undefined;
+    const step = packed ? 18 : 10;
+
+    /** @type {LayerSpec} */
+    const detail = {
+        ...(label && {
+            params: [
+                {
+                    name: "bpPerPixel",
+                    expr: "min(spanBp, windowSize) / max(width, 1)",
+                },
+            ],
+        }),
+        transform: pileup(coordinates, label, tieBreaker),
+        encoding: {
+            y: {
+                field: "_lane",
+                type: "index",
+                // Only visible features should contribute to the scroll range.
+                scale: {
+                    domain: { source: "viewport" },
+                    zoom: false,
+                    paddingInner: 0.3,
+                    paddingOuter: 0.15,
+                    reverse: true,
+                },
+                axis: null,
+            },
+            ...(tooltip !== undefined && { tooltip }),
+        },
+        layer: label ? [...layer, labels(label)] : layer,
+    };
+
+    return bigBedTrack(options, {
+        name,
+        description,
+        detail,
+        size: {
+            params: [
+                // Collapse the scroll range when the hint replaces the features.
+                // Otherwise the hint can be centered far outside the viewport.
+                {
+                    name: "contentHeight",
+                    expr: `showDetail ? max(1, span(domain('y'))) * ${step} : 32`,
+                },
+            ],
+            height: { expr: "contentHeight" },
+            viewportHeight: { expr: "min(contentHeight, 180)" },
+        },
+    });
 }
 
 /**

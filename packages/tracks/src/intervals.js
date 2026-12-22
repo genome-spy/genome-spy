@@ -1,13 +1,13 @@
 /** @import { ColorDef, TooltipDef } from "@genome-spy/core/spec/channel.js" */
 /** @import { MultiscaleSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
 
-import { packedBigBed } from "./packedBigBed.js";
+import { bigBedTrack, packedBigBed } from "./bigBed.js";
 
 /**
  * @typedef {object} IntervalsOptions
  * @property {string} url BigBed file with at least the three BED coordinate columns.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
- * @property {"pack" | "squish"} [layout="pack"] Pack intervals (default) or use shorter lanes without labels.
+ * @property {"pack" | "squish" | "dense"} [layout="pack"] Pack overlapping intervals into lanes, squish into shorter unlabeled lanes, or draw one dense row.
  * @property {string} [label] Field to show beside each interval in pack mode. Omit for unlabeled intervals.
  * @property {boolean} [strand=false] Draw arrows using the BED strand column.
  * @property {string | ColorDef} [color] CSS color or GenomeSpy color encoding for the intervals. Defaults to the theme.
@@ -21,32 +21,50 @@ import { packedBigBed } from "./packedBigBed.js";
  * @param {IntervalsOptions} options
  * @returns {MultiscaleSpec}
  */
-export function intervals({ strand = false, color, tooltip, ...options }) {
-    return packedBigBed(options, {
-        name: "intervals",
-        description: "Overlapping BigBed intervals occupy separate lanes.",
-        coordinates: {
-            type: "linearizeGenomicCoordinate",
-            chrom: "chrom",
-            pos: ["chromStart", "chromEnd"],
-            as: ["_start", "_end"],
-        },
-        tieBreaker: options.label,
-        tooltip,
-        layer: [features(strand, color)],
-    });
+export function intervals(options) {
+    const { layout = "pack", tooltip } = options;
+    const detail = features(options);
+
+    if (layout === "dense") {
+        // Without a y encoding all intervals fill the same row.
+        if (tooltip !== undefined) detail.encoding.tooltip = tooltip;
+        return bigBedTrack(options, {
+            name: "intervals",
+            description: "BigBed intervals in a single row.",
+            detail,
+            size: { height: 16 },
+        });
+    }
+
+    return packedBigBed(
+        { ...options, layout },
+        {
+            name: "intervals",
+            description: "Overlapping BigBed intervals occupy separate lanes.",
+            coordinates: {
+                type: "linearizeGenomicCoordinate",
+                chrom: "chrom",
+                pos: ["chromStart", "chromEnd"],
+                as: ["_start", "_end"],
+            },
+            tieBreaker: options.label,
+            tooltip,
+            layer: [{ name: "features", ...detail }],
+        }
+    );
 }
 
 /**
  * Keep feature colors local so labels retain the theme's text color.
- * @param {boolean} strand
- * @param {string | ColorDef | undefined} color
+ * @param {IntervalsOptions} options
  * @returns {UnitSpec}
  */
-function features(strand, color) {
+function features({ layout, strand, color }) {
+    // Packing needs linearized endpoints for pileup. Dense tracks can use
+    // the BED coordinates directly.
+    const dense = layout === "dense";
     /** @type {UnitSpec} */
     const view = {
-        name: "features",
         mark: strand
             ? { type: "arrow", style: "arrow-block", clip: true }
             : { type: "rect", clip: true, minOpacity: 0.5 },
@@ -54,12 +72,16 @@ function features(strand, color) {
             // BED intervals are half-open. Put arrows at the same base
             // boundaries as rectangles, even at single-base resolution.
             x: {
-                field: "_start",
+                ...(dense
+                    ? { chrom: "chrom", pos: "chromStart" }
+                    : { field: "_start" }),
                 type: "locus",
                 band: 0,
                 axis: { title: null },
             },
-            x2: { field: "_end", band: 0 },
+            x2: dense
+                ? { chrom: "chrom", pos: "chromEnd", band: 0 }
+                : { field: "_end", band: 0 },
         },
     };
     if (color !== undefined) {
