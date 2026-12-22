@@ -368,7 +368,7 @@ describe("WebGpuSurface", () => {
     test("retains old bindings until their marks switch ranges and resumes sharing", async () => {
         const { view } = await createHeadlessEngine({
             resolve: { scale: { x: "shared" } },
-            scales: { x: { type: "linear", domain: [0, 10] } },
+            scales: { x: { type: "linear", domain: [0, 10], zoom: true } },
             data: { values: [{ start: 0, end: 8 }] },
             hconcat: Array.from(
                 { length: 2 },
@@ -395,9 +395,11 @@ describe("WebGpuSurface", () => {
             surface.finalize();
         });
         const original = { update: vi.fn(), destroy: vi.fn() };
+        const rejected = { update: vi.fn(), destroy: vi.fn() };
         const resized = { update: vi.fn(), destroy: vi.fn() };
         mocks.renderer.createSharedScale
             .mockReturnValueOnce(original)
+            .mockReturnValueOnce(rejected)
             .mockReturnValueOnce(resized);
         const units = Array.from(
             view.getDescendants().filter((child) => child instanceof UnitView)
@@ -418,6 +420,21 @@ describe("WebGpuSurface", () => {
         };
 
         expect(render([100, 100])).toBe(original);
+
+        // A failed resize must leave the sibling subscribed to the live scale.
+        // Both x and x2 borrow the same new handle.
+        vi.mocked(prepareSeries).mockImplementationOnce(() => {
+            throw new Error("Cannot prepare series");
+        });
+        expect(() => render([120])).toThrow("Cannot prepare series");
+        await units[1].getScaleResolution("x").zoomTo([1, 8], { duration: 0 });
+        surface.updateSharedScales();
+        expect(original.update).toHaveBeenLastCalledWith(
+            expect.objectContaining({ domain: [1, 8] })
+        );
+        expect(rejected.destroy).toHaveBeenCalledOnce();
+        expect(rejected.update).not.toHaveBeenCalled();
+
         expect(render([120])).toBe(resized);
         expect(original.destroy).not.toHaveBeenCalled();
         expect(render([120, 100])).toMatchObject({ range: [0, 100] });

@@ -36,6 +36,7 @@ function equalUniformValues(previous, value) {
 }
 
 /** @typedef {import("@genome-spy/webgpu-renderer/marks/raster").RasterConfig} RasterConfig */
+/** @typedef {import("@genome-spy/webgpu-renderer").MarkConfig | RasterConfig | import("./webGpuMarkAdapter.js").DirectConfig} SurfaceConfig */
 /** @typedef {Pick<import("@genome-spy/webgpu-renderer").ChannelConfigInput, "scale" | "conditions" | "band" | "gapPeer">} PositionConfig */
 
 /**
@@ -352,15 +353,54 @@ export default class WebGpuSurface {
      * @returns {number} Number of retained resource writes.
      */
     updateMark(mark, translation, layout = DEFAULT_LAYOUT) {
-        const { definition, properties = EMPTY_PROPERTIES } = translation;
-        const direct = "prepared" in translation ? translation : undefined;
-        const config = /** @type {any} */ (translation.config);
         if (!this.#renderer) {
             throw new Error("The WebGPU surface has not been initialized.");
         }
 
         this.#registerMarkOwner(mark);
-        let retained = this.#marks.get(mark);
+        const retained = this.#marks.get(mark);
+        if (retained?.config === translation.config) {
+            return this.#syncMark(
+                mark,
+                translation,
+                retained,
+                retained.sharedMappings
+            );
+        }
+
+        // A new range must not displace a live sibling's scale until the
+        // renderer accepts the mark. Multiple endpoints can borrow one handle.
+        /** @type {SharedMappings} */
+        const mappings = new Map();
+        try {
+            const config = /** @type {SurfaceConfig} */ (translation.config);
+            this.#resolveSharedScales(mark, config, layout, mappings);
+            const writes = this.#syncMark(
+                mark,
+                translation,
+                retained,
+                mappings
+            );
+            for (const shared of mappings.values()) shared.layout = layout;
+            return writes;
+        } catch (error) {
+            for (const shared of new Set(mappings.values())) {
+                if (!shared.users) shared.handle.destroy();
+            }
+            throw error;
+        }
+    }
+
+    /**
+     * @param {import("../../marks/mark.js").default} mark
+     * @param {import("./webGpuMarkAdapter.js").MarkTranslation} translation
+     * @param {RetainedMark | undefined} retained
+     * @param {SharedMappings} sharedMappings
+     */
+    #syncMark(mark, translation, retained, sharedMappings) {
+        const { definition, properties = EMPTY_PROPERTIES } = translation;
+        const direct = "prepared" in translation ? translation : undefined;
+        const config = /** @type {any} */ (translation.config);
         const configChanged = retained?.config !== config;
         const previous =
             retained && "prepared" in retained ? retained : undefined;
@@ -369,9 +409,6 @@ export default class WebGpuSurface {
             : configChanged
               ? collectSeries(config)
               : retained.series;
-        const sharedMappings = configChanged
-            ? this.#resolveSharedScales(mark, config, layout)
-            : retained.sharedMappings;
         const resourceExpressionsRevision = mark.getRenderingRevision(
             "resourceExpressions"
         );
@@ -448,7 +485,10 @@ export default class WebGpuSurface {
             if (retained) {
                 this.#renderer.destroyMark(retained.handle.markId);
             }
-            for (const shared of sharedMappings.values()) shared.users++;
+            for (const shared of sharedMappings.values()) {
+                this.#sharedScales.set(shared.resolution, shared);
+                shared.users++;
+            }
             for (const shared of retained?.sharedMappings.values() ?? []) {
                 this.#releaseSharedScale(shared);
             }
@@ -522,12 +562,11 @@ export default class WebGpuSurface {
 
     /**
      * @param {import("../../marks/mark.js").default} mark
-     * @param {import("@genome-spy/webgpu-renderer").MarkConfig | RasterConfig} config
+     * @param {SurfaceConfig} config
      * @param {symbol} layout
+     * @param {SharedMappings} sharedMappings
      */
-    #resolveSharedScales(mark, config, layout) {
-        /** @type {SharedMappings} */
-        const sharedMappings = new Map();
+    #resolveSharedScales(mark, config, layout, sharedMappings) {
         const channels =
             /** @type {Record<string, import("@genome-spy/webgpu-renderer").ChannelConfigInput>} */ (
                 "data" in config ? config.position : config.channels
@@ -547,7 +586,10 @@ export default class WebGpuSurface {
             }
 
             const range = scale.range;
-            let shared = this.#sharedScales.get(resolution);
+            const selected = sharedMappings
+                .values()
+                .find((mapping) => mapping.resolution === resolution);
+            let shared = selected ?? this.#sharedScales.get(resolution);
             const matches =
                 shared &&
                 shared.source.definition === scale.definition &&
@@ -558,7 +600,7 @@ export default class WebGpuSurface {
             if (!matches) {
                 // The first compatible consumer in the new layout selects a range.
                 if (
-                    shared?.layout === layout &&
+                    (selected || shared?.layout === layout) &&
                     !deepEqual(shared.range, range)
                 )
                     continue;
@@ -574,12 +616,9 @@ export default class WebGpuSurface {
                     mapping: resolution.getMappingRef(),
                     previous: undefined,
                 };
-                this.#sharedScales.set(resolution, shared);
             }
-            shared.layout = layout;
             sharedMappings.set(channel, shared);
         }
-        return sharedMappings;
     }
 
     updateSharedScales() {
@@ -744,7 +783,7 @@ function equalFloat32Arrays(first, second) {
 }
 
 /**
- * @template {import("@genome-spy/webgpu-renderer").MarkConfig | RasterConfig | import("./webGpuMarkAdapter.js").DirectConfig} T
+ * @template {SurfaceConfig} T
  * @param {T} config
  * @param {SharedMappings} sharedMappings
  * @returns {T}

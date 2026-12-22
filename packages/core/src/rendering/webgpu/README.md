@@ -162,20 +162,22 @@ numeric columns during translation. On the first drawable occurrence,
 `webGpuSeries.js` reads the ordered blocks and prepares one packet using the
 renderer’s layout. The surface uploads it and keeps only the GPU handle and
 input metadata. The collector owns the source columns. The frame holds the
-current blocks, and the temporary field arrays and packet can be collected
-after upload. Preparation runs locally.
+current blocks, and the temporary field arrays and packet can be collected after
+upload. Preparation runs locally.
 
 The publication identity changes with the readout, data revision, or placement
 topology. Rebuilding an x index alone preserves it. A new publication, field
-request, or category indexer triggers another upload. A change in storage
-width or sharing can require a new handle. The scale owns category IDs, and
-the adapter preserves the widest format used by each mark channel.
+request, or category indexer triggers another upload. A change in storage width
+or sharing can require a new handle. The scale owns category IDs, and the
+adapter preserves the widest format used by each mark channel.
 
-If any input needs ordinary translation, the entire mark uses that path.
-This includes conditional branches, expressions that read rows, raw CSS
-colors, and named inputs. Ordinary marks retain their series arrays for
-identity checks. Layout-only geometry changes update placement resources
-without repacking stable mark data.
+If any input needs ordinary translation, the entire mark uses that path. This
+includes conditional branches, expressions that read rows, raw CSS colors, and
+named inputs. Ordinary marks retain their series arrays for identity checks.
+Placement changes can reuse an existing handle without repacking stable mark
+data. A change to a shared positional range can require a new handle and a fresh
+upload. If preparation fails, the surface releases unused scale handles and
+keeps the previous mapping live for other marks.
 
 Draw-command, viewport, scissor, visible-range, and placement
 envelope identity remains stable between paints; mutable numeric fields are
