@@ -22,7 +22,7 @@ before investing in a collection of hand-tuned presets for individual URLs.
 
 ## Prototype the typed JavaScript API first
 
-Start with a single named export `signal`. The simplest call,
+The prototype exports `signal` and `genes`. The simplest signal call,
 `signal({ url })`, should produce a useful track. The same view should work in
 an initial `vconcat` or in a running embed. This proposed example assumes the
 host already has a concat named `tracks`.
@@ -292,3 +292,60 @@ Tentative first commit `feat(tracks): add reference sequence and cytoband views`
   matrices ([#812](https://github.com/genome-spy/genome-spy/issues/812)), CRAM
   and further display modes as follow-ups. Propose independent Core work when a
   concrete track exposes a generally useful missing capability.
+
+## Transcript prototype (first part of milestone 2)
+
+Add a synchronous `genes()` generator to the private tracks package. Keep
+each BED12 or bigGenePred record as one transcript, including noncoding
+isoforms. Start with UCSC-style pack and squish. Defer synthetic gene unions,
+representative transcript selection, broad-scale landmarks and additional
+formats. Use a real hg38 BigBed with an explicit label field in the example.
+
+- Sort linearized genomic starts and break ties deterministically. In pack,
+  measure labels once and reserve space at the right of each transcript,
+  following the projected-label pileup example. Debounce projection changes
+  while zooming, keeping the previous lanes during motion. Squish omits text.
+  Avoid viewport-clamped labels that require repacking on each pan.
+- Assign lanes before flattening paired exon offsets and sizes. Draw directed
+  introns and split each exon into disjoint thin untranslated and thick coding
+  segments. This avoids double painting when narrow blocks are translucent.
+  Keep transcript identity and strand available on hover. Use track-title,
+  bounded vertical scrolling and the host's shared locus axis.
+- Use Core's existing multiscale stages to show the BigBed window limit when
+  zoomed out. Check exact threshold behavior, empty data, scrolling and
+  inactive layout work. Record limitations here. Keep changes to Core
+  separate and defer zoom quantization and animated lane changes.
+- Verify JSON round trips and decoded fixtures in a headless view, including
+  opposite strands, overlapping isoforms, partial coding blocks and empty
+  coding ranges. Exercise an hg38 signal and transcripts together in the
+  embed example, including dynamic insertion, layout replacement, removal,
+  sparse and dense loci, zoom and pan. Publish the runnable source and
+  expanded spec in Zensical. No migration or Core API changes.
+
+Tentative commit `feat(tracks): add packed and compact BigBed transcripts`.
+
+### Findings from the prototype
+
+The [generator](../../packages/tracks/src/genes.js) uses the file's decoded
+numeric strand and paired block arrays. The [GENCODE v49 example](../../examples/docs/tracks/genes.js)
+uses `geneName` for the symbol. In that file `name2` is a UCSC identifier.
+Pack measures labels once per load and reprojects them after 120 ms of zoom
+inactivity. Both modes use a viewport-derived index domain for the y scale.
+Sizing by the full loaded window added a scrollbar at the beta-globin locus
+even when every visible transcript fit. The viewport domain fixes that while
+leaving the pileup independent of pan.
+
+[Multiscale](../../packages/core/src/view/multiscale.js) works for the hint,
+with three limitations worth revisiting in Core if they recur.
+
+- Stops use units per pixel. The BigBed limit is a span in bases, inclusive,
+  whereas a transitioned detail stage uses a strict comparison. The generator
+  converts units and adjusts the stop on the detail side of the boundary.
+  A span metric with explicit boundary semantics would simplify the spec.
+- Stages share layout. The generator must collapse content and viewport
+  height together above the limit, or the hint can be outside the scrolled
+  viewport. Check whether other uses need independent stage sizing.
+- Stage opacity does not suspend dataflow. The source enforces its own
+  window limit and the generator caps the projected bases per pixel to avoid
+  repeated repacking when zooming farther out. Consider a general activity
+  signal if profiles show expensive work in inactive stages.

@@ -1,9 +1,10 @@
-# BigWig signal tracks
+# Genes and signals
 
-The experimental `@genome-spy/tracks` workspace turns a BigWig URL into a
-GenomeSpy view. Start with `signal({ url })` and supply the assembly when
-embedding the view. The generator runs synchronously. GenomeSpy fetches
-intervals as you pan and zoom.
+The experimental `@genome-spy/tracks` workspace generates GenomeSpy views
+from genomic files. Use `genes()` for transcripts in BigBed and `signal()`
+for numeric intervals in BigWig. Both return ordinary specifications
+synchronously. Supply the assembly when embedding the views. GenomeSpy
+fetches intervals as you pan and zoom.
 
 ```js
 import { embed } from "@genome-spy/core";
@@ -12,6 +13,44 @@ import { signal } from "@genome-spy/tracks";
 const url = "https://data.genomespy.app/genomes/hg38/hg38.gc5Base.bw";
 await embed(container, { assembly: "hg38", ...signal({ url }) });
 ```
+
+## Inspect gene annotations
+
+Each row of the [BigBed](../grammar/data/lazy/bigbed.md) file describes one
+transcript. At the beta-globin locus, several rows labeled **HBB** share exons.
+Hover over a block to see the transcript ID and strand. Thick blocks show
+coding sequence. Thin blocks show untranslated sequence, including the full
+exons of noncoding transcripts. Arrows in the gaps show strand direction.
+
+SNIPPET tracks/genes.js
+
+GENERATED_EXAMPLE examples/docs/tracks/genes.json height=auto spechidden
+
+The [GENCODE v49 annotations](https://hgdownload.soe.ucsc.edu/gbdb/hg38/gencode/)
+load directly from UCSC. This file uses `geneName` for the label and `name`
+for the Ensembl transcript ID. Check the AutoSQL schema when using another
+BED12 or bigGenePred file. For example, set `offsets: "blockStarts"` if
+the array of relative exon starts has that name.
+
+### Choose a layout
+
+The default `pack` layout [assigns lanes](../grammar/transform/pileup.md)
+before splitting transcripts into exons. It reserves space to the right for
+each label. As you zoom, the previous lanes stay in place until the zoom
+pauses. Labels can briefly overlap or move off screen. To fit more isoforms,
+use `genes({ ...gencode, layout: "squish" })`. This hides the labels and
+shortens the lanes. Both layouts keep overlapping transcripts separate.
+
+Drag vertically to scroll through dense regions. Zoom out past `windowSize`
+to see the zoom hint. Inside that limit, a blank region can mean that the
+file contains no overlapping transcripts.
+
+SNIPPET tracks/genes-options.md.inc
+
+Use [named styles](../grammar/config.md#named-styles-and-resets) to match the
+track to your theme. For example, `config.style["gene-exon"] = { color: "#8171ac" }`
+changes the color of both coding and untranslated blocks. The arrow, hint and
+title use `arrow-transcript`, `zoom-hint` and `track-title`.
 
 ## Compare signals at the same locus
 
@@ -43,7 +82,7 @@ Pass these options to `signal()`. Only `url` is required.
 
 SNIPPET tracks/signal-options.md.inc
 
-Remote BigWig servers must allow cross-origin byte-range requests. For
+Remote BigWig and BigBed servers must allow cross-origin byte-range requests. For
 [viewport autoscaling](../grammar/scale.md#viewport-autoscaling), omit
 `domain`.
 
@@ -54,8 +93,9 @@ can use the same parameter names.
 
 ## Try the editor
 
-[Open the signal track demo](/docs/api/embed-examples/signalTracks/) to add
-a BigWig, reorder tracks and inspect the resulting specification.
+[Open the track editor](/docs/api/embed-examples/signalTracks/) to switch
+between pack and squish, add a second copy, reorder tracks and inspect the
+resulting specification.
 
 The package is private to the repository while its API evolves. To experiment
 locally, run the following from the GenomeSpy checkout with dependencies installed.
@@ -65,5 +105,5 @@ npm -w @genome-spy/embed-examples run dev
 ```
 
 Open `/signalTracks/` on the printed development URL. Edit
-`packages/tracks/src/signal.js` to change the generator or
-`examples/docs/tracks/signal.js` to adjust the example above.
+the generators in `packages/tracks/src/` or the examples in
+`examples/docs/tracks/`.
