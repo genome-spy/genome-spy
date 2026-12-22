@@ -5,6 +5,9 @@ import { getGapPeer } from "../../marks/markUtils.js";
 import { isValueDef } from "../../encoder/channelDef.js";
 import { cssColorToRgba } from "../color.js";
 
+/** Constant encoders can be evaluated before the first row is read. */
+export const EMPTY_DATUM = Object.freeze({});
+
 /** @type {WeakMap<import("../../types/encoder.js").Encoder, (paint: string) => number>} */
 const paintOpacityAccessors = new WeakMap();
 
@@ -205,12 +208,12 @@ export function encodeString(encoder, datum) {
 
 /**
  * @param {import("../../types/encoder.js").Encoder} encoder
- * @param {{data: object[], start?: number, end?: number}} options
+ * @param {{data: import("./markData.js").IndexedData, start?: number, end?: number}} options
  */
 export function getDrawConstantPaint(encoder, options) {
     const start = options.start ?? 0;
     if (start !== (options.end ?? options.data.length)) {
-        return getConstantPaint(encoder, options.data[start]);
+        return getConstantPaint(encoder, EMPTY_DATUM);
     }
 }
 

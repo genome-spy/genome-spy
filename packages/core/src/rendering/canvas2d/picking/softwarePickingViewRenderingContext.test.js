@@ -123,7 +123,7 @@ describe("SoftwarePickingViewRenderingContext", () => {
         }
     });
 
-    test("indexed picking matches full traversal after zooming into a cached range", async () => {
+    test("indexed picking matches full traversal after narrowing the domain", async () => {
         const { view } = await createHeadlessEngine({
             data: { values: Array.from({ length: 1000 }, (_, x) => ({ x })) },
             mark: "point",
@@ -149,6 +149,14 @@ describe("SoftwarePickingViewRenderingContext", () => {
             view.getScaleResolution("x").getScale().domain([490, 510]);
             const indexed = render(view, manager);
             expect(indexed.read(50, 50)).toBeGreaterThan(0);
+            // Compare against a full pass over stable records, including picking IDs.
+            const unit =
+                /** @type {import("../../../view/unitView.js").default} */ (
+                    view
+                );
+            const readout = unit.getDataReadout();
+            const rows = Array.from(readout.getFacetRows(undefined));
+            vi.spyOn(readout, "getFacetRows").mockReturnValue(rows);
             expect(indexed.ids).toEqual(render(view).ids);
         } finally {
             view.disposeSubtree();

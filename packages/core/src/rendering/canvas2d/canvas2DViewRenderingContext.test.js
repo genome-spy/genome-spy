@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { materializeRows } from "../../data/columnar/block.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { defaultThemeColor } from "../../config/defaultThemeColors.js";
 import { createSinglePointSelection } from "../../selection/selection.js";
@@ -655,6 +656,58 @@ describe("Canvas2DViewRenderingContext", () => {
             /** @type {import("../../view/unitView.js").default} */ (view);
         expect(markPredicate).toHaveBeenCalledWith(unitView.mark);
         expect(recording.calls.fillRects).toEqual([]);
+    });
+
+    test("draws selected rows across blocks without decoding unencoded fields", async () => {
+        const { view } = await createHeadlessEngine({
+            data: { values: [{ label: "initial" }] },
+            mark: "text",
+            encoding: {
+                color: { value: "black" },
+                text: { field: "label" },
+                x: { value: 0.5 },
+                y: { value: 0.5 },
+            },
+        });
+        // The extra column represents a large payload such as a read sequence.
+        const unused = [0, 0, 0];
+        const decode = vi.fn(() => 1);
+        Object.defineProperty(unused, 1, { get: decode });
+        const blocks = [
+            {
+                length: 3,
+                columns: { label: ["A", "B", "C"], unused },
+                selection: Uint32Array.of(2, 1),
+            },
+            { length: 0, columns: {} },
+            {
+                length: 3,
+                columns: { label: ["D", "E", "F"], unused },
+                selection: Uint32Array.of(1, 0),
+            },
+        ];
+        const unit = /** @type {import("../../view/unitView.js").default} */ (
+            view
+        );
+        const facet = {
+            length: 4,
+            blocks,
+            [Symbol.iterator]: () => materializeRows(blocks),
+        };
+        vi.spyOn(unit.getDataReadout(), "getFacetRows").mockReturnValue(facet);
+        const recording = createRecordingContext();
+        try {
+            render(view, recording.context);
+            expect(recording.calls.fillTexts.map(([text]) => text)).toEqual([
+                "C",
+                "B",
+                "E",
+                "D",
+            ]);
+            expect(decode).not.toHaveBeenCalled();
+        } finally {
+            view.disposeSubtree();
+        }
     });
 
     test("reprojects rectangles from the current scale domain", async () => {

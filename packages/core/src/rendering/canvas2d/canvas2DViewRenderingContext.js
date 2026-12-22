@@ -298,7 +298,7 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
                 this.#indexedRange,
                 (occurrenceCoords, data, start, end) => {
                     /**
-                     * @param {object[]} renderData
+                     * @param {import("../immediate/markData.js").IndexedData} renderData
                      * @param {number} renderStart
                      * @param {number} renderEnd
                      */
@@ -326,7 +326,7 @@ export default class Canvas2DViewRenderingContext extends ViewRenderingContext {
                                 ),
                         });
 
-                    if (!orderActive) {
+                    if (!orderActive || !Array.isArray(data)) {
                         return render(data, start, end);
                     }
 
