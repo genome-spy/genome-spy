@@ -6,7 +6,7 @@ import {
     prepareMarkClipOptionsFromClip,
 } from "../../view/renderingContext/clipOptions.js";
 import ViewRenderingContext from "../../view/renderingContext/viewRenderingContext.js";
-import { isChromeView } from "../../view/viewSelectors.js";
+import { isChromeView } from "../../view/viewChrome.js";
 import {
     createAnchorCullBounds,
     createVisibleBounds,

@@ -1,4 +1,4 @@
-import { VISIT_SKIP, VISIT_STOP } from "./view.js";
+import { VISIT_SKIP, VISIT_STOP } from "./visit.js";
 import {
     isSelectionParameter,
     isVariableParameter,

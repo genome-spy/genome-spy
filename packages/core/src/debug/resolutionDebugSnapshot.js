@@ -1,5 +1,5 @@
 import ContainerView from "../view/containerView.js";
-import { isChromeView } from "../view/viewSelectors.js";
+import { isChromeView } from "../view/viewChrome.js";
 
 /**
  * @typedef {object} ResolutionDebugSnapshotOptions

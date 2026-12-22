@@ -2,7 +2,7 @@ import {
     ensureAxisResolution,
     getResolutionView,
 } from "../view/resolutionPlanner.js";
-import { VISIT_SKIP } from "../view/view.js";
+import { VISIT_SKIP } from "../view/visit.js";
 import { visitNonChromeViews } from "../view/viewSelectors.js";
 
 /**

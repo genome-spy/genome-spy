@@ -22,7 +22,7 @@ import Rectangle from "../layout/rectangle.js";
 import AxisView, { CHANNEL_ORIENTS } from "../axisView.js";
 import ContainerView from "../containerView.js";
 import ViewError from "../viewError.js";
-import { VISIT_SKIP } from "../view.js";
+import { VISIT_SKIP } from "../visit.js";
 import {
     propagateInteraction,
     propagateInteractionSurface,

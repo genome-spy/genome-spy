@@ -1,6 +1,6 @@
 import { withPresentation } from "../view/layout/rectangle.js";
 import UnitView from "../view/unitView.js";
-import { VISIT_STOP } from "../view/view.js";
+import { VISIT_STOP } from "../view/visit.js";
 import Inertia, { makeEventTemplate } from "../utils/inertia.js";
 import Point from "../view/layout/point.js";
 import { isStillZooming, stopPanInertia } from "../view/zoom.js";
