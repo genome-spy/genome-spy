@@ -23,8 +23,7 @@ export function createMeasureText(
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
                     const value = text(row);
-                    lengths[row] =
-                        value === undefined ? 0 : measure(value, font);
+                    lengths[row] = value == null ? 0 : measure(value, font);
                 }
                 return {
                     ...block,

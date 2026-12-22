@@ -12,6 +12,8 @@ Custom fonts can be configured with the same `font`, `fontStyle`, and
 
 Measurements use the active renderer's text geometry, keeping downstream
 filtering and collision layout consistent with live text.
+A field containing `null` or `undefined` has zero width. The field must still
+exist on each input row.
 
 For an usage example, check the [Annotation
 Tracks](https://observablehq.com/@tuner/annotation-tracks?collection=@tuner/genomespy)
