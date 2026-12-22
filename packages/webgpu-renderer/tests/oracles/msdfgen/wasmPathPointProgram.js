@@ -1,21 +1,25 @@
 import { buildPathAtlas } from "./pathAtlas.js";
 import { createTextureFromData } from "../../../src/utils/webgpuTextureUtils.js";
 import { gpuLabel } from "../../../src/utils/gpuLabel.js";
-import PathPointProgram, {
-    PATH_POINT_SHADER_BODY,
-} from "../../../src/marks/programs/pathPointProgram.js";
+import PathPointProgram from "../../../src/marks/programs/pathPointProgram.js";
 
-export const RGBA8_PATH_POINT_SHADER_BODY = PATH_POINT_SHADER_BODY.replace(
-    "return median * devicePixelsPerAtlas;",
-    `let atlasDistance = (median - 0.5) * (2.0 * params.uSpread);
+/**
+ * Adapt the assembled shader so both fill-only and stroked paths keep their helpers.
+ * @param {string} shaderBody
+ */
+export function rgba8PathPointShader(shaderBody) {
+    return shaderBody.replace(
+        "return median * devicePixelsPerAtlas;",
+        `let atlasDistance = (median - 0.5) * (2.0 * params.uSpread);
     return atlasDistance * devicePixelsPerAtlas;`
-);
+    );
+}
 
 /** Canonical comparison backend used only by explicit prototype tooling. */
 export default class WasmPathPointProgram extends PathPointProgram {
     /** @returns {string} */
     get shaderBody() {
-        return RGBA8_PATH_POINT_SHADER_BODY;
+        return rgba8PathPointShader(super.shaderBody);
     }
 
     /** @returns {void} */

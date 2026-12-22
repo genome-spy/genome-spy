@@ -224,7 +224,7 @@ Tentative commit `feat(webgpu-renderer): accept transferable prepared series`.
       from 100 kb to chr6:36,580,307–36,580,356 with a local WebGPU build.
       Check backbone, deletion and base labels and confirm stable hover IDs
       through a two-base pan. Core still uses ordinary calls.
-- [ ] Run the complete renderer Playwright GPU suite before merge. The local
-      server could not start in the sandbox. The new GPU test body ran
-      directly in Chrome.
+- [x] Run the complete renderer Playwright GPU suite. All 165 tests passed
+      after updating the two atlas comparison fixtures to use the assembled
+      path shader. The unmodified base reproduced the missing helper.
 - [ ] Retire this temporary plan before merge.
