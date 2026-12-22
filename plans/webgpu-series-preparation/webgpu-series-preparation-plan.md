@@ -208,16 +208,23 @@ Tentative commit `feat(webgpu-renderer): accept transferable prepared series`.
 
 ## Integration and review gates
 
-- [ ] Review ownership after stage 2 and the public API after stage 3. How much
-      inference for nested conditions and inputs stays readable? Keep precise
-      plain-config inference and runtime checks across messages.
-- [ ] Compare pixels and picked IDs for ordinary and transferred intervals with
-      shared scales, selection and placement in renderer GPU tests. Include
-      point shrink, empty and refill, redraw after detaching uploads, and
-      rejected replacement. Panning alone must cause no series upload. Run
-      renderer type checks, Vitest, lint, GPU tests and Storybook build.
-- [ ] Check Core WebGPU adapter and surface suites, then smoke-test the
-      [ONT pileup](../../examples/core/lazy-data/na12878-ont-pileup.json) on the
-      #900 100 kb → chr6:36,580,307–36,580,356 zoom. Verify backbone, deletions,
-      labels and hover picks through a pan. Core still uses ordinary calls.
-      Reconcile the checklist and retire this plan before merge.
+- [x] Review ownership and the public API with independent reviewers. Live
+      ordinary and prepared marks released their source and upload buffers in
+      forced-GC probes. Fix the raster closure, optional channel handling,
+      conditional types, packet key checks and validation of raw replacements.
+- [x] Compare ordinary and transferred intervals in Chrome WebGPU with shared
+      scales, selection and placement. Pixels and picked IDs matched after
+      detachment and a rejected replacement. Shrinking, emptying and refilling
+      points returned the expected hits. Panning only wrote uniforms.
+- [x] Check renderer types, Vitest, lint, packaging, bundle isolation and
+      Storybook. Exercise a real worker using the built bar example. Compile
+      a worker-only TypeScript consumer without DOM libraries.
+- [x] Check Core types and the WebGPU adapter and surface suites. Smoke-test
+      the [ONT pileup](../../examples/core/lazy-data/na12878-ont-pileup.json)
+      from 100 kb to chr6:36,580,307–36,580,356 with a local WebGPU build.
+      Check backbone, deletion and base labels and confirm stable hover IDs
+      through a two-base pan. Core still uses ordinary calls.
+- [ ] Run the complete renderer Playwright GPU suite before merge. The local
+      server could not start in the sandbox. The new GPU test body ran
+      directly in Chrome.
+- [ ] Retire this temporary plan before merge.
