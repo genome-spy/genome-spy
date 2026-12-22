@@ -1,7 +1,6 @@
 import { group, quantileSorted, range, sort as d3sort } from "d3-array";
 import { format as d3format } from "d3-format";
 import { isNumber } from "vega-util";
-import { isGroupGroup } from "./sampleSlice.js";
 import { createComparisonPredicate } from "../../utils/predicates/comparison.js";
 
 /**
@@ -9,6 +8,22 @@ import { createComparisonPredicate } from "../../utils/predicates/comparison.js"
  * @typedef {import("./sampleState.js").SampleGroup} SampleGroup
  * @typedef {import("./sampleState.js").GroupGroup} GroupGroup
  */
+
+/**
+ * @param {Group} group
+ * @return {group is SampleGroup}
+ */
+export function isSampleGroup(group) {
+    return "samples" in group;
+}
+
+/**
+ * @param {Group} group
+ * @return {group is GroupGroup}
+ */
+export function isGroupGroup(group) {
+    return "groups" in group;
+}
 
 /**
  *
