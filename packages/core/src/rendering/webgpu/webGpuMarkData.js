@@ -1,3 +1,4 @@
+import { writeSeries } from "./webGpuSeries.js";
 import { buildColumnarBins } from "../../data/columnarXIndex.js";
 import { createBinnedLookup } from "../../utils/binnedIndex.js";
 import { InternMap } from "internmap";
@@ -5,17 +6,14 @@ import facetKey from "../../data/columnar/facetKey.js";
 import ColumnarReadout from "../../data/columnarReadout.js";
 import { compileColumnExpression } from "../../data/columnar/expressions/compile.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
-import { finiteNumber } from "../../encoder/accessor.js";
 import { isDatumDef, isExprDef, isValueDef } from "../../encoder/channelDef.js";
 import { isExprRef } from "../../paramRuntime/exprRef.js";
-import { fieldPath, getDenseFlatColumn } from "../../data/columnar/fields.js";
 import {
     bindColumnarAccessor,
     bindRecord,
 } from "../../data/columnar/accessors.js";
 import { physicalIndex, rowCount } from "../../data/columnar/block.js";
 import { countPerformance } from "../../debug/performanceProfiler.js";
-import { bindDictionaryIds } from "../dictionaryIds.js";
 import {
     preparedMarkXIndex,
     createMarkXIndexSpec,
@@ -27,15 +25,6 @@ import {
 /** @typedef {import("../../types/encoder.js").Accessor} Accessor */
 /** @typedef {import("../../spec/channel.js").Scalar} Scalar */
 /** @typedef {import("../../data/columnar/accessors.js").ReadValue} ReadValue */
-/** @typedef {Float32Array | Float64Array | Uint32Array | string[]} SeriesArray */
-/** @typedef {(value: Scalar) => SeriesArray[number]} SeriesConversion */
-/** @typedef {(column: import("../../data/columnar/block.js").Column, selection: Uint32Array | undefined, count: number, offset: number, target: SeriesArray, convert: SeriesConversion) => void} DenseSeriesWriter */
-
-// Keep independent JIT feedback per accessor across data replacements.
-// A null entry defers compilation of a medium series until its next fill.
-/** @type {WeakMap<Accessor, DenseSeriesWriter | null>} */
-const denseWriters = new WeakMap();
-let nextDenseWriterId = 0;
 
 const emptyDatum = Object.freeze({});
 
@@ -84,29 +73,16 @@ function bindEncodingExpression(view, source) {
         );
 }
 
-/** Give large series independent call sites for their field and conversion types. */
-function createDenseSeriesWriter() {
-    return /** @type {DenseSeriesWriter} */ (
-        new Function(
-            "column, selection, count, offset, target, convert",
-            `
-            // WebGPU series ${nextDenseWriterId++}
-            if (selection) {
-                for (let i = 0; i < count; i++)
-                    target[offset + i] = convert(column[selection[i]]);
-            } else {
-                for (let i = 0; i < count; i++)
-                    target[offset + i] = convert(column[i]);
-            }
-        `
-        )
-    );
-}
-
 /** Published blocks in packed instance order, including each logical selection. */
 export class ColumnarMarkData {
-    /** @param {readonly Block[]} blocks Nonempty blocks in draw order. @param {number} length @param {import("../../view/unitView.js").default} view */
-    constructor(blocks, length, view) {
+    /**
+     * @param {readonly Block[]} blocks Nonempty blocks in draw order.
+     * @param {number} length
+     * @param {import("../../view/unitView.js").default} view
+     * @param {symbol} [publication] Identity of the ordered inputs, independent of x indexing.
+     */
+    constructor(blocks, length, view, publication = Symbol()) {
+        this.publication = publication;
         this.blocks = blocks;
         this.length = length;
         this.view = view;
@@ -118,8 +94,12 @@ export class ColumnarMarkData {
         return this.#bindAccessor(block, accessor)(physicalIndex(block, 0));
     }
 
-    /** @param {Block} block @param {Accessor} accessor @returns {ReadValue} */
-    #bindAccessor(block, accessor) {
+    /**
+     * An expression can read the entire datum even when the encoder reports
+     * no individual fields. Use the same decision for translation and binding.
+     * @param {Accessor} accessor
+     */
+    getColumnExpression(accessor) {
         const def = accessor.channelDef;
         const source = isExprDef(def)
             ? def
@@ -134,8 +114,14 @@ export class ColumnarMarkData {
                 bind = bindEncodingExpression(this.view, source);
                 columnExpressions.set(accessor, bind);
             }
-            if (bind) return bind(block);
+            return bind;
         }
+    }
+
+    /** @param {Block} block @param {Accessor} accessor @returns {ReadValue} */
+    #bindAccessor(block, accessor) {
+        const bind = this.getColumnExpression(accessor);
+        if (bind) return bind(block);
         if (accessor.constant) return () => accessor(emptyDatum);
         return bindColumnarAccessor(block, accessor, bindRecord(block));
     }
@@ -150,86 +136,22 @@ export class ColumnarMarkData {
         }
     }
 
+    /** @param {Accessor} accessor @returns {import("./webGpuSeries.js").SeriesInput} */
+    seriesInput(accessor) {
+        return (
+            accessor.fieldBinding ??
+            ((block) => this.#bindAccessor(block, accessor))
+        );
+    }
+
     /**
-     * @template {SeriesArray} T
+     * @template {import("./webGpuSeries.js").SeriesArray} T
      * @param {Accessor} accessor
      * @param {T} target
      * @param {(value: Scalar) => T[number]} convert
-     * @param {{indexer?: import("../dictionaryIds.js").CategoryIndexer, copy?: "u32" | "finite"}} [options]
-     *   Copy only values the converter preserves (u32 or finite numbers and NaN).
-     * @returns {T}
      */
-    writeSeries(accessor, target, convert, { indexer, copy } = {}) {
-        const binding = accessor.fieldBinding;
-        let writeDense = denseWriters.get(accessor);
-        // Probing for a direct copy must not trigger compilation for small series.
-        const useWriter = this.length > 10_000 || writeDense !== undefined;
-        if (binding && !useWriter && this.length > 400) {
-            denseWriters.set(accessor, null);
-        }
-        const normalize = binding?.normalize;
-        const copyUint32 =
-            copy === "u32" && !normalize && target instanceof Uint32Array;
-        const path =
-            binding && (copyUint32 || useWriter) && fieldPath(binding.field);
-        const convertDense =
-            copy === "finite" && normalize === finiteNumber
-                ? finiteNumber
-                : normalize
-                  ? (/** @type {Scalar} */ value) => convert(normalize(value))
-                  : convert;
-        let offset = 0;
-        for (const block of this.blocks) {
-            const count = rowCount(block);
-            const selection = block.selection;
-            const readId = bindDictionaryIds(block, accessor, indexer);
-            const column =
-                !readId &&
-                path &&
-                path.length === 1 &&
-                getDenseFlatColumn(block, path[0]);
-            if (copyUint32 && column instanceof Uint32Array) {
-                if (selection) {
-                    for (let i = 0; i < count; i++)
-                        target[offset + i] = column[selection[i]];
-                } else {
-                    target.set(column, offset);
-                }
-            } else if (copyUint32 && column) {
-                for (let i = 0; i < count; i++) {
-                    const value = /** @type {Scalar} */ (
-                        column[selection ? selection[i] : i]
-                    );
-                    target[offset + i] =
-                        typeof value === "number" && value === value >>> 0
-                            ? value
-                            : /** @type {number} */ (convert(value));
-                }
-            } else if (column && useWriter) {
-                if (!writeDense) {
-                    writeDense = createDenseSeriesWriter();
-                    denseWriters.set(accessor, writeDense);
-                }
-                writeDense(
-                    column,
-                    selection,
-                    count,
-                    offset,
-                    target,
-                    convertDense
-                );
-            } else {
-                const read = readId ?? this.#bindAccessor(block, accessor);
-                for (let i = 0; i < count; i++) {
-                    const row = selection ? selection[i] : i;
-                    target[offset + i] = readId
-                        ? readId(row)
-                        : convert(read(row));
-                }
-            }
-            offset += count;
-        }
-        return target;
+    writeSeries(accessor, target, convert) {
+        return writeSeries(this, this.seriesInput(accessor), target, convert);
     }
 }
 
@@ -258,10 +180,13 @@ export function getPackedMarkData(mark, placementSource) {
     const xScaleResolution = getMarkXIndexScaleResolution(mark);
     const xIndexDomain = xScaleResolution?.zoomExtent;
     const cached = PACKED_DATA_CACHE.get(mark);
-    if (
+    // Range-index changes alone leave the ordered column inputs intact.
+    const samePublication =
         cached?.readout === readout &&
         cached.revision === readout.dataRevision &&
-        cached.topology === topology &&
+        cached.topology === topology;
+    if (
+        samePublication &&
         cached.xEncoder === xEncoder &&
         cached.x2Encoder === x2Encoder &&
         cached.xScaleResolution === xScaleResolution &&
@@ -326,7 +251,8 @@ export function getPackedMarkData(mark, placementSource) {
     const data = new ColumnarMarkData(
         orderedBlocks,
         firstInstance,
-        mark.unitView
+        mark.unitView,
+        samePublication ? cached.data.publication : undefined
     );
 
     const packed = {

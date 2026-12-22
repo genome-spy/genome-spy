@@ -1,4 +1,7 @@
+import * as seriesApi from "@genome-spy/webgpu-renderer/series";
+import { prepareWebGpuSeries, MissingCategoryError } from "./webGpuSeries.js";
 import * as blocksApi from "../../data/columnar/block.js";
+import { dictionaryColumn } from "../../data/columnar/dictionaryColumn.js";
 import { packRows } from "../../data/columnar/fromRows.js";
 import ColumnarReadout from "../../data/columnarReadout.js";
 import { snapshot } from "../../data/columnar/collector.js";
@@ -1496,6 +1499,133 @@ describe("WebGPU mark adapter", () => {
         expect(first.x.data).toEqual(Uint32Array.of(4, 9));
     });
 
+    test("prepares cloneable fields with shared inputs and host-assigned category IDs", async () => {
+        const { view } = await createHeadlessEngine({
+            mark: "rect",
+            data: {
+                values: [
+                    { x: 3, base: "T" },
+                    { x: 7, base: "C" },
+                ],
+            },
+            encoding: {
+                x: { field: "x", type: "index", band: 0 },
+                x2: { field: "x", band: 1 },
+                y: { value: 0 },
+                y2: { value: 1 },
+                fill: {
+                    field: "base",
+                    type: "nominal",
+                    scale: { domain: ["A", "C", "T"] },
+                },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const mark = /** @type {UnitView} */ (view).mark;
+        const { data } = getPackedMarkData(mark);
+        const first = vi.spyOn(data, "readFirst");
+        const translated = translateMark(
+            mark,
+            Rectangle.ZERO,
+            data,
+            undefined,
+            true
+        );
+        if (!("prepared" in translated))
+            throw new Error("Expected prepared fields");
+        const { fields, indexers } = translated.prepared.key;
+        expect(first).not.toHaveBeenCalled();
+        const blocks = [
+            { ...data.blocks[0], selection: Uint32Array.of(1, 0, 1) },
+        ];
+        const lookups = {
+            fill: new Map([
+                ["T", indexers.fill("T")],
+                ["C", indexers.fill("C")],
+            ]),
+        };
+        const request = structuredClone({
+            layout: /** @type {seriesApi.SeriesLayout} */ ({}),
+            blocks,
+            fields,
+            lookups,
+        });
+        // Only the renderer owns the layout. Observe its public inputs here.
+        const pack = vi
+            .spyOn(seriesApi, "prepareSeries")
+            .mockReturnValue(undefined);
+        onTestFinished(() => pack.mockRestore());
+        const local = prepareWebGpuSeries(
+            { layout: request.layout, blocks, fields },
+            { bindings: translated.prepared.bindings, indexers }
+        );
+        const cloned = prepareWebGpuSeries(request);
+        expect(cloned.widths).toEqual(local.widths);
+        const [, arrays] = pack.mock.calls[1];
+        expect(arrays).toEqual(pack.mock.calls[0][1]);
+        expect(arrays.x).toEqual(Uint32Array.of(7, 3, 7));
+        expect(arrays.x).toBe(arrays.x2);
+        expect(arrays.fill).toEqual(
+            Uint8Array.of(
+                indexers.fill("C"),
+                indexers.fill("T"),
+                indexers.fill("C")
+            )
+        );
+        request.lookups.fill.delete("T");
+        expect(() => prepareWebGpuSeries(request)).toThrow(
+            MissingCategoryError
+        );
+    });
+
+    test.each(["raw color", "expression", "indirect datum", "named input"])(
+        "keeps all channels ordinary for a late %s",
+        async (reason) => {
+            // Whole-datum reads can have an empty static field list.
+            const expr =
+                reason === "indirect datum"
+                    ? "(datum || {}).opacity || 0"
+                    : "datum.opacity";
+            const { view } = await createHeadlessEngine({
+                mark: "rect",
+                data: { values: [{ x: 3, c: "red", opacity: 0.8 }] },
+                encoding: {
+                    x: { field: "x", type: "index" },
+                    x2: { value: 1 },
+                    y: { value: 0 },
+                    y2: { value: 1 },
+                    fill:
+                        reason === "raw color"
+                            ? { field: "c", type: "nominal", scale: null }
+                            : { value: "red" },
+                    fillOpacity:
+                        reason === "expression" || reason === "indirect datum"
+                            ? { expr, type: "quantitative", scale: null }
+                            : { value: 1 },
+                },
+            });
+            onTestFinished(() => view.disposeSubtree());
+            const mark = /** @type {UnitView} */ (view).mark;
+            if (reason === "named input") mark.nonvisualInputs.add("x");
+            const translation = translateMark(
+                mark,
+                Rectangle.ZERO,
+                getPackedMarkData(mark).data,
+                undefined,
+                true
+            );
+            expect("prepared" in translation).toBe(false);
+            expect(translation.config).toMatchObject({
+                channels: { x: { data: Uint32Array.of(3) } },
+            });
+            if (reason === "indirect datum") {
+                expect(translation.config).toMatchObject({
+                    channels: { fillOpacity: { value: 0.8 } },
+                });
+            }
+        }
+    );
+
     test("maps large index positions to packed high-precision series", () => {
         const data = [{ x: 2 ** 32 + 4 }, { x: 2 ** 32 + 9 }];
         const mark = createMark("point", data, {
@@ -1649,6 +1779,45 @@ describe("WebGPU mark adapter", () => {
                 }),
             })
         );
+    });
+
+    test("maps selected dictionary entries and nulls through the scale indexer", () => {
+        const indexer = vi.fn((value) => (value === null ? 7 : 256));
+        const mark = createMark("point", [], {
+            fill: createEncoder((datum) => datum.state, {
+                scale: {
+                    type: "ordinal",
+                    domain: () => /** @type {string[]} */ ([]),
+                    range: () => ["red"],
+                    props: { domainIndexer: indexer },
+                },
+                channelDef: { field: "state", type: "nominal" },
+            }),
+        });
+        mark.encoders.fill.branches[0].accessor.fieldBinding = {
+            field: "state",
+        };
+        const state = dictionaryColumn(
+            Uint8Array.of(0, 1, 2),
+            ["unused", "missing", "C"],
+            Uint8Array.of(5)
+        );
+        const data = new ColumnarMarkData(
+            [
+                {
+                    length: 3,
+                    columns: { state },
+                    selection: Uint32Array.of(2, 1, 2),
+                },
+            ],
+            3,
+            mark.unitView
+        );
+        const { channels } = /** @type {any} */ (
+            createWebGpuMarkConfig(mark, Rectangle.ZERO, data).config
+        );
+        expect(channels.fill.data).toEqual(Uint16Array.of(256, 7, 256));
+        expect(indexer.mock.calls.flat()).toEqual(["C", null]);
     });
 
     test("widens categorical series without truncating IDs or shrinking after filtering", () => {

@@ -8,6 +8,7 @@ import {
     getWebGpuCategorySelectionBinding,
     getWebGpuChannelResolution,
     isWebGpuScaleDependentValue,
+    prepareMarkSeries,
 } from "./webGpuMarkAdapter.js";
 
 import CanvasSizeHelper from "../canvasSizeHelper.js";
@@ -35,6 +36,7 @@ function equalUniformValues(previous, value) {
 }
 
 /** @typedef {import("@genome-spy/webgpu-renderer/marks/raster").RasterConfig} RasterConfig */
+/** @typedef {import("@genome-spy/webgpu-renderer").MarkConfig | RasterConfig | import("./webGpuMarkAdapter.js").DirectConfig} SurfaceConfig */
 /** @typedef {Pick<import("@genome-spy/webgpu-renderer").ChannelConfigInput, "scale" | "conditions" | "band" | "gapPeer">} PositionConfig */
 
 /**
@@ -346,30 +348,67 @@ export default class WebGpuSurface {
 
     /**
      * @param {import("../../marks/mark.js").default} mark
-     * @param {import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>} definition
-     * @param {any} config
-     * @param {Record<string, {value: any, dynamic?: boolean}>} [properties]
+     * @param {import("./webGpuMarkAdapter.js").MarkTranslation} translation
      * @param {symbol} [layout] Frame-plan identity used to select compatible ranges.
      * @returns {number} Number of retained resource writes.
      */
-    updateMark(
-        mark,
-        definition,
-        config,
-        properties = EMPTY_PROPERTIES,
-        layout = DEFAULT_LAYOUT
-    ) {
+    updateMark(mark, translation, layout = DEFAULT_LAYOUT) {
         if (!this.#renderer) {
             throw new Error("The WebGPU surface has not been initialized.");
         }
 
         this.#registerMarkOwner(mark);
-        let retained = this.#marks.get(mark);
+        const retained = this.#marks.get(mark);
+        if (retained?.config === translation.config) {
+            return this.#syncMark(
+                mark,
+                translation,
+                retained,
+                retained.sharedMappings
+            );
+        }
+
+        // A new range must not displace a live sibling's scale until the
+        // renderer accepts the mark. Multiple endpoints can borrow one handle.
+        /** @type {SharedMappings} */
+        const mappings = new Map();
+        try {
+            const config = /** @type {SurfaceConfig} */ (translation.config);
+            this.#resolveSharedScales(mark, config, layout, mappings);
+            const writes = this.#syncMark(
+                mark,
+                translation,
+                retained,
+                mappings
+            );
+            for (const shared of mappings.values()) shared.layout = layout;
+            return writes;
+        } catch (error) {
+            for (const shared of new Set(mappings.values())) {
+                if (!shared.users) shared.handle.destroy();
+            }
+            throw error;
+        }
+    }
+
+    /**
+     * @param {import("../../marks/mark.js").default} mark
+     * @param {import("./webGpuMarkAdapter.js").MarkTranslation} translation
+     * @param {RetainedMark | undefined} retained
+     * @param {SharedMappings} sharedMappings
+     */
+    #syncMark(mark, translation, retained, sharedMappings) {
+        const { definition, properties = EMPTY_PROPERTIES } = translation;
+        const direct = "prepared" in translation ? translation : undefined;
+        const config = /** @type {any} */ (translation.config);
         const configChanged = retained?.config !== config;
-        const series = configChanged ? collectSeries(config) : retained.series;
-        const sharedMappings = configChanged
-            ? this.#resolveSharedScales(mark, config, layout)
-            : retained.sharedMappings;
+        const previous =
+            retained && "prepared" in retained ? retained : undefined;
+        const series = direct
+            ? undefined
+            : configChanged
+              ? collectSeries(config)
+              : retained.series;
         const resourceExpressionsRevision = mark.getRenderingRevision(
             "resourceExpressions"
         );
@@ -377,11 +416,13 @@ export default class WebGpuSurface {
             retained?.definition === definition && !configChanged
                 ? retained.programKey
                 : definition.getProgramKey?.(config);
-        if (
+        const recreate =
             !retained ||
+            !!direct !== !!previous ||
             retained.definition !== definition ||
             !Object.is(retained.programKey, programKey) ||
-            (configChanged &&
+            (!direct &&
+                configChanged &&
                 narrowSeriesFormatChanged(retained.series, series)) ||
             (configChanged &&
                 positionalChannels.some(
@@ -398,30 +439,71 @@ export default class WebGpuSurface {
                 )) ||
             !!retained.config.placementIndex !== !!config.placementIndex ||
             retained.config.placementIndex?.source !==
-                config.placementIndex?.source
+                config.placementIndex?.source;
+
+        // Only compare small input descriptions on a translation miss. A
+        // new handle always needs storage, even with the same publication.
+        const needsPacket =
+            direct &&
+            (recreate ||
+                (configChanged &&
+                    !deepEqual(previous.prepared, direct.prepared.key)));
+        const bound = needsPacket
+            ? bindSharedScales(direct.config, sharedMappings)
+            : undefined;
+        const result = needsPacket
+            ? prepareMarkSeries(
+                  mark,
+                  direct.prepared,
+                  this.#renderer.seriesLayout(direct.definition, bound)
+              )
+            : undefined;
+
+        if (
+            recreate ||
+            (result && !previous.handle.series.canReplace(result.packet))
         ) {
-            const handle = this.#renderer.createMark(
-                definition,
-                bindSharedScales(config, sharedMappings),
-                { label: getGpuMarkLabel(mark) }
-            );
+            const label = getGpuMarkLabel(mark);
+            const storage = direct
+                ? {
+                      prepared: direct.prepared.key,
+                      handle: this.#renderer.createMark(
+                          direct.definition,
+                          bound,
+                          { label, series: result.packet }
+                      ),
+                  }
+                : {
+                      series,
+                      handle: this.#renderer.createMark(
+                          definition,
+                          bindSharedScales(config, sharedMappings),
+                          { label }
+                      ),
+                  };
+            result?.accept();
             if (retained) {
                 this.#renderer.destroyMark(retained.handle.markId);
             }
-            for (const shared of sharedMappings.values()) shared.users++;
+            for (const shared of sharedMappings.values()) {
+                this.#sharedScales.set(shared.resolution, shared);
+                shared.users++;
+            }
             for (const shared of retained?.sharedMappings.values() ?? []) {
                 this.#releaseSharedScale(shared);
             }
             retained = {
                 definition,
                 programKey,
-                handle,
+                ...storage,
                 config,
                 sharedMappings,
                 properties,
-                bindings: compileResourceBindings(handle, config, properties),
-                series,
-                count: config.count,
+                bindings: compileResourceBindings(
+                    storage.handle,
+                    config,
+                    properties
+                ),
                 selections: new Map(),
                 resourceExpressionsRevision: undefined,
             };
@@ -437,19 +519,23 @@ export default class WebGpuSurface {
                 resourceExpressionsRevision !== undefined &&
                 retained.resourceExpressionsRevision ===
                     resourceExpressionsRevision;
-            if (configChanged) {
+            if (configChanged && "prepared" in retained && result) {
+                retained.handle.series.replace(result.packet);
+                result.accept();
+                retained.prepared = direct.prepared.key;
+                writes++;
+            } else if (configChanged && !("prepared" in retained)) {
                 const seriesChanged = config.data
                     ? config.data !== retained.config.data ||
                       config.placementIndex?.data !==
                           retained.config.placementIndex?.data
-                    : config.count !== retained.count ||
+                    : config.count !== retained.config.count ||
                       Object.entries(series).some(
                           ([name, data]) => data !== retained.series[name]
                       );
                 if (seriesChanged) {
                     retained.handle.series.replace(series, config.count);
                     retained.series = series;
-                    retained.count = config.count;
                     writes++;
                 }
             }
@@ -476,12 +562,11 @@ export default class WebGpuSurface {
 
     /**
      * @param {import("../../marks/mark.js").default} mark
-     * @param {import("@genome-spy/webgpu-renderer").MarkConfig | RasterConfig} config
+     * @param {SurfaceConfig} config
      * @param {symbol} layout
+     * @param {SharedMappings} sharedMappings
      */
-    #resolveSharedScales(mark, config, layout) {
-        /** @type {SharedMappings} */
-        const sharedMappings = new Map();
+    #resolveSharedScales(mark, config, layout, sharedMappings) {
         const channels =
             /** @type {Record<string, import("@genome-spy/webgpu-renderer").ChannelConfigInput>} */ (
                 "data" in config ? config.position : config.channels
@@ -501,7 +586,10 @@ export default class WebGpuSurface {
             }
 
             const range = scale.range;
-            let shared = this.#sharedScales.get(resolution);
+            const selected = sharedMappings
+                .values()
+                .find((mapping) => mapping.resolution === resolution);
+            let shared = selected ?? this.#sharedScales.get(resolution);
             const matches =
                 shared &&
                 shared.source.definition === scale.definition &&
@@ -512,7 +600,7 @@ export default class WebGpuSurface {
             if (!matches) {
                 // The first compatible consumer in the new layout selects a range.
                 if (
-                    shared?.layout === layout &&
+                    (selected || shared?.layout === layout) &&
                     !deepEqual(shared.range, range)
                 )
                     continue;
@@ -528,12 +616,9 @@ export default class WebGpuSurface {
                     mapping: resolution.getMappingRef(),
                     previous: undefined,
                 };
-                this.#sharedScales.set(resolution, shared);
             }
-            shared.layout = layout;
             sharedMappings.set(channel, shared);
         }
-        return sharedMappings;
     }
 
     updateSharedScales() {
@@ -698,8 +783,10 @@ function equalFloat32Arrays(first, second) {
 }
 
 /**
- * @param {import("@genome-spy/webgpu-renderer").MarkConfig | RasterConfig} config
+ * @template {SurfaceConfig} T
+ * @param {T} config
  * @param {SharedMappings} sharedMappings
+ * @returns {T}
  */
 function bindSharedScales(config, sharedMappings) {
     if (!sharedMappings.size) return config;
@@ -1139,16 +1226,17 @@ function getLogicalChannelSeries(channel) {
 /** @typedef {Map<import("../../spec/channel.js").PositionalChannel, SharedMapping>} SharedMappings */
 
 /**
- * @typedef {object} RetainedMark
+ * @typedef {RetainedResources & (
+ *   {prepared: import("./webGpuMarkAdapter.js").PreparedInputs["key"], handle:import("@genome-spy/webgpu-renderer").PreparedMark<string,Record<never,never>>, series?: undefined} |
+ *   {handle:import("@genome-spy/webgpu-renderer").MarkHandle<any, Record<string, any>>, series:Record<string, import("@genome-spy/webgpu-renderer").SeriesData>}
+ * )} RetainedMark
+ * @typedef {object} RetainedResources
  * @prop {import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>} definition
  * @prop {unknown} programKey
- * @prop {import("@genome-spy/webgpu-renderer").MarkHandle<any, Record<string, any>>} handle
  * @prop {any} config
  * @prop {SharedMappings} sharedMappings
  * @prop {Record<string, {value: any, dynamic?: boolean}>} properties
  * @prop {ResourceBindings} bindings
- * @prop {Record<string, import("@genome-spy/webgpu-renderer").SeriesData>} series
- * @prop {number} count
  * @prop {Map<string, number | import("../../types/selectionTypes.js").IntervalSelection | IntegerSetSnapshot>} selections
  * @prop {number | undefined} resourceExpressionsRevision
  */

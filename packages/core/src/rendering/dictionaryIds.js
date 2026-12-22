@@ -11,7 +11,7 @@ const byIndexer = new WeakMap();
  * Bind a dictionary lane to the scale's stable IDs. An explicit domain or
  * a selection can omit levels, so intern codes only as the rows use them.
  * @param {import("../data/columnar/block.js").Block} block
- * @param {import("../types/encoder.js").Accessor} accessor
+ * @param {Pick<import("../types/encoder.js").Accessor, "fieldBinding">} accessor
  * @param {CategoryIndexer} [indexer]
  */
 export function bindDictionaryIds(block, accessor, indexer) {
