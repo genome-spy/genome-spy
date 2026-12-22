@@ -66,7 +66,7 @@ class MyPreprocessor(Preprocessor):
         self.repo_root = repo_root
         self.type_links = type_links or {}
         self.schema_pattern = re.compile(r'^(SCHEMA|APP_SCHEMA)\s+(\w+)(?:\s+(.+))?$')
-        self.example_pattern = re.compile(r'^EXAMPLE\s+(.+)$')
+        self.example_pattern = re.compile(r'^(GENERATED_)?EXAMPLE\s+(.+)$')
         self.example_gallery_pattern = re.compile(r'^EXAMPLE_GALLERY(?:\s+(.+))?$')
         self.snippet_pattern = re.compile(r'^SNIPPET\s+(.+)$')
 
@@ -77,10 +77,10 @@ class MyPreprocessor(Preprocessor):
         while index < len(lines):
             line = lines[index]
             index += 1
-            if line.rstrip() == 'EXAMPLE' and index < len(lines):
+            if line.rstrip() in ('EXAMPLE', 'GENERATED_EXAMPLE') and index < len(lines):
                 path = lines[index].strip()
                 if path.startswith(('examples/', '"examples/', "'examples/")):
-                    line = 'EXAMPLE ' + path
+                    line = line.rstrip() + ' ' + path
                     index += 1
 
             if self.example_pattern.match(line):
@@ -129,7 +129,9 @@ class MyPreprocessor(Preprocessor):
                     *self.getType(type_name, prop_list, schema),
                 ])
             elif example_match:
-                new_lines.extend(self.getExample(example_match.group(1)))
+                new_lines.extend(self.getExample(
+                    example_match.group(2), generated=bool(example_match.group(1))
+                ))
             elif example_gallery_match:
                 item_lines: list[str] = []
                 index += 1
@@ -214,7 +216,7 @@ class MyPreprocessor(Preprocessor):
         description = re.sub(r'[`*_~]', '', description)
         return re.sub(r'\s+', ' ', description).strip()
 
-    def getExample(self, argument_string):
+    def getExample(self, argument_string: str, generated: bool = False) -> list[str]:
         try:
             tokens = shlex.split(argument_string)
         except ValueError as exc:
@@ -257,7 +259,14 @@ class MyPreprocessor(Preprocessor):
                 )
             ]
 
-        source_path = os.path.join(self.repo_root, *example_path.split('/'))
+        # Generated specs exist only in the staged assets. Read exactly
+        # the file served by the Playground link.
+        if generated:
+            source_path = os.path.join(
+                self.repo_root, 'docs', 'example-specs', get_public_example_path(example_path)
+            )
+        else:
+            source_path = os.path.join(self.repo_root, *example_path.split('/'))
 
         try:
             with open(source_path, 'r') as f:

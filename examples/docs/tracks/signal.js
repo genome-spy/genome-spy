@@ -1,0 +1,46 @@
+import { signal } from "@genome-spy/tracks";
+
+const ucsc = "https://hgdownload.soe.ucsc.edu";
+
+/** @satisfies {import("@genome-spy/tracks").SignalOptions[]} */
+export const signals = [
+    {
+        title: "GC content (%)",
+        url: "https://data.genomespy.app/genomes/hg38/hg38.gc5Base.bw",
+        domain: [0, 100],
+    },
+    {
+        title: "H3K27ac (blood)",
+        url: ucsc + "/gbdb/hg38/encode4/regulation/organAve/bloodH3K27ac.bw",
+        color: "#9b59a6",
+    },
+    {
+        title: "470-way phyloP",
+        url: ucsc + "/goldenPath/hg38/phyloP470way/hg38.phyloP470way.bw",
+        color: "#168575",
+        negativeColor: "#d76b36",
+    },
+];
+
+// The stack owns navigation. Each track keeps its own score and color scales.
+/** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
+const example = {
+    assembly: "hg38",
+    scales: {
+        x: {
+            name: "genome",
+            type: "locus",
+            domain: [
+                { chrom: "chr11", pos: 5220000 },
+                { chrom: "chr11", pos: 5235000 },
+            ],
+        },
+    },
+    resolve: {
+        scale: { x: "shared", color: "independent" },
+        axis: { x: "shared" },
+    },
+    vconcat: signals.map(signal),
+};
+
+export default example;
