@@ -32,7 +32,6 @@ test("creates a domain-inert overlay with the configured brush zindex", async ()
     onTestFinished(() => parent.disposeSubtree());
     const child = parent.children[0];
     const overlay = createSelectionRectOverlay({
-        selectionExpr: parent.paramRuntime.createExpression("selection"),
         selectionExpression: "selection",
         channels: ["x", "y"],
         brushConfig: { zindex: 7, cursor: { expr: "'copy'" } },

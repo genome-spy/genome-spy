@@ -1186,6 +1186,35 @@ describe("GridView decoration zindex", () => {
         expect(overlays[0].layoutParent).toBe(view);
     });
 
+    test("initializing a nested container brush preserves the outer selection", async () => {
+        const view = await createAndInitialize(
+            {
+                params: [
+                    {
+                        name: "brush",
+                        value: { type: "interval", intervals: { x: [1, 2] } },
+                    },
+                ],
+                hconcat: [
+                    {
+                        params: [
+                            {
+                                name: "brush",
+                                push: "outer",
+                                select: { type: "interval", encodings: ["x"] },
+                            },
+                        ],
+                        resolve: { scale: { x: "shared" } },
+                        vconcat: [makeUnitSpec(), makeUnitSpec()],
+                    },
+                ],
+            },
+            ConcatView
+        );
+
+        expect(view.paramRuntime.getValue("brush").intervals.x).toEqual([1, 2]);
+    });
+
     test("renders one container overlay for forced vconcat interval selections", async () => {
         const view = await createAndInitialize(
             {

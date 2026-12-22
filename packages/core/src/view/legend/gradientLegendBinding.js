@@ -180,25 +180,22 @@ export function bindGradientLegend(legend, binding, units, format) {
     const controller = new IntervalSelectionController(
         {
             view: legend,
-            layoutParent: legend,
-            context: legend.context,
             getInteractionCoords: coords,
             getProjectionCoords: () => coords(),
             ramp: {
                 horizontal,
                 getDomain,
                 getScale,
-                setDragActive: (active, creating) => {
-                    legend.paramRuntime.setValue("intervalDragActive", active);
-                    legend.paramRuntime.setValue("legendCreating", creating);
-                },
             },
         },
         name,
         runtime.paramConfigs.get(name),
         select,
         runtime,
-        false
+        (translating, creating) => {
+            legend.paramRuntime.setValue("intervalDragActive", translating);
+            legend.paramRuntime.setValue("legendCreating", creating);
+        }
     );
     legend.registerDisposer(() => controller.dispose());
 }

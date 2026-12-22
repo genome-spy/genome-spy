@@ -11,7 +11,7 @@ describe("createSelectionRectSpec", () => {
                 getScaleResolution: () => ({ type: "index" }),
             }),
             selectionExpression: "brush",
-            selection: /** @type {any} */ (brush),
+            channels: ["x"],
             brushConfig: { measure: "inside" },
         });
         const visible = createFunction(
@@ -28,10 +28,7 @@ describe("createSelectionRectSpec", () => {
                 getScaleResolution: () => ({ type: "linear" }),
             }),
             selectionExpression: "brush",
-            selection: {
-                type: "interval",
-                intervals: { x: [0, 1], y: [2, 3] },
-            },
+            channels: ["x", "y"],
             brushConfig: {},
         });
 
@@ -83,10 +80,7 @@ describe("createSelectionRectSpec", () => {
                 getScaleResolution: () => ({ type: "locus" }),
             }),
             selectionExpression: "brush",
-            selection: {
-                type: "interval",
-                intervals: { x: [0, 1], y: [2, 3] },
-            },
+            channels: ["x", "y"],
             brushConfig: {
                 cursor: { expr: "'copy'" },
                 measure: "inside",
@@ -112,7 +106,7 @@ describe("createSelectionRectSpec", () => {
                 getScaleResolution: () => ({ type: "linear" }),
             }),
             selectionExpression: "brush",
-            selection: inactiveSelection,
+            channels: ["x"],
             brushConfig: {},
         });
 

@@ -8,7 +8,7 @@ import { IntervalSelectionController } from "./intervalSelectionController.js";
 /** @param {import("../../spec/view.js").UnitSpec["encoding"]} encoding */
 async function setupBrush(encoding) {
     const encodings = /** @type {("x" | "y")[]} */ (Object.keys(encoding));
-    const { view, context } = await createHeadlessEngine({
+    const { view } = await createHeadlessEngine({
         params: [{ name: "brush", value: { type: "interval", intervals: {} } }],
         data: {
             values: [
@@ -27,16 +27,12 @@ async function setupBrush(encoding) {
     const controller = new IntervalSelectionController(
         {
             view,
-            context,
-            layoutParent: /** @type {any} */ (view),
             getInteractionCoords: () => coords,
             getProjectionCoords: () => coords,
         },
         "brush",
         { name: "brush", select: { type: "interval" } },
-        { type: "interval", encodings, on: { type: "mousedown" } },
-        view.paramRuntime,
-        false
+        { type: "interval", encodings, on: { type: "mousedown" } }
     );
     const canvas = new PointerCanvas();
     const state = view.paramRuntime.getIntervalSelectionState("brush");

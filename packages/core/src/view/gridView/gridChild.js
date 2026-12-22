@@ -27,6 +27,7 @@ import { findLegendCollectionDeclaration } from "./legendCollection.js";
 import { RulerMouseEventController } from "../../ruler/rulerMouseEventController.js";
 import { RulerViewportController } from "../../ruler/rulerViewportController.js";
 import { createConfiguredRulerOverlayView } from "./rulerOverlay.js";
+import { createSelectionRectOverlay } from "./selectionRect.js";
 import { IntervalSelectionController } from "./intervalSelectionController.js";
 import { resolveOverlayExtent } from "./overlayExtent.js";
 import {
@@ -449,27 +450,38 @@ export default class GridChild {
                 continue;
             }
 
+            if (this.selectionRect) {
+                throw new Error(
+                    "Only one interval selection per container is currently allowed!"
+                );
+            }
+
+            // Validate the interaction scales before the overlay reads them.
             this.#controllers.push(
                 new IntervalSelectionController(
                     this,
                     paramName,
-                    /** @type {import("../../spec/parameter.js").SelectionParameter<"interval">} */ (
-                        param
-                    ),
+                    param,
                     select,
                     owner.paramRuntime,
-                    true
+                    (translating) =>
+                        this.selectionRect.setDragActive(translating)
                 )
             );
+            this.selectionRect = createSelectionRectOverlay({
+                selectionExpression: paramName,
+                channels,
+                brushConfig: select.mark,
+                context: this.layoutParent.context,
+                layoutParent: this.layoutParent,
+                dataParent: this.view,
+                scaleResolutionSource: this.view,
+            });
         }
     }
 
     get rotated() {
         return this.layoutParent.options.rotatedRoot;
-    }
-
-    get context() {
-        return this.layoutParent.context;
     }
 
     /** @param {import("../layout/point.js").default} _point */
@@ -487,17 +499,6 @@ export default class GridChild {
      */
     getProjectionCoords(_channel, _point) {
         return this.view.coords;
-    }
-
-    getSelectionRect() {
-        return this.selectionRect;
-    }
-
-    /**
-     * @param {import("./selectionRect.js").SelectionRectOverlay} overlay
-     */
-    setSelectionRect(overlay) {
-        this.selectionRect = overlay;
     }
 
     *getChildren() {
