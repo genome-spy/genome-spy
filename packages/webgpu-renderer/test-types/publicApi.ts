@@ -219,7 +219,8 @@ export const publicApiSmokeValues = {
 };
 
 export function prepareIntervals(
-    renderer: import("@genome-spy/webgpu-renderer").Renderer
+    renderer: import("@genome-spy/webgpu-renderer").Renderer,
+    variableWidth: boolean
 ) {
     const xScale = linearScale({ domain: [0, 1] });
     const config = {
@@ -268,7 +269,6 @@ export function prepareIntervals(
     renderer.seriesLayout(rectMark, {
         channels: {
             fill: {
-                value: [1, 0, 0, 1],
                 conditions: [
                     // @ts-expect-error Conditional series require an explicit type.
                     { when, channel: { data: series() } },
@@ -287,6 +287,11 @@ export function prepareIntervals(
     prepareSeries(layout, { ...columns, y: x });
     // @ts-expect-error Deferred creation requires a packet.
     renderer.createMark(rectMark, config);
+    const x2 = variableWidth ? config.channels.x2 : { value: 1 };
+    renderer.seriesLayout(rectMark, {
+        // @ts-expect-error The layout must know whether x2 needs a column.
+        channels: { x: config.channels.x, x2 },
+    });
     renderer.seriesLayout(rectMark, {
         // @ts-expect-error A deferred input cannot have a constant value.
         channels: { x: { data: series(), value: 1 } },

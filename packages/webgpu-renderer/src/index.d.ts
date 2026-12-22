@@ -1477,12 +1477,27 @@ type DeferredConfig<M extends { channels: object }> = Omit<
     inputs?: Record<string, { data: Series; type: ScalarType }>;
     placementIndex?: { source: "draw" } | { data: Series; type: "u32" };
 };
+
+// Read data from each union member separately. A constant channel can omit
+// the property entirely, which would hide it from keyof on the union.
+type ChannelData<T> = T extends object ? T[keyof T & "data"] : never;
+
+// If a channel can supply a series, require it in every variant. Otherwise
+// ChannelSeriesKeys could omit a column that the runtime layout needs.
+type RequiredSeries<T> = {
+    [K in keyof T as Series extends ChannelData<T[K]> ? K : never]-?: {
+        data: Series;
+    };
+};
+
 type CheckedConfig<
     M extends { channels: object },
     C extends DeferredConfig<M>,
 > = C & {
-    channels: Record<Exclude<keyof C["channels"], keyof M["channels"]>, never>;
+    channels: RequiredSeries<C["channels"]> &
+        Record<Exclude<keyof C["channels"], keyof M["channels"]>, never>;
 };
+
 type ChannelSeriesKeys<T> = {
     [K in keyof T]: T[K] extends { data: Series }
         ? K
@@ -1523,7 +1538,11 @@ export class Renderer {
         globals: GlobalUniforms
     ): DetachedTargetHandle;
 
-    /** Derive cloneable requirements without creating a mark or GPU resources. */
+    /**
+     * Derive cloneable requirements without creating a mark or GPU resources.
+     * Narrow optional series() markers first so the inferred column names
+     * match the layout.
+     */
     seriesLayout<
         M extends { channels: object },
         S extends object,
