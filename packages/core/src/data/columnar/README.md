@@ -12,10 +12,11 @@ covers source ownership, readiness, and view lifetime.
 The graph also runs directly over in-memory inputs. Tests and
 [the isolated benchmark workspace](../../../../dataflow-bench) import
 [this internal engine entry](index.js) directly and use the same operators and
-settlement path as Core. From the repository root, `npm run check:dataflow`
-checks the
-[runtime import rules](../../../../../.dependency-cruiser.dataflow.js) that CI
-enforces for Core and App.
+settlement path as Core.
+
+CI runs `npm run check:dependencies` from the repository root to enforce the
+[dataflow import rules](../../../../../.dependency-cruiser.ci.js) and detect
+static import cycles in Core and App.
 
 ## Prior art
 
