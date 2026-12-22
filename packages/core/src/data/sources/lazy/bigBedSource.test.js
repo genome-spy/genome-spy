@@ -292,6 +292,63 @@ describe("BigBedSource", () => {
         }
     );
 
+    it.each([true, false])(
+        "distinguishes missing BigBed values from numbers (acceptColumns=%s)",
+        async (acceptColumns) => {
+            const url = "https://example.org/scores.bb";
+            autoSqlByUrl.set(
+                url,
+                `table scores
+                "Scored intervals"
+                (
+                    string chrom; "Chromosome"
+                    uint chromStart; "Start"
+                    uint chromEnd; "End"
+                    string name; "Name"
+                    int score; "Score"
+                    float weight; "Weight"
+                )`
+            );
+            featuresByUrl.set(url, [
+                { start: 1, end: 2, rest: "a\t-2\t0.25" },
+                { start: 2, end: 3, rest: ".\t.\t" },
+                { start: 3, end: 4, rest: "\t\t." },
+                { start: 4, end: 5, rest: "b\t0\t-0.5" },
+            ]);
+            const source = new BigBedSource(
+                { type: "bigbed", url },
+                /** @type {any} */ (createViewStub())
+            );
+            const readout = readoutForSource(source, { acceptColumns });
+            await source.requestWindow([0, 100]);
+            expect(Array.from(readout.getData())).toMatchObject([
+                { name: "a", score: -2, weight: 0.25 },
+                { name: null, score: null, weight: null },
+                { name: null, score: null, weight: null },
+                { name: "b", score: 0, weight: -0.5 },
+            ]);
+        }
+    );
+
+    it("keeps placeholder fields on BED12 records without AutoSQL", async () => {
+        const url = "https://example.org/blocks.bb";
+        autoSqlByUrl.set(url, "");
+        featuresByUrl.set(url, [
+            { start: 1, end: 9, rest: ".\t.\t+\t1\t9\t0\t2\t2,3\t0,5" },
+            { start: 11, end: 19, rest: "b\t0\t-\t11\t19\t0\t2\t2,3\t0,5" },
+        ]);
+        const source = new BigBedSource(
+            { type: "bigbed", url },
+            /** @type {any} */ (createViewStub())
+        );
+        const readout = readoutForSource(source);
+        await source.requestWindow([0, 100]);
+        expect(Array.from(readout.getData())).toMatchObject([
+            { name: null, score: null, blockSizes: [2, 3] },
+            { name: "b", score: 0, blockSizes: [2, 3] },
+        ]);
+    });
+
     it("publishes native windows with the same records, descriptor, and coverage as the row path", async () => {
         const url = "https://example.org/spec/features/A.bb";
         autoSqlByUrl.set(

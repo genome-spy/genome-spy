@@ -1,3 +1,4 @@
+import { isBedPlaceholder, parseBedRow } from "../../formats/bedFields.js";
 import { createDescriptorFieldAttacher } from "../urlDescriptor.js";
 import { createWindowReader } from "./windowReader.js";
 import { packRows } from "../../columnar/fromRows.js";
@@ -28,13 +29,13 @@ export function createBigBedReader() {
             const { BigBed, RemoteFile, BED } = await (modules ??=
                 loadBigBedModules());
             const bbi = new BigBed({ filehandle: new RemoteFile(url) });
-            const { autoSql } = await bbi.getHeader();
+            const { autoSql, fieldCount } = await bbi.getHeader();
             const parser = new BED({ autoSql });
             return {
                 file: {
                     bbi,
                     attachFields: createDescriptorFieldAttacher(fields),
-                    ...createParser(parser, fields),
+                    ...createParser(parser, fields, fieldCount, !!autoSql),
                 },
                 header: {},
             };
@@ -81,15 +82,20 @@ export function createBigBedReader() {
 /**
  * @param {import("@gmod/bed").default} parser
  * @param {DescriptorFields} fields
+ * @param {number} fieldCount
+ * @param {boolean} hasAutoSql
  * @returns {Pick<BigBedFile, "parseLine" | "parseBlock">}
  */
-function createParser(parser, fields) {
+function createParser(parser, fields, fieldCount, hasAutoSql) {
     try {
         return makeFastParser(parser, fields);
     } catch {
         return {
-            parseLine: (chrom, f) =>
-                parser.parseLine(`${chrom}\t${f.start}\t${f.end}\t${f.rest}`),
+            parseLine(chrom, { start, end, rest }) {
+                const values = [chrom, String(start), String(end)];
+                if (fieldCount > 3 || rest) values.push(...rest.split("\t"));
+                return parseBedRow(parser, values, hasAutoSql);
+            },
         };
     }
 }
@@ -106,6 +112,22 @@ function writeCoordinate(column, index, value) {
     }
     column[index] = value;
     return column;
+}
+
+/**
+ * A typed array would coerce null to zero. Switch only columns that
+ * actually encounter a placeholder to ordinary arrays.
+ * @param {(Float64Array | (number | null)[])[]} buffers
+ * @param {number} field
+ * @param {number} index
+ * @param {number | null} value
+ */
+function writeNumber(buffers, field, index, value) {
+    const column = buffers[field];
+    if (value === null && column instanceof Float64Array) {
+        buffers[field] = Array.from(column);
+    }
+    buffers[field][index] = value;
 }
 
 /**
@@ -151,6 +173,7 @@ function makeFastParser(bed, descriptorFields) {
 
     const delimiter = "\t";
     const delimiterCode = delimiter.charCodeAt(0);
+    const dotCode = ".".charCodeAt(0);
     const zero = "0".charCodeAt(0);
     const minusCode = "-".charCodeAt(0);
 
@@ -164,9 +187,19 @@ function makeFastParser(bed, descriptorFields) {
         return str;
     }
 
+    function parseName() {
+        const value = parseString();
+        return isBedPlaceholder(value) ? null : value;
+    }
+
+    function parseNumber() {
+        const value = parseString();
+        return isBedPlaceholder(value) ? null : Number(value);
+    }
+
     function parseItemColor() {
         const value = parseString();
-        if (value === "." || value === "") return null;
+        if (isBedPlaceholder(value)) return null;
         return value.includes(",") ? value : Number(value);
     }
 
@@ -174,6 +207,16 @@ function makeFastParser(bed, descriptorFields) {
         let value = 0;
 
         let charCode = currentLine.charCodeAt(i);
+
+        // Keep the digit loop allocation-free for ordinary integers.
+        if (
+            charCode === dotCode ||
+            charCode === delimiterCode ||
+            i >= lineLength
+        ) {
+            return parseNumber();
+        }
+
         let sign = 1;
 
         if (charCode === minusCode) {
@@ -231,7 +274,8 @@ function makeFastParser(bed, descriptorFields) {
         if (field === itemColor) return "parseItemColor()";
         if (isArray) throw new Error("Array fields require the BED parser.");
         if (["ubyte", "int", "uint"].includes(type)) return "parseInt()";
-        if (isNumeric) return "Number(parseString())";
+        if (isNumeric) return "parseNumber()";
+        if (field.name === "name") return "parseName()";
         if (["char", "string", "lstring"].includes(type))
             return "parseString()";
         throw new Error("Unsupported type: " + type);
@@ -242,17 +286,24 @@ function makeFastParser(bed, descriptorFields) {
      * functions that the JavaScript VM would decline to optimize it.
      * Not sure if this is really necessary, but the added cost is minimal.
      */
+    const helpers = {
+        parseInt,
+        parseString,
+        parseItemColor,
+        parseName,
+        parseNumber,
+        writeNumber,
+    };
+
     /** @param {string} parameters @param {string[]} writes */
     function compileWriters(parameters, writes) {
         return chunk(writes, 50).map((statements, i) =>
             Function(
-                "parseInt",
-                "parseString",
-                "parseItemColor",
+                ...Object.keys(helpers),
                 `return function parseFieldChunk${i}(${parameters}) {
                     ${statements.join("\n")}
                 }`
-            )(parseInt, parseString, parseItemColor)
+            )(...Object.values(helpers))
         );
     }
 
@@ -301,7 +352,11 @@ function makeFastParser(bed, descriptorFields) {
 
     const writeColumns = compileWriters(
         "buffers, index",
-        fields.map((_, i) => `buffers[${i}][index] = ${fieldReads[i]};`)
+        fields.map((field, i) =>
+            field.isNumeric && field !== itemColor
+                ? `writeNumber(buffers, ${i}, index, ${fieldReads[i]});`
+                : `buffers[${i}][index] = ${fieldReads[i]};`
+        )
     );
 
     /** @param {FeatureChunk[]} chunks */

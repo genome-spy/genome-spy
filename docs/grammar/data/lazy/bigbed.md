@@ -13,6 +13,10 @@ names and types. Without it, GenomeSpy uses the standard BED schema.
 Check the schema before reusing a color or label field from another track.
 For one file per sample, see [URL templates](../multi-url.md#url-templates).
 
+GenomeSpy reads empty values and `.` as `null` in the `name` field and
+numeric columns. You can use `name` for labels even if only some intervals
+have names. A BED3 file has no `name` column.
+
 Some files store RGB triples in column 9 even when AutoSQL declares
 `reserved` or `itemRgb` as an integer. GenomeSpy preserves the comma-separated
 text. To use these colors, pass the field to
