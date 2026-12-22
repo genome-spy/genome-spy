@@ -6,6 +6,7 @@ export const gencode = {
     title: "GENCODE v49",
     url: "https://hgdownload.soe.ucsc.edu/gbdb/hg38/gencode/gencodeV49.bb",
     label: "geneName",
+    offsets: "chromStarts",
 };
 
 // Compare each isoform with the same stretch of sequence.
