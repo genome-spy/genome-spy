@@ -496,10 +496,13 @@ test("reversed vertical maximum opens upward-independent numeric bounds and sour
     ]);
     expect(host.legend.paramRuntime.getValue("legendBrush").start).toBe(0);
     await host.start(0.2);
+    expect(host.legend.paramRuntime.getValue("intervalDragActive")).toBe(true);
     host.move(0.3);
     const last = selected.getValue();
     params.get("limit").setValue(100);
     await root.paramRuntime.whenPropagated();
+    // A canceled translation must release the grabbing cursor before pointerup.
+    expect(host.legend.paramRuntime.getValue("intervalDragActive")).toBe(false);
     host.move(0.9);
     host.end();
     expect(selected.getValue()).toEqual(last);

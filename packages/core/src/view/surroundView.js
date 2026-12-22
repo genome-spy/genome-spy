@@ -12,7 +12,7 @@ import {
 } from "./layout/flexLayout.js";
 import UnitView from "./unitView.js";
 import ViewError from "./viewError.js";
-import { VISIT_SKIP } from "./view.js";
+import { VISIT_SKIP } from "./visit.js";
 import { isInChromeSubtree } from "./viewChrome.js";
 import { markViewAsNonAddressable } from "./viewSelectors.js";
 import {

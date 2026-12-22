@@ -11,7 +11,7 @@ import {
     isExprDef,
 } from "../encoder/channelDef.js";
 import { invalidate } from "../utils/propertyCacher.js";
-import { VISIT_SKIP } from "./view.js";
+import { VISIT_SKIP } from "./visit.js";
 import { isFacetSpec } from "./viewSpecGuards.js";
 
 /** @param {import("../spec/transform.js").TransformParams} params */

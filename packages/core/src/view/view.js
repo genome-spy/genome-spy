@@ -37,24 +37,20 @@ import { NamedDataScope } from "../data/namedDataScope.js";
 import { bindMetadata } from "../data/sources/sourceMetadata.js";
 import { annotateSpecError } from "../utils/specError.js";
 import { warnOnce } from "../utils/warning.js";
+import { VISIT_SKIP, VISIT_STOP } from "./visit.js";
 
-export { isStepSize };
+export { isStepSize, VISIT_SKIP, VISIT_STOP };
 
 // TODO: View classes have too many responsibilities. Come up with a way
 // to separate the concerns. However, most concerns are tightly tied to
 // the hierarchy, which makes the separation quite tricky.
 // Separation of concerns would also make the code more easily testable.
 
-/** Skip children */
-export const VISIT_SKIP = "VISIT_SKIP";
-/** Stop further visits */
-export const VISIT_STOP = "VISIT_STOP";
-
 /** @type {function(number):number} */
 const defaultOpacityFunction = (parentOpacity) => parentOpacity;
 
 /**
- * @typedef {VISIT_SKIP|VISIT_STOP|void} VisitResult
+ * @typedef {typeof VISIT_SKIP | typeof VISIT_STOP | void} VisitResult
  *
  * @callback VisitorCallback
  * @param {View} view

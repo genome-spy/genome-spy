@@ -1,7 +1,7 @@
 import { isDiscrete } from "vega-scale";
 import { isRibbonEndChannel } from "../encoder/channels.js";
 import ScaleResolution from "./scaleResolution.js";
-import { VISIT_SKIP } from "../view/view.js";
+import { VISIT_SKIP } from "../view/visit.js";
 import { visitNonChromeViews } from "../view/viewSelectors.js";
 
 /**

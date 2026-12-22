@@ -13,8 +13,8 @@ import {
     clearViewLevelGuideProps,
 } from "../scales/viewLevelGuideProps.js";
 import { configureViewsAfterScaleResolution } from "../genomeSpy/viewHierarchyConfig.js";
-import { VISIT_SKIP } from "./view.js";
-import { isChromeView } from "./viewSelectors.js";
+import { VISIT_SKIP } from "./visit.js";
+import { isChromeView } from "./viewChrome.js";
 import { isImportSpec } from "./viewSpecGuards.js";
 import { cloneWithSpecOrigin } from "../utils/specOrigin.js";
 import { finalizeOutputDeclarations } from "./transformOutputDeclarations.js";

@@ -22,7 +22,7 @@ import Rectangle from "../layout/rectangle.js";
 import AxisView, { CHANNEL_ORIENTS } from "../axisView.js";
 import ContainerView from "../containerView.js";
 import ViewError from "../viewError.js";
-import { VISIT_SKIP } from "../view.js";
+import { VISIT_SKIP } from "../visit.js";
 import {
     propagateInteraction,
     propagateInteractionSurface,
@@ -763,9 +763,8 @@ export default class GridView extends ContainerView {
                     continue;
                 }
 
-                const selectionExpr =
-                    this.paramRuntime.createExpression(paramName);
-                const selection = selectionExpr();
+                // A brush with push: "outer" shares its ancestor's selection.
+                const selection = this.paramRuntime.findValue(paramName);
                 if (!selection || !isIntervalSelection(selection)) {
                     this.paramRuntime.setValue(
                         paramName,
@@ -776,7 +775,6 @@ export default class GridView extends ContainerView {
                 }
 
                 const overlay = createSelectionRectOverlay({
-                    selectionExpr,
                     selectionExpression: paramName,
                     channels,
                     brushConfig: select.mark,
@@ -792,13 +790,10 @@ export default class GridView extends ContainerView {
                     controller: new IntervalSelectionController(
                         this,
                         paramName,
-                        /** @type {import("../../spec/parameter.js").SelectionParameter<"interval">} */ (
-                            param
-                        ),
+                        param,
                         select,
                         this.paramRuntime,
-                        false,
-                        overlay
+                        overlay.setDragActive
                     ),
                 });
                 promises.push(overlay.view.initializeChildren());

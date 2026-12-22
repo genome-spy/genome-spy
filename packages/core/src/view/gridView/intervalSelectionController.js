@@ -18,10 +18,6 @@ import { startPointerDrag } from "../../utils/pointerDrag.js";
 import { isExprRef } from "../../paramRuntime/exprRef.js";
 import Point from "../layout/point.js";
 import Rectangle from "../layout/rectangle.js";
-import {
-    createSelectionRectOverlay,
-    INTERVAL_DRAG_ACTIVE_PARAM,
-} from "./selectionRect.js";
 import { normalizeIntervalForSelection } from "../../scales/selectionDomainUtils.js";
 import { zoomDomainByScaleType } from "../../scales/zoomDomainUtils.js";
 import {
@@ -40,17 +36,15 @@ const MIN_TRANSLATE_SPAN_PX = 3;
 /**
  * @typedef {object} IntervalSelectionHost
  * @property {import("../view.js").default} view
- * @property {import("../containerView.js").default} layoutParent
- * @property {import("../../types/viewContext.js").default} context
- * @property {{ horizontal: boolean, getScale: () => import("../../scales/legendGradientMapping.js").NormalizedPositionScale | undefined, getDomain: () => [number, number], setDragActive: (active: boolean, creating: boolean) => void }} [ramp]
+ * @property {{ horizontal: boolean, getScale: () => import("../../scales/legendGradientMapping.js").NormalizedPositionScale | undefined, getDomain: () => [number, number] }} [ramp]
  * @property {boolean} [rotated]
  * @property {boolean} [captureInteractions]
  * @property {(point: Point) => Rectangle | undefined} getInteractionCoords
  * @property {(name: string, point: Point) => boolean} [ownsInteraction]
  * @property {(channel: import("../../spec/parameter.js").IntervalSelectionChannel, point: Point) => Rectangle} getProjectionCoords
- * @property {() => import("./selectionRect.js").SelectionRectOverlay | undefined} [getSelectionRect]
- * @property {(overlay: import("./selectionRect.js").SelectionRectOverlay) => void} [setSelectionRect]
  */
+
+/** @typedef {(translating: boolean, creating: boolean) => void} DragStateListener */
 
 /** Handles interval selection interaction listeners for one layout host. */
 export class IntervalSelectionController {
@@ -60,8 +54,7 @@ export class IntervalSelectionController {
      * @param {import("../../spec/parameter.js").Parameter} param
      * @param {import("../../spec/parameter.js").IntervalSelectionConfig} select
      * @param {import("../../paramRuntime/viewParamRuntime.js").default} [paramRuntime]
-     * @param {boolean} [renderOverlay]
-     * @param {import("./selectionRect.js").SelectionRectOverlay} [selectionRect]
+     * @param {DragStateListener} [onDragState]
      */
     constructor(
         host,
@@ -69,20 +62,12 @@ export class IntervalSelectionController {
         param,
         select,
         paramRuntime = host.view.paramRuntime,
-        renderOverlay = true,
-        selectionRect
+        onDragState
     ) {
         this.host = host;
         this.#viewListeners = new ViewInteractionListenerTracker(host.view);
 
-        this.#setup(
-            name,
-            param,
-            select,
-            paramRuntime,
-            renderOverlay,
-            selectionRect
-        );
+        this.#setup(name, param, select, paramRuntime, onDragState);
 
         this.#unregisterSelectionController =
             paramRuntime.registerSelectionController(name, this);
@@ -142,10 +127,9 @@ export class IntervalSelectionController {
      * @param {import("../../spec/parameter.js").Parameter} param
      * @param {import("../../spec/parameter.js").IntervalSelectionConfig} select
      * @param {import("../../paramRuntime/viewParamRuntime.js").default} paramRuntime
-     * @param {boolean} renderOverlay
-     * @param {import("./selectionRect.js").SelectionRectOverlay | undefined} selectionRect
+     * @param {DragStateListener} [onDragState]
      */
-    #setup(name, param, select, paramRuntime, renderOverlay, selectionRect) {
+    #setup(name, param, select, paramRuntime, onDragState) {
         const view = this.host.view;
         const channels = select.encodings ?? ["x"];
         const ramp = this.host.ramp;
@@ -291,46 +275,6 @@ export class IntervalSelectionController {
             isInsideHost(point) &&
             (this.host.ownsInteraction?.(name, point) ?? true);
 
-        let dragOverlay = selectionRect;
-        if (renderOverlay) {
-            if (!this.host.getSelectionRect || !this.host.setSelectionRect) {
-                throw new Error(
-                    "Interval selection hosts must provide a selection rectangle."
-                );
-            }
-            if (this.host.getSelectionRect()) {
-                throw new Error(
-                    "Only one interval selection per container is currently allowed!"
-                );
-            }
-            dragOverlay = createSelectionRectOverlay({
-                selectionExpr,
-                selectionExpression: name,
-                channels:
-                    /** @type {import("../../spec/channel.js").PrimaryPositionalChannel[]} */ (
-                        channels
-                    ),
-                brushConfig: select.mark,
-                context: this.host.context,
-                layoutParent: this.host.layoutParent,
-                dataParent: view,
-                scaleResolutionSource: view,
-            });
-            this.host.setSelectionRect(dragOverlay);
-        }
-        const setIntervalDragActive = (
-            /** @type {boolean} */ translating,
-            creating = false
-        ) => {
-            if (dragOverlay) {
-                dragOverlay.view.paramRuntime.setValue(
-                    INTERVAL_DRAG_ACTIVE_PARAM,
-                    translating
-                );
-            } else {
-                ramp?.setDragActive(translating, creating);
-            }
-        };
         const { rotated } = this.host;
         const axisFor = (
             /** @type {import("../../spec/parameter.js").IntervalSelectionChannel} */ channel
@@ -647,7 +591,7 @@ export class IntervalSelectionController {
 
             state.begin(this, () => this.#cancelActiveDrag());
             dragging = true;
-            setIntervalDragActive(
+            onDragState?.(
                 !!translatedRectangle,
                 !resizeEdge && !translatedRectangle
             );
@@ -745,7 +689,7 @@ export class IntervalSelectionController {
                 hoverContext: touchEvent ? undefined : view.context,
                 onFinish: (released) => {
                     dragging = false;
-                    setIntervalDragActive(false);
+                    onDragState?.(false, false);
                     if (!released) {
                         preventNextClickPropagation = false;
                         state.finish(this, false);

@@ -1,19 +1,20 @@
 import { createGeneratedChromeOverlay } from "./generatedChromeOverlay.js";
-import { createSelectionRectSpec } from "./selectionRectSpec.js";
-import { createIntervalSelection } from "../../selection/selection.js";
+import {
+    createSelectionRectSpec,
+    INTERVAL_DRAG_ACTIVE_PARAM,
+} from "./selectionRectSpec.js";
 
-export { INTERVAL_DRAG_ACTIVE_PARAM } from "./selectionRectSpec.js";
+export { INTERVAL_DRAG_ACTIVE_PARAM };
 
 /**
  * @typedef {import("../../spec/channel.js").PrimaryPositionalChannel} PrimaryPositionalChannel
- * @typedef {import("./generatedChromeOverlay.js").GeneratedChromeOverlay} SelectionRectOverlay
+ * @typedef {ReturnType<typeof createSelectionRectOverlay>} SelectionRectOverlay
  */
 
 /**
  * Creates a generated chrome overlay for an interval selection rectangle.
  *
  * @param {{
- *     selectionExpr: import("../../paramRuntime/types.js").ExprRefFunction,
  *     selectionExpression: string,
  *     channels: PrimaryPositionalChannel[],
  *     brushConfig?: import("../../spec/parameter.js").BrushConfig,
@@ -23,10 +24,8 @@ export { INTERVAL_DRAG_ACTIVE_PARAM } from "./selectionRectSpec.js";
  *     scaleResolutionSource: { getScaleResolution: (channel: PrimaryPositionalChannel) => import("../../scales/scaleResolution.js").default },
  *     name?: string,
  * }} options
- * @returns {SelectionRectOverlay}
  */
 export function createSelectionRectOverlay({
-    selectionExpr,
     selectionExpression,
     channels,
     brushConfig = {},
@@ -36,17 +35,12 @@ export function createSelectionRectOverlay({
     scaleResolutionSource,
     name = "selectionRect",
 }) {
-    const initialSelection =
-        /** @type {import("../../types/selectionTypes.js").IntervalSelection} */ (
-            selectionExpr() ?? createIntervalSelection(channels)
-        );
     const { zindex = 1, ...brushMarkProps } = brushConfig;
 
-    return createGeneratedChromeOverlay({
+    const overlay = createGeneratedChromeOverlay({
         spec: createSelectionRectSpec({
             scaleResolutionSource,
             selectionExpression,
-            selection: initialSelection,
             channels,
             brushConfig: brushMarkProps,
         }),
@@ -56,4 +50,15 @@ export function createSelectionRectOverlay({
         name,
         zindex,
     });
+
+    return {
+        ...overlay,
+        /** @param {boolean} translating */
+        setDragActive(translating) {
+            overlay.view.paramRuntime.setValue(
+                INTERVAL_DRAG_ACTIVE_PARAM,
+                translating
+            );
+        },
+    };
 }

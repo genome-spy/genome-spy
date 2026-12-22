@@ -8,7 +8,7 @@ import { getConfiguredLegendDefaults } from "../config/legendConfig.js";
 import { shallowArrayEquals } from "../utils/arrayUtils.js";
 import { orderResolutionMembers } from "./resolutionMemberOrder.js";
 import { getResolutionOwnerPrecedence } from "./resolutionOwnerPrecedence.js";
-import { isChromeView } from "../view/viewSelectors.js";
+import { isChromeView } from "../view/viewChrome.js";
 
 /**
  * @typedef {"symbol" | "gradient"} LegendType

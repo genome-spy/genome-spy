@@ -1,5 +1,5 @@
 import RotatedView from "../rotatedView.js";
-import { VISIT_SKIP } from "../view.js";
+import { VISIT_SKIP } from "../visit.js";
 import LayerView from "../layerView.js";
 import UnitView from "../unitView.js";
 import { isFacetSpec } from "../viewSpecGuards.js";

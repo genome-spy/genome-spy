@@ -2,8 +2,9 @@ import { isObject, isString } from "vega-util";
 
 import { createEmbedResult } from "./embedApi.js";
 import { createEmbedErrorHandler } from "./embedError.js";
-import { fetchJson } from "./utils/fetchUtils.js";
-import inferSpecBaseUrl from "./utils/inferSpecBaseUrl.js";
+import { loadSpec } from "./utils/loadSpec.js";
+
+export { loadSpec };
 
 /**
  * @param {new (container: HTMLElement, spec: import("./spec/root.js").RootSpec, options?: import("./types/embedApi.js").EmbedOptions) => import("./genomeSpy.js").default} GenomeSpy
@@ -100,29 +101,4 @@ function applyOptions(genomeSpy, options) {
     if (options.namedDataProvider) {
         genomeSpy.registerNamedDataProvider(options.namedDataProvider);
     }
-}
-
-/**
- * Loads the spec from the given url and sets the baseUrl if it is not
- * defined in the spec.
- *
- * @param {string} url
- */
-export async function loadSpec(url) {
-    let spec;
-
-    try {
-        spec = /** @type {any} */ (await fetchJson(url));
-    } catch (e) {
-        throw new Error(
-            `Could not load or parse configuration: ${url}, reason: ${e.message}`,
-            { cause: e }
-        );
-    }
-
-    if (!spec.baseUrl) {
-        spec.baseUrl = inferSpecBaseUrl(url);
-    }
-
-    return spec;
 }

@@ -3,7 +3,7 @@ import { format as numberFormat } from "d3-format";
 import { tickFormat, tickValues, validTicks } from "../../../scale/ticks.js";
 import { shallowArrayEquals } from "../../../utils/arrayUtils.js";
 import { createDiscreteLegendEntries } from "../../../view/legend/legendEntries.js";
-import { isChromeView } from "../../../view/viewSelectors.js";
+import { isChromeView } from "../../../view/viewChrome.js";
 import Suspension from "../../../utils/suspension.js";
 import DataSource from "../dataSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";

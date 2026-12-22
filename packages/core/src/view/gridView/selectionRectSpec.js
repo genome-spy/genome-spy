@@ -4,15 +4,13 @@ export const INTERVAL_DRAG_ACTIVE_PARAM = "intervalDragActive";
 
 /**
  * @typedef {import("../../spec/channel.js").PrimaryPositionalChannel} PrimaryPositionalChannel
- * @typedef {import("../../types/selectionTypes.js").IntervalSelection} IntervalSelection
  */
 
 /**
  * @param {{
  *     scaleResolutionSource: { getScaleResolution: (channel: PrimaryPositionalChannel) => import("../../scales/scaleResolution.js").default },
  *     selectionExpression: string,
- *     selection: IntervalSelection,
- *     channels?: PrimaryPositionalChannel[],
+ *     channels: PrimaryPositionalChannel[],
  *     brushConfig?: import("../../spec/parameter.js").BrushConfig,
  * }} options
  * @returns {import("../../spec/view.js").LayerSpec}
@@ -20,10 +18,7 @@ export const INTERVAL_DRAG_ACTIVE_PARAM = "intervalDragActive";
 export function createSelectionRectSpec({
     scaleResolutionSource,
     selectionExpression,
-    selection,
-    channels = /** @type {PrimaryPositionalChannel[]} */ (
-        Object.keys(selection.intervals)
-    ),
+    channels,
     brushConfig = {},
 }) {
     const brushMarkProps = { ...brushConfig };
