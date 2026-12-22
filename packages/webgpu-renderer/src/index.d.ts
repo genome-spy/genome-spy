@@ -1464,7 +1464,7 @@ type DeferredBranch = DeferredOptions &
         | RequireKeys<DeferredData, "type">
         | RequireKeys<ValueChannelConfigInput, "value">
     );
-type DeferredChannel = DeferredOptions &
+export type DeferredChannel = DeferredOptions &
     (DeferredData | (ValueChannelConfigInput & { default?: NumericValue })) & {
         conditions?: readonly Condition<DeferredBranch>[];
     };
@@ -1490,23 +1490,30 @@ type RequiredSeries<T> = {
     };
 };
 
+// Runtime channel dictionaries can mix constants and fields. Check their
+// entries here and let the layout validate the actual names and required data.
+// Literal configs keep exact keys and reject ambiguous optional markers.
 type CheckedConfig<
     M extends { channels: object },
     C extends DeferredConfig<M>,
 > = C & {
-    channels: RequiredSeries<C["channels"]> &
-        Record<Exclude<keyof C["channels"], keyof M["channels"]>, never>;
+    channels: string extends keyof C["channels"]
+        ? Record<string, DeferredChannel>
+        : RequiredSeries<C["channels"]> &
+              Record<Exclude<keyof C["channels"], keyof M["channels"]>, never>;
 };
 
-type ChannelSeriesKeys<T> = {
-    [K in keyof T]: T[K] extends { data: Series }
-        ? K
-        : T[K] extends { conditions: readonly (infer Branch)[] }
-          ? Branch extends { channel: { data: Series } }
+type ChannelSeriesKeys<T> = string extends keyof T
+    ? string
+    : {
+          [K in keyof T]: T[K] extends { data: Series }
               ? K
-              : never
-          : never;
-}[keyof T];
+              : T[K] extends { conditions: readonly (infer Branch)[] }
+                ? Branch extends { channel: { data: Series } }
+                    ? K
+                    : never
+                : never;
+      }[keyof T];
 
 type SeriesKeys<C extends { channels: object }> = Extract<
     | ChannelSeriesKeys<C["channels"]>

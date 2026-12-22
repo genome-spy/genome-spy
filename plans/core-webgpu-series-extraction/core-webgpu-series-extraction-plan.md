@@ -178,7 +178,7 @@ Tentative commit `refactor(core): isolate WebGPU field series extraction`.
 
 ### 2. Derive and exercise cloneable requests
 
-- [ ] Type-check the integration first. For a string-indexed channel map
+- [x] Type-check the integration first. For a string-indexed channel map
       (`string extends keyof C["channels"]`), validate every entry against
       `DeferredChannel` and infer `string` for the series keys. The renderer
       checks actual names and completeness at runtime. Keep exact key and marker
@@ -189,7 +189,7 @@ Tentative commit `refactor(core): isolate WebGPU field series extraction`.
       eligible branch. Keep markers out of ordinary `ChannelConfigInput`. Verify
       `seriesLayout`, `createMark`, `canReplace` and both replacement forms with
       checked JSDoc, without widening the adapter to `any`.
-- [ ] Implement the eligibility check and request collection at translation.
+- [x] Implement the eligibility check and request collection at translation.
       Keep the production surface on ordinary calls until stage 3. Run real
       eligible configs through the new path in tests. Require every renderer key
       exactly once. Preserve logical IDs, scale bindings, normalization, count,
@@ -197,19 +197,24 @@ Tentative commit `refactor(core): isolate WebGPU field series extraction`.
       position with a late raw CSS color and another mark with a named input.
       Both must take the ordinary path from the start. Verify translation from
       initialized encoders without reading rows.
-- [ ] Run the same executor with local indexers and cloned value/ID maps.
+- [x] Run the same executor with local indexers and cloned value/ID maps.
       Exercise overlapping shared categories, explicit reordered domains,
       unknowns and a sibling claiming an ID. A missing lookup must be
       distinguishable from a data error. Local rendering uses the owning
       indexer. PR 6 can decline the affected worker result and prepare that mark
       locally from the same publication.
-- [ ] Clone all execution inputs, including the value/ID maps and width floors.
+- [x] Clone all execution inputs, including the value/ID maps and width floors.
       Call `prepareSeries` and transfer the packet without a view or device.
       Keep expressions, shaders, built-in programs and the surface out of the
       executor bundle. Update the adapter import guidance in
       [Core instructions](../../packages/core/AGENTS.md) and the rendering
       boundary for the documented `/series` and `/high-precision` subpaths.
       Leave the default Core entry and dataflow worker imports unchanged.
+
+Verified with the actual renderer on a mock GPU and a Node worker in the scratch
+harness. All four pileup layers matched both initial and replacement uploads.
+Shared category conflicts, width growth and high precision passed. The surface
+adopts the typed translation and retained handles in stage 3.
 
 Tentative commit
 `refactor(core): describe WebGPU field inputs independently of live state`.

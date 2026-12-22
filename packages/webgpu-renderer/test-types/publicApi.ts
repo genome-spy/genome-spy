@@ -239,6 +239,18 @@ export function prepareIntervals(
     const mark = renderer.createMark(rectMark, config, { series: packet });
     if (mark.series.canReplace(packet)) mark.series.replace(packet);
     mark.series.replace(columns);
+    const dynamic: Record<
+        string,
+        typeof config.channels.x | typeof config.channels.y
+    > = { x: config.channels.x, y: config.channels.y };
+    const layoutByName = renderer.seriesLayout(rectMark, { channels: dynamic });
+    const byName = prepareSeries(layoutByName, { x });
+    renderer.createMark(rectMark, { channels: dynamic }, { series: byName });
+    // @ts-expect-error A dynamic packet cannot satisfy a known set of names.
+    mark.series.replace(byName);
+    const raw: Record<string, { data: Float32Array }> = { x: { data: x } };
+    // @ts-expect-error Dynamic entries still require markers.
+    renderer.seriesLayout(rectMark, { channels: raw });
     const xOnly = renderer.seriesLayout(rectMark, {
         channels: { x: config.channels.x },
     });

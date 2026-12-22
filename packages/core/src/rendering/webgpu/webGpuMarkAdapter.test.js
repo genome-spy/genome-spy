@@ -1,3 +1,5 @@
+import * as seriesApi from "@genome-spy/webgpu-renderer/series";
+import { prepareWebGpuSeries, MissingCategoryError } from "./webGpuSeries.js";
 import * as blocksApi from "../../data/columnar/block.js";
 import { dictionaryColumn } from "../../data/columnar/dictionaryColumn.js";
 import { packRows } from "../../data/columnar/fromRows.js";
@@ -1496,6 +1498,125 @@ describe("WebGPU mark adapter", () => {
         expect(updated.x.data).toEqual(Uint32Array.of(5));
         expect(first.x.data).toEqual(Uint32Array.of(4, 9));
     });
+
+    test("prepares cloneable fields with shared inputs and host-assigned category IDs", async () => {
+        const { view } = await createHeadlessEngine({
+            mark: "rect",
+            data: {
+                values: [
+                    { x: 3, base: "T" },
+                    { x: 7, base: "C" },
+                ],
+            },
+            encoding: {
+                x: { field: "x", type: "index", band: 0 },
+                x2: { field: "x", band: 1 },
+                y: { value: 0 },
+                y2: { value: 1 },
+                fill: {
+                    field: "base",
+                    type: "nominal",
+                    scale: { domain: ["A", "C", "T"] },
+                },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const mark = /** @type {UnitView} */ (view).mark;
+        const { data } = getPackedMarkData(mark);
+        const first = vi.spyOn(data, "readFirst");
+        const translated = translateMark(
+            mark,
+            Rectangle.ZERO,
+            data,
+            undefined,
+            true
+        );
+        const { fields, indexers } = translated.prepared;
+        expect(first).not.toHaveBeenCalled();
+        const blocks = [
+            { ...data.blocks[0], selection: Uint32Array.of(1, 0, 1) },
+        ];
+        const lookups = {
+            fill: new Map([
+                ["T", indexers.fill("T")],
+                ["C", indexers.fill("C")],
+            ]),
+        };
+        const request = structuredClone({
+            layout: /** @type {seriesApi.SeriesLayout} */ ({}),
+            blocks,
+            fields,
+            lookups,
+        });
+        // Only the renderer owns the layout. Observe its public inputs here.
+        const pack = vi
+            .spyOn(seriesApi, "prepareSeries")
+            .mockReturnValue(undefined);
+        onTestFinished(() => pack.mockRestore());
+        const local = prepareWebGpuSeries(
+            { layout: request.layout, blocks, fields },
+            translated.prepared
+        );
+        const cloned = prepareWebGpuSeries(request);
+        expect(cloned.widths).toEqual(local.widths);
+        const [, arrays] = pack.mock.calls[1];
+        expect(arrays).toEqual(pack.mock.calls[0][1]);
+        expect(arrays.x).toEqual(Uint32Array.of(7, 3, 7));
+        expect(arrays.x).toBe(arrays.x2);
+        expect(arrays.fill).toEqual(
+            Uint8Array.of(
+                indexers.fill("C"),
+                indexers.fill("T"),
+                indexers.fill("C")
+            )
+        );
+        request.lookups.fill.delete("T");
+        expect(() => prepareWebGpuSeries(request)).toThrow(
+            MissingCategoryError
+        );
+    });
+
+    test.each(["raw color", "expression", "named input"])(
+        "keeps all channels ordinary for a late %s",
+        async (reason) => {
+            const { view } = await createHeadlessEngine({
+                mark: "rect",
+                data: { values: [{ x: 3, c: "red" }] },
+                encoding: {
+                    x: { field: "x", type: "index" },
+                    x2: { value: 1 },
+                    y: { value: 0 },
+                    y2: { value: 1 },
+                    fill:
+                        reason === "raw color"
+                            ? { field: "c", type: "nominal", scale: null }
+                            : { value: "red" },
+                    ...(reason === "expression"
+                        ? {
+                              fillOpacity: {
+                                  expr: "datum.x * 2",
+                                  type: "quantitative",
+                              },
+                          }
+                        : {}),
+                },
+            });
+            onTestFinished(() => view.disposeSubtree());
+            const mark = /** @type {UnitView} */ (view).mark;
+            if (reason === "named input") mark.nonvisualInputs.add("x");
+            const translation = translateMark(
+                mark,
+                Rectangle.ZERO,
+                getPackedMarkData(mark).data,
+                undefined,
+                true
+            );
+            expect(translation.prepared).toBeUndefined();
+            expect(translation.config).toMatchObject({
+                channels: { x: { data: Uint32Array.of(3) } },
+            });
+        }
+    );
 
     test("maps large index positions to packed high-precision series", () => {
         const data = [{ x: 2 ** 32 + 4 }, { x: 2 ** 32 + 9 }];

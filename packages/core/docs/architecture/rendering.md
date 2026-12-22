@@ -205,8 +205,9 @@ capabilities, but no retained-mark lifecycle.
 ### WebGPU integration boundary
 
 Core accesses `@genome-spy/webgpu-renderer` only from `src/rendering/webgpu/`
-through the documented package root and built-in `marks/*`, `scales/*`, and
-`fonts/*` subpaths. The adapter may translate Core encoders, resolved scales,
+through the documented package root and built-in `marks/*`, `scales/*`,
+`fonts/*`, `series`, and `high-precision` subpaths. The adapter may translate
+Core encoders, resolved scales,
 renderer-owned font resources, traversal, and view coordinates into renderer
 configs and frame state. It must not import renderer implementation modules,
 instantiate mark programs, inspect definition internals, or depend on WGSL and

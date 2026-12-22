@@ -1,3 +1,5 @@
+import { series } from "@genome-spy/webgpu-renderer/series";
+import { finiteNumber } from "../../encoder/accessor.js";
 import {
     extractSeries,
     getEnumValue,
@@ -202,6 +204,75 @@ const TEXT_EDGE_FADE_DISTANCE_PROPERTIES = [
  */
 const SERIES_CACHE = new WeakMap();
 
+/** @typedef {MarkData | SeriesRequests} Inputs */
+/** @typedef {import("@genome-spy/webgpu-renderer").DeferredChannel} DeferredChannel */
+/** @typedef {import("@genome-spy/webgpu-renderer").TypedArray | import("@genome-spy/webgpu-renderer/series").Series} NumericInput */
+/** @typedef {import("@genome-spy/webgpu-renderer").ChannelConfigInput | (Omit<DeferredChannel,"data"|"value"> & {data:NumericInput})} ChannelInput */
+/** @typedef {{channels:Record<string,DeferredChannel>,placementIndex?:{source:"draw"}}} DirectConfig */
+/**
+ * @typedef {{
+ *   properties: Record<string, {value: any, dynamic?: boolean}>,
+ *   pointVisibility?: {resolveRange: (range: [number, number]) => boolean, isSparse: () => boolean}
+ * } & (
+ *   {prepared: SeriesRequests, definition: typeof rectMark | typeof ruleMark | typeof arrowMark, config: DirectConfig} |
+ *   {prepared?: undefined, definition: import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>, config: object}
+ * )} MarkTranslation
+ */
+
+const emptyDatum = Object.freeze({});
+
+class SeriesRequests {
+    // The packet supplies the count. Constant getters must never capture blocks.
+    /** @type {undefined} */
+    length = undefined;
+
+    /** @type {import("./webGpuSeries.js").FieldRequest[]} */
+    fields = [];
+
+    /** @type {Record<string,import("./webGpuSeries.js").FieldBinding>} */
+    bindings = {};
+
+    /** @type {Record<string,import("../dictionaryIds.js").CategoryIndexer>} */
+    indexers = {};
+
+    /** @param {Accessor} accessor */
+    readFirst(accessor) {
+        if (!accessor.constant)
+            throw new Error("Expected a constant accessor.");
+        return accessor(emptyDatum);
+    }
+}
+
+/**
+ * Decide for the whole mark before the first channel can allocate an array.
+ * @param {import("../../marks/mark.js").default} mark
+ * @param {import("@genome-spy/webgpu-renderer").MarkConfig["placementIndex"]} placement
+ */
+function canPrepare(mark, placement) {
+    if (
+        mark.nonvisualInputs.size ||
+        mark.getOrder?.() ||
+        (placement && !("source" in placement))
+    )
+        return false;
+    for (const [channel, encoder] of Object.entries(mark.encoders)) {
+        if (encoder.branches.length !== 1) return false;
+        if (encoder.constant) continue;
+        const binding = encoder.branches[0].accessor.fieldBinding;
+        if (
+            !binding ||
+            (binding.normalize && binding.normalize !== finiteNumber)
+        )
+            return false;
+        if (
+            (channel === "fill" || channel === "stroke") &&
+            (!encoder.scale || encoder.scale.type === "null")
+        )
+            return false;
+    }
+    return true;
+}
+
 /**
  * Converts one Core mark occurrence into the low-level configuration used by
  * the WebGPU renderer. Unsupported Core features fail here with a contextual
@@ -211,15 +282,29 @@ const SERIES_CACHE = new WeakMap();
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @param {MarkData} data
  * @param {import("@genome-spy/webgpu-renderer").MarkConfig["placementIndex"]} [placementIndex]
- * @returns {{definition: import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>, config: object, properties: Record<string, {value: any, dynamic?: boolean}>, pointVisibility?: {resolveRange: (range: [number, number]) => boolean, isSparse: () => boolean}} | undefined}
+ * @param {boolean} [prepare] Allow field extraction after translation.
+ * @returns {MarkTranslation | undefined}
  */
-export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
+export function createWebGpuMarkConfig(
+    mark,
+    coords,
+    data,
+    placementIndex,
+    prepare = false
+) {
     mark.initializeRenderingRevisions([]);
     if (data.length == 0) {
         return undefined;
     }
 
     const markType = mark.getType();
+    const requests =
+        prepare &&
+        (markType === "rect" || markType === "rule" || markType === "arrow") &&
+        canPrepare(mark, placementIndex)
+            ? new SeriesRequests()
+            : undefined;
+
     /** @type {import("@genome-spy/webgpu-renderer").MarkDefinition<any, any>} */
     let definition;
 
@@ -234,13 +319,13 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
         };
     } else if (markType == "rect") {
         definition = rectMark;
-        config = createRectConfig(mark, data, coords);
+        config = createRectConfig(mark, requests ?? data, coords);
     } else if (markType == "point") {
         definition = pointMark;
         config = createPointConfig(mark, data, coords);
     } else if (markType == "rule" || markType == "tick") {
         definition = ruleMark;
-        config = createRuleConfig(mark, data, coords);
+        config = createRuleConfig(mark, requests ?? data, coords);
     } else if (markType == "text") {
         definition = textMark;
         config = createTextConfig(mark, data, coords);
@@ -252,7 +337,7 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
         config = createLinkConfig(mark, data, coords);
     } else if (markType == "arrow") {
         definition = arrowMark;
-        config = createArrowConfig(mark, data, coords);
+        config = createArrowConfig(mark, requests ?? data, coords);
     } else {
         throw unsupported(mark, `Mark type "${markType}" is not supported.`);
     }
@@ -311,6 +396,18 @@ export function createWebGpuMarkConfig(mark, coords, data, placementIndex) {
     const pointVisibility = config.pointVisibility;
     delete config.retainedProperties;
     delete config.pointVisibility;
+    if (requests?.fields.length) {
+        return {
+            prepared: requests,
+            definition:
+                /** @type {typeof rectMark | typeof ruleMark | typeof arrowMark} */ (
+                    definition
+                ),
+            config: /** @type {DirectConfig} */ (config),
+            properties,
+        };
+    }
+    if (requests) config.count = data.length;
     return {
         definition,
         config,
@@ -572,7 +669,7 @@ function createSelectionCondition(mark, predicate, cellPositions = false) {
 }
 
 /** @param {import("../../marks/mark.js").default} mark
- * @param {MarkData} data */
+ * @param {Inputs} data */
 function createPaintChannels(mark, data) {
     return {
         fill: createColorChannel(mark, "fill", data),
@@ -585,7 +682,7 @@ function createPaintChannels(mark, data) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  */
 function createSpanChannels(mark, data, coords) {
@@ -604,7 +701,7 @@ function createSpanChannels(mark, data, coords) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -1149,7 +1246,7 @@ function createPointVisibilityConfig(mark, data) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -1384,7 +1481,7 @@ function createLinkConfig(mark, data, coords) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @returns {object}
  */
@@ -1433,11 +1530,11 @@ function createArrowConfig(mark, data, coords) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {import("../../spec/channel.js").PositionalChannel} channel
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @param {number} [bandOverride]
  * @param {boolean} [packedIndex]
- * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
+ * @returns {ChannelInput}
  */
 function createPositionChannel(
     mark,
@@ -1463,12 +1560,12 @@ function createPositionChannel(
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {import("../../view/layout/rectangle.js").default} coords
  * @param {import("../../types/encoder.js").Encoder} encoder
  * @param {number} [bandOverride]
  * @param {boolean} [packedIndex]
- * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
+ * @returns {ChannelInput}
  */
 function createPositionBranch(
     mark,
@@ -1712,8 +1809,8 @@ function retainBandScaleProperties(target, scale, channel, peer) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {MarkData} data
- * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
+ * @param {Inputs} data
+ * @returns {ChannelInput}
  */
 function createNumericChannel(mark, channel, data) {
     return createConditionalChannel(mark, channel, (encoder) =>
@@ -1739,9 +1836,9 @@ function isStaticConstantEncoder(encoder) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {import("../../types/encoder.js").Encoder} encoder
- * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
+ * @returns {ChannelInput}
  */
 function createNumericBranch(mark, channel, data, encoder) {
     if (encoder.constant) {
@@ -1797,9 +1894,9 @@ function createNumericBranch(mark, channel, data, encoder) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {Map<string, number>} values
- * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
+ * @returns {ChannelInput}
  */
 function createEnumChannel(mark, channel, data, values) {
     return createConditionalChannel(mark, channel, (encoder) =>
@@ -1810,10 +1907,10 @@ function createEnumChannel(mark, channel, data, values) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {Map<string, number>} values
  * @param {import("../../types/encoder.js").Encoder} encoder
- * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
+ * @returns {ChannelInput}
  */
 function createEnumBranch(mark, channel, data, values, encoder) {
     if (encoder.constant) {
@@ -1906,8 +2003,8 @@ function createEnumBranch(mark, channel, data, values, encoder) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {MarkData} data
- * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
+ * @param {Inputs} data
+ * @returns {ChannelInput}
  */
 function createColorChannel(mark, channel, data) {
     return createConditionalChannel(mark, channel, (encoder) =>
@@ -1918,9 +2015,9 @@ function createColorChannel(mark, channel, data) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {import("../../types/encoder.js").Encoder} encoder
- * @returns {import("@genome-spy/webgpu-renderer").ChannelConfigInput}
+ * @returns {ChannelInput}
  */
 function createColorBranch(mark, channel, data, encoder) {
     if (isStaticConstantEncoder(encoder)) {
@@ -1937,6 +2034,8 @@ function createColorBranch(mark, channel, data, encoder) {
     const accessor = encoder.branches[0].accessor;
     const scale = encoder.scale;
     if (!scale || scale.type === "null") {
+        if (data instanceof SeriesRequests)
+            throw unsupported(mark, "Raw colors require local data.");
         return {
             data: getCachedSeries(mark, channel, data, accessor, () => {
                 try {
@@ -2317,8 +2416,8 @@ function createEnumThresholdRange(mark, channel, values, scale) {
 
 /**
  * @param {import("../../marks/mark.js").default} mark
- * @param {MarkData} data
- * @returns {Record<string, import("@genome-spy/webgpu-renderer").ChannelConfigInput>}
+ * @param {Inputs} data
+ * @returns {Record<string, ChannelInput>}
  */
 function createUniqueIdChannel(mark, data) {
     const encoder = mark.encoders.uniqueId;
@@ -2387,7 +2486,7 @@ function seriesError(mark) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {Accessor} accessor
  * @param {import("./webGpuSeries.js").Conversion} [kind]
  * @param {import("../dictionaryIds.js").CategoryIndexer} [indexer]
@@ -2399,6 +2498,31 @@ function numericSeries(mark, channel, data, accessor, kind = "float", indexer) {
         : channel === "fillOpacity" || channel === "strokeOpacity"
           ? "opacity"
           : undefined;
+    if (data instanceof SeriesRequests) {
+        const binding = accessor.fieldBinding;
+        const field = binding.field;
+        const finite = !!binding.normalize;
+        const alias =
+            format &&
+            data.fields.find(
+                (peer) =>
+                    peer.field === field &&
+                    peer.finite === finite &&
+                    peer.format === format
+            )?.channel;
+        data.fields.push({
+            channel,
+            field,
+            finite,
+            kind,
+            format,
+            alias,
+            indexed: !!indexer,
+        });
+        data.bindings[channel] = binding;
+        if (indexer) data.indexers[channel] = indexer;
+        return series();
+    }
     return getCachedSeries(
         mark,
         index ? `${channel}:${kind}` : channel,
@@ -2426,7 +2550,7 @@ function numericSeries(mark, channel, data, accessor, kind = "float", indexer) {
     );
 }
 
-/** @param {MarkData} data @param {import("../../types/encoder.js").Encoder} encoder */
+/** @param {Inputs} data @param {import("../../types/encoder.js").Encoder} encoder */
 function readFirstEncoded(data, encoder) {
     const value = data.readFirst(encoder.branches[0].accessor);
     return encoder.scale ? /** @type {any} */ (encoder.scale)(value) : value;
@@ -2457,7 +2581,7 @@ function createIndexValue(mark, channel, read, large) {
 /**
  * @param {import("../../marks/mark.js").default} mark
  * @param {string} channel
- * @param {MarkData} data
+ * @param {Inputs} data
  * @param {import("../../types/encoder.js").Accessor} accessor
  * @param {import("../../types/encoder.js").VegaScale} scale
  */

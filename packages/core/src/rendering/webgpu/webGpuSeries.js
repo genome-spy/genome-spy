@@ -1,3 +1,5 @@
+import { prepareSeries } from "@genome-spy/webgpu-renderer/series";
+import { measurePerformance } from "../../debug/performanceProfiler.js";
 import { packHighPrecisionU32Array } from "@genome-spy/webgpu-renderer/high-precision";
 import { bindAccessorField } from "../../data/columnar/accessors.js";
 import { rowCount } from "../../data/columnar/block.js";
@@ -275,4 +277,59 @@ export function extractSeries(
         : width === 2
           ? new Uint16Array(values)
           : values;
+}
+
+/** @typedef {{channel:string,field:string,finite:boolean,indexed:boolean,kind:Conversion,format?: "regular"|"large"|"opacity",alias?:string}} FieldRequest */
+
+/** A host scale may have assigned more IDs since its lookup was copied. */
+export class MissingCategoryError extends Error {}
+
+/**
+ * Only the first argument crosses a worker boundary. Local bindings preserve
+ * diagnostics and dense writer identity without copying scale domains.
+ * @param {{layout:import("@genome-spy/webgpu-renderer/series").SeriesLayout, fields: FieldRequest[], blocks: readonly Block[], widths?:CategoryWidths, lookups?:Record<string,ReadonlyMap<Scalar,number>>}} request
+ * @param {{bindings:Record<string,FieldBinding>, indexers:Record<string,CategoryIndexer>}} [local]
+ * @param {ErrorFactory} [fail]
+ */
+export function prepareWebGpuSeries(
+    { layout, fields, blocks, widths, lookups },
+    local,
+    fail = (message) => new Error(message)
+) {
+    const data = {
+        blocks,
+        length: blocks.reduce((sum, b) => sum + rowCount(b), 0),
+    };
+    const next = new Map(widths);
+    /** @type {Record<string,import("@genome-spy/webgpu-renderer").TypedArray>} */
+    const arrays = {};
+    for (const { channel, field, finite, kind, alias, indexed } of fields) {
+        if (alias) {
+            arrays[channel] = arrays[alias];
+            continue;
+        }
+        const binding = local?.bindings[channel] ?? {
+            field,
+            normalize: finite ? finiteNumber : undefined,
+        };
+        const lookup = lookups?.[channel];
+        /** @type {CategoryIndexer | undefined} */
+        const indexer =
+            indexed && !local
+                ? (value) => {
+                      const id = lookup?.get(value);
+                      if (id === undefined)
+                          throw new MissingCategoryError(
+                              "Missing category for " + channel
+                          );
+                      return id;
+                  }
+                : local?.indexers[channel];
+        arrays[channel] = measurePerformance(
+            "seriesExtraction." + channel,
+            () =>
+                extractSeries(data, binding, channel, kind, next, indexer, fail)
+        );
+    }
+    return { packet: prepareSeries(layout, arrays), widths: next };
 }
