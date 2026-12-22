@@ -142,38 +142,26 @@ export type ScalarSlotHandle = {
     set(value: number): void;
 };
 
-export type ChannelCondition =
+type Condition<TChannel> = {
+    /** Selection predicate that guards the conditional branch. */
+    when: SelectionPredicate;
+} & (
     | {
-          /** Selection predicate that guards the conditional branch. */
-          when: SelectionPredicate;
           /** Range-space value to use when the predicate passes. */
           value: NumericValue;
-          /** Conditional channel config is not used for literal values. */
           channel?: never;
-          /**
-           * @internal Resolved conditional channel alias.
-           * Conditional channels are normalized into synthetic channels (e.g.,
-           * `fill__cond0`) used only inside the renderer.
-           */
-          channelName?: string;
       }
     | {
-          /** Selection predicate that guards the conditional branch. */
-          when: SelectionPredicate;
-          /**
-           * Channel config to evaluate when the predicate passes. This allows
-           * conditional series + scale evaluation (Vega-Lite-style).
-           */
-          channel: ConditionalChannelConfigInput;
-          /** Literal value is not used when a conditional channel is supplied. */
+          /** Channel and scale to evaluate when the predicate passes. */
+          channel: TChannel;
           value?: never;
-          /**
-           * @internal Resolved conditional channel alias.
-           * Conditional channels are normalized into synthetic channels (e.g.,
-           * `fill__cond0`) used only inside the renderer.
-           */
-          channelName?: string;
-      };
+      }
+);
+
+export type ChannelCondition = Condition<ConditionalChannelConfigInput> & {
+    /** @internal Synthetic name assigned during normalization, e.g. `fill__cond0`. */
+    channelName?: string;
+};
 
 export type ScaleSlotHandle = {
     /** Update band/index inner and outer padding without rebuilding geometry. */
@@ -834,6 +822,8 @@ export type ChannelConfigResolved = (
     | ValueChannelConfigWithScale
     | ValueChannelConfigWithoutScale
 ) & {
+    /** @internal Logical channel owning a synthetic conditional branch. */
+    conditionOf?: string;
     /** @internal Shared resource resolved during channel normalization. */
     sharedScale?: SharedScaleHandle;
 };
@@ -1462,10 +1452,8 @@ export type SeriesMarkDefinition<
     ) => unknown;
 };
 
-type DeferredData = {
+type DeferredData = Omit<SeriesChannelConfigInput, "data"> & {
     data: Series;
-    type?: ScalarType;
-    value?: never;
     default?: never;
 };
 type DeferredOptions = Omit<ChannelConfigCommon, "conditions" | "default"> & {
@@ -1478,11 +1466,9 @@ type DeferredBranch = DeferredOptions &
     );
 type DeferredChannel = DeferredOptions &
     (DeferredData | (ValueChannelConfigInput & { default?: NumericValue })) & {
-        conditions?: readonly ({ when: SelectionPredicate } & (
-            | { value: NumericValue; channel?: never }
-            | { channel: DeferredBranch; value?: never }
-        ))[];
+        conditions?: readonly Condition<DeferredBranch>[];
     };
+
 type DeferredConfig<M extends { channels: object }> = Omit<
     M,
     "channels" | "inputs" | "placementIndex"
@@ -1497,16 +1483,18 @@ type CheckedConfig<
 > = C & {
     channels: Record<Exclude<keyof C["channels"], keyof M["channels"]>, never>;
 };
-type SeriesKeys<C extends { channels: object }> = Extract<
-    | {
-          [K in keyof C["channels"]]: C["channels"][K] extends { data: Series }
+type ChannelSeriesKeys<T> = {
+    [K in keyof T]: T[K] extends { data: Series }
+        ? K
+        : T[K] extends { conditions: readonly (infer Branch)[] }
+          ? Branch extends { channel: { data: Series } }
               ? K
-              : C["channels"][K] extends { conditions: readonly (infer B)[] }
-                ? Extract<B, { channel: { data: Series } }> extends never
-                    ? never
-                    : K
-                : never;
-      }[keyof C["channels"]]
+              : never
+          : never;
+}[keyof T];
+
+type SeriesKeys<C extends { channels: object }> = Extract<
+    | ChannelSeriesKeys<C["channels"]>
     | (C extends { inputs: infer I } ? keyof I : never)
     | (C extends { placementIndex: { data: Series } }
           ? "__placementIndex"
@@ -1514,11 +1502,11 @@ type SeriesKeys<C extends { channels: object }> = Extract<
     string
 >;
 
-export type PreparedMark<K extends string, P extends object> = Omit<
-    MarkHandle<Record<K, TypedArray>, P>,
-    "series"
+export type PreparedMark<K extends string, P extends object> = MarkHandle<
+    Record<K, TypedArray>,
+    P
 > & {
-    series: SeriesSlotHandle<Record<K, TypedArray>> & {
+    series: {
         /** Compare formats without uploading. A changed width or alias requires a new mark. */
         canReplace(packet: PreparedSeries<K>): boolean;
         replace(packet: PreparedSeries<K>): void;

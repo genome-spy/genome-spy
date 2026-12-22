@@ -54,7 +54,7 @@ export const RECT_CHANNEL_SPECS = {
  */
 function isFillRamp(name, channel) {
     return (
-        (name === "fill" || name.startsWith("fill__cond")) &&
+        (channel.conditionOf ?? name) === "fill" &&
         isSeriesChannelConfig(channel) &&
         channel.type === "f32" &&
         channel.scale?.definition === linearScaleDef &&

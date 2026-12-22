@@ -6,7 +6,6 @@ import {
     fragmentInput,
     getFragmentInput,
     releaseSeriesData,
-    isSeriesChannelConfig,
     isValueChannelConfig,
 } from "../../../types.js";
 import { UniformBuffer } from "../../../utils/uniformBuffer.js";
@@ -15,7 +14,7 @@ import {
     describeSeries,
     inferSeriesFormat,
 } from "./packedSeriesLayout.js";
-import { series } from "./seriesPreparation.js";
+import { matchesLayout, series } from "./seriesPreparation.js";
 import { SeriesBufferManager } from "./seriesBuffers.js";
 import { buildBindGroup } from "./bindGroupBuilder.js";
 import { ScaleResourceManager } from "./scaleResources.js";
@@ -51,10 +50,10 @@ let debugResourcesEnabled = false;
 
 /**
  * @param {unknown} inputs
- * @param {Set<string>} channelNames
+ * @param {Record<string, ChannelConfigResolved>} channels
  * @returns {Record<string, import("../../../index.d.ts").ChannelConfigResolved>}
  */
-function normalizeScalarInputs(inputs, channelNames) {
+function normalizeScalarInputs(inputs, channels) {
     if (inputs == null) {
         return {};
     }
@@ -74,7 +73,7 @@ function normalizeScalarInputs(inputs, channelNames) {
                 `Scalar input "${name}" must be a valid identifier.`
             );
         }
-        if (channelNames.has(name)) {
+        if (Object.hasOwn(channels, name)) {
             throw new Error(
                 `Scalar input "${name}" conflicts with a visual channel.`
             );
@@ -210,7 +209,16 @@ export function setDebugResourcesEnabled(enabled) {
 }
 
 /**
- * @typedef {{channels:Record<string,ChannelConfigInput>,count?:number,[key:string]:unknown}} ProgramConfig
+ * @typedef {object} ProgramChannels
+ * @prop {Record<string, ChannelConfigInput>} channels
+ * @prop {number} [count]
+ * @prop {object} [inputs]
+ * @prop {import("../../../index.d.ts").MarkConfig["placementIndex"]} [placementIndex]
+ * @prop {import("../../../index.d.ts").VisibilityPredicate} [visibleWhen]
+ * @prop {import("../../shaders/channelIR.js").CellPredicateInputs} [cellPredicates]
+ * @prop {string} [seriesIndexExpression]
+ *
+ * @typedef {ProgramChannels & Record<string,unknown>} ProgramConfig
  * @typedef {ReturnType<import("./seriesPreparation.js").prepareSeries>} PreparedSeries
  */
 
@@ -218,35 +226,29 @@ export function setDebugResourcesEnabled(enabled) {
  * Resolve the same channel order and logical targets for layout requests and draws.
  * @param {import("../../../renderer.js").Renderer} renderer
  * @param {ProgramConfig} config
- * @param {Record<string,ChannelSpec>} channelSpecs
+ * @param {typeof BaseProgram} Program
  * @param {boolean} deferred
  */
-function normalizeProgramChannels(renderer, config, channelSpecs, deferred) {
+function normalizeProgramChannels(renderer, config, Program, deferred) {
     const {
         channels: visual,
         inputs: scalarInputs,
-        placementIndex: placement,
+        placementIndex,
         ...options
     } = config;
-    const { channels, analysisByChannel } = normalizeChannels({
+    const { channels, analysisByChannel, visualNames } = normalizeChannels({
         channels: visual,
-        context: { channelSpecs, renderer },
+        context: { channelSpecs: Program.channelSpecs, renderer },
     });
-    const visualNames = new Set(Object.keys(channels));
-    const placementIndex =
-        /** @type {import("../../../index.d.ts").MarkConfig["placementIndex"]} */ (
-            placement
-        );
     const perInstance = placementIndex && "data" in placementIndex;
     if (deferred) {
         for (const name of Object.keys(visual)) {
-            if (!Object.hasOwn(channelSpecs, name) || !visualNames.has(name))
+            if (!visualNames.has(name))
                 throw new Error(`Unknown or unresolved channel: ${name}`);
         }
         if (
             perInstance &&
-            typeof scalarInputs === "object" &&
-            scalarInputs !== null &&
+            scalarInputs != null &&
             Object.hasOwn(scalarInputs, "__placementIndex")
         ) {
             throw new Error("Placement conflicts with input __placementIndex.");
@@ -255,43 +257,31 @@ function normalizeProgramChannels(renderer, config, channelSpecs, deferred) {
     const inputs = normalizeScalarInputs(
         perInstance
             ? {
-                  .../** @type {object} */ (scalarInputs),
+                  ...scalarInputs,
                   __placementIndex: placementIndex,
               }
             : scalarInputs,
-        visualNames
+        channels
     );
     for (const [name, input] of Object.entries(inputs)) {
         channels[name] = input;
         analysisByChannel.set(name, buildChannelAnalysis(name, input));
     }
 
-    /** @type {Map<string,string>} */
-    const conditions = new Map();
-    for (const [name, channel] of Object.entries(channels)) {
-        for (const { channelName } of channel.conditions ?? []) {
-            if (channelName) {
-                conditions.set(channelName, name);
-                visualNames.delete(channelName);
-            }
-        }
-    }
+    const { fields, arrays } = Program.describeSeries(channels);
 
-    /** @type {Map<string,string[]>} */
+    // A null target means several branches share the key and cannot be replaced by name.
+    /** @type {Map<string,string | null>} */
     const targets = new Map();
-    for (const [name, channel] of Object.entries(channels)) {
-        if (!isSeriesChannelConfig(channel)) continue;
-        const key = conditions.get(name) ?? name;
-        const previous = targets.get(key);
-        if (deferred && (previous || channel.data !== series())) {
+    for (const { name, key } of fields) {
+        const duplicate = targets.has(key);
+        if (deferred && (duplicate || arrays[name] !== series()))
             throw new Error(
                 `Deferred channel "${key}" must have exactly one series() source.`
             );
-        }
-        if (!deferred && channel.data === series())
+        if (!deferred && arrays[name] === series())
             throw new Error("Missing prepared series.");
-        if (previous) previous.push(name);
-        else targets.set(key, [name]);
+        targets.set(key, duplicate ? null : name);
     }
     if (deferred && !targets.size)
         throw new Error("Expected at least one series() source.");
@@ -300,23 +290,13 @@ function normalizeProgramChannels(renderer, config, channelSpecs, deferred) {
         options,
         channels,
         analysisByChannel,
-        conditions,
+        fields,
+        arrays,
         targets,
         visualNames,
         inputNames: new Set(Object.keys(inputs)),
         placementIndex,
     };
-}
-
-/**
- * @param {import("./packedSeriesLayout.js").SeriesField[]} fields
- * @param {Map<string,string>} conditions
- */
-function inputFields(fields, conditions) {
-    return fields.map((field) => ({
-        ...field,
-        key: conditions.get(field.name) ?? field.name,
-    }));
 }
 
 /**
@@ -333,11 +313,11 @@ export default class BaseProgram {
     /** @type {Record<string, import("../../../index.d.ts").ScalarSlotConfig>} */
     #scalarSlots;
 
-    /** @type {Map<string,string>} */
-    #conditionalChannelNames;
-
-    /** @type {Map<string, string[]>} */
+    /** @type {Map<string, string | null>} */
     #logicalSeriesTargets;
+
+    /** @type {Pick<PreparedSeries, "layoutKey" | "format"> | undefined} */
+    #prepared;
 
     /** @type {ScaleResourceManager} */
     #scaleResources;
@@ -388,18 +368,8 @@ export default class BaseProgram {
      * @param {ProgramConfig} config
      */
     static seriesLayout(renderer, config) {
-        const { channels, conditions } = normalizeProgramChannels(
-            renderer,
-            config,
-            this.channelSpecs,
-            true
-        );
-        const { fields } = this.describeSeries(channels);
-        return inputFields(fields, conditions);
+        return normalizeProgramChannels(renderer, config, this, true).fields;
     }
-
-    /** @type {{layoutKey:string,format:import("./packedSeriesLayout.js").SeriesFormat}|undefined} */
-    #prepared;
 
     /**
      * @typedef {import("../../../index.d.ts").TypedArray} TypedArray
@@ -423,12 +393,13 @@ export default class BaseProgram {
         this.renderer = renderer;
         this.device = renderer.device;
         this.label = context.label;
-        const Program = /** @type {typeof BaseProgram} */ (this.constructor);
+        const packet = context.series;
         const {
             options,
             channels,
             analysisByChannel,
-            conditions,
+            fields,
+            arrays,
             targets,
             visualNames,
             inputNames,
@@ -436,29 +407,23 @@ export default class BaseProgram {
         } = normalizeProgramChannels(
             renderer,
             config,
-            Program.channelSpecs,
-            context.series !== undefined
+            new.target,
+            packet !== undefined
         );
         /** @internal @type {Record<string, unknown>} */
         this._markConfig = options;
         /** @protected */
         this._channels = channels;
         this.antialiasing = this._resolveAntialiasing();
-        this.#conditionalChannelNames = conditions;
         this.#logicalSeriesTargets = targets;
         /** @internal @type {import("../../../index.d.ts").MarkProgram["_placementIndex"]} */
         this._placementIndex =
             placementIndex &&
             ("data" in placementIndex ? { source: "series" } : placementIndex);
         this.#scalarSlots = normalizeScalarSlots(config.scalarSlots);
-        const cellPredicates =
-            /** @type {import("../../shaders/channelIR.js").CellPredicateInputs | undefined} */ (
-                config.cellPredicates
-            );
+        const { cellPredicates, seriesIndexExpression } = config;
         const visibleWhen = normalizeVisibilityPredicate(
-            /** @type {import("../../../index.d.ts").VisibilityPredicate | undefined} */ (
-                config.visibleWhen
-            ),
+            config.visibleWhen,
             !cellPredicates
         );
         /** @internal */
@@ -469,20 +434,12 @@ export default class BaseProgram {
             channelNames: visualNames,
             inputNames,
             cellPredicates,
-            seriesIndexExpression:
-                typeof config.seriesIndexExpression === "string"
-                    ? config.seriesIndexExpression
-                    : undefined,
+            seriesIndexExpression,
         });
-        const { fields, arrays } = Program.describeSeries(channels);
-        const packet = context.series;
         if (packet !== undefined) {
-            const layoutKey = JSON.stringify(inputFields(fields, conditions));
+            const layoutKey = JSON.stringify(fields);
             if (
-                packet?.kind !== "webgpu-series-v1" ||
-                packet.layoutKey !== layoutKey ||
-                !Array.isArray(packet.format) ||
-                packet.format.length !== fields.length ||
+                !matchesLayout(packet, layoutKey, fields.length) ||
                 (config.count !== undefined && config.count !== packet.count)
             ) {
                 throw new Error(
@@ -560,26 +517,7 @@ export default class BaseProgram {
                 }),
                 replace: (channels, count) => {
                     this._assertAlive();
-                    if (
-                        this.#prepared &&
-                        "kind" in channels &&
-                        typeof channels.kind === "string"
-                    ) {
-                        const packet = /** @type {PreparedSeries} */ (
-                            /** @type {unknown} */ (channels)
-                        );
-                        if (count !== undefined || !this.#canReplace(packet))
-                            throw new Error(
-                                "Incompatible prepared series replacement."
-                            );
-                        this._applyPreparedSeries(
-                            this._seriesBuffers.validateUpload(packet),
-                            packet.count,
-                            false
-                        );
-                    } else {
-                        this.replaceSeries(channels, count);
-                    }
+                    this.replaceSeries(channels, count);
                 },
             },
             scales: {},
@@ -680,7 +618,7 @@ export default class BaseProgram {
             this._setUniformValue(scalarSlotUniformName(name), config.value);
         }
         this._writeUniforms();
-        this.#buildSlotHandles();
+        this.#buildSlotHandles(visualNames);
         this.#bindGroupLayout = bindGroupLayout;
         this.#getPipeline = getPipeline;
         this.#getPickPipeline = getPickPipeline;
@@ -741,7 +679,6 @@ export default class BaseProgram {
      * Channel metadata for validation and coercion.
      *
      * @returns {Record<string, ChannelSpec>}
-     * @protected
      */
     static get channelSpecs() {
         return {};
@@ -941,11 +878,25 @@ export default class BaseProgram {
     /**
      * Replace the complete logical series set exposed through the public handle.
      *
-     * @param {TSeries} channels
+     * @param {TSeries | PreparedSeries} channels
      * @param {number} [count]
-     * @returns {void}
      */
     replaceSeries(channels, count) {
+        if (
+            this.#prepared &&
+            "kind" in channels &&
+            typeof channels.kind === "string"
+        ) {
+            const packet = /** @type {PreparedSeries} */ (channels);
+            if (count !== undefined || !this.#canReplace(packet))
+                throw new Error("Incompatible prepared series replacement.");
+            this._applyPreparedSeries(
+                this._seriesBuffers.validateUpload(packet),
+                packet.count,
+                false
+            );
+            return;
+        }
         this.updateSeries(
             this._resolveSeries(
                 /** @type {Record<string, import("../../../index.d.ts").SeriesData>} */ (
@@ -970,8 +921,8 @@ export default class BaseProgram {
             Object.keys(channels).length !== this.#logicalSeriesTargets.size
         )
             throw new Error("Expected a complete series replacement.");
-        for (const [name, targets] of this.#logicalSeriesTargets) {
-            if (targets.length > 1) {
+        for (const [name, target] of this.#logicalSeriesTargets) {
+            if (target === null) {
                 throw new Error(
                     `Series replacement for channel "${name}" is not supported because it has multiple series-backed branches.`
                 );
@@ -982,7 +933,7 @@ export default class BaseProgram {
                     `Series replacement is missing channel "${name}".`
                 );
             }
-            resolved[targets[0]] = /** @type {TypedArray} */ (data);
+            resolved[target] = /** @type {TypedArray} */ (data);
         }
         return resolved;
     }
@@ -991,10 +942,7 @@ export default class BaseProgram {
     #canReplace(packet) {
         const shape = this.#prepared;
         return (
-            packet?.kind === "webgpu-series-v1" &&
-            packet.layoutKey === shape.layoutKey &&
-            Array.isArray(packet.format) &&
-            shape.format.length === packet.format.length &&
+            matchesLayout(packet, shape.layoutKey, shape.format.length) &&
             shape.format.every((value, i) => value === packet.format[i])
         );
     }
@@ -1123,10 +1071,9 @@ export default class BaseProgram {
 
     /**
      * Build per-channel slot handles for scales and dynamic values.
-     *
-     * @returns {void}
+     * @param {ReadonlySet<string>} visualNames
      */
-    #buildSlotHandles() {
+    #buildSlotHandles(visualNames) {
         /**
          * @param {string} name Logical channel receiving the slot.
          * @param {string} source Resolved channel, possibly a synthetic branch.
@@ -1151,8 +1098,8 @@ export default class BaseProgram {
                 );
         };
 
-        for (const [name, channel] of Object.entries(this._channels)) {
-            if (this.#conditionalChannelNames.has(name)) continue;
+        for (const name of visualNames) {
+            const channel = this._channels[name];
             add(name, name);
             for (const [index, { channelName }] of (
                 channel.conditions ?? []

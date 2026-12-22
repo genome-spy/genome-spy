@@ -9,7 +9,7 @@ const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
  * @typedef {import("../../../types.js").ScalarType} ScalarType
  *
  * @typedef {Record<string, TypedArray>} SeriesArrays
- * @typedef {{name:string, type:ScalarType, components:1|2|4, index:boolean, paint:boolean, checkFinite:boolean}} SeriesField
+ * @typedef {{name:string, key:string, type:ScalarType, components:1|2|4, index:boolean, paint:boolean, checkFinite:boolean}} SeriesField
  * @typedef {(8|16|32|string)[]} SeriesFormat Storage width in bits, or the name of an earlier field sharing the same array.
  *
  * @typedef {object} PackedSeriesLayoutEntry
@@ -34,6 +34,7 @@ const WORD_ARRAYS = { f32: Float32Array, i32: Int32Array, u32: Uint32Array };
 
 /**
  * Project normalized channels into data-independent requirements in shader order.
+ * Each field pairs the shader input name with the public key used for replacement.
  * @param {Record<string, ChannelConfigResolved>} channels
  * @param {ReadonlySet<string>} [paintChannels]
  * @param {(name:string, channel:ChannelConfigResolved)=>boolean} [checkFinite]
@@ -47,6 +48,7 @@ export function describeSeries(channels, paintChannels, checkFinite) {
         if (!isSeriesChannelConfig(channel)) continue;
         fields.push({
             name,
+            key: channel.conditionOf ?? name,
             type: channel.type,
             components: channel.inputComponents ?? channel.components ?? 1,
             index: channel.scale?.type === "index",

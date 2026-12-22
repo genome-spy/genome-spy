@@ -43,7 +43,6 @@ import { normalizeSelectionPredicate } from "../../shaders/visibilityPredicate.j
  * @param {object} params
  * @param {Record<string, ChannelConfigInput> | undefined} params.channels
  * @param {ChannelConfigContext} params.context
- * @returns {{ channels: Record<string, ChannelConfigResolved>, analysisByChannel: Map<string, ReturnType<typeof buildChannelAnalysis>> }}
  */
 export function normalizeChannels({ channels, context }) {
     /** @type {Record<string, ChannelConfigResolved>} */
@@ -64,8 +63,10 @@ export function normalizeChannels({ channels, context }) {
         }
     }
 
+    // Synthetic branches are shader inputs. Only the original names get public slots.
+    const visualNames = new Set(analysisByChannel.keys());
     normalizeChannelConditions(normalized, analysisByChannel, context);
-    return { channels: normalized, analysisByChannel };
+    return { channels: normalized, analysisByChannel, visualNames };
 }
 
 /**
@@ -200,6 +201,7 @@ function normalizeChannelConditions(channels, analysisByChannel, context) {
                 configChannel: condition.channel,
                 context,
             });
+            resolved.channel.conditionOf = name;
             channels[conditionName] = resolved.channel;
             analysisByChannel.set(conditionName, resolved.analysis);
             resolvedConditions.push(

@@ -247,6 +247,24 @@ export function prepareIntervals(
     // @ts-expect-error Prepared replacements also require the original columns.
     mark.series.replace(incomplete);
     const when = { selection: "selected", type: "single" } as const;
+    const conditional = renderer.seriesLayout(rectMark, {
+        channels: {
+            ...config.channels,
+            opacity: {
+                value: 1,
+                conditions: [
+                    { when, value: 0 },
+                    {
+                        when: { ...when, selection: "hover" },
+                        channel: { data: series(), type: "f32" },
+                    },
+                ],
+            },
+        },
+    });
+    prepareSeries(conditional, { ...columns, opacity: x });
+    // @ts-expect-error Conditional columns use their logical channel name.
+    prepareSeries(conditional, columns);
     renderer.seriesLayout(rectMark, {
         channels: {
             fill: {

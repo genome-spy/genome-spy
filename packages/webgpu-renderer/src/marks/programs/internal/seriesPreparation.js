@@ -6,11 +6,26 @@ import {
 } from "./packedSeriesLayout.js";
 
 /**
- * @typedef {import("./packedSeriesLayout.js").SeriesField & {key:string}} InputField
+ * @typedef {import("./packedSeriesLayout.js").SeriesField} SeriesField
  * @typedef {import("./packedSeriesLayout.js").SeriesArrays} SeriesArrays
  */
 
 const marker = Object.freeze({});
+const packetKind = "webgpu-series-v1";
+
+/**
+ * @param {ReturnType<typeof prepareSeries>} packet
+ * @param {string} layoutKey
+ * @param {number} fieldCount
+ */
+export function matchesLayout(packet, layoutKey, fieldCount) {
+    return (
+        packet?.kind === packetKind &&
+        packet.layoutKey === layoutKey &&
+        Array.isArray(packet.format) &&
+        packet.format.length === fieldCount
+    );
+}
 
 /** Mark a channel whose data will be supplied by prepareSeries. */
 export function series() {
@@ -18,7 +33,7 @@ export function series() {
 }
 
 /**
- * @param {InputField[]} fields
+ * @param {SeriesField[]} fields
  * @param {SeriesArrays} inputs
  * @param {number} [count]
  */
@@ -40,7 +55,7 @@ export function prepareSeries(fields, inputs, count) {
     const rows = count ?? inferSeriesCount(layout, arrays);
     const packed = packSeries(layout, arrays, rows);
     return {
-        kind: "webgpu-series-v1",
+        kind: packetKind,
         layoutKey: JSON.stringify(fields),
         format,
         ...packed,
