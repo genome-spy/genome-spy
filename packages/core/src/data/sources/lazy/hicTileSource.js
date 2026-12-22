@@ -1,14 +1,13 @@
-import { HicFile } from "@gmod/hic";
-import { RemoteFileWithRangeCache } from "@gmod/range-cache-filehandle";
+import { createHicReader } from "./hicReader.js";
 import {
     activateExprRefProps,
     withoutExprRef,
-} from "../../../paramRuntime/paramUtils.js";
+} from "../../../paramRuntime/exprRef.js";
 import { debounce } from "../../../utils/debounce.js";
 import { resolveUrl } from "../../../utils/url.js";
 import { getResolvedTriangleDirection } from "../../../view/triangleProjection.js";
 import DataSource from "../dataSource.js";
-import { matchHicContigs, packHicTile, planHicWindow } from "./hicTiles.js";
+import { matchHicContigs, planHicWindow } from "./hicTiles.js";
 
 /** @typedef {import("./hicTiles.js").HicRasterTile} HicRasterTile */
 /** @typedef {import("./singleAxisLazySource.js").DataReadinessRequest} DataReadinessRequest */
@@ -16,7 +15,8 @@ import { matchHicContigs, packHicTile, planHicWindow } from "./hicTiles.js";
 const MiB = 1024 ** 2;
 
 export default class HicTileSource extends DataSource {
-    #reader;
+    /** @type {number} */
+    #id;
 
     /** @type {{contigs: ReturnType<typeof matchHicContigs>, resolutions: number[]} | undefined} */
     #metadata;
@@ -32,6 +32,7 @@ export default class HicTileSource extends DataSource {
     #cacheLimit;
 
     #lifetime = new AbortController();
+    windowReader = createHicReader(this.#lifetime.signal);
 
     /** @type {{key: string, controller: AbortController} | undefined} */
     #pending;
@@ -87,18 +88,14 @@ export default class HicTileSource extends DataSource {
                 ".hic cacheSizeMiB must be finite and nonnegative."
             );
         }
-        this.#reader = new HicFile({
-            filehandle: new RemoteFileWithRangeCache(
-                resolveUrl(view.getBaseUrl(), params.url)
-            ),
-            blockCacheMaxBytes: 32 * MiB,
-        });
+        this.url = resolveUrl(view.getBaseUrl(), params.url);
         this.registerDisposer(() => {
             view.context.animator.cancelTransition(this.#refreshOnFrame);
             this.#scheduleFetch.cancel();
             this.#lifetime.abort();
             this.#pending?.controller.abort();
-            this.#reader.clearCache();
+            if (this.#id !== undefined)
+                void this.windowReader.close?.(this.#id);
             this.#cache.clear();
         });
     }
@@ -141,15 +138,11 @@ export default class HicTileSource extends DataSource {
     async #open() {
         this.setLoadingStatus("loading");
         this.reset();
-        const signal = AbortSignal.any([
-            this.#lifetime.signal,
-            AbortSignal.timeout(30_000),
-        ]);
         try {
-            const { chromosomes, resolutions } = await this.#reader.getMetaData(
-                { signal }
-            );
-            signal.throwIfAborted();
+            const { id, chromosomes, resolutions } =
+                await this.windowReader.open({ url: this.url });
+            this.#lifetime.signal.throwIfAborted();
+            this.#id = id;
             const [x, y] = this.scales;
             const { contigs } = x.getAssembly();
             if (y) {
@@ -263,19 +256,19 @@ export default class HicTileSource extends DataSource {
             AbortSignal.timeout(60_000),
         ]);
         try {
-            if (misses.length) this.setLoadingStatus("loading");
-            // The filehandle coalesces overlapping reads across tile queries.
-            for (let i = 0; i < misses.length; i += 4) {
-                await Promise.all(
-                    misses.slice(i, i + 4).map(async (index) => {
-                        tiles[index] = await this.#readTile(
-                            window.tiles[index],
-                            window.binSize,
-                            window.normalization,
-                            signal
-                        );
-                    })
+            if (misses.length) {
+                this.setLoadingStatus("loading");
+                const result = await this.windowReader.read(
+                    [this.#id],
+                    {
+                        tiles: misses.map((i) => window.tiles[i]),
+                        binSize: window.binSize,
+                        normalization: window.normalization,
+                    },
+                    { signal }
                 );
+                for (const [i, index] of misses.entries())
+                    tiles[index] = result.tiles[i];
             }
             signal.throwIfAborted();
             if (this.#window()?.key !== window.key) return;
@@ -316,68 +309,6 @@ export default class HicTileSource extends DataSource {
         } finally {
             if (this.#pending === pending) this.#pending = undefined;
         }
-    }
-
-    /**
-     * @param {import("./hicTiles.js").HicTileLocation} tile
-     * @param {number} binSize
-     * @param {string} normalization
-     * @param {AbortSignal} signal
-     */
-    async #readTile(tile, binSize, normalization, signal) {
-        const { column, row } = tile;
-        const matrix = await this.#reader.getMatrix(column.index, row.index, {
-            signal,
-        });
-        if (!matrix) return null;
-        if (!matrix.getZoomData(binSize)) {
-            const levels = matrix
-                .getZoomLevels()
-                .map(({ zoom }) => zoom.binSize);
-            const detail = levels.length
-                ? `Available bin sizes are ${levels.join(", ")} bp.`
-                : "This pair has no base-pair resolutions.";
-            throw new Error(
-                `No ${binSize} bp .hic matrix is stored for ${column.region.chr}/${row.region.chr}. ${detail}`
-            );
-        }
-
-        const { records, appliedNormalization } =
-            await this.#reader.getContactRecords(
-                normalization,
-                column.region,
-                row.region,
-                binSize,
-                { signal, bothOrientations: true }
-            );
-        if (appliedNormalization !== normalization) {
-            throw new Error(
-                `.hic normalization "${normalization}" is unavailable for ${column.region.chr}/${row.region.chr} at ${binSize} bp.`
-            );
-        }
-
-        // The reader omits masked contacts. Keep those bins distinct from valid zeros.
-        const weights =
-            normalization === "NONE"
-                ? undefined
-                : await Promise.all(
-                      [column, row].map(async ({ region, dimension }) => {
-                          const vector =
-                              await this.#reader.getNormalizationVector(
-                                  normalization,
-                                  region.chr,
-                                  binSize,
-                                  { signal }
-                              );
-                          const start = region.start / binSize;
-                          return vector.getValues(
-                              start,
-                              start + dimension.count,
-                              { signal }
-                          );
-                      })
-                  );
-        return packHicTile(tile, binSize, records, weights);
     }
 
     /**

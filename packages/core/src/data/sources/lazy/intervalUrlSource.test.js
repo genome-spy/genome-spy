@@ -97,7 +97,7 @@ describe("IntervalUrlSource", () => {
             .spyOn(console, "error")
             .mockImplementation(() => {});
         class FailingPublicationSource extends TestSource {
-            publishInterval() {
+            publishWindow() {
                 throw error;
             }
         }
@@ -107,7 +107,7 @@ describe("IntervalUrlSource", () => {
             view
         );
 
-        await source.requestInterval([0, 10]);
+        await source.requestWindow([0, 10]);
         expect(report).toHaveBeenLastCalledWith(
             source,
             "error",
@@ -158,7 +158,7 @@ describe("IntervalUrlSource", () => {
             const load = vi
                 .spyOn(source, "loadWindow")
                 .mockReturnValueOnce(first.promise);
-            const publish = vi.spyOn(source, "publishInterval");
+            const publish = vi.spyOn(source, "publishWindow");
 
             source.onDomainChanged([0, 10]);
             await vi.advanceTimersByTimeAsync(delay);
@@ -243,7 +243,7 @@ describe("IntervalUrlSource", () => {
         const source = new TestSource("domain", calls, view);
         source.params.url = /** @type {any} */ (["a", "b"]);
 
-        await source.requestInterval([0, 10]);
+        await source.requestWindow([0, 10]);
 
         expect(view.loadingStatuses.at(-1)).toBe("error");
         expect(calls.modules).not.toHaveBeenCalled();
@@ -286,9 +286,9 @@ describe("IntervalUrlSource", () => {
         calls.dispose
             .mockRejectedValueOnce(error)
             .mockImplementationOnce(() => closing.promise);
-        await source.requestInterval([0, 10]);
+        await source.requestWindow([0, 10]);
         source.params.url = "other";
-        await source.requestInterval([10, 20]);
+        await source.requestWindow([10, 20]);
 
         source.dispose();
         let settled = false;

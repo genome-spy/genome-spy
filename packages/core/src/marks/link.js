@@ -1,5 +1,5 @@
 import Mark from "./mark.js";
-import { isChannelDefWithScale } from "../encoder/encoder.js";
+import { isChannelDefWithScale } from "../encoder/channelDef.js";
 
 /** @extends {Mark<import("../spec/mark.js").LinkProps>} */
 export default class LinkMark extends Mark {

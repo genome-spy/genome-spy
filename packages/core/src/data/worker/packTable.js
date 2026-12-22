@@ -1,11 +1,14 @@
-import { mapBlocks } from "../columnar/block.js";
+import { mapBlocks, rowCount } from "../columnar/block.js";
 import { encodeStringColumn } from "../columnar/dictionaryColumn.js";
 import { isLazyStringColumn } from "../columnar/lazyStringColumn.js";
 import { gatherColumn } from "../columnar/nestedColumns.js";
+import { buildColumnarBins } from "../columnarXIndex.js";
+import { scanFieldDomain } from "../fieldDomain.js";
 import { prepareTable } from "./prepareTable.js";
 
 /** @typedef {import("../columnar/block.js").Block} Block */
 /** @typedef {import("../columnar/block.js").Column} Column */
+/** @typedef {import("../columnar/block.js").Columns} Columns */
 /** @typedef {import("../columnar/block.js").Table} Table */
 
 // Avoid scanning small columns or copying almost-complete selections.
@@ -20,6 +23,13 @@ const MIN_ROWS = 512;
 export function createTablePacker() {
     /** @type {ArrayBuffer[]} */
     const transfer = [];
+
+    /** @type {Map<Table, import("../fieldDomain.js").Summary[]>} */
+    const domains = new Map();
+
+    /** @type {Map<readonly Block[], import("../columnarXIndex.js").PreparedIndex>} */
+    const indexes = new Map();
+
     /** @type {Map<Uint32Array | undefined, Map<Column, Column>>} */
     const packed = new Map();
 
@@ -59,45 +69,101 @@ export function createTablePacker() {
     function packColumn(column, order) {
         if (!order) return encode(column);
         const gathered = gatherColumn(column, order);
-        if (ArrayBuffer.isView(gathered))
+        if (gathered.length >= MIN_ROWS && ArrayBuffer.isView(gathered))
             transfer.push(/** @type {ArrayBuffer} */ (gathered.buffer));
         return encode(gathered);
     }
 
-    /** @param {Block} block @returns {Block} */
-    function packBlock(block) {
-        if (block.root || block.length < MIN_ROWS) return block;
-        const { selection } = block;
-        const order =
-            selection && selection.length * 3 < block.length * 2
-                ? selection
-                : undefined;
+    /** @param {Columns} columns @param {Uint32Array | undefined} order */
+    function packColumns(columns, order) {
         let cache = packed.get(order);
         if (!cache) {
             cache = new Map();
             packed.set(order, cache);
         }
 
-        const columns = Object.fromEntries(
-            Object.entries(block.columns).map(([name, column]) => {
+        return Object.fromEntries(
+            Object.entries(columns).map(([name, column]) => {
                 if (!cache.has(column))
                     cache.set(column, packColumn(column, order));
                 return [name, cache.get(column)];
             })
         );
-        if (!order) return { ...block, columns };
-        return {
-            ...block,
-            columns,
-            length: order.length,
-            selection: undefined,
-        };
     }
 
-    /** @param {Table} table */
-    function pack(table) {
-        return prepareTable(mapBlocks(table, packBlock));
+    /** @param {Table} table @param {import("./region.js").OutputRequest} [request] */
+    function pack(table, request) {
+        // Count rows across runs. A sorted file can contribute thousands of
+        // one-row selections that together cover its entire backing storage.
+        /** @type {Map<Columns, number>} */
+        const rows = new Map();
+        for (const { blocks } of table)
+            for (const block of blocks)
+                if (block.length >= MIN_ROWS)
+                    rows.set(
+                        block.columns,
+                        (rows.get(block.columns) ?? 0) + rowCount(block)
+                    );
+
+        /** @type {Map<Columns, Columns>} */
+        const shared = new Map();
+        /** @param {Block} block @returns {Block} */
+        function packBlock(block) {
+            if (block.root || block.length < MIN_ROWS) return block;
+            const { selection, columns } = block;
+            if (selection && rows.get(columns) * 3 < block.length * 2)
+                return {
+                    ...block,
+                    columns: packColumns(columns, selection),
+                    length: selection.length,
+                    selection: undefined,
+                };
+
+            if (!shared.has(columns))
+                shared.set(columns, packColumns(columns, undefined));
+            return { ...block, columns: shared.get(columns) };
+        }
+
+        const result = prepareTable(mapBlocks(table, packBlock));
+        const index = request?.index;
+        if (index) {
+            const { domain } = index;
+            const x = { field: index.x };
+            const x2 = { field: index.x2 };
+            for (const { blocks } of result) {
+                const count = blocks.reduce((n, b) => n + rowCount(b), 0);
+                if (count < MIN_ROWS) continue;
+                let bins;
+                try {
+                    bins = buildColumnarBins(blocks, count, domain, x, x2);
+                } catch {
+                    // Let the host attach the encoding location for missing fields.
+                    continue;
+                }
+                if (!bins) continue;
+                indexes.set(blocks, { ...index, bins });
+                transfer.push(bins.bounds.buffer);
+            }
+        }
+
+        if (!request?.domains.length) return result;
+        const summaries = [];
+        for (const field of request.domains) {
+            try {
+                // Match the byte-code dictionary limit across the entire export.
+                const domain = scanFieldDomain(result, field, 256);
+                // Re-extending an index coerced to NaN would erase its extrema.
+                if (!domain || Number.isNaN(domain[0])) continue;
+                const values = Array.from(domain);
+                summaries.push({ ...field, values });
+            } catch {
+                // Let the host attach the accessor diagnostic if this
+                // field is actually read. Other outputs remain usable.
+            }
+        }
+        if (summaries.length) domains.set(result, summaries);
+        return result;
     }
 
-    return { pack, transfer };
+    return { pack, transfer, domains, indexes };
 }

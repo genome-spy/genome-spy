@@ -1,5 +1,5 @@
 import {
-    gatherBlock,
+    compactSparseBlock,
     physicalIndex,
     rowCount,
     separateRepeatedRows,
@@ -38,7 +38,9 @@ export function mapFacetColumns(table, compute) {
 
         let offset = 0;
         const blocks = facet.blocks.map((input) => {
-            const block = prepareBlock(input, entries.length);
+            const block = separateRepeatedRows(
+                compactSparseBlock(input, entries.length)
+            );
             const end = offset + rowCount(block);
             const { selection, length } = block;
             const columns = Object.assign(Object.create(null), block.columns);
@@ -61,16 +63,4 @@ export function mapFacetColumns(table, compute) {
         });
         return { ...facet, blocks };
     });
-}
-
-/** @param {import("./block.js").Block} block @param {number} outputs */
-function prepareBlock(block, outputs) {
-    const { selection, columns } = block;
-    if (!selection) return block;
-
-    // Compact if the selected cells take fewer slots than the holes in the outputs.
-    const holes = (block.length - selection.length) * outputs;
-    return selection.length * Object.keys(columns).length < holes
-        ? gatherBlock(block, selection)
-        : separateRepeatedRows(block);
 }

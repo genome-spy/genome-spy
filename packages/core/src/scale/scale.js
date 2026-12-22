@@ -27,7 +27,7 @@
  */
 
 import { tickCount } from "./ticks.js";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 import scaleBand, { scalePoint } from "../scales/scaleBand.js";
 import {
     error,

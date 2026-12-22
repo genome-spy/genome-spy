@@ -1,6 +1,6 @@
 /** @typedef {import("../urlDescriptor.js").UrlDescriptor} Descriptor */
 /** @typedef {{signal:AbortSignal,isCurrent?:()=>boolean} & Partial<import("./intervalUrlSource.js").WindowProgress>} WindowContext */
-/** @typedef {"bam" | "bigbed" | "bigwig" | "figwig"} ReaderType */
+/** @typedef {"bam" | "bigbed" | "bigwig" | "figwig" | "tabix" | "gff3" | "vcf" | "hic" | "higlass"} ReaderType */
 
 /**
  * Each source owns one session. Opening a file returns its header facts
@@ -48,5 +48,23 @@ export function createWindowReader(type, reader) {
             files.delete(id);
             await reader.close?.(file);
         },
+    };
+}
+
+/**
+ * Adapt a window reader to IntervalUrlSource's handle cache. Read the
+ * source's current reader because worker placement happens after construction.
+ * @template Header, Request, Result
+ * @param {{windowReader: WindowReader<Header, Request, Result>}} source
+ */
+export function windowReaderHandles(source) {
+    return {
+        loadModules: async () => source.windowReader,
+
+        /** @param {Descriptor} descriptor @param {typeof source.windowReader} reader */
+        createHandle: (descriptor, reader) => reader.open(descriptor),
+
+        /** @param {{id:number}} handle */
+        disposeHandle: ({ id }) => source.windowReader.close?.(id),
     };
 }

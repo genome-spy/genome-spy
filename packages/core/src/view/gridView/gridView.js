@@ -1,4 +1,4 @@
-import { primaryPositionalChannels } from "../../encoder/encoder.js";
+import { primaryPositionalChannels } from "../../encoder/channels.js";
 import ScaleResolution from "../../scales/scaleResolution.js";
 import {
     FlexDimensions,

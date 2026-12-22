@@ -665,19 +665,50 @@ export class Renderer {
     }
 
     /**
+     * @param {import("./index.d.ts").SeriesMarkDefinition<any,any,any>} definition
+     * @param {object} config
+     */
+    seriesLayout(definition, config) {
+        this._assertAlive();
+        if (!definition.seriesLayout)
+            throw new Error("This mark does not support prepared series.");
+        return /** @type {import("./series.js").SeriesLayout<any>} */ (
+            definition.seriesLayout(this, config)
+        );
+    }
+
+    /**
+     * @overload
+     * @param {import("./index.d.ts").SeriesMarkDefinition<any,any,any>} definition
+     * @param {object} config
+     * @param {import("./index.d.ts").MarkCreationOptions & {series:import("./series.js").PreparedSeries}} options
+     * @returns {import("./index.d.ts").PreparedMark<string,any>}
+     */
+    /**
      * @template TConfig
      * @template {object} TSeries
      * @template {object} TProperties
+     * @overload
      * @param {import("./index.d.ts").MarkDefinition<TConfig, TSeries, TProperties>} definition
      * @param {TConfig} config
      * @param {import("./index.d.ts").MarkCreationOptions} [options]
      * @returns {import("./index.d.ts").MarkHandle<TSeries, TProperties>}
      */
+    /**
+     * @param {import("./index.d.ts").MarkDefinition<any,any,any>} definition
+     * @param {unknown} config
+     * @param {import("./index.d.ts").MarkCreationOptions & {series?:import("./series.js").PreparedSeries}} [options]
+     */
     createMark(definition, config, options = {}) {
         this._assertAlive();
         const markId = /** @type {MarkId} */ (this.#nextMarkId++);
         const label = options.label ?? `${definition.type} #${markId}`;
-        const mark = definition.createProgram(this, config, { label });
+        if ("series" in options && !("seriesLayout" in definition))
+            throw new Error("This mark does not support prepared series.");
+        const mark = definition.createProgram(this, config, {
+            label,
+            ...("series" in options && { series: options.series }),
+        });
 
         this._marks.set(markId, mark);
         this.markPickingDirty();

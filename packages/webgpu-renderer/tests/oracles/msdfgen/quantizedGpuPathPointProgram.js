@@ -3,7 +3,7 @@
 import { getMsdfAtlasGenerator } from "../../../src/symbols/sparseGpuPathAtlas.js";
 import { gpuLabel } from "../../../src/utils/gpuLabel.js";
 import PathPointProgram from "../../../src/marks/programs/pathPointProgram.js";
-import { RGBA8_PATH_POINT_SHADER_BODY } from "./wasmPathPointProgram.js";
+import { rgba8PathPointShader } from "./wasmPathPointProgram.js";
 
 const QUANTIZE_SHADER = /* wgsl */ `
 struct Params {
@@ -52,7 +52,7 @@ function getPipeline(device) {
 export default class QuantizedGpuPathPointProgram extends PathPointProgram {
     /** @returns {string} */
     get shaderBody() {
-        return RGBA8_PATH_POINT_SHADER_BODY;
+        return rgba8PathPointShader(super.shaderBody);
     }
 
     /** @returns {void} */

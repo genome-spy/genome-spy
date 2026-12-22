@@ -43,15 +43,14 @@ import { symlogScale } from "@genome-spy/webgpu-renderer/scales/symlog";
 import { thresholdScale } from "@genome-spy/webgpu-renderer/scales/threshold";
 
 import { isLargeIndexDomain } from "../../scales/indexLikeDomainUtils.js";
-import { isExprRef } from "../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../paramRuntime/exprRef.js";
 import { resolveSemanticPointRange } from "./semanticPointRange.js";
+import { getEncoderDataAccessor } from "../../encoder/encoder.js";
 import {
-    getEncoderDataAccessor,
     getPrimaryChannel,
     isChannelWithScale,
-    isDatumDef,
-    isValueDef,
-} from "../../encoder/encoder.js";
+} from "../../encoder/channels.js";
+import { isDatumDef, isValueDef } from "../../encoder/channelDef.js";
 import { measurePerformance } from "../../debug/performanceProfiler.js";
 
 /** @typedef {import("./webGpuMarkData.js").ColumnarMarkData} MarkData */

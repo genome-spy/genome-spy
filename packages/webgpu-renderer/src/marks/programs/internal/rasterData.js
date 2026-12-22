@@ -166,6 +166,19 @@ export function prepareRasterData(
 }
 
 /**
+ * Keep this retained predicate outside the scope that captures the tile upload.
+ * @param {"x" | "y"} axis
+ */
+function cellPosition(axis) {
+    return {
+        value: `rasterCoordinate_${axis}(0u)`,
+        secondary: `rasterCoordinate_${axis}(1u)`,
+        readPackedBound: (/** @type {string} */ field) =>
+            `vec2<u32>(${field}.x, 2u * ${field}.y)`,
+    };
+}
+
+/**
  * @param {RasterConfig} config
  * @param {RasterSchema} schema
  * @param {ReturnType<typeof prepareRasterData>} prepared
@@ -234,12 +247,7 @@ export function lowerRasterConfig(config, schema, prepared) {
         inputs,
         cellPredicates: {
             fields: schema.fields,
-            position: (/** @type {"x" | "y"} */ axis) => ({
-                value: `rasterCoordinate_${axis}(0u)`,
-                secondary: `rasterCoordinate_${axis}(1u)`,
-                readPackedBound: (/** @type {string} */ field) =>
-                    `vec2<u32>(${field}.x, 2u * ${field}.y)`,
-            }),
+            position: cellPosition,
         },
         visibleWhen,
         order,

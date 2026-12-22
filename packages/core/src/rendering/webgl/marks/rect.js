@@ -5,7 +5,7 @@ import COMMON_SHADER from "./rect.common.glsl";
 import QuadStrip from "./quadStrip.js";
 
 import { spanAttributes } from "./webGlMark.js";
-import { isValueDef } from "../../../encoder/encoder.js";
+import { isValueDef } from "../../../encoder/channelDef.js";
 import { cssColorToRgba } from "../../color.js";
 import { getCachedOrCall } from "../../../utils/propertyCacher.js";
 

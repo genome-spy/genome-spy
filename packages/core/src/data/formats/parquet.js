@@ -1,4 +1,4 @@
-import { formats as vegaFormats } from "vega-loader";
+import { registerReader } from "./builtInReader.js";
 
 /*
  * Adapted from: https://github.com/vega/vega-loader-parquet/blob/main/src/index.js
@@ -55,4 +55,4 @@ parquet.readProjectedUrl = async (request) => {
     return readProjectedParquetUrl(request);
 };
 
-vegaFormats("parquet", parquet);
+registerReader("parquet", parquet);

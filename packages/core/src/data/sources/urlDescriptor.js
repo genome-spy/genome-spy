@@ -10,7 +10,7 @@
  * the same ExprRef evaluation, base URL resolution, deduplication, and
  * descriptor-field conflict behavior.
  */
-import { isExprRef, withoutExprRef } from "../../paramRuntime/paramUtils.js";
+import { isExprRef, withoutExprRef } from "../../paramRuntime/exprRef.js";
 import { concatUrl } from "../../utils/url.js";
 
 /**

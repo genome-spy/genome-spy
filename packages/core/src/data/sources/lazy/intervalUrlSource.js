@@ -3,7 +3,7 @@ import { logError } from "../../../utils/errorPresentation.js";
 import {
     activateExprRefProps,
     withoutExprRef,
-} from "../../../paramRuntime/paramUtils.js";
+} from "../../../paramRuntime/exprRef.js";
 import { debounce } from "../../../utils/debounce.js";
 import {
     getUrlDescriptorExpressions,
@@ -77,7 +77,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
 
     /** @type {(interval: number[], windowSize?: number) => any} */
     #debouncedRequest = (interval, windowSize) =>
-        this.requestInterval(interval, windowSize);
+        this.requestWindow(interval, windowSize);
 
     /** @type {any} */
     params;
@@ -335,7 +335,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @param {number[]} domain
      * @param {number} [windowSize]
      */
-    async requestInterval(domain, windowSize) {
+    async requestWindow(domain, windowSize) {
         if (this.disposed) return;
         if (windowSize !== undefined && !this.#coversCurrentDomain(domain)) {
             this.#completeSkippedReload();
@@ -469,7 +469,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @param {H[]} handles
      * @protected
      */
-    publishInterval(data, interval, handles) {
+    publishWindow(data, interval, handles) {
         this.publishData(
             /** @type {import("./singleAxisLazySource.js").WindowData} */ (
                 data
@@ -627,7 +627,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         this._lastLoadedDomain = Array.from(interval);
         this.#lastWindowSize = windowSize;
         try {
-            this.publishInterval(data, interval, handles);
+            this.publishWindow(data, interval, handles);
         } catch (e) {
             this._lastLoadedDomain = undefined;
             throw e;

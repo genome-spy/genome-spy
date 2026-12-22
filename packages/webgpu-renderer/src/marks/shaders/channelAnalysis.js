@@ -10,7 +10,7 @@ import {
     getScaleResourceRequirements,
     getScaleType,
 } from "../scales/scaleDefinition.js";
-import { getFragmentInput } from "../../types.js";
+import { getFragmentInput, isSeriesChannelConfig } from "../../types.js";
 
 /**
  * @typedef {import("../../index.d.ts").LocalChannelConfigInput} LocalChannelConfigInput
@@ -60,7 +60,7 @@ export function normalizeScalarType(type) {
  */
 function getSourceKind(channel) {
     if (getFragmentInput(channel)) return "fragment";
-    if (channel.data != null) {
+    if (isSeriesChannelConfig(channel)) {
         return "series";
     }
     if (channel.value != null || channel.default != null) {

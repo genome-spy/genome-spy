@@ -87,6 +87,7 @@ export function linearizationAssembly(genome) {
  * Binds authored options and the Core expression environment to native operators.
  * @param {import("../spec/transform.js").TransformParams} spec
  * @param {import("../view/view.js").default} view
+ * @param {import("./columnar/index.js").IdentifierPool} identifierPool
  * @param {import("./sources/dataSource.js").default} [sideSource]
  * @param {Readonly<Record<string, string>>} [facetBindings]
  * @param {(field: string) => number | undefined} [dictionaryHint]
@@ -94,6 +95,7 @@ export function linearizationAssembly(genome) {
 export function bindColumnarOperator(
     spec,
     view,
+    identifierPool,
     sideSource,
     facetBindings,
     dictionaryHint
@@ -153,6 +155,7 @@ export function bindColumnarOperator(
                   spec,
                   compile,
                   view,
+                  identifierPool,
                   refs,
                   facetBindings,
                   locate,
@@ -180,15 +183,18 @@ export function bindColumnarOperator(
  * @param {import("../spec/transform.js").TransformParams} spec
  * @param {import("./columnar/expressions/compile.js").ExpressionCompiler} compile
  * @param {import("../view/view.js").default} view
+ * @param {import("./columnar/index.js").IdentifierPool} identifierPool
  * @param {Map<string, ParamRef>} refs
  * @param {Readonly<Record<string, string>>} facetBindings
  * @param {import("./columnar/fields.js").LocateField} locate
  * @param {(field: string) => number | undefined} [dictionaryHint]
+ * @returns {import("./columnar/graph.js").Operator}
  */
 function createOperator(
     spec,
     compile,
     view,
+    identifierPool,
     refs,
     facetBindings,
     locate,
@@ -239,7 +245,7 @@ function createOperator(
         case "values":
             return createValues(spec, locate);
         case "identifier":
-            return createIdentifier();
+            return createIdentifier(identifierPool);
         case "linearizeGenomicCoordinate": {
             const input = "\0assembly";
             refs.set(

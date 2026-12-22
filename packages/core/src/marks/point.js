@@ -1,8 +1,9 @@
 import { quantileSorted } from "d3-array";
 import clamp from "../utils/clamp.js";
 import Mark from "./mark.js";
-import { getEncoderDataAccessor, isValueDef } from "../encoder/encoder.js";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { getEncoderDataAccessor } from "../encoder/encoder.js";
+import { isValueDef } from "../encoder/channelDef.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 import { fillAndStrokeChannels, fixFillAndStroke } from "./markUtils.js";
 import { collectAppearanceSelections } from "../selection/selection.js";
 import {

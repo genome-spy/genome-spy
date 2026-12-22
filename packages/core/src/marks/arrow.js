@@ -1,6 +1,6 @@
 import Mark from "./mark.js";
 import { fillAndStrokeChannels, fixFillAndStroke } from "./markUtils.js";
-import { isChannelDefWithScale } from "../encoder/encoder.js";
+import { isChannelDefWithScale } from "../encoder/channelDef.js";
 import { fixRuleLikeEncoding } from "./ruleLikeEncoding.js";
 
 /** @extends {Mark<import("../spec/mark.js").ArrowProps>} */

@@ -1,4 +1,7 @@
+import { preparedIndexes } from "../columnarXIndex.js";
+import { annotateSpecError } from "../../utils/specError.js";
 import { createReaderClient } from "./readerClient.js";
+import { preparedDomains } from "../fieldDomain.js";
 import { workerRecipe } from "./region.js";
 import { prepareTable } from "./prepareTable.js";
 import { applySelection } from "./selection.js";
@@ -23,20 +26,25 @@ function prepareSide(side) {
  * Place one fixed region. Core owns the active request and latest demand.
  * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>} plan
  * @param {import("./region.js").Origins} origins
- * @param {{source?:import("./placement.js").DataSourceWithReader, workerFactory:()=>Worker, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
+ * @param {{requests:import("./region.js").OutputRequest[], source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, identifierPool:import("../columnar/index.js").IdentifierPool, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
  */
 export function createTableClient(
     plan,
     origins,
-    { source, workerFactory, complete, report, owner }
+    { source, workerFactory, identifierPool, complete, report, owner, requests }
 ) {
     const recipe = workerRecipe(plan, origins);
+    recipe.requests = requests;
     const reader =
         source &&
-        createReaderClient(source.windowReader, (message) =>
-            (worker ??= createWorker()).postMessage(message)
+        createReaderClient(
+            "windowReader" in source ? source.windowReader : undefined,
+            (message) => (worker ??= createWorker()).postMessage(message)
         );
-    if (source) source.windowReader = reader.instance;
+    if (source) {
+        if ("workerLoad" in source) source.workerLoad = reader.load;
+        else if (!source.useLocalReader) source.windowReader = reader.instance;
+    }
 
     /** @type {Request | undefined} */
     let sent;
@@ -60,6 +68,12 @@ export function createTableClient(
     /** @param {import("../columnar/deferredWork.js").Dispatch} job */
     function run({ start, accepted }) {
         const { input, parameters, sides } = start;
+        // Tile caches and custom readers can already own the final table.
+        // Cloning it could fail even though no worker transform needs it.
+        if (input.status === "ready" && !recipe.steps.length) {
+            queueMicrotask(() => finish({ request: start, outcome: [input] }));
+            return;
+        }
         const changed = input !== sent?.input;
         try {
             worker ??= createWorker();
@@ -77,7 +91,7 @@ export function createTableClient(
                     changed && input.status === "ready"
                         ? prepareTable(input.table)
                         : undefined,
-                windowId:
+                residentId:
                     changed && input.status === "resident"
                         ? input.id
                         : undefined,
@@ -107,6 +121,36 @@ export function createTableClient(
             const request = sent;
             let outcome = data.outcome;
             try {
+                // Block grants resume the active job. Only its final reply
+                // can advance the host's accepted revisions.
+                if ("blockRequests" in data) {
+                    const grants = data.blockRequests.map(
+                        (/** @type {number} */ count) =>
+                            identifierPool.reserveBlocks(count)
+                    );
+                    instance.postMessage({ grants });
+                    return;
+                }
+                for (const [table, summaries] of data.domains ?? [])
+                    preparedDomains.set(table, summaries);
+                for (const [blocks, index] of data.indexes ?? [])
+                    preparedIndexes.set(blocks, index);
+                if (Array.isArray(outcome)) {
+                    for (const result of outcome) {
+                        if (
+                            result.status !== "failed" ||
+                            result.error?.collectField === undefined
+                        )
+                            continue;
+                        const { collectField, property, cause } = result.error;
+                        const { handle } = plan.steps[result.step - 1];
+                        const locate = origins.get(handle).generated?.locate;
+                        result.error = annotateSpecError(
+                            cause,
+                            locate?.(collectField, property).diagnostic
+                        );
+                    }
+                }
                 // Decode with this request's storage before settlement can start the next job.
                 if ("selections" in outcome) {
                     if (request.input.status !== "ready")

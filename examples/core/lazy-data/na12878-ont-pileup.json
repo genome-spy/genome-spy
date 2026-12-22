@@ -623,11 +623,11 @@
                         {
                           "type": "formula",
                           "expr": "upper(slice(datum.seq, datum.readStart, datum.readEnd))",
-                          "as": "_clippedSequence"
+                          "as": "_clippedBase"
                         },
                         {
                           "type": "flattenSequence",
-                          "field": "_clippedSequence",
+                          "field": "_clippedBase",
                           "as": ["_clipOffset", "_clippedBase"]
                         },
                         {

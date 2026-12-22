@@ -18,8 +18,8 @@ export async function createExampleRenderer(canvas) {
     });
 
     const createMark = renderer.createMark.bind(renderer);
-    renderer.createMark = (definition, config) => {
-        const handle = createMark(definition, config);
+    renderer.createMark = (definition, config, options) => {
+        const handle = createMark(definition, config, options);
         const replaceSeries = handle.series.replace;
         handle.series.replace = (series, count) => {
             replaceSeries(series, count);

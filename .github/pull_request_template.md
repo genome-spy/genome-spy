@@ -9,3 +9,10 @@
 ## How to verify
 
 <!-- Describe what a reviewer can try and what they should expect to see. For rendering or interaction changes, include a minimal GenomeSpy spec, an example link, or before-and-after screenshots if helpful. Mention any verification gaps that matter to the review. -->
+
+<!--
+First contribution to GenomeSpy? Welcome!
+
+Please add a sentence or two below about what brought you to GenomeSpy
+and why you chose to work on this particular change.
+-->

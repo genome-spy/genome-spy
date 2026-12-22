@@ -9,6 +9,7 @@ import {
     groupSamplesByAccessor,
     groupSamplesByQuartiles,
     groupSamplesByThresholds,
+    isGroupGroup,
     makeCustomGroupAccessor,
     removeGroup,
     retainGroupsByRank,
@@ -45,7 +46,6 @@ import emptyToUndefined from "../../utils/emptyToUndefined.js";
  * @typedef {import("./sampleState.js").SampleHierarchy} SampleHierarchy
  * @typedef {import("./sampleState.js").Group} Group
  * @typedef {import("./sampleState.js").SampleGroup} SampleGroup
- * @typedef {import("./sampleState.js").GroupGroup} GroupGroup
  *
  * @typedef {import("./payloadTypes.js").PayloadWithAttribute} PayloadWithAttribute
  */
@@ -1058,22 +1058,6 @@ export function getNonemptyGroupPaths(hierarchy) {
         const leaf = /** @type {SampleGroup} */ (path.at(-1));
         return leaf.samples.length > 0;
     });
-}
-
-/**
- * @param {Group} group
- * @return {group is SampleGroup}
- */
-export function isSampleGroup(group) {
-    return "samples" in group;
-}
-
-/**
- * @param {Group} group
- * @return {group is GroupGroup}
- */
-export function isGroupGroup(group) {
-    return "groups" in group;
 }
 
 /**

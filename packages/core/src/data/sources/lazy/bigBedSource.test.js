@@ -221,14 +221,14 @@ describe("BigBedSource", () => {
             .find((view) => view.getDataReadout());
         const readout = unit.getDataReadout();
         assert(readout instanceof ColumnarReadout);
-        await source.requestInterval([0, 300]);
+        await source.requestWindow([0, 300]);
         const first = readout.snapshot.facets[0].blocks[0].columns.name;
         expect(isDictionaryColumn(first)).toBe(true);
         expect(unit.getScaleResolution("color").getDomain()).toEqual([
             "S1",
             "S2",
         ]);
-        await source.requestInterval([500, 800]);
+        await source.requestWindow([500, 800]);
         const second = readout.snapshot.facets[0].blocks[0].columns.name;
         expect(isDictionaryColumn(second)).toBe(true);
         expect(second).not.toBe(first);
@@ -248,7 +248,7 @@ describe("BigBedSource", () => {
         );
 
         expect(openedUrls).toEqual([]);
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual(["https://example.org/spec/features.bb"]);
     });
@@ -320,7 +320,7 @@ describe("BigBedSource", () => {
         const publish = vi.spyOn(source, "acceptColumnBlock");
         const readout = view.getDataReadout();
 
-        await source.requestInterval([90, 110]);
+        await source.requestWindow([90, 110]);
         expect(source.paramRuntime.getValue("stats")).toEqual({
             rowCount: 2,
             fileCount: 1,
@@ -363,7 +363,7 @@ describe("BigBedSource", () => {
 
         // Exercise the same handle through the existing adapter.
         source.acceptColumnBlock = undefined;
-        await source.requestInterval([90, 110]);
+        await source.requestWindow([90, 110]);
         expect(
             Array.from(readout.getData(), ({ __uniqueId, ...row }) => row)
         ).toStrictEqual(rows.map(({ __uniqueId, ...row }) => row));
@@ -377,11 +377,11 @@ describe("BigBedSource", () => {
         vi.spyOn(source, "loadWindow").mockRejectedValueOnce(
             new Error("Read failed")
         );
-        await source.requestInterval([30, 40]);
+        await source.requestWindow([30, 40]);
         expect(error).toHaveBeenCalledOnce();
         expect(source.paramRuntime.getValue("stats")).toBe(current);
 
-        const superseded = source.requestInterval([10, 20]);
+        const superseded = source.requestWindow([10, 20]);
         await vi.waitFor(() =>
             expect(requestedIntervals).toContainEqual({
                 chrom: "chr1",
@@ -390,7 +390,7 @@ describe("BigBedSource", () => {
             })
         );
         expect(source.paramRuntime.getValue("stats")).toBe(current);
-        await source.requestInterval([20, 30]);
+        await source.requestWindow([20, 30]);
         const revision = readout.dataRevision;
         stale.resolve([{ start: 11, end: 12, rest: "stale\t1\t1.0" }]);
         await superseded;
@@ -463,7 +463,7 @@ describe("BigBedSource", () => {
             );
             onTestFinished(() => view.disposeSubtree());
             const source = /** @type {BigBedSource} */ (view.getDataSource());
-            await source.requestInterval([90, 110]);
+            await source.requestWindow([90, 110]);
             const readout = view.getDataReadout();
             await vi.waitFor(() =>
                 expect(readout.isPublicationReady()).toBe(true)
@@ -515,7 +515,7 @@ describe("BigBedSource", () => {
         );
         onTestFinished(() => view.disposeSubtree());
         const source = /** @type {BigBedSource} */ (view.getDataSource());
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
         const readout = view.getDataReadout();
         await vi.waitFor(() => expect(readout.isPublicationReady()).toBe(true));
         expect(Array.from(readout.getData())).toMatchObject([
@@ -553,7 +553,7 @@ describe("BigBedSource", () => {
             )
         );
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual([
             "https://example.org/spec/features/A.bb",
@@ -605,7 +605,7 @@ describe("BigBedSource", () => {
         );
         const collector = readoutForSource(source, { acceptColumns: false });
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual([
             "https://example.org/spec/features/A.bb",
@@ -628,7 +628,7 @@ describe("BigBedSource", () => {
         );
 
         failingHeaderUrls.clear();
-        await source.requestInterval([100, 200]);
+        await source.requestWindow([100, 200]);
         expect(
             openedUrls.filter((url) => url.endsWith("missing.bb"))
         ).toHaveLength(2);
@@ -650,9 +650,9 @@ describe("BigBedSource", () => {
         );
         const collector = readoutForSource(source, { acceptColumns: false });
 
-        const first = source.requestInterval([0, 10]);
+        const first = source.requestWindow([0, 10]);
         await vi.waitFor(() => expect(requestedIntervals).toHaveLength(1));
-        await source.requestInterval([20, 30]);
+        await source.requestWindow([20, 30]);
         resolveFirst([{ start: 7, end: 8, rest: "stale" }]);
         await first;
 
@@ -693,7 +693,7 @@ describe("BigBedSource", () => {
         );
         const collector = readoutForSource(source, { acceptColumns: false });
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual([
             "https://example.org/spec/features/A.bb",
@@ -801,7 +801,7 @@ describe("BigBedSource", () => {
         );
         const collector = readoutForSource(source, { acceptColumns: false });
 
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedUrls).toEqual([]);
         expect(view.loadingStatuses.at(-1)).toEqual({ status: "complete" });

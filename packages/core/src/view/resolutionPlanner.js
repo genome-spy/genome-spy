@@ -4,13 +4,13 @@ import AxisResolution from "../scales/axisResolution.js";
 import LegendResolution from "../scales/legendResolution.js";
 import {
     isPositionalChannel,
-    findChannelDefWithScale,
     getPrimaryChannel,
     isChannelWithScale,
     isPrimaryPositionalChannel,
     isOffsetChannel,
     isSecondaryChannel,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
+import { findChannelDefWithScale } from "../encoder/channelDef.js";
 import { isInChromeSubtree } from "./viewChrome.js";
 
 /**

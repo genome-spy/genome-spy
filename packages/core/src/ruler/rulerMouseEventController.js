@@ -1,5 +1,9 @@
 import { bindRulerDisabled } from "./rulerDisabled.js";
-import { invertScalePosition } from "../scales/scalePosition.js";
+import {
+    invertScalePosition,
+    screenAxis,
+    scaleFraction,
+} from "../scales/scalePosition.js";
 import {
     asEventConfig,
     createEventPredicate,
@@ -7,16 +11,12 @@ import {
     validateEventType,
 } from "../utils/interactionConfig.js";
 import Point from "../view/layout/point.js";
-import {
-    getRulerProjectionCoords,
-    screenAxis,
-    scaleFraction,
-} from "../view/scaleProjection.js";
+import { getRulerProjectionCoords } from "../view/scaleProjection.js";
 import { ViewInteractionListenerTracker } from "../view/viewInteractionListenerTracker.js";
 import { createRulerValue } from "./rulerValue.js";
 import { normalizeRulerCoordinate } from "./rulerCoordinate.js";
 import { startPointerDrag } from "../utils/pointerDrag.js";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 
 /**
  * Handles pointer-driven ruler updates for a single rendered view.

@@ -1,16 +1,17 @@
+import { inheritIndex } from "./columnarXIndex.js";
 import { InternMap } from "internmap";
 import facetKey from "./columnar/facetKey.js";
 import createDomain from "../utils/domainArray.js";
 import { annotateSpecError } from "../utils/specError.js";
-import { isFieldDef } from "../encoder/encoder.js";
+import {
+    fieldDomain,
+    findFieldDomain,
+    preparedDomains,
+    scanFieldDomain,
+} from "./fieldDomain.js";
 import { bindColumnarAccessor, bindRecord } from "./columnar/accessors.js";
 import { materializeRows, physicalIndex, rowCount } from "./columnar/block.js";
-import {
-    bindField,
-    fieldPath,
-    getDictionaryColumn,
-} from "./columnar/fields.js";
-import { usedDictionaryValues } from "./columnar/dictionaryColumn.js";
+import { bindField, fieldPath } from "./columnar/fields.js";
 import ReservoirSlots from "./columnar/kernels/reservoirSlots.js";
 import KeyIndex from "./keyIndex.js";
 import { findPickingRow } from "./pickingIndex.js";
@@ -181,15 +182,17 @@ export default class ColumnarReadout {
             const facets = new InternMap([], facetKey);
             if (this.completed) {
                 for (const { key, blocks } of this.snapshot.facets) {
+                    const rows = {
+                        length: blocks.reduce(
+                            (total, block) => total + rowCount(block),
+                            0
+                        ),
+                        [Symbol.iterator]: () => materializeRows(blocks),
+                    };
+                    inheritIndex(blocks, rows);
                     facets.set(/** @type {FacetId} */ (key?.slice()), {
                         blocks,
-                        rows: {
-                            length: blocks.reduce(
-                                (total, block) => total + rowCount(block),
-                                0
-                            ),
-                            [Symbol.iterator]: () => materializeRows(blocks),
-                        },
+                        rows,
                     });
                 }
             }
@@ -278,58 +281,31 @@ export default class ColumnarReadout {
 
     /** @type {DataReadout["getDomain"]} */
     getDomain(type, accessor) {
-        const domain = createDomain(type);
-        if (accessor.constant) {
-            domain.extend(accessor({}));
-        } else if (this.completed) {
-            const channel = accessor.channelDef;
-            const path = isFieldDef(channel) && fieldPath(channel.field);
-            if (path && path.length === 1) {
-                const quantitative =
-                    !channel || !("type" in channel)
-                        ? type === "quantitative"
-                        : channel.type === "quantitative";
-                const categorical =
-                    !quantitative && (type === "nominal" || type === "ordinal");
-                try {
-                    for (const { blocks } of this.snapshot.facets) {
-                        for (const block of blocks) {
-                            const length = rowCount(block);
-                            if (!length) continue;
-                            const column =
-                                categorical &&
-                                getDictionaryColumn(block, path[0]);
-                            if (column) {
-                                domain.extendAll(
-                                    usedDictionaryValues(
-                                        column,
-                                        block.selection
-                                    )
-                                );
-                                continue;
-                            }
-                            const read = bindField(block, path);
-                            for (let i = 0; i < length; i++) {
-                                const value = read(physicalIndex(block, i));
-                                if (!quantitative || Number.isFinite(value))
-                                    domain.extend(value);
-                            }
-                        }
-                    }
-                } catch (error) {
-                    const failure = annotateSpecError(
-                        error,
-                        accessor.fieldBinding?.diagnostic
-                    );
-                    if (this.reportProcessingError?.(failure))
-                        return createDomain(type);
-                    throw failure;
-                }
-            } else {
-                for (const row of this.getData()) domain.extend(accessor(row));
-            }
+        if (accessor.constant) return createDomain(type).extend(accessor({}));
+        if (!this.completed) return createDomain(type);
+
+        const request = fieldDomain(type, accessor);
+        if (!request)
+            return createDomain(type).extendAllWithAccessor(
+                this.getData(),
+                accessor
+            );
+
+        const table = this.snapshot.facets;
+        const summary = findFieldDomain(preparedDomains.get(table), request);
+        if (summary) return createDomain(type, summary.values);
+
+        try {
+            return scanFieldDomain(table, request);
+        } catch (error) {
+            const failure = annotateSpecError(
+                error,
+                accessor.fieldBinding?.diagnostic
+            );
+            if (this.reportProcessingError?.(failure))
+                return createDomain(type);
+            throw failure;
         }
-        return domain;
     }
 
     /** @type {DataReadout["getViewportDomain"]} */

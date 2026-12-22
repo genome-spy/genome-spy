@@ -1,5 +1,5 @@
 import { shallowArrayEquals } from "../../../utils/arrayUtils.js";
-import { isExprRef } from "../../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../../paramRuntime/exprRef.js";
 import { DEFAULT_GRADIENT_TICK_COUNT } from "../../../config/defaults/legendDefaults.js";
 import {
     createNormalizedScale,
@@ -275,24 +275,5 @@ class LegendGradientTicksSource extends LegendGradientBaseSource {
     }
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").LegendGradientData}
- */
-function isLegendGradientSource(params) {
-    return params?.type == "legendGradient";
-}
-
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").LegendGradientTicksData}
- */
-function isLegendGradientTicksSource(params) {
-    return params?.type == "legendGradientTicks";
-}
-
-registerBuiltInLazyDataSource(isLegendGradientSource, LegendGradientSource);
-registerBuiltInLazyDataSource(
-    isLegendGradientTicksSource,
-    LegendGradientTicksSource
-);
+registerBuiltInLazyDataSource("legendGradient", LegendGradientSource);
+registerBuiltInLazyDataSource("legendGradientTicks", LegendGradientTicksSource);

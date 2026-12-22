@@ -5,7 +5,7 @@ import {
     getSecondaryChannel,
     isPositionalChannel,
     positionalChannels,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
 import { invalidate } from "../utils/propertyCacher.js";
 import { getLargestSize, getSizeDefMaxPx } from "./layout/flexLayout.js";
 import { getResolvedTriangleDirection } from "./triangleProjection.js";

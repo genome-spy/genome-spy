@@ -3,7 +3,7 @@ import {
     extractTabixTsvColumns,
     extractTabixTsvColumnsFromFirstLine,
     parseTabixTsvLines,
-} from "./tabixTsvSource.js";
+} from "./tabixTsv.js";
 
 test("extractTabixTsvColumns reads a commented tabix header", () => {
     // The tabix header often contains metadata lines before the column line.

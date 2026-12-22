@@ -1,4 +1,3 @@
-import { isLogarithmic } from "vega-scale";
 import { getScalePositionAdjustment } from "./scalePosition.js";
 import {
     boundsOverlap,
@@ -181,7 +180,13 @@ function getOverlapMethod(method, scale) {
         case "greedy":
             return method;
         case "auto":
-            return isLogarithmic(scale.type) || scale.type == "symlog"
+            // Mirror vega-scale's isLogarithmic for built-in scales. GenomeSpy
+            // also uses greedy placement for symlog. Importing the registry
+            // here would load it even for unrelated columnar operators.
+            return scale.type === "log" ||
+                scale.type === "symlog" ||
+                scale.type === "sequential-log" ||
+                scale.type === "diverging-log"
                 ? "greedy"
                 : "parity";
         default:

@@ -1,5 +1,8 @@
 import { isObject } from "vega-util";
-import { isLayerSpec, isUnitSpec } from "@genome-spy/core/view/viewFactory.js";
+import {
+    isLayerSpec,
+    isUnitSpec,
+} from "@genome-spy/core/view/viewSpecGuards.js";
 
 /**
  * @param {import("@genome-spy/core/spec/view.js").ViewSpec} spec

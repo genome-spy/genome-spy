@@ -16,5 +16,12 @@ link shapes fall back because endpoint coordinates do not prove their bounds.
 Cache owners share the same eligibility check before reading live zoom extents.
 
 Canvas2D indexes stable source-row batches. The Core WebGPU adapter indexes its
-packed instance ranges. WebGL retains its private vertex index as a behavioral
-compatibility oracle, and SVG does not use viewport-dependent indexing.
+packed instance ranges. Both can use worker-prepared bins for a sorted facet
+with distinct x and x2 fields. The lookup adds the current placement offset to
+the facet's row bounds. The index follows the exact block array through Canvas
+row materialization, so changes to row order invalidate it. If fields or the
+zoom extent differ, the adapter builds its own index. WebGPU retains its binary
+search for sorted points.
+
+WebGL retains its private vertex index as a behavioral compatibility oracle, and
+SVG does not use viewport-dependent indexing.

@@ -20,7 +20,7 @@ import {
     markViewAsNonAddressable,
     registerImportInstance,
 } from "./viewSelectors.js";
-import { isMultiscaleSpec, normalizeMultiscaleSpec } from "./multiscale.js";
+import { normalizeMultiscaleSpec } from "./multiscale.js";
 import { getOutputDeclarations } from "./transformOutputDeclarations.js";
 import { prepareLazyDataSource } from "../data/sources/lazy/lazyDataSourceRegistry.js";
 import {
@@ -35,6 +35,7 @@ import {
     isHConcatSpec,
     isImportSpec,
     isLayerSpec,
+    isMultiscaleSpec,
     isUnitSpec,
     isVConcatSpec,
     isSurroundSpec,

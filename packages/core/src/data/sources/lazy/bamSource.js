@@ -1,8 +1,8 @@
-import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
-import { materializeRows } from "../../columnar/block.js";
+import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import { bamMetadata } from "../sourceMetadata.js";
 import { createBamReader, recordFields } from "./bamWindow.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
+import { windowReaderHandles } from "./windowReader.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
 export { createBamReadDatum } from "./bamWindow.js";
@@ -45,9 +45,7 @@ export default class BamSource extends IntervalUrlSource {
         this.setupUrlLoading({
             singleUrl: true,
             loadsIndex: true,
-            loadModules: async () => this.windowReader,
-            createHandle: (descriptor, reader) => reader.open(descriptor),
-            disposeHandle: ({ id }) => this.windowReader.close?.(id),
+            ...windowReaderHandles(this),
         });
     }
 
@@ -102,7 +100,7 @@ export default class BamSource extends IntervalUrlSource {
      * @param {BamPublication} data
      * @param {number[]} interval
      */
-    publishInterval(data, interval) {
+    publishWindow(data, interval) {
         if (Array.isArray(data)) {
             this.publishData(
                 [],
@@ -113,26 +111,11 @@ export default class BamSource extends IntervalUrlSource {
             );
             return;
         }
-        const { block, stats } = data;
-        this.publishData(
-            !this.acceptColumnBlock && "columns" in block
-                ? [Array.from(materializeRows([block]))]
-                : block,
-            interval,
-            stats
-        );
+        this.publishData(data.block, interval, data.stats);
     }
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").BamData}
- */
-function isBamSource(params) {
-    return params?.type == "bam";
-}
-
-registerBuiltInLazyDataSource(isBamSource, BamSource);
+registerBuiltInLazyDataSource("bam", BamSource);
 
 /**
  * Validates the requested SAM tags and pairs each with its datum field name.

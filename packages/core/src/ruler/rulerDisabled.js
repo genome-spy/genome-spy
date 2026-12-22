@@ -1,4 +1,4 @@
-import { isExprRef, makeConstantExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef, makeConstantExprRef } from "../paramRuntime/exprRef.js";
 import { createRulerValue } from "./rulerValue.js";
 
 /**

@@ -125,11 +125,14 @@ implement, bind, and test a columnar transform.
 - Visibility limits initialization to the required view tree and producer paths.
   Hidden producers remain active when visible consumers use their bound values.
   Other hidden branches are deferred.
-- `src/view/dataReadiness.js` checks accepted readouts and loader coverage. A
-  successful empty publication is ready. A pending lookup has no accepted
-  snapshot. Wholly eager branches are ignored by lazy-only waits. A lazy side
-  input still gates its eager primary's output. Waits clean up subscriptions
-  after success, failure, or cancellation.
+- `src/data/dataReadiness.js` checks publication and loader coverage for a
+  single branch. Viewport autoscaling checks each scale member directly.
+  A successful empty publication is ready. A pending lookup has no accepted
+  snapshot.
+- `src/view/dataReadiness.js` selects unit views in a subtree and manages
+  subscriptions until success, failure, or cancellation. Lazy-only waits skip
+  wholly eager branches but include deferred worker inputs and lazy side
+  inputs of eager primaries.
 - Scale finalization uses contribution readiness independently of
   effective-domain availability. A partial domain can support rendering and lazy
   requests before every contributor publishes. Loader failures are scoped to
@@ -161,9 +164,47 @@ loads across settlements. It passes the planner to `Graph.defer` when
 installing a region. Graph owns dependency traversal, validation and
 publication. The view binding keeps the completion queue with its other
 pending inputs and resolves initialization waits after observers run.
-Guides, generated operations and final collectors remain local.
 
-BAM, BigBed, BigWig and FigWig owners can place a reader alone or share the same
+Eligible regions include the facet membership collect and unit views' fixed
+assembly coordinate conversion, generated identifiers and final grouping or
+sorting, in that order. The worker retains the sorted snapshot. The host
+installs the returned table in its usual readout for rendering, domains, picking
+and export. Guides and encoding rewrites stay local.
+
+During initial scale binding, `domainInputs.js` identifies flat fields that can
+contribute to a data domain or zoom extent. Placement combines equivalent
+requests for each direct output in the worker's first recipe. For each changed
+table the worker uses the same [field reader](../../src/data/fieldDomain.js)
+as `ColumnarReadout` to compute numeric extrema or labels in logical row order.
+For categorical fields, every nonempty block must use a dictionary with at most
+256 levels and the combined domain must fit the same limit.
+
+The host associates summaries with the returned table by identity. Keeping the
+accepted table also keeps its summaries. A local transform that changes the
+rows gets a different table. Unplanned fields, unsupported representations and
+failed scans use the normal readout path, preserving field diagnostics. The
+host still merges contributions, expands index bounds and owns scale state.
+Viewport queries and custom mark domains stay local.
+
+Each direct export can also request one
+[x range index](../../src/rendering/xIndex/README.md) independently of domain
+requests. The worker indexes sufficiently large facets in final draw order,
+including logical selections across files. The reply associates the new bin
+buffers with the returned facet blocks by identity. Canvas and WebGPU query
+the bins locally as the viewport moves. Planning is renderer-independent, so
+WebGL can receive bins it ignores. Later attachments can reuse matching bins
+but cannot add requests to the installed recipe. Small facets and unmatched
+fields or extents use local indexing.
+
+A lone filter on a host input still returns selection indices. Source-only URL
+and tile regions can have a host-owned input, so they also keep generated work
+local. A later view can run its generated operations locally on a previously
+available export. Removing a child detaches its host collector. The fixed worker
+keeps the installed steps and any activated output slots until disposal. Updates
+for surviving readers can still compute and send those outputs. Field diagnostics
+capture the encoding location and view path so they can outlive the child.
+
+BAM, BigBed, BigWig, FigWig and Tabix-backed owners can place a reader alone or share the same
 worker with their transforms. IntervalUrlSource retains descriptor
 identity and window acceptance. The [reader](../../src/data/sources/lazy/windowReader.js)
 retains open files and returns header facts with an ID per handle.
@@ -180,29 +221,47 @@ decompresses in its own thread. Both pack the same columns. Before posting
 a table in either direction, Core materializes any lazy string backings
 reachable from that table. Gathered strings keep their row mappings.
 
-Picking IDs come from the host allocator. Placement rejects an explicit
-`identifier` inside a worker because independent allocators would issue
-overlapping IDs. A worker can carry an upstream `__uniqueId` through
-expansion. The generated host identifier then preserves that identity
-for picking and point selections across the parts of a composite mark.
+One host pool coordinates picking IDs across local and worker operators. Before
+assigning IDs, a worker counts logical rows that need new IDs. An operator that
+outgrows its reservations stays pending. The table runner batches all current
+deficits into one request for ranges of 10,000-ID blocks. The host can deny an
+oversized range without consuming space for siblings. The worker updates only
+those operators' private parameters and settles again with cached inputs. Only
+the completed result reaches the host graph. Replay reuses reservations. The
+pool retires removed producers' blocks until teardown because point selections
+can outlive their producer.
 
-The [worker processor](../../src/data/worker/workerProcessor.js) keeps the
-newly packed block separate from the graph input. It reports the row count
-and format metadata. Only the host can accept that candidate, after its
-coverage, cancellation and prefetch checks. Acceptance carries the read ID,
-file identity and loaded domain. The ordered channel delivers acceptance
-before the next read or dispatch. A changed input names that ID at dispatch.
-Parameter updates reuse the graph input while a replacement is in flight.
-A later accepted window can replace a queued one. Aborting a request leaves
-files open. Disposal terminates the worker and rejects outstanding calls.
+Explicit `identifier` still runs on the host. A worker can carry an upstream
+`__uniqueId` through expansion. Generated identifiers preserve that identity for
+picking and point selections across the parts of a composite mark.
 
-The graph treats a resident source as part of the deferred region. Its
-input is a reference. Only exported results are local tables. The raw
-window occupies recipe slot zero. It stays inactive until a consumer
-outside the region needs it, including a generated locus transform or a
-nested worker. A source without authored transforms takes the same path.
-A lone filter over resident columns returns a self-contained table because
-the host lacks the backing columns for a selection. Other loaders stay local.
+The [worker processor](../../src/data/worker/workerProcessor.js) keeps the newly
+packed blocks separate from the graph input. Its `resident` reply reports the
+row count and format metadata while the blocks stay in the worker. Only the host
+can accept that candidate, after its coverage, cancellation and prefetch checks.
+Acceptance carries the read ID and any file identity or loaded domain. The
+ordered channel delivers acceptance before the next read or dispatch. A changed
+input references that ID as `residentId`. Parameter updates reuse the graph
+input while a replacement is in flight. A later accepted input can replace a
+queued one. Aborting a request leaves files open. Disposal terminates the worker
+and rejects outstanding calls.
+
+The graph treats a resident source as part of the deferred region. Its input is
+a reference. Only exported results are local tables. The raw source occupies
+recipe slot zero. It stays inactive until a consumer outside the region needs
+it, for example a nested worker. A source without
+authored transforms takes the same path. A lone filter over resident columns
+returns a self-contained table because the host lacks the backing columns for a
+selection. Tabix TSV, GFF3 and VCF preserve one block per file. Sequence and
+built-in URL loads use the same acceptance step without a genomic domain. A URL
+may switch formats, so custom readers publish a host table into that same
+region. The host resolves descriptors and owns the load signal. Explicit worker
+URLs have independent source bindings.
+
+Hi-C and HiGlass sources request only missing tiles. They retain the
+viewport cache on the host for immediate hits. The reader returns decoded
+tiles directly. A tile source without transforms bypasses table dispatch.
+With authored transforms the assembled viewport becomes a host input.
 
 [JBrowse 2’s experience with Vite and Next.js](https://github.com/GMOD/jbrowse-components/blob/v5.0.0-rc.2/packages/product-core/src/pluginInput.ts#L40-L62)
 informed how GenomeSpy creates workers. Applications bundling Core from
@@ -390,8 +449,9 @@ sessions across child and gap surfaces.
   directly and need equivalent lifecycle wiring.
 - `src/data/flowInit.js` initializes encoders and semantic mark data after the
   view binding creates readouts. Renderer backends own resource lifetimes.
-- `src/genomeSpy/viewDataInit.js` centralizes visibility-triggered data
-  initialization and should run after visibility state changes.
+- `src/genomeSpy/viewDataInit.js` initializes visible views, creating the columnar
+  binding on first use. `src/genomeSpy/viewDataVisibility.js` tracks pending loads
+  and refreshes the existing binding after visibility changes.
 - `disposeSubtree` walks post-order, unregisters resolution members, and prunes
   dataflow branches.
 - `configureViewOpacity` runs in a separate post-resolution pass because dynamic

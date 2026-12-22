@@ -1,6 +1,8 @@
 import { isArray, isObject } from "vega-util";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 import { setPostScaleParams } from "./postScaleParams.js";
+
+export { isMultiscaleSpec } from "./viewSpecGuards.js";
 
 const DEFAULT_FADE = 0.5;
 
@@ -17,14 +19,6 @@ const DEFAULT_FADE = 0.5;
  *     transition: import("../spec/parameter.js").ParamTransition | undefined;
  * }} ParsedStops
  */
-
-/**
- * @param {object} spec
- * @returns {spec is import("../spec/view.js").MultiscaleSpec}
- */
-export function isMultiscaleSpec(spec) {
-    return "multiscale" in spec && isArray(spec.multiscale);
-}
 
 /**
  * Converts a multiscale spec into a regular layer spec by wrapping each stage

@@ -1,0 +1,519 @@
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { startPerformanceProfiler } from "../../debug/performanceProfiler.js";
+import CanvasXIndexManager from "../../rendering/canvas2d/canvasXIndexManager.js";
+import { getMarkData } from "../../rendering/immediate/markData.js";
+import { getPackedMarkData } from "../../rendering/webgpu/webGpuMarkData.js";
+import PlacementSource from "../../view/layout/placementSource.js";
+import { getSpecErrorLocation } from "../../utils/specError.js";
+import { getRequiredScaleResolution } from "../../scales/scaleResolutionTestUtils.js";
+import { formats } from "vega-loader";
+import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
+import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
+import { workerFixture } from "../columnar/tests/sourceFixtures.js";
+import { parquetFixture } from "../formats/parquet.test.fixture.js";
+
+afterEach(() => vi.unstubAllGlobals());
+
+/** @param {import("../../spec/root.js").RootSpec} spec */
+async function launch(spec) {
+    const worker = workerFixture();
+    const reportError = vi.fn();
+    const { view } = await createHeadlessEngine(spec, {
+        contextOptions: { dataflowWorkerFactory: worker.factory, reportError },
+    });
+    onTestFinished(() => view.disposeSubtree());
+    return {
+        ...worker,
+        reportError,
+        view,
+        rows: () => Array.from(view.getDataReadout().getData()),
+    };
+}
+
+test("a worker sort failure points to the inherited encoding field", async () => {
+    const worker = workerFixture();
+    const reportError = vi.fn();
+    const x = {
+        field: "missing",
+        type: /** @type {const} */ ("index"),
+        buildIndex: true,
+        scale: { domain: [0, 10] },
+    };
+    const { view } = await createHeadlessEngine(
+        {
+            execution: "worker",
+            data: { values: [{ v: 1 }, { v: 2 }] },
+            transform: [{ type: "project", fields: ["v"] }],
+            encoding: { x },
+            layer: [{ name: "reads", mark: "point" }],
+        },
+        {
+            contextOptions: {
+                dataflowWorkerFactory: worker.factory,
+                reportError,
+                getSpecOrigin: (spec) => (spec === x ? "inherited" : undefined),
+            },
+        }
+    );
+    onTestFinished(() => view.disposeSubtree());
+    const [[error]] = reportError.mock.calls;
+    expect(error.message).toContain('encoding channel "x"');
+    expect(getSpecErrorLocation(error)).toEqual({
+        origin: "inherited",
+        path: ["field"],
+    });
+});
+
+test("worker collects sorted locus marks within facets across input files", async () => {
+    vi.stubGlobal("fetch", async (/** @type {string} */ url) =>
+        Response.json([
+            {
+                group: "A",
+                chrom: "chr1",
+                pos: url.endsWith("a.json") ? 50 : 10,
+            },
+            { group: "B", chrom: "chr2", pos: 30 },
+        ])
+    );
+    const { view, replies, reportError } = await launch({
+        assembly: "hg38",
+        execution: "worker",
+        data: { url: ["a.json", "b.json"] },
+        transform: [{ type: "formula", expr: "datum.pos", as: "p" }],
+        facet: { field: "group" },
+        spec: {
+            layer: [
+                {
+                    name: "reads",
+                    mark: "point",
+                    encoding: {
+                        x: {
+                            type: "locus",
+                            chrom: "chrom",
+                            pos: "p",
+                            buildIndex: true,
+                            scale: { zoom: true },
+                        },
+                    },
+                },
+                {
+                    name: "filtered",
+                    mark: "point",
+                    transform: [
+                        { type: "filter", expr: "datum.group === 'B'" },
+                    ],
+                },
+            ],
+        },
+    });
+    expect(reportError).not.toHaveBeenCalled();
+    const [reads, filtered] = ["reads", "filtered"].map(
+        (name) =>
+            /** @type {import("../columnarReadout.js").default} */ (
+                view
+                    .getDescendants()
+                    .find((v) => v.name === name)
+                    .getDataReadout()
+            )
+    );
+    // Both terminal operators request space together. The returned tables
+    // must already have the IDs used for reverse lookups by the host.
+    expect(replies.filter((r) => r.blockRequests)).toMatchObject([
+        { blockRequests: [1, 1] },
+    ]);
+    const results = replies.find((r) => Array.isArray(r.outcome)).outcome;
+    expect(results).toContainEqual(
+        expect.objectContaining({ table: reads.snapshot.facets })
+    );
+    const rows = Array.from(reads.getFacetRows(["A"]));
+    expect(rows.map((r) => r.pos)).toEqual([10, 50]);
+    for (const row of rows)
+        expect(reads.findDatumByUniqueId(row.__uniqueId)).toEqual(row);
+    expect(reads.snapshot.facets[0].blocks.map((b) => b.file)).toMatchObject([
+        { url: "b.json" },
+        { url: "a.json" },
+    ]);
+    expect(Array.from(filtered.getFacetRows(["A"]))).toEqual([]);
+    expect(Array.from(filtered.getFacetRows(["B"]))).toHaveLength(2);
+});
+
+test("worker ranges follow facet order in Canvas and reordered WebGPU placements", async () => {
+    // Split each facet across files in reverse order. A long first interval
+    // must still be a candidate when the viewport is near the middle.
+    vi.stubGlobal("fetch", async (/** @type {string} */ url) =>
+        Response.json(
+            ["A", "B"].flatMap((group) =>
+                Array.from({ length: 512 }, (_, i) => {
+                    const start = i + (url.endsWith("a.json") ? 512 : 0);
+                    const end = start === 0 && group === "A" ? 600 : start + 1;
+                    return { group, start, end };
+                })
+            )
+        )
+    );
+    const { view } = await launch({
+        execution: "worker",
+        data: { url: ["a.json", "b.json"] },
+        params: [{ name: "shortOnly", value: false }],
+        transform: [
+            {
+                type: "filter",
+                expr: "!shortOnly || datum.end - datum.start === 1",
+            },
+        ],
+        facet: { field: "group" },
+        spec: {
+            name: "spans",
+            mark: "rect",
+            encoding: {
+                x: {
+                    field: "start",
+                    type: "quantitative",
+                    buildIndex: true,
+                    scale: {
+                        domain: [400, 410],
+                        zoom: { extent: [0, 1024] },
+                        zero: false,
+                        nice: false,
+                    },
+                },
+                x2: { field: "end" },
+            },
+        },
+    });
+    const { mark } = /** @type {import("../../view/unitView.js").default} */ (
+        view.getDescendants().find((v) => v.name === "spans")
+    );
+
+    // Restore the previous profiler along with the fetch stub.
+    vi.stubGlobal(Symbol.for("genome-spy.performance-profiler"), undefined);
+    const profiler = startPerformanceProfiler();
+    const canvas = new CanvasXIndexManager();
+    const target = /** @type {[number, number]} */ ([0, 0]);
+    expect(canvas.prepare(mark)).toBe(true);
+    for (const id of ["A", "B"]) {
+        expect(canvas.query(getMarkData(mark, { facetId: [id] }), target)).toBe(
+            true
+        );
+        // The viewport includes one span of guard space on either side.
+        expect(target).toEqual([id === "A" ? 0 : 384, 448]);
+    }
+
+    const source = new PlacementSource();
+    source.replaceTopology([["B"], ["A"]], new Float32Array(8));
+    const { placementRanges } = getPackedMarkData(mark, source);
+    expect(placementRanges[0].xIndex(390, 420)).toEqual([384, 448]);
+    expect(placementRanges[1].xIndex(390, 420)).toEqual([1024, 1472]);
+
+    // Candidate parity alone would also pass if the host rebuilt the bins.
+    const { countTotals } = profiler.snapshot();
+    expect(countTotals.canvasXIndexBuilds).toBeUndefined();
+    expect(countTotals.webgpuXIndexBuilds).toBeUndefined();
+
+    view.paramRuntime.setValue("shortOnly", true);
+    await vi.waitFor(() =>
+        expect(getMarkData(mark, { facetId: ["A"] })).toHaveLength(1023)
+    );
+    expect(canvas.prepare(mark)).toBe(true);
+    canvas.query(getMarkData(mark, { facetId: ["A"] }), target);
+    expect(target).toEqual([383, 447]);
+
+    // The recipe is fixed. A wider extent needs different bins on the host.
+    const resolution = mark.unitView.getEncodingScaleResolution("x");
+    vi.spyOn(resolution, "zoomExtent", "get").mockReturnValue([0, 4096]);
+    const changed = getPackedMarkData(mark, source);
+    expect(changed.placementRanges[0].xIndex(390, 420)).toEqual([384, 512]);
+});
+
+test("worker domains follow facet and file order and leave large unions local", async () => {
+    // Each file can use byte codes for both columns. Only the sample
+    // vocabulary still fits when the dictionaries are combined.
+    vi.stubGlobal("fetch", async (/** @type {string} */ url) => {
+        const first = url.endsWith("a.json");
+        const samples = first ? ["b", "z"] : ["a", "b"];
+        return Response.json(
+            Array.from({ length: 4096 }, (_, i) => ({
+                group: i % 2 ? "B" : "A",
+                sample: samples[i % 2],
+                id: "s" + ((i % 150) + (first ? 0 : 150)),
+            }))
+        );
+    });
+    const { view, replies } = await launch({
+        execution: "worker",
+        data: { url: ["a.json", "b.json"] },
+        params: [{ name: "exclude", value: "" }],
+        transform: [
+            {
+                type: "filter",
+                expr: "exclude !== 'all' && datum.sample !== exclude",
+            },
+        ],
+        facet: { field: "group" },
+        spec: {
+            name: "samples",
+            mark: "point",
+            encoding: {
+                x: { field: "id", type: "nominal", axis: null },
+                color: { field: "sample", type: "nominal" },
+            },
+        },
+    });
+    const samples = view.getDescendants().find((v) => v.name === "samples");
+    const color = getRequiredScaleResolution(samples, "color");
+    const labels = () => Array.from(color.getDataDomain());
+    expect(labels()).toEqual(["b", "a", "z"]);
+    expect(
+        getRequiredScaleResolution(samples, "x").getDataDomain()
+    ).toHaveLength(300);
+    const reply = replies.find((r) => r.domains);
+    expect(Array.from(reply.domains.values()).flat()).toMatchObject([
+        { field: "sample", values: ["b", "a", "z"] },
+    ]);
+
+    view.paramRuntime.setValue("exclude", "b");
+    // After filtering, B is now the first facet encountered in the first file.
+    await vi.waitFor(() => expect(labels()).toEqual(["z", "a"]));
+    expect(Array.from(samples.getDataReadout().getFacetIds())).toEqual([
+        ["B"],
+        ["A"],
+    ]);
+
+    view.paramRuntime.setValue("exclude", "all");
+    await vi.waitFor(() => expect(labels()).toEqual([]));
+});
+
+test("a replacement can supersede a resident input while an ID grant is pending", async () => {
+    /** @type {(() => void)[]} */
+    const held = [];
+    const worker = workerFixture((reply, deliver) => {
+        if (reply.blockRequests?.[0] > 1) held.push(deliver);
+        else queueMicrotask(deliver);
+    });
+    const { view } = await createHeadlessEngine(
+        {
+            execution: "worker",
+            data: { sequence: { start: 0, stop: { expr: "n" } } },
+            params: [{ name: "n", value: 1 }],
+            mark: "point",
+            encoding: { y: { field: "data", type: "index" } },
+        },
+        { contextOptions: { dataflowWorkerFactory: worker.factory } }
+    );
+    const readout = view.getDataReadout();
+    const scale = getRequiredScaleResolution(view, "y");
+    const observed = vi.fn(() => Array.from(scale.getDataDomain()));
+    readout.observe(observed);
+
+    view.paramRuntime.setValue("n", 20001);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    view.paramRuntime.setValue("n", 2);
+    await vi.waitFor(() =>
+        expect(worker.sent.filter((m) => m.type === "accept")).toHaveLength(3)
+    );
+    // A replacement source invalidates the collector until a current reply arrives.
+    expect(scale.getDataDomain()).toHaveLength(0);
+    held.shift()();
+    await vi.waitFor(() => expect(readout.getItemCount()).toBe(2));
+    expect(observed.mock.results.map((r) => r.value)).toEqual([[0, 1]]);
+
+    view.paramRuntime.setValue("n", 50001);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    view.disposeSubtree();
+    held.shift()();
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(worker.sent.filter((m) => m.grants)).toHaveLength(2);
+});
+
+test("generates and reduces a large reactive sequence in one worker", async () => {
+    const { view, rows, sent } = await launch({
+        execution: "worker",
+        params: [{ name: "end", value: 500000 }],
+        data: {
+            sequence: { start: 0, stop: { expr: "end" }, step: 0.5, as: "x" },
+        },
+        transform: [{ type: "aggregate" }],
+        mark: "point",
+    });
+    expect(rows()).toMatchObject([{ count: 1000000 }]);
+    view.paramRuntime.setValue("end", 2);
+    await vi.waitFor(() => expect(rows()).toMatchObject([{ count: 4 }]));
+    expect(sent.some((m) => m.table)).toBe(false);
+});
+
+test.each(["sequence", "url"])(
+    "waits for the replacement when the first %s load is superseded",
+    async (kind) => {
+        vi.stubGlobal(
+            "fetch",
+            vi
+                .fn()
+                .mockResolvedValueOnce(new Response("x\n1"))
+                .mockResolvedValueOnce(new Response("x\n1\n2"))
+        );
+        /** @type {import("../../view/view.js").default} */
+        let root;
+        let replaced = false;
+        const worker = workerFixture((reply, deliver) => {
+            // Change the input while the first reply is still in transit.
+            if ("resident" in reply && !replaced) {
+                replaced = true;
+                queueMicrotask(() => root.paramRuntime.setValue("n", 2));
+            }
+            setTimeout(deliver, 0);
+        });
+        const { view } = await createHeadlessEngine(
+            {
+                execution: "worker",
+                params: [{ name: "n", value: 1 }],
+                data:
+                    kind === "sequence"
+                        ? { sequence: { start: 0, stop: { expr: "n" } } }
+                        : { url: { expr: "n + '.csv'" } },
+                transform: [{ type: "aggregate" }],
+                mark: "point",
+            },
+            {
+                onViewHierarchyCreated: (view) => (root = view),
+                contextOptions: { dataflowWorkerFactory: worker.factory },
+            }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        expect(Array.from(view.getDataReadout().getData())).toMatchObject([
+            { count: 2 },
+        ]);
+    }
+);
+
+test("keeps explicitly placed URL sources separate from each other and local siblings", async () => {
+    const fetch = vi.fn(async () => new Response("x\n42"));
+    vi.stubGlobal("fetch", fetch);
+    const data = { url: "same.csv" };
+    const { factory, sent, view } = await launch({
+        layer: [
+            { data, mark: "point" },
+            { data, mark: "point" },
+            { data, execution: "worker", mark: "point" },
+            { data, execution: "worker", mark: "point" },
+        ],
+    });
+    expect(factory).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(sent.filter((m) => m.type === "load")).toHaveLength(2);
+    for (const child of view.getDescendants().filter((v) => v.spec.data)) {
+        expect(Array.from(child.getDataReadout().getData())).toMatchObject([
+            { x: 42 },
+        ]);
+    }
+});
+
+test("uses the current URL's registered reader before worker transforms", async () => {
+    vi.stubGlobal("fetch", async () => new Response("x\n42"));
+    const original = formats("tsv");
+    formats("tsv", () => [{ x: 7 }]);
+    onTestFinished(() => {
+        formats("tsv", original);
+    });
+    const { view, rows, sent } = await launch({
+        execution: "worker",
+        params: [{ name: "path", value: "test.tsv" }],
+        data: { url: { expr: "path" } },
+        transform: [{ type: "filter", expr: "datum.x > 0" }],
+        mark: "point",
+    });
+    expect(rows()).toMatchObject([{ x: 7 }]);
+    expect(sent.some((m) => m.type === "load")).toBe(false);
+    view.paramRuntime.setValue("path", "test.csv");
+    await vi.waitFor(() => expect(rows()).toMatchObject([{ x: 42 }]));
+    expect(sent.some((m) => m.residentId !== undefined)).toBe(true);
+});
+
+test("projects Parquet and resolves relative range requests on the host", async () => {
+    const fetch = vi.fn(async () => new Response(parquetFixture.slice()));
+    vi.stubGlobal("fetch", fetch);
+    const { rows, sent, replies } = await launch({
+        execution: "worker",
+        data: { url: "values.parquet" },
+        transform: [{ type: "project", fields: ["value"] }],
+        mark: "point",
+    });
+    expect(rows()).toMatchObject([{ value: 10 }, { value: 20 }]);
+    expect(
+        replies.filter((m) => m.activity?.phase === "processing")
+    ).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledWith(
+        "https://site.test/charts/values.parquet",
+        expect.objectContaining({ headers: { Range: "bytes=0-0" } })
+    );
+    expect(sent.some((m) => m.table)).toBe(false);
+});
+
+test("keeps the Parquet schema and original URL in worker source snapshots", async () => {
+    vi.stubGlobal("fetch", async () => new Response(parquetFixture.slice()));
+    const { view } = await launch({
+        execution: "worker",
+        data: { url: "values.parquet" },
+        mark: "point",
+    });
+    let id = 0;
+    const { nodes, sourceIds } = createDataflowDebugSnapshot(
+        view.context.dataFlow,
+        {
+            rootView: view,
+            getDebugId: () => String(++id),
+        }
+    );
+    expect(nodes.find((node) => node.id === sourceIds[0]).fields).toMatchObject(
+        {
+            complete: true,
+            files: [{ url: "values.parquet", declared: ["sample", "value"] }],
+        }
+    );
+});
+
+test("reports invalid worker sequences without waiting for a table", async () => {
+    const { reportError } = await launch({
+        execution: "worker",
+        data: { sequence: { start: 0, stop: 3, step: 0 } },
+        mark: "point",
+    });
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+            message: expect.stringMatching(/positive step/),
+        })
+    );
+});
+
+test("keeps a custom reader's source-only result local", async () => {
+    vi.stubGlobal("fetch", async () => new Response(""));
+    const original = formats("csv");
+    formats("csv", () => [{ x: 42 }]);
+    onTestFinished(() => {
+        formats("csv", original);
+    });
+    const { factory, rows } = await launch({
+        execution: "worker",
+        data: { url: "custom.csv" },
+        mark: "point",
+    });
+    expect(rows()).toMatchObject([{ x: 42 }]);
+    expect(factory).not.toHaveBeenCalled();
+});
+
+test("reports a worker download error only through its URL source", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => logged.mockRestore());
+    const { view, reportError } = await launch({
+        execution: "worker",
+        data: { url: "missing.csv" },
+        mark: "point",
+    });
+    expect(
+        view.context.dataFlow.loadingStatusRegistry.getSource(
+            view.getDataSource()
+        )
+    ).toMatchObject({ status: "error", errorPhase: "request" });
+    expect(logged).toHaveBeenCalledOnce();
+    expect(reportError).not.toHaveBeenCalled();
+});

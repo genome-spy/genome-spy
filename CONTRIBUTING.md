@@ -248,8 +248,22 @@ examples.
 Submit changes through a pull request with a description of the problem,
 motivation, and resulting behavior. Include the relevant tests, documentation,
 and any required [release-note fragments](#release-notes-for-contributions).
-Review your diff and commits before opening the PR. Maintainers will review the
-contribution and may request changes.
+Review your diff and commits before opening the PR.
+
+We welcome the use of AI coding assistants and use them extensively ourselves.
+We expect you to understand the changes you submit, review any generated code,
+and participate in the review. Maintainer time is limited, so we may close
+unsolicited, fully automated PRs without a detailed review.
+
+### First-time contributors
+
+Welcome! If this is your first contribution to GenomeSpy, please add a sentence
+or two at the end of your PR description about what brought you to GenomeSpy
+and why you chose to work on this particular change.
+
+Maybe you use GenomeSpy in your research, you're exploring visualization
+techniques, or you simply spotted an interesting problem you'd like to solve.
+All of these are welcome!
 
 ### Preview docs and Playground
 

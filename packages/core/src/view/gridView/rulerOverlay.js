@@ -1,4 +1,4 @@
-import { isExprRef } from "../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../paramRuntime/exprRef.js";
 import { createGeneratedChromeOverlay } from "./generatedChromeOverlay.js";
 
 /**

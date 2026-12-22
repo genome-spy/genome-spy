@@ -52,7 +52,13 @@ test("empty series use a valid minimum-sized GPU buffer", async ({ page }) => {
         };
 
         device.pushErrorScope("validation");
-        const manager = new SeriesBufferManager(device, channels, {});
+        const { describeSeries, buildPackedSeriesLayout, inferSeriesFormat } =
+            await import("/src/marks/programs/internal/packedSeriesLayout.js");
+        const { fields, arrays } = describeSeries(channels);
+        const manager = new SeriesBufferManager(
+            device,
+            buildPackedSeriesLayout(fields, inferSeriesFormat(fields, arrays))
+        );
         manager.updateSeries({ x: data }, 0);
         await device.queue.onSubmittedWorkDone();
         const error = await device.popErrorScope();

@@ -1,3 +1,4 @@
+const coreAndApp = "^packages/(?:core|app)/src/";
 const engine = "^packages/core/src/data/columnar/";
 const engineModules = [
     engine,
@@ -9,6 +10,20 @@ const tests = [String.raw`\.test\.[^/]+$`, "/(?:tests|__tests__)/"];
 /** @type {import("dependency-cruiser").IConfiguration} */
 export default {
     forbidden: [
+        {
+            name: "no-static-import-cycles",
+            severity: "error",
+            from: { path: coreAndApp, pathNot: tests },
+            to: {
+                circular: true,
+                // A lazy or type-only import anywhere in the cycle breaks
+                // the chain of static runtime imports.
+                viaOnly: {
+                    pathNot: tests,
+                    dependencyTypesNot: ["dynamic-import", "type-only"],
+                },
+            },
+        },
         {
             name: "dataflow-runtime-is-host-independent",
             severity: "error",
@@ -25,7 +40,7 @@ export default {
             severity: "error",
             comment: "Use the data readout or shared block and field helpers.",
             from: {
-                path: "^packages/(?:core|app)/src/",
+                path: coreAndApp,
                 pathNot: [engine, adapters, ...tests],
             },
             to: {

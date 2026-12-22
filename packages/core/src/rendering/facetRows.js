@@ -1,3 +1,5 @@
+import { inheritIndex } from "../data/columnarXIndex.js";
+
 /** @typedef {import("../data/dataReadout.js").FacetRows} FacetRows */
 /** @typedef {import("../data/dataReadout.js").Datum} Datum */
 
@@ -15,6 +17,7 @@ export function getFacetRowArray(facet) {
     let rows = prepared.get(facet);
     if (!rows) {
         rows = Array.from(facet);
+        inheritIndex(facet, rows);
         prepared.set(facet, rows);
     }
     return rows;

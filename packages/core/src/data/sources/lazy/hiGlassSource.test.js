@@ -1,6 +1,9 @@
 import { Buffer } from "node:buffer";
 import { afterEach, expect, test, vi } from "vitest";
-import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
+import {
+    workerFixture,
+    readoutForSource,
+} from "../../columnar/tests/sourceFixtures.js";
 import ColumnarReadout from "../../columnarReadout.js";
 import GenomeStore from "../../../genome/genomeStore.js";
 import GenomeSpy from "../../../genomeSpyBase.js";
@@ -73,105 +76,118 @@ test("decodes float16 cells and mirrors the stored triangle", () => {
     expect(Array.from(values)).toEqual([-1, NaN, NaN, 2 ** -24]);
 });
 
-test("keeps the columnar publication pending until the HiGlass window arrives", async () => {
-    const genomeStore = new GenomeStore(".");
-    await genomeStore.initialize({
-        name: "higlassTest",
-        contigs: [{ name: "chr1", size: 8 }],
-    });
-    const requestedTiles = Promise.withResolvers();
-    const tiles = Promise.withResolvers();
-    vi.stubGlobal("fetch", (/** @type {URL} */ url) => {
-        if (url.pathname.endsWith("tileset_info/")) {
-            return Promise.resolve(Response.json({ test: smallTileset }));
-        }
-        requestedTiles.resolve(url.searchParams.getAll("d"));
-        return tiles.promise;
-    });
-    const { view } = await createHeadlessEngine(
-        {
-            assembly: "higlassTest",
-            width: 40,
-            height: 40,
-            data: {
-                lazy: {
-                    type: "higlass",
-                    metadataParam: "matrix",
-                    url: "https://tiles.example/",
-                    tileset: "test",
-                    debounce: 0,
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "keeps the %s columnar publication pending until the HiGlass window arrives",
+    async (execution) => {
+        const genomeStore = new GenomeStore(".");
+        await genomeStore.initialize({
+            name: "higlassTest",
+            contigs: [{ name: "chr1", size: 8 }],
+        });
+        const requestedTiles = Promise.withResolvers();
+        const tiles = Promise.withResolvers();
+        vi.stubGlobal("fetch", (/** @type {URL} */ url) => {
+            if (url.pathname.endsWith("tileset_info/")) {
+                return Promise.resolve(Response.json({ test: smallTileset }));
+            }
+            requestedTiles.resolve(url.searchParams.getAll("d"));
+            return tiles.promise;
+        });
+        const worker = workerFixture();
+        const { view } = await createHeadlessEngine(
+            {
+                assembly: "higlassTest",
+                execution,
+                width: 40,
+                height: 40,
+                data: {
+                    lazy: {
+                        type: "higlass",
+                        metadataParam: "matrix",
+                        url: "https://tiles.example/",
+                        tileset: "test",
+                        debounce: 0,
+                    },
+                },
+                params: [{ name: "hasTiles", expr: "matrix.tileCount > 0" }],
+                transform: [{ type: "filter", expr: "hasTiles" }],
+                mark: "raster",
+                encoding: {
+                    x: { dimension: "column", type: "locus" },
+                    y: { dimension: "row", type: "locus" },
+                    color: { field: "value", type: "quantitative" },
                 },
             },
-            params: [{ name: "hasTiles", expr: "matrix.tileCount > 0" }],
-            transform: [{ type: "filter", expr: "hasTiles" }],
-            mark: "raster",
-            encoding: {
-                x: { dimension: "column", type: "locus" },
-                y: { dimension: "row", type: "locus" },
-                color: { field: "value", type: "quantitative" },
-            },
-        },
-        { contextOptions: { genomeStore } }
-    );
-    try {
-        const unit = view
-            .getDescendants()
-            .find((child) => child instanceof UnitView);
-        const readout = unit.getDataReadout();
-        if (!(readout instanceof ColumnarReadout))
-            throw new Error("Expected a columnar raster view.");
-        expect(readout.completed).toBe(false);
-        expect(readout.failure).toBeUndefined();
+            {
+                contextOptions: {
+                    genomeStore,
+                    dataflowWorkerFactory: worker.factory,
+                },
+            }
+        );
+        try {
+            const unit = view
+                .getDescendants()
+                .find((child) => child instanceof UnitView);
+            const readout = unit.getDataReadout();
+            if (!(readout instanceof ColumnarReadout))
+                throw new Error("Expected a columnar raster view.");
+            expect(readout.completed).toBe(false);
+            expect(readout.failure).toBeUndefined();
 
-        renderToLayout(view, Rectangle.create(0, 0, 40, 40));
-        const ready = awaitSubtreeLazyReady(
-            view.context,
-            view,
-            undefined,
-            AbortSignal.timeout(1500)
-        );
-        /** @type {number[]} */
-        const observed = [];
-        const stop = readout.observe(() =>
-            observed.push(readout.getItemCount())
-        );
-        const ids = await requestedTiles.promise;
-        expect(readout.completed).toBe(false);
-        const dense = Buffer.from(
-            new Float32Array([1, 2, 3, 4]).buffer
-        ).toString("base64");
-        tiles.resolve(
-            Response.json(
-                Object.fromEntries(
-                    ids.map((/** @type {string} */ id) => [
-                        id,
-                        { dense, dtype: "float32" },
-                    ])
-                )
-            )
-        );
-        await ready;
-
-        stop();
-        expect(unit.getDataSource()).toBeInstanceOf(HiGlassTileSource);
-        // Ten unique requests produce sixteen positions after mirroring.
-        expect(ids).toHaveLength(10);
-        expect(unit.paramRuntime.getValue("matrix")).toEqual({
-            binSize: 1,
-            zoomLevel: 2,
-            tileCount: 16,
-            cellCount: 64,
-        });
-        expect(observed).toEqual([16]);
-        const [tile] =
-            /** @type {Iterable<import("../../rasterTile.js").RasterTile & {binSize: number}>} */ (
-                readout.getData()
+            renderToLayout(view, Rectangle.create(0, 0, 40, 40));
+            const ready = awaitSubtreeLazyReady(
+                view.context,
+                view,
+                undefined,
+                AbortSignal.timeout(1500)
             );
-        expect(tile.fields.value).toBeInstanceOf(Float32Array);
-    } finally {
-        view.disposeSubtree();
+            /** @type {number[]} */
+            const observed = [];
+            const stop = readout.observe(() =>
+                observed.push(readout.getItemCount())
+            );
+            const ids = await requestedTiles.promise;
+            expect(readout.completed).toBe(false);
+            const dense = Buffer.from(
+                new Float32Array([1, 2, 3, 4]).buffer
+            ).toString("base64");
+            tiles.resolve(
+                Response.json(
+                    Object.fromEntries(
+                        ids.map((/** @type {string} */ id) => [
+                            id,
+                            { dense, dtype: "float32" },
+                        ])
+                    )
+                )
+            );
+            await ready;
+
+            stop();
+            expect(unit.getDataSource()).toBeInstanceOf(HiGlassTileSource);
+            // Ten unique requests produce sixteen positions after mirroring.
+            expect(ids).toHaveLength(10);
+            expect(worker.sent.some((m) => m.type === "read")).toBe(
+                execution === "worker"
+            );
+            expect(unit.paramRuntime.getValue("matrix")).toEqual({
+                binSize: 1,
+                zoomLevel: 2,
+                tileCount: 16,
+                cellCount: 64,
+            });
+            expect(observed).toEqual([16]);
+            const [tile] =
+                /** @type {Iterable<import("../../rasterTile.js").RasterTile & {binSize: number}>} */ (
+                    readout.getData()
+                );
+            expect(tile.fields.value).toBeInstanceOf(Float32Array);
+        } finally {
+            view.disposeSubtree();
+        }
     }
-});
+);
 
 test.each([undefined, /** @type {const} */ ("triangle")])(
     "publishes only the latest tile window after cancellation (projection %s)",
@@ -187,7 +203,7 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
         const context = createBroadcastingTestViewContext();
         const view = Object.assign(Object.create(UnitView.prototype), {
             context,
-            spec: { projection },
+            spec: { mark: "raster", projection },
             getBaseUrl: () => "",
             getScaleResolution: (/** @type {string} */ channel) =>
                 projection && channel === "y" ? undefined : scale,

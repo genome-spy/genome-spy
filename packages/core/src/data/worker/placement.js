@@ -1,15 +1,19 @@
+import { rangeIndexRequest } from "../../rendering/xIndex/markXIndex.js";
 import { isIntervalSelection } from "../../selection/selection.js";
 import { annotateSpecError } from "../../utils/specError.js";
 import IntervalUrlSource from "../sources/lazy/intervalUrlSource.js";
 import { createRegion } from "../columnar/deferredRegion.js";
 import UrlSource from "../sources/urlSource.js";
+import { fieldDomain, findFieldDomain } from "../fieldDomain.js";
 import { createTableClient } from "./tableClient.js";
 
 /** @typedef {import("../../view/view.js").default} View */
 /** @typedef {import("../columnarViewBinding.js").BoundView} BoundView */
 /** @typedef {import("../columnar/graph.js").Graph} Graph */
 /** @typedef {import("./region.js").Spec} Spec */
-/** @typedef {IntervalUrlSource<any, any> & {windowReader:import("./readerRunner.js").Reader}} DataSourceWithReader */
+/** @typedef {import("./region.js").OutputRequest} OutputRequest */
+/** @typedef {import("../sources/dataSource.js").default & {windowReader:import("./readerRunner.js").Reader, useLocalReader?:boolean}} DataSourceWithReader */
+/** @typedef {DataSourceWithReader | UrlSource | import("../sources/sequenceSource.js").default} ReaderSource */
 
 /** Validate the worker's operator subset before any requests can start.
  * @param {View} view
@@ -25,6 +29,7 @@ function checkTransform(view, spec) {
         case "bin":
         case "collect":
         case "coverage":
+        case "flatten":
         case "flattenCigar":
         case "flattenSequence":
         case "formula":
@@ -58,17 +63,22 @@ function checkTransform(view, spec) {
  * @param {import("./region.js").Origins} origins
  */
 function collectRegions(graph, bound, origins) {
-    /** @type {Map<View, {members:Set<symbol>, publications:Set<symbol>, source?:DataSourceWithReader, sourceHandle?: symbol}>} */
+    /** @type {Map<View, {owner:BoundView, members:Set<symbol>, generated:Map<symbol, BoundView>, publications:Set<symbol>, source?:ReaderSource, sourceHandle?: symbol}>} */
     const regions = new Map();
-    for (const { view, worker, dataSource, sources } of bound) {
+    for (const owner of bound) {
+        const { view, worker, dataSource, sources } = owner;
         if (worker !== view) continue;
         // Discover the capability without importing optional source registrations.
         const source =
-            dataSource instanceof IntervalUrlSource &&
-            "windowReader" in dataSource
-                ? /** @type {DataSourceWithReader} */ (dataSource)
+            dataSource &&
+            ("windowReader" in dataSource || "workerLoad" in dataSource)
+                ? /** @type {ReaderSource} */ (dataSource)
                 : undefined;
-        if (source && (source.view !== view || source.shareKey != null))
+        if (
+            source &&
+            (source.view !== view ||
+                (!(source instanceof UrlSource) && source.shareKey != null))
+        )
             throw new Error("A worker reader requires an unshared source.");
         if (!source && !view.spec.transform?.length)
             throw new Error(
@@ -77,7 +87,9 @@ function collectRegions(graph, bound, origins) {
                     " needs an authored transform or a worker-capable source."
             );
         regions.set(view, {
+            owner,
             members: new Set(),
+            generated: new Map(),
             publications: new Set(),
             source,
             sourceHandle:
@@ -86,20 +98,26 @@ function collectRegions(graph, bound, origins) {
                     .handle,
         });
     }
-    for (const { view, worker, handles } of bound) {
+    for (const owner of bound) {
+        const { view, worker, handles } = owner;
         if (!worker) continue;
         const transforms = view.spec.transform ?? [];
-        if (!transforms.length) continue;
         const region = regions.get(worker);
+        // A late reader can still run its generated tail on a local export.
+        if (!region && !transforms.length) continue;
         if (!region)
             throw new Error(
                 `Cannot extend an installed worker at ${view.getPathString()}. Choose explicit main or worker execution.`
             );
         for (const spec of transforms) checkTransform(view, spec);
         for (const handle of handles) {
-            const spec = origins.get(handle)?.spec;
-            // Generated locus conversion also carries a diagnostic spec.
-            if (!spec || spec.type === "linearizeGenomicCoordinate") continue;
+            const origin = origins.get(handle);
+            if (!origin?.spec) continue;
+            if (origin.generated) {
+                region.generated.set(handle, owner);
+                continue;
+            }
+            const { spec } = origin;
             const operator = graph.getOperator(handle);
             if (operator.parameters?.some((name) => name.startsWith("\0scale")))
                 throw new Error(
@@ -111,12 +129,53 @@ function collectRegions(graph, bound, origins) {
         }
     }
 
+    for (const region of regions.values()) {
+        const { members, generated, source, sourceHandle } = region;
+        // A lone filter on a host table returns only selection indices.
+        if (
+            !source &&
+            members.size === 1 &&
+            origins.get(members.values().next().value).spec.type === "filter"
+        )
+            continue;
+
+        // A custom URL reader or a viewport assembled from tiles can supply
+        // a host table. Keep the zero-step dispatch shortcut in that case.
+        if (
+            !members.size &&
+            (source instanceof UrlSource ||
+                ("windowReader" in source &&
+                    (!(source instanceof IntervalUrlSource) ||
+                        source.useLocalReader)))
+        )
+            continue;
+
+        for (const [handle, owner] of generated) {
+            // Binding can visit a named consumer before its producer. Follow
+            // the whole generated chain back to its original placement.
+            const input = graph
+                .primaryPath(handle)
+                .find((h) => !generated.has(h));
+            if (input !== sourceHandle && !members.has(input)) continue;
+
+            // Late consumers can still request the previously exposed input.
+            if (input !== sourceHandle) region.publications.add(input);
+            members.add(handle);
+            // The recipe is fixed. Removing an inherited leaf detaches its
+            // collector while the worker keeps its installed operations.
+            if (owner !== region.owner) {
+                owner.handles.delete(handle);
+                region.owner.handles.add(handle);
+            }
+        }
+    }
+
     return regions;
 }
 
 /** Per-binding state allocated on the first worker placement. */
 export class WorkerBindings {
-    /** @type {Map<symbol, {dispatch: (job: import("../columnar/deferredWork.js").Dispatch) => void, onError: (error: unknown) => void, source?: DataSourceWithReader}>} */
+    /** @type {Map<symbol, {dispatch: (job: import("../columnar/deferredWork.js").Dispatch) => void, onError: (error: unknown) => void, source?: IntervalUrlSource<any,any>}>} */
     callbacks = new Map();
 
     /** URL inputs per region. A signal is present until the load is consumed.
@@ -141,11 +200,14 @@ export class WorkerBindings {
      * @param {View["context"]} context
      * @param {BoundView[]} bound
      * @param {import("./region.js").Origins} origins
+     * @param {import("../columnar/index.js").IdentifierPool} identifierPool
      */
-    place(context, bound, origins) {
+    place(context, bound, origins, identifierPool) {
         const { graph } = this;
         const { dataflowWorkerFactory: workerFactory, reportError } = context;
         const regions = collectRegions(graph, bound, origins);
+        /** @type {Map<symbol, OutputRequest>} */
+        const outputs = new Map();
         for (const [owner, region] of regions) {
             try {
                 if (!workerFactory)
@@ -158,8 +220,19 @@ export class WorkerBindings {
                     ((error) => {
                         throw error;
                     });
+                const requests = plan.outputs.map((slot) => {
+                    const handle = slot
+                        ? plan.steps[slot - 1].handle
+                        : region.sourceHandle;
+                    /** @type {OutputRequest} */
+                    const request = { domains: [] };
+                    outputs.set(handle, request);
+                    return request;
+                });
                 const dispatch = createTableClient(plan, origins, {
+                    requests,
                     source: region.source,
+                    identifierPool,
                     complete: (reply) => this.complete(plan.output, reply),
                     owner,
                     workerFactory,
@@ -170,7 +243,10 @@ export class WorkerBindings {
                 const callbacks = {
                     dispatch,
                     onError: report,
-                    source: region.source,
+                    source:
+                        region.source instanceof IntervalUrlSource
+                            ? region.source
+                            : undefined,
                 };
                 if (region.sourceHandle)
                     this.callbacks.set(region.sourceHandle, callbacks);
@@ -195,6 +271,36 @@ export class WorkerBindings {
                 );
             }
         }
+
+        // Only direct exports in this initialization batch can add requests.
+        // The completion callback can retain this scope after a child detaches.
+        /** @type {WeakMap<import("../dataReadout.js").DataReadout, OutputRequest>} */
+        const byReadout = new WeakMap();
+        for (const { relation, readout } of bound) {
+            if (readout && outputs.has(relation))
+                byReadout.set(readout, outputs.get(relation));
+        }
+        /** @type {import("../../scales/domainInputs.js").RequestDomains} */
+        const requestDomains = (readout, type, accessors) => {
+            const fields = byReadout.get(readout)?.domains;
+            if (!fields) return;
+            for (const accessor of accessors) {
+                const request = fieldDomain(type, accessor);
+                if (request && !findFieldDomain(fields, request))
+                    fields.push(request);
+            }
+        };
+
+        /** @param {import("../../view/unitView.js").default[]} units */
+        function requestIndexes(units) {
+            for (const unit of units) {
+                const output = byReadout.get(unit.getDataReadout());
+                if (!output || output.index) continue;
+                // One index per export. Other field pairs still build locally.
+                output.index = rangeIndexRequest(unit.mark);
+            }
+        }
+        return { requestDomains, requestIndexes };
     }
 
     /** @param {Iterable<symbol>} handles */

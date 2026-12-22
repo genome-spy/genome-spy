@@ -1,3 +1,4 @@
+import { materializeRows } from "../columnar/block.js";
 import { metadataSnapshot } from "./sourceMetadata.js";
 
 /** @typedef {import("../dataReadout.js").Datum} Datum */
@@ -124,6 +125,18 @@ export default class DataSource {
         if (this.#submit) this.#files.push({ file, chunks });
     }
 
+    /**
+     * Keep columns intact unless the receiver requires rows.
+     * @param {FileBatch} file
+     * @param {import("../columnar/block.js").Block} block
+     * @protected
+     */
+    publishBlock(file, block) {
+        if (this.acceptColumnBlock) this.acceptColumnBlock(file, block);
+        else if (this.#submit)
+            this.publishFileRows(file, [Array.from(materializeRows([block]))]);
+    }
+
     /** @returns {readonly number[] | null | undefined} Null denotes a lazy source awaiting coverage. */
     get publicationCoverage() {
         return undefined;
@@ -204,10 +217,10 @@ export default class DataSource {
     /**
      * @protected
      * @param {import("./sourceMetadata.js").SourceMetadata} [metadata]
-     * @param {number} [resident] Accepted window ID when the reader owns the columns.
+     * @param {number} [residentId] ID of the accepted input held by the worker.
      */
-    completeWindow(metadata, resident) {
-        this.complete(true, undefined, undefined, metadata, resident);
+    completeWindow(metadata, residentId) {
+        this.complete(true, undefined, undefined, metadata, residentId);
     }
 
     /**
@@ -216,14 +229,14 @@ export default class DataSource {
      * @param {unknown} [error]
      * @param {boolean} [encodeCategories] Whether Core may encode hinted string columns.
      * @param {import("./sourceMetadata.js").SourceMetadata} [metadata]
-     * @param {number} [resident]
+     * @param {number} [residentId]
      */
     complete(
         successful = true,
         error,
         encodeCategories = this.supportsDictionaryEncoding,
         metadata,
-        resident
+        residentId
     ) {
         this.completed = true;
         this.resultError = error;
@@ -246,8 +259,8 @@ export default class DataSource {
                     error ??
                     new Error('Data source "' + this.label + '" failed.'),
             };
-        } else if (resident !== undefined) {
-            publication = { status: "resident", id: resident };
+        } else if (residentId !== undefined) {
+            publication = { status: "resident", id: residentId };
         } else {
             publication = {
                 status: "ready",

@@ -1,11 +1,9 @@
 import {
     addExtensionsToContext,
     createFramebufferInfo,
-    createTexture,
     getContext,
     isWebGL2,
     resizeFramebufferInfo,
-    setTextureFromArray,
 } from "twgl.js";
 import { isArray } from "vega-util";
 
@@ -16,18 +14,21 @@ import {
     createDiscreteTexture,
     createInterpolatedColorTexture,
 } from "./colorUtils.js";
+import { createOrUpdateTexture } from "./texture.js";
 import { getDiscreteRangeCountForGlsl } from "./glslScaleGenerator.js";
 import {
     getDiscreteRangeMapper,
     isColorChannel,
     isDiscreteChannel,
-} from "../../../encoder/encoder.js";
+} from "../../../encoder/channels.js";
 import { isMultiPointSelection } from "../../../selection/selection.js";
 import {
     buildHashTableSet,
     computeHashTextureDimensions,
 } from "./hashTable.js";
 import CanvasSizeHelper from "../../../rendering/canvasSizeHelper.js";
+
+export { createOrUpdateTexture };
 
 export default class WebGLHelper {
     #finalized = false;
@@ -534,31 +535,13 @@ export function createProgram(gl, vertexShader, fragmentShader) {
 }
 
 /**
- * @param {WebGLRenderingContext} gl
- * @param {Omit<import("twgl.js").TextureOptions, "src">} options
- * @param {number[] | ArrayBufferView} src
- * @param {WebGLTexture} [texture]
- */
-export function createOrUpdateTexture(gl, options, src, texture) {
-    if (texture) {
-        setTextureFromArray(gl, texture, src, options);
-    } else {
-        texture = createTexture(gl, {
-            ...options,
-            src,
-        });
-    }
-    return texture;
-}
-
-/**
- *
+ * Decode the picking shader's little-endian RGBA bytes as an unsigned ID.
  * @param {WebGL2RenderingContext} gl
  * @param {import("twgl.js").FramebufferInfo} framebufferInfo
  * @param {number} x
  * @param {number} y
  */
-export function readPickingPixel(gl, framebufferInfo, x, y) {
+export function readPickingId(gl, framebufferInfo, x, y) {
     const { height, framebuffer } = framebufferInfo;
 
     const pixel = new Uint8Array(4);
@@ -574,5 +557,7 @@ export function readPickingPixel(gl, framebufferInfo, x, y) {
     );
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    return pixel;
+    return (
+        (pixel[0] | (pixel[1] << 8) | (pixel[2] << 16) | (pixel[3] << 24)) >>> 0
+    );
 }

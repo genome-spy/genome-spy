@@ -7,10 +7,10 @@ import { makeLerpSmoother } from "../utils/animator.js";
 import {
     getDefaultParamValue,
     hasPlotSelectionInput,
-    isExprRef,
     isSelectionParameter,
     validateParameterName,
 } from "./paramUtils.js";
+import { isExprRef } from "./exprRef.js";
 import {
     asSelectionConfig,
     isGradientSelectionChannel,

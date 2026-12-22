@@ -471,6 +471,8 @@ test("picks the current snapshot and removes only the disposed view's branch", a
     const unscaledView = unit(probe.root, "unscaled");
     const scaled = probe.views.get({ scope: [], view: "scaled" });
     const unscaled = probe.views.get({ scope: [], view: "unscaled" });
+    const [block] = probe.scaled.snapshot.facets[0].blocks;
+    expect(block.columns[UNIQUE_ID_KEY]).toBeInstanceOf(Uint32Array);
     const oldRow = probe.scaled.snapshot.readRow(0);
     const siblingRow = probe.unscaled.snapshot.readRow(0);
     expect(oldRow[UNIQUE_ID_KEY]).not.toBe(siblingRow[UNIQUE_ID_KEY]);

@@ -216,6 +216,19 @@ try {
         );
     }
 
+    const workerOutput = await buildEntry(
+        "worker.js",
+        "genomeSpyWorker",
+        path.join(tempDir, "worker")
+    );
+    if (
+        readAllOutputSources(workerOutput).some((source) =>
+            source.includes("/node_modules/vega-scale/")
+        )
+    ) {
+        throw new Error("The dataflow worker should not load Vega scales.");
+    }
+
     for (const { entry, staticSources, bundleSources } of [
         {
             entry: "Production",

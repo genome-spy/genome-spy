@@ -297,7 +297,7 @@ describe("FigWigSource", () => {
             await initializeVisibleViewData(view);
             expect(factory).not.toHaveBeenCalled();
             const source = /** @type {FigWigSource} */ (signal.getDataSource());
-            await source.requestInterval([0, 100]);
+            await source.requestWindow([0, 100]);
             await vi.waitFor(() =>
                 expect(signal.getDataReadout().getItemCount()).toBeGreaterThan(
                     0
@@ -312,10 +312,12 @@ describe("FigWigSource", () => {
                 "https://site.test/charts/signals.fw"
             );
             expect(sent.some((m) => m.table)).toBe(false);
-            expect(replies.find((m) => m.window).window).toEqual({
+            expect(replies.find((m) => m.resident).resident).toEqual({
                 trackCount: 1,
             });
-            const [exported] = replies.find((m) => m.outcome).outcome;
+            // The first window may already have been replaced by a wider
+            // prefetch while the worker was waiting for its initial ID grant.
+            const [exported] = replies.findLast((m) => m.outcome).outcome;
             expect(exported.status).toBe("ready");
             const block = exported.table[0].blocks[0];
             if (aggregate) {
@@ -381,7 +383,7 @@ describe("FigWigSource", () => {
             .getDescendants()
             .find((v) => v.name === "counts")
             .getDataReadout();
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
         await vi.waitFor(() =>
             expect(counts.getItemCount()).toBeGreaterThan(0)
         );
@@ -441,15 +443,15 @@ describe("FigWigSource", () => {
         const status = () =>
             view.context.dataFlow.loadingStatusRegistry.getSource(source);
         hold = true;
-        await source.requestInterval([1000, 1100]);
+        await source.requestWindow([1000, 1100]);
         expect(status()).toMatchObject({
             status: "loading",
             activity: { phase: "processing" },
         });
         // A cache hit and an older reply must both preserve the indicator.
-        await source.requestInterval([1000, 1100]);
+        await source.requestWindow([1000, 1100]);
         expect(status().status).toBe("loading");
-        await source.requestInterval([1300, 1400]);
+        await source.requestWindow([1300, 1400]);
         results.shift()();
         expect(status().activity?.phase).toBe("processing");
         // Same window, but the result for the previous lookup is discarded.
@@ -476,14 +478,14 @@ describe("FigWigSource", () => {
         );
         let hold = false;
         const worker = workerFixture((reply, deliver) => {
-            if (hold && reply.window) held.resolve(deliver);
+            if (hold && reply.resident) held.resolve(deliver);
             else queueMicrotask(deliver);
         });
         const { view, source, counts } = await createWorkerLayer(worker);
         const initial = counts.getItemCount();
         const firstStart = () => Array.from(counts.getData())[0]?.start;
         hold = true;
-        const pending = source.requestInterval([1000, 1100]);
+        const pending = source.requestWindow([1000, 1100]);
         const release = await held.promise;
         view.paramRuntime.setValue("threshold", 0);
         view.paramRuntime.flushNow();
@@ -493,17 +495,17 @@ describe("FigWigSource", () => {
         expect(firstStart()).toBeLessThan(100);
 
         hold = false;
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
         release();
         await pending;
         expect(firstStart()).toBeLessThan(100);
 
         vi.spyOn(console, "error").mockImplementation(() => undefined);
         failQuery = true;
-        await source.requestInterval([1300, 1400]);
+        await source.requestWindow([1300, 1400]);
         expect(source.getLoadedDomain()).toBeUndefined();
         failQuery = false;
-        await source.requestInterval([1300, 1400]);
+        await source.requestWindow([1300, 1400]);
         await vi.waitFor(() => expect(firstStart()).toBeGreaterThan(1200));
         expect(worker.factory).toHaveBeenCalledOnce();
         view.disposeSubtree();
@@ -515,7 +517,7 @@ describe("FigWigSource", () => {
         useWorker(source);
         const gate = Promise.withResolvers();
         pendingHeader = gate.promise;
-        const loading = source.requestInterval([0, 100]);
+        const loading = source.requestWindow([0, 100]);
         await vi.waitFor(() => expect(readers).toHaveLength(1));
         source.dispose();
         await Promise.all([source.whenDisposed(), loading]);
@@ -535,7 +537,7 @@ describe("FigWigSource", () => {
             return result;
         };
 
-        const loading = source.requestInterval([0, 100]);
+        const loading = source.requestWindow([0, 100]);
         await vi.advanceTimersByTimeAsync(0);
         queries[0].options.onProgress?.(30, 100);
         await vi.advanceTimersByTimeAsync(499);
@@ -566,7 +568,7 @@ describe("FigWigSource", () => {
     it("loads fine views as missing-aware raw bins and preserves finite zeros and signed values", async () => {
         const { create } = createFixture();
         const { source, rows, publish } = create();
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(publish.mock.lastCall[1].columns).toMatchObject({
             chrom: { kind: "dictionary" },
@@ -605,7 +607,7 @@ describe("FigWigSource", () => {
                 values: ["control"],
             },
         });
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(publish).toHaveBeenCalledOnce();
         expect(rows()[0]).toMatchObject({
@@ -621,7 +623,7 @@ describe("FigWigSource", () => {
     it("clips chromosome ends, omits unavailable chromosomes, and batches the remaining regions", async () => {
         const { create } = createFixture();
         const { source, rows } = create({ pixelsPerBin: 1 });
-        await source.requestInterval([1400, 3500]);
+        await source.requestWindow([1400, 3500]);
 
         expect(queries).toHaveLength(1);
         const { regions } = queries[0];
@@ -651,7 +653,7 @@ describe("FigWigSource", () => {
             tracks: { expr: "visibleSamples" },
             metadataParam: "stats",
         });
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         const first = paramRuntime.getValue("stats");
         expect(first.loadedDomain).toEqual(source.getLoadedDomain());
@@ -706,7 +708,7 @@ describe("FigWigSource", () => {
             new Promise((resolve) => {
                 release = () => resolve(result);
             });
-        const pending = source.requestInterval([0, 100]);
+        const pending = source.requestWindow([0, 100]);
         await vi.waitFor(() => expect(queries).toHaveLength(1));
         delayQuery = undefined;
         setTracks(["B"]);
@@ -726,7 +728,7 @@ describe("FigWigSource", () => {
         const { create, statuses } = createFixture();
         const { source, rows } = create();
         failHeader = true;
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
         expect(statuses.at(-1)).toMatchObject({
             status: "error",
             detail: "Missing Figwig",
@@ -736,13 +738,13 @@ describe("FigWigSource", () => {
 
         failHeader = false;
         failQuery = true;
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
         expect(statuses.at(-1)).toMatchObject({
             status: "error",
             detail: "Broken chunk",
         });
         failQuery = false;
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
         expect(rows().length).toBeGreaterThan(0);
         expect(readers).toHaveLength(2);
         expect(statuses.at(-1).status).toBe("complete");
@@ -758,7 +760,7 @@ describe("FigWigSource", () => {
         pendingHeader = gate.promise;
         const { create } = createFixture();
         const { source } = create();
-        const request = source.requestInterval([0, 100]);
+        const request = source.requestWindow([0, 100]);
         await vi.waitFor(() => expect(readers).toHaveLength(1));
 
         source.dispose();
@@ -785,7 +787,7 @@ describe("FigWigSource", () => {
         };
         const { create, statuses } = createFixture();
         const { source, publish } = create();
-        const request = source.requestInterval([0, 100]);
+        const request = source.requestWindow([0, 100]);
         await vi.waitFor(() => expect(queries).toHaveLength(1));
 
         source.dispose();
@@ -804,10 +806,10 @@ describe("FigWigSource", () => {
         const { source } = create({
             pixelsPerBin: { expr: "pixels" },
         });
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
         expect(queries.at(-1).options.binSize).toBe(1);
         setAxisLength(20);
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
         expect(queries.at(-1).options.binSize).toBe(8);
         setPixels(2);
         await vi.runAllTimersAsync();
@@ -868,7 +870,7 @@ describe("FigWigSource", () => {
                 mode: "exact",
             });
             if (worker) useWorker(source);
-            await source.requestInterval([0, 100]);
+            await source.requestWindow([0, 100]);
             expect(rows()[0].score).toBe(0);
             setUrl("other.fw");
             await vi.runAllTimersAsync();
@@ -896,11 +898,11 @@ describe("FigWigSource", () => {
         setAxisLength(128);
         const { source, rows } = create({ mode: "exact", pixelsPerBin: 1 });
         const initial = [384, 896];
-        await source.requestInterval(initial);
+        await source.requestWindow(initial);
         const initialRows = rows();
         const firstReadEnd = queries[0].regions.at(-1).end;
 
-        await source.requestInterval([480, 992]);
+        await source.requestWindow([480, 992]);
         expect(queries).toHaveLength(2);
         expect(queries[1].regions[0].start).toBe(firstReadEnd);
         expect(queries[1].regions.at(-1).end).toBeGreaterThan(992);
@@ -909,7 +911,7 @@ describe("FigWigSource", () => {
             Number(row.start) >= 480 && Number(row.end) <= 896;
         expect(rows().filter(inOverlap)).toEqual(initialRows.filter(inOverlap));
 
-        await source.requestInterval(initial);
+        await source.requestWindow(initial);
         expect(queries).toHaveLength(2);
         expect(rows()).toEqual(initialRows);
         source.dispose();
@@ -928,7 +930,7 @@ describe("FigWigSource", () => {
         useWorker(source);
         const domain = [384, 896];
         setDomain(domain);
-        await source.requestInterval(domain);
+        await source.requestWindow(domain);
 
         expect(queries).toHaveLength(1);
         expect(publish).toHaveBeenCalledOnce();
@@ -965,7 +967,7 @@ describe("FigWigSource", () => {
         const { source, publish } = create({ mode: "exact", pixelsPerBin: 1 });
         const domain = [384, 896];
         setDomain(domain);
-        await source.requestInterval(domain);
+        await source.requestWindow(domain);
 
         failQuery = true;
         await vi.runAllTimersAsync();
@@ -987,7 +989,7 @@ describe("FigWigSource", () => {
         const { source, publish } = create({ mode: "exact", pixelsPerBin: 1 });
         const domain = [512, 1024];
         setDomain(domain);
-        await source.requestInterval(domain);
+        await source.requestWindow(domain);
         await vi.runAllTimersAsync();
         const readCount = queries.length;
         const coverage = source.getLoadedDomain();
@@ -999,7 +1001,7 @@ describe("FigWigSource", () => {
         };
         const left = [260, 525];
         setDomain(left);
-        await source.requestInterval(left);
+        await source.requestWindow(left);
         await vi.waitFor(() => expect(queries).toHaveLength(readCount + 1));
 
         // The previous window still covers the new viewport, but the left-side
@@ -1020,16 +1022,16 @@ describe("FigWigSource", () => {
         const { source, publish } = create();
         useWorker(source);
         const initial = [100, 350];
-        await source.requestInterval(initial);
+        await source.requestWindow(initial);
 
         const gate = Promise.withResolvers();
         delayQuery = async (result) => {
             await gate.promise;
             return result;
         };
-        const pending = source.requestInterval([300, 550]);
+        const pending = source.requestWindow([300, 550]);
         await vi.waitFor(() => expect(queries).toHaveLength(2));
-        await source.requestInterval(initial);
+        await source.requestWindow(initial);
         expect(queries[1].options.signal.aborted).toBe(true);
         expect(statuses.at(-1).status).toBe("complete");
 
@@ -1047,20 +1049,20 @@ describe("FigWigSource", () => {
         const { source } = create({ mode: "exact", pixelsPerBin: 1 });
         useWorker(source);
         const domain = [1437, 2437];
-        await source.requestInterval(domain);
+        await source.requestWindow(domain);
         const loaded = source.getLoadedDomain();
         expect(queries[0].options.binSize).toBe(16);
 
         setAxisLength(1);
         failQuery = true;
-        await source.requestInterval(domain);
+        await source.requestWindow(domain);
         expect(queries).toHaveLength(2);
         expect(queries[1].options.binSize).toBe(1024);
         expect(statuses.at(-1).status).toBe("error");
         expect(source.isDataReadyForDomain({ x: domain })).toBe(false);
 
         failQuery = false;
-        await source.requestInterval(domain);
+        await source.requestWindow(domain);
         expect(queries).toHaveLength(3);
         expect(queries[2].options.binSize).toBe(1024);
         expect(source.isDataReadyForDomain({ x: domain })).toBe(true);
@@ -1073,7 +1075,7 @@ describe("FigWigSource", () => {
         const { create, setAxisLength } = createFixture();
         setAxisLength(10);
         const { source, rows } = create({ mode: "fast", pixelsPerBin: 1 });
-        await source.requestInterval([1450, 3300]);
+        await source.requestWindow([1450, 3300]);
 
         const { regions, options } = queries[0];
         expect(options).toMatchObject({
@@ -1105,7 +1107,7 @@ describe("FigWigSource", () => {
         const { create, setAxisLength } = createFixture();
         setAxisLength(1);
         const { source, rows } = create({ mode: "fast", pixelsPerBin: 1 });
-        await source.requestInterval([1600, 2400]);
+        await source.requestWindow([1600, 2400]);
 
         expect(queries[0].regions).toEqual([
             { chromosome: "chr2", start: 0, end: 1000 },
@@ -1126,7 +1128,7 @@ describe("FigWigSource", () => {
             pixelsPerBin: 1,
             maxSummaryPixels: 0,
         });
-        await source.requestInterval([0, 3000]);
+        await source.requestWindow([0, 3000]);
         expect(queries.at(-1).options).toMatchObject({
             binSize: 512,
             missing: "omit",
@@ -1152,13 +1154,13 @@ describe("FigWigSource", () => {
         );
 
         setAxisLength(3000 / 128);
-        await source.requestInterval([0, 3000]);
+        await source.requestWindow([0, 3000]);
         expect(queries.at(-1).options).toMatchObject({
             binSize: 128,
             requireSummaries: true,
         });
         setAxisLength(24);
-        await source.requestInterval([0, 3000]);
+        await source.requestWindow([0, 3000]);
         expect(queries.at(-1).options).toMatchObject({
             binSize: 128,
             missing: "omit",
@@ -1176,7 +1178,7 @@ describe("FigWigSource", () => {
         const { create, setAxisLength } = createFixture();
         setAxisLength(50);
         const { source } = create({ pixelsPerBin: 1 });
-        await source.requestInterval([0, 3200]);
+        await source.requestWindow([0, 3200]);
 
         expect(queries).toHaveLength(1);
         expect(queries[0].options).toMatchObject({
@@ -1190,7 +1192,7 @@ describe("FigWigSource", () => {
     it("switches from summaries at the actual four-pixel boundary rather than rounded raw bin width", async () => {
         const { create } = createFixture();
         const { source } = create({ mode: "fast", pixelsPerBin: 1 });
-        await source.requestInterval([0, 3200]);
+        await source.requestWindow([0, 3200]);
         expect(queries.at(-1).options).toMatchObject({
             binSize: 128,
             requireSummaries: true,
@@ -1198,7 +1200,7 @@ describe("FigWigSource", () => {
 
         // Both spans request 32-base raw bins, but a summary exceeds four pixels
         // at 3199 bases. The summary threshold uses the unrounded viewport scale.
-        await source.requestInterval([0, 3199]);
+        await source.requestWindow([0, 3199]);
         expect(queries).toHaveLength(2);
         expect(queries.at(-1).options).toMatchObject({
             binSize: 32,
@@ -1239,7 +1241,7 @@ describe("FigWigSource", () => {
                     params
                 )
             );
-            await source.requestInterval([0, /** @type {number} */ (span)]);
+            await source.requestWindow([0, /** @type {number} */ (span)]);
 
             expect(queries.at(-1).options).toMatchObject({
                 binSize,
@@ -1259,7 +1261,7 @@ describe("FigWigSource", () => {
             pixelsPerBin: 1,
             maxSummaryPixels: { expr: "summaryPixels" },
         });
-        await source.requestInterval([0, 3200]);
+        await source.requestWindow([0, 3200]);
         expect(queries.at(-1).options.requireSummaries).toBe(true);
 
         setMaxSummaryPixels(0);
@@ -1288,7 +1290,7 @@ describe("FigWigSource", () => {
         setAxisLength(1);
         summariesAvailable = false;
         const { source } = create();
-        await source.requestInterval([0, 1000]);
+        await source.requestWindow([0, 1000]);
 
         expect(queries).toHaveLength(1);
         expect(queries[0].options).toMatchObject({
@@ -1338,7 +1340,7 @@ describe("FigWigSource", () => {
             vi.spyOn(console, "error").mockImplementation(() => undefined);
             const { create, statuses } = createFixture();
             const { source } = create(/** @type {any} */ (params));
-            await source.requestInterval([0, 100]);
+            await source.requestWindow([0, 100]);
             expect(statuses.at(-1).status).toBe("error");
             expect(statuses.at(-1).detail).toContain(detail);
             expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(false);

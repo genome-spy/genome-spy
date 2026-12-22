@@ -1,4 +1,4 @@
-import { isChannelDefWithScale } from "../encoder/encoder.js";
+import { isChannelDefWithScale } from "../encoder/channelDef.js";
 import { annotateGapPeers } from "./markUtils.js";
 
 /**

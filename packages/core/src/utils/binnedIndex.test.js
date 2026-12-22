@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { createBinningRangeIndexer } from "./binnedIndex.js";
+import {
+    createBinnedLookup,
+    createBinningRangeIndexer,
+} from "./binnedIndex.js";
 
 describe("Binning Indexer", () => {
     test("Single point is binned correctly", () => {
@@ -16,6 +19,26 @@ describe("Binning Indexer", () => {
         expect(index(13, 37)).toEqual([0, 2]);
         // TODO: MAX_INT could be replaced with the actual maximum vertex number
         expect(index(40, 42)).toEqual([2147483647, 2147483647]);
+    });
+
+    test("transferred bins follow a relocated facet without changing the half-open bounds", () => {
+        const indexer = createBinningRangeIndexer(
+            10,
+            [0, 100],
+            (x) => x[0],
+            (x) => x[1]
+        );
+        indexer([0, 50], 0, 1);
+        indexer([20, 20], 1, 2);
+        indexer([50, 60], 2, 3);
+
+        const data = indexer.getData();
+        const copy = structuredClone(data, { transfer: [data.bounds.buffer] });
+        const lookup = createBinnedLookup(copy, 17);
+        expect(lookup(20, 21)).toEqual([17, 19]);
+        expect(lookup(50, 51)).toEqual([19, 20]);
+        expect(lookup(70, 71)).toEqual([2147483647, 2147483647]);
+        expect(createBinnedLookup(copy)(50, 51)).toEqual([2, 3]);
     });
 
     test("Multiple points are binned correctly", () => {

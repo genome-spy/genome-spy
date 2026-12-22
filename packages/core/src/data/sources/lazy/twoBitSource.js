@@ -1,4 +1,4 @@
-import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
+import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 
@@ -72,12 +72,4 @@ async function loadTwoBitModules() {
     return { TwoBitFile, RemoteFileWithRangeCache };
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").TwoBitData}
- */
-function isTwoBitSource(params) {
-    return params.type === "twobit";
-}
-
-registerBuiltInLazyDataSource(isTwoBitSource, TwoBitSource);
+registerBuiltInLazyDataSource("twobit", TwoBitSource);

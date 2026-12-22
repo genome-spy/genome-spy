@@ -3,10 +3,10 @@ import { isScaleAccessor } from "../encoder/accessor.js";
 import {
     getEncoderAccessors,
     getEncoderDataAccessor,
-    primaryPositionalChannels,
 } from "../encoder/encoder.js";
+import { primaryPositionalChannels } from "../encoder/channels.js";
 import createDomain from "../utils/domainArray.js";
-import { isSubtreeLazyReady } from "../view/dataReadiness.js";
+import { getLazyBranch, isLazyBranchReady } from "../data/dataReadiness.js";
 import { isContinuous, isDiscrete } from "vega-scale";
 import { getDomainSources, isViewportDomainRef } from "./domainPlanner.js";
 import { NOMINAL, ORDINAL } from "./scaleResolutionConstants.js";
@@ -234,18 +234,15 @@ export function isViewportDataReady(members, getConstraints) {
             return false;
         }
 
+        const branch = getLazyBranch(member.view, readout);
+        if (!branch) continue;
+
         /** @type {import("../data/sources/lazy/singleAxisLazySource.js").DataReadinessRequest} */
         const request = {};
         for (const constraint of getConstraints(member)) {
             request[constraint.channel] = Array.from(constraint.domain);
         }
-        if (
-            !isSubtreeLazyReady(
-                member.view,
-                request,
-                (view) => view === member.view
-            )
-        ) {
+        if (!isLazyBranchReady(branch, request)) {
             return false;
         }
     }

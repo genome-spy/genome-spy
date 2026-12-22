@@ -1,5 +1,6 @@
-import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
+import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import { createFigWigReader } from "./figWigWindow.js";
+import { windowReaderHandles } from "./windowReader.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 
@@ -48,9 +49,7 @@ export default class FigWigSource extends IntervalUrlSource {
 
         this.setupUrlLoading({
             singleUrl: true,
-            loadModules: async () => this.windowReader,
-            createHandle: (descriptor, reader) => reader.open(descriptor),
-            disposeHandle: ({ id }) => this.windowReader.close?.(id),
+            ...windowReaderHandles(this),
         });
     }
 
@@ -199,7 +198,7 @@ export default class FigWigSource extends IntervalUrlSource {
      * @param {FigWigPublication} data
      * @param {number[]} interval
      */
-    publishInterval(data, interval) {
+    publishWindow(data, interval) {
         const loaded = Array.isArray(data) ? undefined : data;
         const resolution = loaded?.window.resolution;
         const metadata =
@@ -278,7 +277,7 @@ export default class FigWigSource extends IntervalUrlSource {
         });
         // A foreground request or layout change can win while the reader packs the margin.
         if (result && isCurrent())
-            this.publishInterval({ ...result, window }, interval);
+            this.publishWindow({ ...result, window }, interval);
     }
 
     /**
@@ -325,12 +324,4 @@ export default class FigWigSource extends IntervalUrlSource {
     }
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").FigWigData}
- */
-function isFigWigSource(params) {
-    return params?.type === "figwig";
-}
-
-registerBuiltInLazyDataSource(isFigWigSource, FigWigSource);
+registerBuiltInLazyDataSource("figwig", FigWigSource);

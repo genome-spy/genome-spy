@@ -8,10 +8,8 @@ import RibbonMark from "../marks/ribbon.js";
 import LinkMark from "../marks/link.js";
 import TextMark from "../marks/text.js";
 
-import {
-    getEncoderDataAccessor,
-    primaryPositionalChannels,
-} from "../encoder/encoder.js";
+import { getEncoderDataAccessor } from "../encoder/encoder.js";
+import { primaryPositionalChannels } from "../encoder/channels.js";
 import View from "./view.js";
 import {
     asSelectionConfig,

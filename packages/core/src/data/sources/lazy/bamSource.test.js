@@ -214,11 +214,11 @@ describe("BamSource", () => {
         const header = Promise.withResolvers();
         pendingHeader = header.promise;
 
-        const superseded = source.requestInterval([0, 100]);
+        const superseded = source.requestWindow([0, 100]);
         // The index timer starts after the lazy reader modules have loaded.
         await vi.dynamicImportSettled();
         await vi.advanceTimersByTimeAsync(200);
-        const current = source.requestInterval([100, 200]);
+        const current = source.requestWindow([100, 200]);
         await vi.advanceTimersByTimeAsync(499);
         expect(setSourceActivity).not.toHaveBeenCalled();
 
@@ -234,7 +234,7 @@ describe("BamSource", () => {
         });
         setSourceActivity.mockClear();
 
-        await source.requestInterval([200, 300]);
+        await source.requestWindow([200, 300]);
         await vi.advanceTimersByTimeAsync(500);
         expect(openedFiles).toHaveLength(1);
         expect(setSourceActivity).not.toHaveBeenCalled();
@@ -372,7 +372,7 @@ describe("BamSource", () => {
             view.setIndexUrl("other.bai");
         });
         await view.paramRuntime.whenPropagated();
-        await source.requestInterval([0, 100]);
+        await source.requestWindow([0, 100]);
 
         expect(openedFiles).toEqual([
             {
@@ -400,9 +400,9 @@ describe("BamSource", () => {
         const readout = readoutForSource(source);
 
         records = [read(20), read(99), record, record];
-        await source.requestInterval([0, 200]);
+        await source.requestWindow([0, 200]);
         records = [read(99), record, record, read(230)];
-        await source.requestInterval([100, 300]);
+        await source.requestWindow([100, 300]);
 
         expect(requestedIntervals).toEqual([
             { chrom: "chr1", start: 0, end: 200 },
@@ -458,7 +458,7 @@ describe("BamSource", () => {
             const publish = acceptColumns
                 ? vi.spyOn(source, "acceptColumnBlock")
                 : undefined;
-            await source.requestInterval([90, 150]);
+            await source.requestWindow([90, 150]);
             if (publish) {
                 expect(publish).toHaveBeenCalledOnce();
                 const { name, seq, qual } = publish.mock.lastCall[1].columns;
@@ -517,7 +517,7 @@ describe("BamSource", () => {
         );
         onTestFinished(() => source.dispose());
         const readout = readoutForSource(source);
-        await source.requestInterval([90, 150]);
+        await source.requestWindow([90, 150]);
         expect(Array.from(readout.getData(), (row) => row.seq)).toEqual(
             sequences
         );
@@ -549,7 +549,7 @@ describe("BamSource", () => {
         );
         onTestFinished(() => source.dispose());
         const readout = readoutForSource(source);
-        await source.requestInterval([90, 150]);
+        await source.requestWindow([90, 150]);
         expect(Array.from(readout.getData(), (row) => row.cigar)).toEqual([
             "75M",
             "75M",
@@ -577,7 +577,7 @@ describe("BamSource", () => {
         );
         onTestFinished(() => source.dispose());
         const readout = readoutForSource(source);
-        await source.requestInterval([90, 270]);
+        await source.requestWindow([90, 270]);
         expect(Array.from(readout.getData(), (row) => row.chrom)).toEqual([
             "chr1",
             "chr2",
@@ -694,17 +694,17 @@ describe("BamSource", () => {
             )
         );
         records = [record, record];
-        await source.requestInterval([90, 150]);
+        await source.requestWindow([90, 150]);
         expect(view.paramRuntime.getValue("covered")).toBe(true);
         expect(Object.isFrozen(api.getValue())).toBe(true);
         expect(
             Object.isFrozen(source.paramRuntime.getValue("bam").loadedDomain)
         ).toBe(true);
         records = [record];
-        const superseded = source.requestInterval([100, 200]);
-        await Promise.all([superseded, source.requestInterval([95, 140])]);
+        const superseded = source.requestWindow([100, 200]);
+        await Promise.all([superseded, source.requestWindow([95, 140])]);
         records = [];
-        await source.requestInterval([200, 300]);
+        await source.requestWindow([200, 300]);
         expect(view.paramRuntime.getValue("covered")).toBe(false);
 
         const pair = {
@@ -831,7 +831,7 @@ describe("BamSource", () => {
             });
             onTestFinished(() => view.disposeSubtree());
             const source = /** @type {BamSource} */ (view.getDataSource());
-            await source.requestInterval([90, 150]);
+            await source.requestWindow([90, 150]);
             const [row] = view.getDataReadout().getData();
             expect(row).toMatchObject({ chrom: "chr1", start: 100, ...output });
             expect(reads.toSorted()).toEqual(decoded.toSorted());
@@ -887,7 +887,7 @@ describe("BamSource", () => {
         onTestFinished(() => view.disposeSubtree());
         const source = /** @type {BamSource} */ (view.getDataSource());
         const readout = view.getDataReadout();
-        await source.requestInterval([90, 150]);
+        await source.requestWindow([90, 150]);
         await vi.waitFor(() => expect(readout.isPublicationReady()).toBe(true));
         expect(openedFiles).toEqual([
             {
@@ -914,7 +914,7 @@ describe("BamSource", () => {
             lane: 0,
             cigarStart: 101,
         });
-        expect(replies.find((m) => m.window).window).toEqual({
+        expect(replies.find((m) => m.resident).resident).toEqual({
             stats: { readCount: 1, totalBases: 2, cigarOpCount: 3 },
         });
         expect(sent.some((m) => m.table)).toBe(false);
@@ -950,7 +950,7 @@ describe("BamSource", () => {
         });
         onTestFinished(() => view.disposeSubtree());
         const source = /** @type {BamSource} */ (view.getDataSource());
-        await source.requestInterval([90, 150]);
+        await source.requestWindow([90, 150]);
         const readout = (/** @type {string} */ name) =>
             view
                 .getDescendants()

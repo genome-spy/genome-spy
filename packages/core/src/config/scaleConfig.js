@@ -2,7 +2,7 @@ import {
     isColorChannel,
     isDiscreteChannel,
     isPositionalChannel,
-} from "../encoder/encoder.js";
+} from "../encoder/channels.js";
 import { mergeConfigScopes } from "./mergeConfig.js";
 
 /** @type {Record<string, keyof import("../spec/config.js").ScaleConfig>} */

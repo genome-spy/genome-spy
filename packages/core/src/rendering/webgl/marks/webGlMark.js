@@ -30,22 +30,24 @@ import {
     SELECTION_MEMBERSHIP_PREFIX,
     splitLargeHighPrecision,
 } from "../gl/glslScaleGenerator.js";
+import { getEncoderDataAccessor } from "../../../encoder/encoder.js";
 import {
-    findChannelDefWithScale,
     getDiscreteRangeMapper,
-    getEncoderDataAccessor,
     getPrimaryChannel,
     getAttachmentChannel,
     isRibbonEndChannel,
     getSecondaryChannel,
     isChannelWithScale,
+    isPositionalChannel,
+    isPrimaryPositionalChannel,
+} from "../../../encoder/channels.js";
+import {
+    findChannelDefWithScale,
     isDatumDef,
     isExprDef,
     isFieldDef,
-    isPositionalChannel,
-    isPrimaryPositionalChannel,
     isValueDef,
-} from "../../../encoder/encoder.js";
+} from "../../../encoder/channelDef.js";
 import GLSL_COMMON from "../gl/includes/common.glsl";
 import GLSL_SELECTION_HASH from "../gl/includes/selectionHash.glsl";
 import GLSL_SCALES from "../gl/includes/scales.glsl";
@@ -58,10 +60,8 @@ import { RASTER_COORDINATE_OFFSET } from "../../renderingConstants.js";
 import { InternMap } from "internmap";
 import facetKey from "../../../data/columnar/facetKey.js";
 import ViewError from "../../../view/viewError.js";
-import {
-    isExprRef,
-    validateParameterName,
-} from "../../../paramRuntime/paramUtils.js";
+import { validateParameterName } from "../../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../../paramRuntime/exprRef.js";
 import {
     isIntervalSelection,
     isMultiPointSelection,

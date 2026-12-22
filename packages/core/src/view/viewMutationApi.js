@@ -8,9 +8,13 @@ import { isContinuous, isDiscrete } from "vega-scale";
 import ConcatView from "./concatView.js";
 import GridView from "./gridView/gridView.js";
 import LayerView from "./layerView.js";
-import { isMultiscaleSpec } from "./multiscale.js";
 import UnitView from "./unitView.js";
-import { isImportSpec, isLayerSpec, isUnitSpec } from "./viewSpecGuards.js";
+import {
+    isImportSpec,
+    isLayerSpec,
+    isMultiscaleSpec,
+    isUnitSpec,
+} from "./viewSpecGuards.js";
 import {
     getImportScopeInfo,
     getViewScopeChain,
@@ -26,7 +30,7 @@ import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { bindDisposer } from "../utils/bindDisposer.js";
 import { NamedDataBinding } from "../data/namedDataScope.js";
 import { borrowColumns } from "../data/columnar/fromColumns.js";
-import { applyVisibilityUpdate } from "../genomeSpy/viewDataInit.js";
+import { applyVisibilityUpdate } from "../genomeSpy/viewDataVisibility.js";
 
 /**
  * Error thrown by the public view mutation API.

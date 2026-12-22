@@ -1,4 +1,4 @@
-import { withoutExprRef } from "../../../paramRuntime/paramUtils.js";
+import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
@@ -91,12 +91,4 @@ async function loadFastaModules() {
     return { IndexedFasta, RemoteFile };
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").IndexedFastaData}
- */
-function isIndexedFastaSource(params) {
-    return params?.type == "indexedFasta";
-}
-
-registerBuiltInLazyDataSource(isIndexedFastaSource, IndexedFastaSource);
+registerBuiltInLazyDataSource("indexedFasta", IndexedFastaSource);

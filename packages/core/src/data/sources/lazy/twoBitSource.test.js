@@ -78,7 +78,7 @@ it("loads 2bit ranges across contigs and exposes coordinates and masked bases", 
 
     const source = view.getDataSource();
     assert(source instanceof TwoBitSource);
-    await source.requestInterval([3, 11]);
+    await source.requestWindow([3, 11]);
 
     expect(source.resultError).toBeUndefined();
     expect(

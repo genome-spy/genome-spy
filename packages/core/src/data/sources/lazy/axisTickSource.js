@@ -1,5 +1,5 @@
 import { shallowArrayEquals } from "../../../utils/arrayUtils.js";
-import { isExprRef } from "../../../paramRuntime/paramUtils.js";
+import { isExprRef } from "../../../paramRuntime/exprRef.js";
 import { isContinuous } from "vega-scale";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { toExternalIndexLikeInterval } from "../../../scales/indexLikeDomainUtils.js";
@@ -219,12 +219,4 @@ function mergeExtraValues(ticks, extraValues) {
     return Array.from(merged).sort((a, b) => a - b);
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").AxisTicksData}
- */
-function isAxisTickSource(params) {
-    return params?.type == "axisTicks";
-}
-
-registerBuiltInLazyDataSource(isAxisTickSource, AxisTickSource);
+registerBuiltInLazyDataSource("axisTicks", AxisTickSource);

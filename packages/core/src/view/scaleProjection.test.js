@@ -2,20 +2,18 @@ import { describe, expect, test } from "vitest";
 import Rectangle from "./layout/rectangle.js";
 import { getScaleProjectionCoords } from "./scaleProjection.js";
 
-/** @typedef {{ visible?: boolean, inScope?: boolean }} MemberOptions */
-
 /**
  * @param {number} x
  * @param {number} width
- * @param {object} scope
- * @param {MemberOptions} [options]
+ * @param {object[]} ancestors
+ * @param {boolean} [visible]
  */
-function createMember(x, width, scope, options = {}) {
+function createMember(x, width, ancestors, visible = true) {
     const view = /** @type {any} */ ({
         coords: Rectangle.create(x, 0, width, 100),
-        isVisible: () => options.visible ?? true,
-        getLayoutAncestors: () => (options.inScope === false ? [] : [scope]),
-        layoutParent: null,
+        isVisible: () => visible,
+        getLayoutAncestors: () => [view, ...ancestors],
+        layoutParent: ancestors[0],
     });
 
     return { view };
@@ -23,12 +21,18 @@ function createMember(x, width, scope, options = {}) {
 
 describe("scale projections", () => {
     test("only includes visible plot members in the requested layout scope", () => {
-        const scope = {};
+        const scope = {
+            /** @returns {object} */
+            getAnnotationLayer: () => annotation,
+        };
+        const annotation = { layoutParent: scope };
         const scaleResolution = {
             getOrderedMembers: () => [
-                createMember(10, 100, scope),
-                createMember(30, 80, scope, { visible: false }),
-                createMember(200, 50, scope, { inScope: false }),
+                createMember(10, 100, [scope]),
+                createMember(0, 100, [scope], false),
+                createMember(200, 50, []),
+                // An overlay shares the scale but must not expand the plot.
+                createMember(0, 300, [annotation, scope]),
             ],
         };
 

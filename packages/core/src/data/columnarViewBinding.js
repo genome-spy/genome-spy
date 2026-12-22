@@ -1,5 +1,6 @@
 import {
     Graph,
+    IdentifierPool,
     createCollect,
     createIdentifier,
     createLinearizeGenomicCoordinate,
@@ -22,11 +23,10 @@ import { toSourceUpdate } from "./sources/sourcePublication.js";
 import { NamedDataBinding } from "./namedDataScope.js";
 import createDataSource from "./sources/dataSourceFactory.js";
 import IntervalUrlSource from "./sources/lazy/intervalUrlSource.js";
-import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
-import { isFieldDef } from "../encoder/encoder.js";
+import { isFieldDef } from "../encoder/channelDef.js";
 import {
     encodingFieldDiagnostic,
     isScaleAccessor,
@@ -44,7 +44,7 @@ import { getOutputDeclarations } from "../view/transformOutputDeclarations.js";
 import {
     getInitializationDependencies,
     initializeWithVisibility,
-} from "../genomeSpy/viewDataInit.js";
+} from "../genomeSpy/viewDataVisibility.js";
 
 /** @typedef {symbol} Handle */
 /** @typedef {import("../spec/channel.js").ChannelWithScale} ChannelWithScale */
@@ -57,6 +57,8 @@ import {
 /** @typedef {{handle: Handle, source: DataSource, owners: Set<View>, initialLoad?: Promise<void>}} SourceBinding */
 /** @typedef {{view: View, worker?: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, sourceDependencies?: readonly SourceBinding[], linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
+/** @typedef {{assembly?:ReturnType<typeof linearizationAssembly>, preserveExisting?:boolean, locate?:import("./columnar/fields.js").LocateField}} GeneratedStep */
+/** @typedef {{location?: import("../types/embedApi.js").SpecLocation, spec?:Transform, generated?:GeneratedStep, facetBindings?:Readonly<Record<string,string>>}} TransformOrigin */
 
 const dictionaryPassthrough = new Set([
     "filter",
@@ -70,28 +72,31 @@ const dictionaryPassthrough = new Set([
  * Generated operators can read encoding fields before the mark is evaluated.
  * @param {View} view
  * @param {import("../spec/channel.js").Channel} channel
- * @param {string} field
  * @param {import("../spec/channel.js").ChannelDef | undefined} declaration
- * @returns {import("./columnar/fields.js").FieldPath}
  */
-function encodingFieldPath(view, channel, field, declaration) {
-    const diagnostic =
-        isFieldDef(declaration) && declaration.field === field
-            ? encodingFieldDiagnostic(view.paramRuntime, channel, declaration)
-            : undefined;
-    return locatedFieldPath(field, diagnostic);
+function bindEncodingField(view, channel, declaration) {
+    if (!isFieldDef(declaration)) return fieldPath;
+    const { field } = declaration;
+    const diagnostic = encodingFieldDiagnostic(
+        view.paramRuntime,
+        channel,
+        declaration
+    );
+    return (/** @type {string} */ name) =>
+        locatedFieldPath(name, name === field ? diagnostic : undefined);
 }
 
 /**
+ * Keep diagnostics for installed steps without retaining a detached view.
  * @param {View} view
  * @param {Pick<import("../spec/channel.js").Encoding, "sample" | "x">} encoding
  * @returns {import("./columnar/fields.js").LocateField}
  */
 function locateCollectField(view, encoding) {
-    return (field, property) => {
-        const channel = property === "groupby" ? "sample" : "x";
-        return encodingFieldPath(view, channel, field, encoding[channel]);
-    };
+    const x = bindEncodingField(view, "x", encoding.x);
+    const sample = bindEncodingField(view, "sample", encoding.sample);
+    return (field, property) =>
+        property === "groupby" ? sample(field) : x(field);
 }
 
 /** @param {Transform[]} transforms */
@@ -134,6 +139,7 @@ export async function initializeColumnarViewData(root, onDataFlowBuilt) {
 /** Binds authored Core views to one columnar graph and owns its scheduled work. */
 export default class ColumnarViewBinding {
     #graph = new Graph();
+    #identifierPool = new IdentifierPool();
 
     /** @type {import("./worker/placement.js").WorkerBindings | undefined} */
     #workers;
@@ -162,7 +168,7 @@ export default class ColumnarViewBinding {
     /** @type {WeakMap<import("./columnar/collector.js").Snapshot, ReadonlyMap<Handle, AbortSignal>>} */
     #publicationLoads = new WeakMap();
 
-    /** @type {Map<Handle, {location: import("../types/embedApi.js").SpecLocation, spec?: Transform, facetBindings?:Readonly<Record<string,string>>}>} */
+    /** @type {Map<Handle, TransformOrigin>} */
     #transformOrigins = new Map();
     /** @type {Map<Handle, Map<string, number>>} Zero keeps an indexed expression input plain. */
     #dictionaryHints = new Map();
@@ -251,6 +257,7 @@ export default class ColumnarViewBinding {
         const placingWorkers = bound.some(
             (view) => this.#views.get(view).worker
         );
+        let requests;
         if (placingWorkers) {
             // Reserve this batch during the lazy import. A failed first show
             // must not leave the view initialized with an empty readout.
@@ -270,10 +277,11 @@ export default class ColumnarViewBinding {
                         this.runtime.flushNow();
                     }
                 );
-                this.#workers.place(
+                requests = this.#workers.place(
                     root.context,
                     bound.map((view) => this.#views.get(view)),
-                    this.#transformOrigins
+                    this.#transformOrigins,
+                    this.#identifierPool
                 );
             } catch (error) {
                 this.disposeViews(bound);
@@ -293,7 +301,8 @@ export default class ColumnarViewBinding {
         // Placement can reject this batch. Keep authored locus encodings
         // intact until the transforms they reference will survive a retry.
         for (const rewrite of rewrites) rewrite();
-        initializeBoundViews(bound);
+        const units = initializeBoundViews(bound, requests?.requestDomains);
+        requests?.requestIndexes(units);
         this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
         const attaching = !this.#initializing;
@@ -393,13 +402,16 @@ export default class ColumnarViewBinding {
             // reply need not change that failure or notify this readout.
             return;
         }
-        if (
-            !this.#graph.hasPendingInput(owner.relation) ||
-            this.sourceDependencies(view).some(
-                (source) => "ensureViewportData" in source
-            )
-        )
-            return;
+        const inputs = this.#sourceBindings(view);
+        if (inputs.some(({ source }) => "ensureViewportData" in source)) return;
+
+        // A reactive change can cancel the first eager load before its
+        // replacement has supplied any input to the worker graph.
+        const loading = inputs.some(
+            ({ source }) =>
+                "workerLoad" in source && source.workerLoad && !source.completed
+        );
+        if (!loading && !this.#graph.hasPendingInput(owner.relation)) return;
 
         /** @type {PromiseWithResolvers<void>} */
         const wait = Promise.withResolvers();
@@ -522,7 +534,8 @@ export default class ColumnarViewBinding {
             const input = this.#input(
                 data,
                 owner,
-                leadingProjection(transform)
+                leadingProjection(transform),
+                execution === "worker"
             );
             relation = input.handle;
             owner.dataSource = input.source;
@@ -547,14 +560,25 @@ export default class ColumnarViewBinding {
                 inheritsFacetData(view)
             );
 
-        if (isFacetSpec(view.spec)) {
+        /**
+         * Keep local operators until placement. Locus specs also describe
+         * rewritten fields to downstream encoders.
+         * @param {Transform} spec
+         * @param {import("./columnar/graph.js").Operator} operator
+         * @param {GeneratedStep} [generated]
+         */
+        const append = (spec, operator, generated = {}) => {
             relation = this.#own(
                 owner,
-                this.#graph.transform(
-                    relation,
-                    createCollect({ groupby: view.getFacetFields() })
-                )
+                this.#graph.transform(relation, operator)
             );
+            if (owner.worker || spec.type === "linearizeGenomicCoordinate")
+                this.#transformOrigins.set(relation, { spec, generated });
+        };
+
+        if (isFacetSpec(view.spec)) {
+            const groupby = view.getFacetFields();
+            append({ type: "collect", groupby }, createCollect({ groupby }));
             this.#collect(owner, relation);
         } else if (view instanceof UnitView) {
             if (!relation)
@@ -574,32 +598,22 @@ export default class ColumnarViewBinding {
                     );
                     // The assembly is fixed for this binding. A live parameter
                     // would prevent projecting a still-visible async result.
-                    relation = this.#own(
-                        owner,
-                        this.#graph.transform(
-                            relation,
-                            createLinearizeGenomicCoordinate(
-                                spec,
-                                linearizationAssembly(genome)
-                            )
-                        )
-                    );
-                    this.#transformOrigins.set(relation, {
-                        location: undefined,
+                    const assembly = linearizationAssembly(genome);
+                    append(
                         spec,
-                    });
+                        createLinearizeGenomicCoordinate(spec, assembly),
+                        { assembly }
+                    );
                 }
             }
             if (view.mark.requiresRecordIdentity()) {
                 const preserveExisting = this.#graph
                     .primaryPath(relation)
                     .some((handle) => this.#authoredIdentifiers.has(handle));
-                relation = this.#own(
-                    owner,
-                    this.#graph.transform(
-                        relation,
-                        createIdentifier(preserveExisting)
-                    )
+                append(
+                    { type: "identifier" },
+                    createIdentifier(this.#identifierPool, preserveExisting),
+                    { preserveExisting }
                 );
             }
             const groupby = view
@@ -616,12 +630,10 @@ export default class ColumnarViewBinding {
                     ...view.getEncoding(),
                     ...linearize?.rewrittenEncoding,
                 });
-                relation = this.#own(
-                    owner,
-                    this.#graph.transform(
-                        relation,
-                        createCollect({ groupby, sort }, locate)
-                    )
+                append(
+                    { type: "collect", groupby, sort },
+                    createCollect({ groupby, sort }, locate),
+                    { locate }
                 );
             }
             this.#collect(owner, relation);
@@ -645,7 +657,7 @@ export default class ColumnarViewBinding {
                 const declaration = Array.isArray(key)
                     ? key.find((def) => def?.field === field)
                     : key;
-                return encodingFieldPath(view, "key", field, declaration);
+                return bindEncodingField(view, "key", declaration)(field);
             }
         );
         this.#readouts.set(handle, owner.readout);
@@ -662,9 +674,10 @@ export default class ColumnarViewBinding {
      * @param {import("../spec/data.js").Data} data
      * @param {BoundView} owner
      * @param {readonly string[]} [projection]
+     * @param {boolean} [workerPrimary]
      * @returns {{handle: Handle, source?: DataSource, producer?: View}}
      */
-    #input(data, owner, projection) {
+    #input(data, owner, projection, workerPrimary = false) {
         const view = owner.view;
         const named = isNamedData(data)
             ? view.namedDataScope.resolve(data.name)
@@ -697,16 +710,22 @@ export default class ColumnarViewBinding {
         if (source instanceof UrlSource) source.setFieldProjection(projection);
         else if (source instanceof IntervalUrlSource && source.shareKey == null)
             source.requestedFields = projection;
+
+        // TODO: Consider sharing identical URL loads across workers via table
+        // exports. The producer must outlive all consumers. Lazy sources also
+        // need compatible viewport requests.
+
         // Named sources share a declaration. Other sources can declare an
         // identity, except for URLs that can capture a view's parameter scope.
         const scopedUrl =
             source instanceof UrlSource &&
-            !(
-                "url" in data &&
-                (typeof data.url === "string" ||
-                    (Array.isArray(data.url) &&
-                        data.url.every((url) => typeof url === "string")))
-            );
+            (workerPrimary ||
+                !(
+                    "url" in data &&
+                    (typeof data.url === "string" ||
+                        (Array.isArray(data.url) &&
+                            data.url.every((url) => typeof url === "string")))
+                ));
         const key = named ?? (scopedUrl ? source : (source.shareKey ?? source));
         let connection = this.#sources.get(key);
         if (!connection) {
@@ -721,12 +740,13 @@ export default class ColumnarViewBinding {
             source.connectPublication((publication) => {
                 this.#pendingSources.set(handle, publication);
                 this.#requestSettlement();
+                // Mark pending worker outputs before a viewport source reports completion.
                 if (
                     !this.#initializing &&
                     publication.status !== "pending" &&
                     (source.replaysSynchronously ||
                         source instanceof UrlSource ||
-                        source instanceof SingleAxisLazySource)
+                        "ensureViewportData" in source)
                 )
                     this.runtime.flushNow({ afterTransaction: true });
             });
@@ -808,6 +828,7 @@ export default class ColumnarViewBinding {
                 const { operator, refs, debounce } = bindColumnarOperator(
                     spec,
                     view,
+                    this.#identifierPool,
                     sideSource,
                     facetBindings,
                     dictionaryHint
@@ -1026,8 +1047,9 @@ export default class ColumnarViewBinding {
             )
                 this.#workers.callbacks
                     .get(handle)
-                    .source.beginWindowProcessing();
-            if (update.status !== "ready") continue;
+                    .source?.beginWindowProcessing();
+            if (update.status !== "ready" && update.status !== "resident")
+                continue;
             const source = this.#sourceForHandle(handle);
             if (source instanceof UrlSource)
                 (loads ??= new Map()).set(handle, source.loadSignal);
@@ -1139,7 +1161,14 @@ export default class ColumnarViewBinding {
                 // A transport failure can originate at a deferred source.
                 // Ordinary loaders already report their own request errors.
                 const deferred = this.#workers?.callbacks.get(state.origin);
-                if (!deferred && this.#sourceForHandle(state.origin)) continue;
+                const source = this.#sourceForHandle(state.origin);
+                if (
+                    source &&
+                    (!deferred ||
+                        (source instanceof UrlSource &&
+                            source.resultError === state.error))
+                )
+                    continue;
                 const error = annotateSpecError(
                     state.error,
                     this.#transformOrigins.get(state.origin)?.location

@@ -4,9 +4,9 @@ import {
     createMultiPointSelection,
     createSinglePointSelection,
     getPointSelectionKeyTuples,
-    normalizeSelectionPredicate,
     resolvePointSelectionFromKeyTuples,
 } from "./selection.js";
+import { normalizeSelectionPredicate } from "./selectionPredicateTree.js";
 
 describe("key-based selection helpers", () => {
     it("serializes point selections to key tuples", () => {

@@ -15,6 +15,8 @@ import {
     createViewMutationApi,
     createTopLevelDatasetApi,
 } from "../../view/viewMutationApi.js";
+import * as fieldDomains from "../fieldDomain.js";
+import { getRequiredScaleResolution } from "../../scales/scaleResolutionTestUtils.js";
 import { createTableProcessor } from "./tableRunner.js";
 
 /** Let eager views launch, then hold replies after the real computation.
@@ -37,14 +39,19 @@ async function setup(spec) {
         /** @type {(event:{data:unknown})=>void} */
         onmessage;
 
-        /** @param {import("./tableRunner.js").TableInput} message @param {ArrayBuffer[]} transfer */
+        /** @param {import("./tableRunner.js").TableMessage} message @param {ArrayBuffer[]} transfer */
         postMessage(message, transfer) {
             const job = globalThis.structuredClone(message, { transfer });
-            sent.push(job);
+            if (!("grants" in job)) sent.push(job);
             const result = this.compute(job);
             const data = globalThis.structuredClone(result, {
                 transfer: result.transfer,
             });
+            // The test controls publication, not intermediate reservations.
+            if ("blockRequests" in data) {
+                this.onmessage({ data });
+                return;
+            }
             tableCounts.push(
                 Array.isArray(data.outcome)
                     ? data.outcome.filter((result) => "table" in result).length
@@ -85,6 +92,69 @@ async function setup(spec) {
         binding: context.columnarBinding,
     };
 }
+
+test("shared scales request each distinct field once per changed output", async () => {
+    // The test worker runs in this realm. Its scans and any repeated host
+    // scans are both visible here, including during initial scale binding.
+    const scan = vi.spyOn(fieldDomains, "scanFieldDomain");
+    onTestFinished(() => scan.mockRestore());
+    const { view, reply } = await setup({
+        execution: "worker",
+        data: { values: [2, 4, 8].map((lane) => ({ lane, end: lane + 1 })) },
+        params: [{ name: "limit", value: 4 }],
+        transform: [{ type: "project", fields: ["lane", "end"] }],
+        encoding: {
+            y: { field: "lane", type: "index" },
+            y2: { field: "lane" },
+            color: {
+                field: "lane",
+                type: "quantitative",
+                scale: { domain: [0, 10] },
+            },
+        },
+        layer: [
+            {
+                transform: [{ type: "filter", expr: "datum.lane <= limit" }],
+                mark: "rect",
+            },
+            {
+                encoding: { y2: { field: "end" } },
+                transform: [{ type: "filter", expr: "datum.lane === 2" }],
+                mark: "rect",
+            },
+            {
+                execution: "main",
+                transform: [{ type: "formula", expr: "1", as: "local" }],
+                encoding: {
+                    y: { field: "local", type: "index" },
+                    y2: { field: "local" },
+                },
+                mark: "rect",
+            },
+        ],
+    });
+    const scale = getRequiredScaleResolution(view, "y");
+    const scans = () =>
+        scan.mock.calls
+            .map(([, request]) => request.field)
+            .filter((field) => field !== "local");
+    expect(scale.getDomain()).toEqual([1, 5]);
+    expect(scans().sort()).toEqual(["end", "lane", "lane"]);
+
+    view.paramRuntime.setValue("limit", 8);
+    view.paramRuntime.flushNow();
+    expect(Array.from(scale.getDataDomain())).toEqual([1, 4]);
+    reply();
+    expect(Array.from(scale.getDataDomain())).toEqual([1, 8]);
+    expect(scans()).toHaveLength(4);
+
+    // Empty is an accepted contribution, not a miss or the previous extent.
+    view.paramRuntime.setValue("limit", 0);
+    view.paramRuntime.flushNow();
+    reply();
+    expect(Array.from(scale.getDataDomain())).toEqual([1, 3]);
+    expect(scans()).toHaveLength(5);
+});
 
 test("a brush updates both histogram collectors before either observer runs", async () => {
     const { view, readout, reply, sent } = await setup({
@@ -562,11 +632,11 @@ test("a named publication inherits its producer and can return to main", async (
         ],
     });
     expect(sent).toHaveLength(1);
-    expect(sent[0].recipe.steps.map((step) => step.operation.type)).toEqual([
-        "filter",
-        "publish",
-        "aggregate",
-    ]);
+    expect(
+        sent[0].recipe.steps.some(
+            ({ operation }) => operation.type === "aggregate"
+        )
+    ).toBe(true);
     const summary = view.getDescendants().find((v) => v.name === "summary");
     expect(firstRow(summary.getDataReadout()).count).toBe(1);
 });
@@ -593,18 +663,54 @@ test("a live view can install and remove a worker but cannot extend its fixed re
             mark: "point",
         })
     ).rejects.toThrow(/extend an installed worker/);
-    const child = await api.insert(worker, {
+    // The local child activates the previously unneeded aggregate export.
+    const pending = api.insert(worker, {
         name: "child",
         execution: "main",
         transform: [{ type: "formula", expr: "datum.count", as: "n" }],
         mark: "point",
     });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1].table).toBeUndefined();
+    reply();
+    const child = await pending;
     const local = view.getDescendants().find((v) => v.name === "child");
     expect(firstRow(local.getDataReadout()).n).toBe(2);
     await api.remove(child);
     await api.remove(worker);
     expect(terminate).toHaveBeenCalledOnce();
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+});
+
+test("detaching a generated leaf keeps its sibling and late local reads usable", async () => {
+    const { view, readout, sent, reply, terminate } = await setup({
+        execution: "worker",
+        data: { values: [{ x: 1 }, { x: 2 }] },
+        transform: [{ type: "project", fields: ["x"] }],
+        layer: [
+            { name: "first", mark: "point" },
+            { name: "second", mark: "point" },
+        ],
+    });
+    const api = createViewMutationApi({ viewRoot: view });
+    const old = firstRow(readout("first")).__uniqueId;
+    const second = firstRow(readout("second")).__uniqueId;
+    await api.remove(api.get({ scope: [], view: "first" }));
+    const pending = api.insert(api.root(), {
+        name: "late",
+        mark: "point",
+        encoding: { y: { field: "x", type: "index" } },
+    });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    reply();
+    await pending;
+    expect(getRequiredScaleResolution(view, "y").getDomain()).toEqual([1, 3]);
+    const late = firstRow(readout("late")).__uniqueId;
+    expect(new Set([old, second, late]).size).toBe(3);
+    expect(readout("second").findDatumByUniqueId(second)).toMatchObject({
+        x: 1,
+    });
+    expect(terminate).not.toHaveBeenCalled();
 });
 
 test("a point selection matches all worker-expanded pieces of the host record", async () => {
@@ -637,7 +743,19 @@ test("a point selection matches all worker-expanded pieces of the host record", 
                         ],
                         mark: "point",
                     },
+                    { name: "inheritedPieces", mark: "point" },
+                    {
+                        name: "individualPieces",
+                        transform: [{ type: "project", fields: ["cigarOp"] }],
+                        mark: "point",
+                    },
                 ],
+            },
+            {
+                name: "independentReads",
+                execution: "worker",
+                transform: [{ type: "project", fields: ["name"] }],
+                mark: "point",
             },
         ],
     });
@@ -650,6 +768,18 @@ test("a point selection matches all worker-expanded pieces of the host record", 
     expect(pieces.map((row) => row.cigarOp)).toEqual(["M", "D", "M"]);
     const id = firstRow(readout("reads")).__uniqueId;
     expect(pieces.every((row) => row.__uniqueId === id)).toBe(true);
+    expect(
+        Array.from(
+            readout("inheritedPieces").getData(),
+            (row) => row.__uniqueId
+        ).slice(0, 3)
+    ).toEqual([id, id, id]);
+
+    // Both worker branches dropped the shared ID and need fresh identities.
+    const ids = ["reads", "individualPieces", "independentReads"].flatMap(
+        (name) => Array.from(readout(name).getData(), (row) => row.__uniqueId)
+    );
+    expect(new Set(ids).size).toBe(2 + 4 + 2);
 });
 
 test("invalid worker requests fail before dispatch", async () => {

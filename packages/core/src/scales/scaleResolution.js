@@ -48,7 +48,7 @@ import {
     QUANTITATIVE,
 } from "./scaleResolutionConstants.js";
 
-import { getPrimaryChannel, isSecondaryChannel } from "../encoder/encoder.js";
+import { getPrimaryChannel, isSecondaryChannel } from "../encoder/channels.js";
 import { getCachedOrCall, invalidate } from "../utils/propertyCacher.js";
 import { resolveUrl } from "../utils/url.js";
 import { orderResolutionMembers } from "./resolutionMemberOrder.js";
@@ -1068,9 +1068,10 @@ export default class ScaleResolution {
      * state and animation across replacements. Ordinary data/parameter updates
      * use the installed binding instead of resolving membership again.
      * @param {ReturnType<typeof bindConfiguredDomain>} [configuredDomain] The binding used for initial scale construction.
+     * @param {import("./domainInputs.js").RequestDomains} [requestDomains]
      * @internal
      */
-    bindDomainInputs(configuredDomain) {
+    bindDomainInputs(configuredDomain, requestDomains) {
         // Preserve only input history. Drop queued snapshots from the old binding
         // and its subscriptions; public navigation commands remain with the owner.
         const lastVisible = this.#domainInputs?.lastVisible;
@@ -1109,6 +1110,7 @@ export default class ScaleResolution {
             type: this.type,
             configuredDomain,
             dataMembers,
+            requestDomains,
             getLocusExtent: (assembly) => this.#getLocusExtent(assembly),
             viewport: viewportMode !== undefined,
             viewportDependencies: new Set(

@@ -1,4 +1,9 @@
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import {
+    compactSparseBlock,
+    mapBlocks,
+    physicalIndex,
+    rowCount,
+} from "../block.js";
 import {
     bindField,
     fieldPath,
@@ -99,7 +104,8 @@ export function createLinearizeGenomicCoordinate(
                 return offset;
             }
 
-            return mapBlocks(table, (block) => {
+            return mapBlocks(table, (input) => {
+                const block = compactSparseBlock(input, names.length);
                 const encoded =
                     chromPath.length === 1 &&
                     getDictionaryColumn(block, chromPath[0]);

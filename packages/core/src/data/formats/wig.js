@@ -1,4 +1,4 @@
-import { formats as vegaFormats } from "vega-loader";
+import { registerReader } from "./builtInReader.js";
 
 const declarationPattern = /^(?:variableStep|fixedStep)(?:\s|$)/;
 const controlLinePattern = /^(?:browser\b|track\b|#)/;
@@ -205,4 +205,4 @@ function parseError(lineNumber, message) {
     return new Error(`Cannot parse WIG line ${lineNumber}: ${message}`);
 }
 
-vegaFormats("wig", wig);
+registerReader("wig", wig);

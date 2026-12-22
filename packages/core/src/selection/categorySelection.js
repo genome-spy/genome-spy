@@ -1,5 +1,4 @@
-import { isDiscrete } from "vega-scale";
-import { findChannelDefWithScale, isFieldDef } from "../encoder/encoder.js";
+import { findChannelDefWithScale, isFieldDef } from "../encoder/channelDef.js";
 import createIndexer from "../utils/indexer.js";
 
 /** @param {unknown} value @returns {value is import("../spec/channel.js").Scalar} */
@@ -124,10 +123,14 @@ export function resolveCategoryInput(encoding, component, getScale) {
     }
     const scaleChannel = definition.resolutionChannel ?? component;
     const scale = getScale(scaleChannel);
+
+    // Mirror vega-scale's isDiscrete for built-in scales. This includes
+    // bin-ordinal, which is also discretizing. Importing the registry here
+    // would pull it into the dataflow worker through selection expressions.
     if (
         !["nominal", "ordinal"].includes(definition.type) ||
         !scale ||
-        !isDiscrete(scale.type)
+        !["ordinal", "band", "point", "bin-ordinal"].includes(scale.type)
     ) {
         throw new Error(
             `Category selection input "${component}" requires a nominal or ordinal field with a discrete scale.`

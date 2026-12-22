@@ -45,12 +45,4 @@ export default class AxisGenomeSource extends SingleAxisLazySource {
     }
 }
 
-/**
- * @param {import("../../../spec/data.js").LazyDataParams} params
- * @returns {params is import("../../../spec/data.js").AxisGenomeData}
- */
-function isAxisGenomeSource(params) {
-    return params?.type == "axisGenome";
-}
-
-registerBuiltInLazyDataSource(isAxisGenomeSource, AxisGenomeSource);
+registerBuiltInLazyDataSource("axisGenome", AxisGenomeSource);

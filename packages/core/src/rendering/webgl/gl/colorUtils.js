@@ -2,7 +2,7 @@ import { cssColorToRgba } from "../../color.js";
 import { range } from "d3-array";
 import { interpolateColors } from "vega-scale";
 import { isString } from "vega-util";
-import { createOrUpdateTexture } from "./webGLHelper.js";
+import { createOrUpdateTexture } from "./texture.js";
 
 /**
  * @param {string[]} colors

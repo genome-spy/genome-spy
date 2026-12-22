@@ -2,19 +2,21 @@ import { refreshMeasurements } from "./layout/measure.js";
 import {
     parseSizeDef,
     isSizeDef,
+    isStepSize,
     FlexDimensions,
     ZERO_FLEXDIMENSIONS,
 } from "./layout/flexLayout.js";
 import Padding from "./layout/padding.js";
 import { isArray, isNumber, isString, span } from "vega-util";
 import { scaleLog } from "d3-scale";
-import { isFieldDef, getPrimaryChannel } from "../encoder/encoder.js";
+import { getPrimaryChannel } from "../encoder/channels.js";
+import { isFieldDef } from "../encoder/channelDef.js";
 import { concatUrl } from "../utils/url.js";
 import { isDiscrete, bandSpace } from "vega-scale";
 import ViewError from "./viewError.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { collectConfiguredDomainExprRefs } from "../scales/domainExpressions.js";
-import { isExprRef } from "../paramRuntime/paramUtils.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 import { InternMap } from "internmap";
 import facetKey from "../data/columnar/facetKey.js";
 import { endWithSlash } from "../utils/addBaseUrl.js";
@@ -35,6 +37,8 @@ import { NamedDataScope } from "../data/namedDataScope.js";
 import { bindMetadata } from "../data/sources/sourceMetadata.js";
 import { annotateSpecError } from "../utils/specError.js";
 import { warnOnce } from "../utils/warning.js";
+
+export { isStepSize };
 
 // TODO: View classes have too many responsibilities. Come up with a way
 // to separate the concerns. However, most concerns are tightly tied to
@@ -2041,14 +2045,6 @@ function asFiniteNumberArray(value, label, view) {
         return item;
     });
 }
-
-/**
- *
- * @param {any} size
- * @return {size is import("../spec/view.js").Step}
- */
-export const isStepSize = (size) =>
-    !!size && typeof size == "object" && "step" in size;
 
 /**
  * @param {any} value

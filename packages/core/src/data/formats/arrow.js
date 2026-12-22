@@ -1,4 +1,4 @@
-import { formats as vegaFormats } from "vega-loader";
+import { registerReader } from "./builtInReader.js";
 
 /**
  * Load an Apache Arrow IPC file or stream as plain row objects.
@@ -19,4 +19,4 @@ arrow.readColumns = async (buffer) => {
     return readArrowColumns(buffer);
 };
 
-vegaFormats("arrow", arrow);
+registerReader("arrow", arrow);
