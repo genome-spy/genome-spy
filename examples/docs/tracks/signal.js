@@ -32,7 +32,7 @@ const example = {
             type: "locus",
             domain: [
                 { chrom: "chr11", pos: 5222000 },
-                { chrom: "chr11", pos: 5237000 },
+                { chrom: "chr11", pos: 5239000 },
             ],
         },
     },

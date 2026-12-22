@@ -349,3 +349,46 @@ with three limitations worth revisiting in Core if they recur.
   window limit and the generator caps the projected bases per pixel to avoid
   repeated repacking when zooming farther out. Consider a general activity
   signal if profiles show expensive work in inactive stages.
+
+## BigBed intervals (second part of milestone 2)
+
+### Preserve BED item colors in Core
+
+The mirrored ENCODE cCRE file declares the ninth column as `uint reserved`
+but contains both BED-style comma-separated RGB triples and potentially
+numeric values. The fast [window reader](../../packages/core/src/data/sources/lazy/bigBedWindow.js)
+must preserve triples as strings and keep integers numeric, like the existing
+GMOD schema parser. Keep row and native block reads equivalent, including the
+next AutoSQL field. Scope the special case to the ninth BED field with a
+conventional item color name. Keep the existing strand types until #459 is
+settled. Check a representative decoded window and document how to use
+`bedColor()`. No new grammar, operator or renderer changes.
+
+Tentative commit `fix(core): preserve RGB triples in BigBed item color fields`.
+
+### Display intervals with genes and signals
+
+Add typed synchronous `intervals({ url })` for standard BigBed coordinates.
+BED3 needs no optional fields. Opt in to a label field, strand arrows,
+and colors or tooltips from additional columns. Use ordinary Core color and
+tooltip definitions for score scales and provider RGB via `bedColor()`.
+Accept the current string and numeric strand representations without changing
+other consumers. Keep BED12 transcript structure in `genes()` and leave
+narrowPeak summits for the next iteration.
+
+Reuse the tested BigBed window, multiscale hint, viewport sizing, lane
+packing and label measurements from `genes()` inside the tracks package.
+Keep the shared code specific to these two generators. Sorting must work
+without a name column. Pack reserves label space only when requested.
+Squish draws shorter lanes without labels. Use the existing track-title role.
+Keep both generators independently usable and their output readable.
+
+Use the mirrored ENCODE registry at the beta-globin locus. Show its accession,
+classification, score and original colors. Add a live documentation example
+with generated JSON and demonstrate changing layouts, removing, restoring
+and exporting intervals alongside GENCODE and BigWig in the existing editor.
+Verify offline BED3, labeled and stranded BED records, score colors and
+overlaps via headless rendering. Check both gene layouts after extraction,
+the editor and docs in a browser, and generated JSON against Core's schema.
+
+Tentative commit `feat(tracks): add packed BigBed intervals and an ENCODE example`.

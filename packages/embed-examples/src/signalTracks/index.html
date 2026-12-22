@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Genes and signals · GenomeSpy</title>
+        <title>Genes, intervals and signals · GenomeSpy</title>
         <link rel="stylesheet" href="./style.css" />
     </head>
     <body>
@@ -12,11 +12,11 @@
             <label><input id="theme" type="checkbox" /> Dark mode</label>
         </header>
         <main>
-            <h1>Genes and signals</h1>
+            <h1>Genes, intervals and signals</h1>
             <p>
                 Drag to pan and scroll to zoom. Drag vertically to scroll
-                through transcript lanes. Hover for transcript IDs and signal
-                scores.
+                through annotation lanes. Hover for transcript IDs, regulatory
+                element classes and signal scores.
             </p>
             <section aria-label="Genome browser">
                 <div class="toolbar">
@@ -42,8 +42,9 @@
                 <pre></pre>
             </details>
             <footer>
-                GC content from UCSC via GenomeSpy. GENCODE v49, ENCODE H3K27ac
-                and 470-way phyloP from UCSC. Zoomed-out scores may be means.
+                GC content and ENCODE cCREs from UCSC via GenomeSpy. GENCODE v49,
+                ENCODE H3K27ac and 470-way phyloP from UCSC. Zoomed-out scores
+                may be means.
             </footer>
         </main>
         <script type="module" src="./index.js"></script>

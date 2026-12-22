@@ -4,7 +4,7 @@ import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js"
 import { expect, test } from "vitest";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
-import { genes } from "./genes.js";
+import { genes, intervals } from "./index.js";
 
 const coding = {
     chrom: "chr1",
@@ -30,13 +30,23 @@ const noncoding = {
  * @param {number} [span]
  * @param {"pack" | "squish"} [layout]
  */
-async function renderGenes(values, span = 100, layout = "pack") {
+function renderGenes(values, span = 100, layout = "pack") {
     const track = genes({
         url: "example.bb",
         label: "geneName",
         layout,
         windowSize: 10000,
     });
+    return renderTrack(track, values, span);
+}
+
+/**
+ * Exercise the same JSON a reader can open in Playground.
+ * @param {import("@genome-spy/core/spec/view.js").MultiscaleSpec} track
+ * @param {object[]} values
+ * @param {number} [span]
+ */
+async function renderTrack(track, values, span = 100) {
     const spec = JSON.parse(JSON.stringify(track));
     spec.multiscale[1].data = { values };
     const { view } = await createHeadlessEngine(
@@ -159,4 +169,74 @@ test("zoom hint replaces detail beyond the inclusive BigBed window", async () =>
     ).toContain("Zoom in to 10 kb");
     const cached = await renderGenes([coding], 10001);
     expect(exonRects(cached)).toHaveLength(0);
+});
+
+test("BED3 needs only coordinates to separate overlaps and reuse lanes", async () => {
+    const svg = await renderTrack(intervals({ url: "regions.bb" }), [
+        { chrom: "chr1", chromStart: 15, chromEnd: 30 },
+        { chrom: "chr1", chromStart: 10, chromEnd: 20 },
+        { chrom: "chr1", chromStart: 31, chromEnd: 32 },
+    ]);
+    const rects = Array.from(
+        svg.querySelectorAll('[data-name="features"] rect')
+    );
+    expect(rects).toHaveLength(3);
+    const [a, b, c] = rects.map(laneCenter);
+    expect(a).not.toBe(b);
+    expect(c).toBe(a);
+    expect(+rects[2].getAttribute("width")).toBeCloseTo(5, 0);
+});
+
+test("BED item colors apply to intervals independently of their labels", async () => {
+    const track = intervals({
+        url: "regions.bb",
+        label: "encodeLabel",
+        color: { expr: "bedColor(datum.reserved)", scale: null },
+    });
+    const svg = await renderTrack(track, [
+        {
+            chrom: "chr1",
+            chromStart: 10,
+            chromEnd: 20,
+            encodeLabel: "PLS",
+            reserved: "255,0,0",
+        },
+    ]);
+    const block = svg.querySelector('[data-name="features"] rect');
+    const label = svg.querySelector('[data-name="labels"] text');
+    expect(block.getAttribute("fill")).toBe("#ff0000");
+    expect(label.textContent).toBe("PLS");
+    expect(label.closest("[fill]").getAttribute("fill")).not.toBe("#ff0000");
+});
+
+test("strand arrows accept both BigBed readers and carry score colors", async () => {
+    const track = intervals({
+        url: "regions.bb",
+        strand: true,
+        color: {
+            field: "score",
+            type: "quantitative",
+            scale: { domain: [0, 1000], range: ["#0000ff", "#ff0000"] },
+            legend: null,
+        },
+    });
+    const values = ["+", -1, "."].map((strand, i) => ({
+        chrom: "chr1",
+        chromStart: 10,
+        chromEnd: 40,
+        strand,
+        score: i * 500,
+    }));
+    const svg = await renderTrack(track, values);
+    const arrows = Array.from(
+        svg.querySelectorAll('[data-name="features"] path')
+    );
+    // The paths start at the tip. A flat end has a vertical first edge.
+    const tips = arrows.map((path) => {
+        const [, x, , , nextX] = path.getAttribute("d").split(" ");
+        return Math.sign(+x - +nextX);
+    });
+    expect(tips).toEqual([1, -1, 0]);
+    expect(arrows[0].getAttribute("fill")).toBe("rgb(0, 0, 255)");
+    expect(arrows[2].getAttribute("fill")).toBe("rgb(255, 0, 0)");
 });

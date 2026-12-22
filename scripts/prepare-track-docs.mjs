@@ -4,10 +4,11 @@ import path from "node:path";
 import { format } from "prettier";
 import ts from "typescript";
 import genes from "../examples/docs/tracks/genes.js";
+import intervals from "../examples/docs/tracks/intervals.js";
 import signal from "../examples/docs/tracks/signal.js";
 import { preparePublishedExample } from "./schema-workflow.mjs";
 
-const examples = { genes, signal };
+const examples = { genes, intervals, signal };
 
 /**
  * Expand the explicitly imported examples. The live view and Playground

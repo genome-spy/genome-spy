@@ -1,10 +1,10 @@
-# Genes and signals
+# Genes, intervals and signals
 
 The experimental `@genome-spy/tracks` workspace generates GenomeSpy views
-from genomic files. Use `genes()` for transcripts in BigBed and `signal()`
-for numeric intervals in BigWig. Both return ordinary specifications
-synchronously. Supply the assembly when embedding the views. GenomeSpy
-fetches intervals as you pan and zoom.
+from genomic files. Use `genes()` for transcripts, `intervals()` for other
+BigBed features and `signal()` for BigWig scores. Each function returns an
+ordinary specification synchronously. Supply the assembly when embedding
+the views. GenomeSpy fetches data as you pan and zoom.
 
 ```js
 import { embed } from "@genome-spy/core";
@@ -51,6 +51,46 @@ Use [named styles](../grammar/config.md#named-styles-and-resets) to match the
 track to your theme. For example, `config.style["gene-exon"] = { color: "#8171ac" }`
 changes the color of both coding and untranslated blocks. The arrow, hint and
 title use `arrow-transcript`, `zoom-hint` and `track-title`.
+
+## Inspect regulatory elements
+
+The only columns `intervals({ url })` needs are `chrom`, `chromStart` and
+`chromEnd`. Each record draws one block. Overlapping blocks occupy separate
+lanes. Set `label` to reserve space for a field beside each block, or use
+`layout: "squish"` for shorter lanes without labels. If the file includes
+strand information, set `strand: true` to draw arrows.
+
+The example below compares ENCODE candidate cis-regulatory elements (cCREs)
+with the H3K27ac signal in blood. Look for red promoter-like signatures
+(**PLS**) and orange or yellow enhancer-like signatures (**pELS** and
+**dELS**). Hover over a block for the accession, class and score.
+
+SNIPPET tracks/intervals.js
+
+GENERATED_EXAMPLE examples/docs/tracks/intervals.json height=auto spechidden
+
+GenomeSpy mirrors the [ENCODE BigBed file from UCSC](https://hgdownload.soe.ucsc.edu/gbdb/hg38/encode3/ccre/encodeCcreCombined.bb).
+Its ninth column, `reserved`, contains RGB triples. The expression
+`bedColor(datum.reserved)` converts them to colors. Setting `scale: null`
+uses those colors directly.
+
+You can also pass a CSS color or map a field to color. For example, to
+shade elements by their score on the BED scale from 0 to 1000, replace
+the `color` option in the example above.
+
+```js
+intervals({
+    ...ccres,
+    color: {
+        field: "score",
+        type: "quantitative",
+        scale: { domain: [0, 1000], range: ["#deebf7", "#08519c"] },
+        legend: null,
+    },
+});
+```
+
+SNIPPET tracks/intervals-options.md.inc
 
 ## Compare signals at the same locus
 
