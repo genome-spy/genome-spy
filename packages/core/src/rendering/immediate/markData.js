@@ -6,8 +6,16 @@ const EMPTY_DATA = [];
 const AXES = /** @type {const} */ (["x", "y"]);
 
 /**
+ * @typedef {object} IndexedRows
+ * @prop {number} length
+ * @prop {(start:number,end:number)=>()=>object | undefined} createReader Returns borrowed rows for synchronous use.
+ */
+
+/** @typedef {object[] | IndexedRows} IndexedData */
+
+/**
  * @typedef {object} MarkRows
- * @prop {Iterable<object>} data
+ * @prop {Iterable<object> | IndexedRows} data
  * @prop {number} [start] Start of an indexed candidate range.
  * @prop {number} [end] Exclusive end of an indexed candidate range.
  */
@@ -23,6 +31,8 @@ export function createMarkRowReader({ data, start, end }) {
         const limit = end ?? data.length;
         return () => (index < limit ? data[index++] : undefined);
     }
+    if ("createReader" in data)
+        return data.createReader(start ?? 0, end ?? data.length);
     if (start !== undefined || end !== undefined) {
         throw new Error("Mark row ranges require indexed data.");
     }

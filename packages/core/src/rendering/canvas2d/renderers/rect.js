@@ -3,6 +3,7 @@ import {
     visitRectInstances,
 } from "../../immediate/marks/rect.js";
 import {
+    EMPTY_DATUM,
     encodeNumber,
     getDrawConstantPaint,
     toPaintString,
@@ -40,7 +41,7 @@ export function renderRectCanvas(baseMark, options) {
     const hasInvisibleConstantStroke = constantStroke == "none";
     const constantStrokeOpacity =
         !hasInvisibleConstantStroke && strokeOpacityIsConstant
-            ? encodeNumber(encoders.strokeOpacity, options.data[start])
+            ? encodeNumber(encoders.strokeOpacity, EMPTY_DATUM)
             : 0;
 
     return visitRectInstances(mark, properties, options, (instance) => {

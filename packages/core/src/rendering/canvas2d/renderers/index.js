@@ -13,7 +13,7 @@ import { renderTextCanvas } from "./text.js";
  * @prop {CanvasRenderingContext2D} context
  * @prop {number} devicePixelRatio
  * @prop {import("../../../view/layout/rectangle.js").default} coords
- * @prop {object[]} data
+ * @prop {import("../../immediate/markData.js").IndexedData} data
  * @prop {import("../../immediate/bounds.js").RenderBounds} visibleBounds
  * @prop {import("../../immediate/bounds.js").RenderBounds} anchorCullBounds
  * @prop {number} viewOpacity

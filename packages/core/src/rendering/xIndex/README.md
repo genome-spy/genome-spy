@@ -19,9 +19,13 @@ Bins span the first start through the final row’s end in logical order. Earlie
 intervals extending farther right and queries beyond the data clamp to the last
 bin. Degenerate extents and indexes with no interior bins keep the scale extent.
 
-Canvas2D indexes stable source-row batches before materializing records. Drawing
-and picking reuse one materialized range per facet while it covers the requested
-range. The Core WebGPU adapter indexes its packed instance ranges. Both can use
+Canvas2D queries the facet before reading records. For rect, rule, tick, point,
+arrow and text marks with simple field and constant encodings, drawing and
+picking borrow one datum per block. Its getters read the current physical row.
+Visitors must consume it synchronously. Other cases, including conditional order
+and nested fields, reuse a materialized range while it covers the query.
+
+The Core WebGPU adapter indexes its packed instance ranges. Both can use
 worker-prepared bins for a sorted facet with distinct x and x2 fields. The
 lookup adds the current placement offset to the facet's row bounds. The index
 follows the exact block array to the published facet, so changes to row order
