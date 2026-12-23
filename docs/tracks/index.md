@@ -1,9 +1,10 @@
-# Genes, intervals and signals
+# Genomic tracks
 
 The experimental `@genome-spy/tracks` workspace generates GenomeSpy views
 from genomic files. Use `genes()` for transcripts, `intervals()` for other
-BigBed features and `signal()` for BigWig scores. Each function returns an
-ordinary specification synchronously. Supply the assembly when embedding
+BigBed features and `signal()` for BigWig scores. Inspect reference bases with
+`sequence()` and all six reading frames with `translation()`. Each function
+returns an ordinary specification synchronously. Supply the assembly when embedding
 the views. GenomeSpy fetches data as you pan and zoom.
 
 ```js
@@ -127,6 +128,43 @@ GENERATED_EXAMPLE examples/docs/tracks/peaks.json height=auto spechidden
     come from [ENCODE K562 ChIP-seq experiment ENCSR000EGM](https://www.encodeproject.org/experiments/ENCSR000EGM/).
     See [gene annotations](#inspect-gene-annotations) for the GENCODE source.
 
+## Inspect bases and reading frames
+
+Turn off **Show six-frame translation** to keep just the reference bases.
+Lowercase letters preserve soft masking. Each arrow spans three bases and
+points in the reading direction. The lane number is the zero-based position
+of the leftmost base modulo three on either strand. It stays fixed as you pan.
+
+The translation uses the standard genetic code. Green marks ATG (`M`), red
+marks a stop (`*`) and `?` indicates an ambiguous triplet. These are all
+possible reading frames, independent of annotated transcripts and splicing.
+
+SNIPPET tracks/sequence.js
+
+GENERATED_EXAMPLE examples/docs/tracks/sequence.json height=auto spechidden
+
+!!! disclaimer ""
+
+    Both tracks read the same [indexed hg38 FASTA](../grammar/data/lazy/sequence.md#indexed-fasta-example)
+    mirrored from UCSC.
+
+With no arguments, both generators inherit [sequence chunks](../grammar/data/lazy/sequence.md)
+from their parent. This gives them one reader. To show either track alone,
+pass the file directly, for example `sequence({ url })` or
+`translation({ url, format: "twobit" })`. Start with a narrow locus to see
+individual bases. At less than one pixel per base, each track shows a zoom hint.
+
+SNIPPET tracks/sequence-options.md.inc
+
+For a browser with its own controls, omit the checkbox parameter and the
+`visible` expression. Keep the name on the translation view and use its
+visibility handle after embedding.
+
+```js
+const frames = api.views.get({ scope: [], view: "frames" });
+await frames.visibility.setOverride(false);
+```
+
 ## Compare signals at the same locus
 
 The following example opens at the beta-globin locus. Drag to pan or zoom
@@ -176,7 +214,7 @@ generators work with any built-in theme.
 | --- | --- |
 | `track-title` | Track titles |
 | `track-label` | Labels beside packed genes and intervals |
-| `zoom-hint` | Messages shown beyond the BigBed window |
+| `zoom-hint` | Messages shown when zoomed out |
 | `track-signal` | Signal bars |
 | `track-interval` | Interval rectangles and strand arrows |
 | `track-summit` | Summit lines within intervals |
