@@ -150,15 +150,8 @@ derived genomic rows before raw rows:
 - `Endpoint 1` / `Endpoint 2` for two independent endpoints
 - `X ...` / `Y ...` prefixes when both axes contribute genomic rows
 
-The default table hides duplicate source coordinates only when both inputs
-are available on the public record and match the normalized coordinate.
-An explicit `encoding.tooltip` row always appears, even for a source coordinate.
-
-Use [`encoding.retain`](./views.md#declaring-fields-for-programmatic-access)
-to declare fields a custom handler reads from the datum. This also applies
-when overriding the default handler. Retaining a field does not add a
-configured tooltip row or override the underscore filter. To show a computed
-value without exposing its inputs, use an expression in `encoding.tooltip`.
+The default handler hides source fields that match the derived coordinates
+unless you explicitly include them in `encoding.tooltip`.
 
 The
 [`refseqgene`](https://github.com/genome-spy/genome-spy/blob/master/packages/core/src/tooltip/refseqGeneTooltipHandler.js)

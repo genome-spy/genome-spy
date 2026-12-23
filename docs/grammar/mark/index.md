@@ -251,9 +251,6 @@ order.
 
 #### Non-visual channels
 
-These channels describe how views use data for interaction and programmatic
-access.
-
 `key`
 : Defines a stable identity for rows. This is used by point-selection
 persistence in the GenomeSpy App. The key can be a single field definition
@@ -265,19 +262,10 @@ field order is significant.
 [search behavior](../../sample-collections/app-features.md#search).
 
 `retain`
-: Declares fields that should stay available to code reading the view's
-records. For example, a custom tooltip that reads `datum._batch` can declare
-`"retain": { "field": "_batch" }` in `encoding`. This does not add a row to the
-default tooltip.
-
-    To retain several fields, use an array such as
-    `"retain": [{ "field": "_batch" }, { "field": "sample.id" }]`.
-    `"retain": "*"` requests all fields available after transforms. A child
-    view replaces an inherited declaration or cancels it with `"retain": null`.
-
-    GenomeSpy currently keeps all fields. Declaring a field checks its name
-    against the transformed data. It cannot restore a field removed by
-    [`project`](../transform/project.md) or omitted from `copyFields`.
+: Declares fields your code needs after transforms. For example, a custom
+tooltip that reads `datum._batch` can declare `"retain": { "field": "_batch" }`.
+GenomeSpy checks that the field exists. An array declares several fields,
+and `"*"` requests all transformed fields.
 
 #### Channels for sample collections
 

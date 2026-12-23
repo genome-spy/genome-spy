@@ -171,23 +171,11 @@ sorting, in that order. The worker retains the sorted snapshot. The host
 installs the returned table in its usual readout for rendering, domains, picking
 and export. Guides and encoding rewrites stay local.
 
-Worker replies include all columns by default. With a narrower public field
-policy enabled for testing, placement can request fewer columns on terminal
-outputs. Every collector must belong to a known unit, and the output must have
-no external transform readers or open attachment points. Generated legend
-containers inherit the plot's data scope but cannot receive authored children.
-Placement still counts any collectors or transforms that read the relation.
-The [field analysis](../../src/data/worker/fieldRequirements.js) includes internal
-reads such as tooltip expressions and picking IDs. A whole-row read or record
-selection keeps the output wide. Each unit still applies its own public field
-policy when exposing a record.
-
-The [packer](../../src/data/worker/packTable.js) filters root columns before
-gathering selected rows, encoding strings or decoding lazy backings. It shares
-packed columns across runs and leaves the worker's retained table available for
-later computations. A retained column can still be expensive. After expanding a
-sequence into individual bases, requesting the original string in a tooltip can
-send a copy for every base.
+Worker replies include all columns by default. In tests, the
+[packer](../../src/data/worker/packTable.js) can narrow terminal outputs when
+[all readers and their required fields](../../src/data/worker/fieldRequirements.js)
+are known. The worker keeps the full table. Each unit independently controls
+which fields it exposes.
 
 During initial scale binding, `domainInputs.js` identifies flat fields that can
 contribute to a data domain or zoom extent. Placement combines equivalent
