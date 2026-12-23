@@ -16,12 +16,11 @@ const read = {
 };
 const data = { values: [read] };
 
-/** @param {import("../types/viewContext.js").default} context */
-function expanded(context) {
+/** @param {import("../types/viewContext.js").default} context @param {string} name */
+function expanded(context, name) {
     return context.columnarBinding
         .debugNodes()
-        .find((n) => n.operator?.name === "flattenCigar").table[0].blocks[0]
-        .columns;
+        .find((n) => n.operator?.name === name).table[0].blocks[0].columns;
 }
 const all = { scope: /** @type {const} */ ("all"), limit: 10 };
 
@@ -66,7 +65,7 @@ test("shared CIGAR readers widen through a filter only on new demand", async () 
     const original = depth.data.read(all).rows;
     expect(original).toMatchObject([{ chrom: "chr1", coverage: 2 }]);
     // All current readers are summaries. A hidden reader has not attached yet.
-    const initial = expanded(context);
+    const initial = expanded(context, "flattenCigar");
     expect(initial).toHaveProperty("rank");
     expect(initial).toHaveProperty("tags");
     expect(initial).not.toHaveProperty("seq");
@@ -77,7 +76,7 @@ test("shared CIGAR readers widen through a filter only on new demand", async () 
         mark: "point",
         transform: [{ type: "aggregate", groupby: ["chrom"] }],
     });
-    expect(expanded(context)).toBe(initial);
+    expect(expanded(context, "flattenCigar")).toBe(initial);
     const scores = await views.insert(parent, {
         mark: "point",
         transform: [{ type: "project", fields: ["mapq"], as: ["q"] }],
@@ -87,7 +86,7 @@ test("shared CIGAR readers widen through a filter only on new demand", async () 
         { q: 12 },
         { q: 12 },
     ]);
-    expect(expanded(context)).not.toHaveProperty("seq");
+    expect(expanded(context, "flattenCigar")).not.toHaveProperty("seq");
     await views.remove(scores);
 
     const later = views.get({ scope: [], view: "later" });
@@ -150,4 +149,104 @@ test("missing-field diagnostics respect the logical expansion schema", async () 
     await expect(check("mapq", ["chrom"])).rejects.toThrow(
         /Invalid field "mapq".*chrom, cigarOp/
     );
+});
+
+test("nested flatten keeps list roots and widens both expansions for a new reader", async () => {
+    const { context, views } = await createTestEmbed({
+        data: { values: [{ gene: "a", extra: 7, items: [[1, 2], [3]] }] },
+        transform: [
+            { type: "flatten", fields: ["items"] },
+            { type: "flatten", fields: ["items"], as: ["item"], index: "i" },
+        ],
+        layer: [
+            {
+                name: "items",
+                transform: [{ type: "project", fields: ["gene", "item", "i"] }],
+                mark: "point",
+            },
+        ],
+    });
+    const items = views.get({ scope: [], view: "items" });
+    expect(items.data.read(all).rows).toEqual([
+        { gene: "a", item: 1, i: 0 },
+        { gene: "a", item: 2, i: 1 },
+        { gene: "a", item: 3, i: 0 },
+    ]);
+    expect(expanded(context, "flatten")).not.toHaveProperty("extra");
+    const detail = await views.insert(views.root(), {
+        mark: "point",
+        transform: [{ type: "project", fields: ["extra", "items"] }],
+    });
+    expect(detail.data.read(all).rows[2]).toEqual({ extra: 7, items: [3] });
+});
+
+test.each([true, false])(
+    "mismatch scores preserve optional inherited quality (present: %s)",
+    async (inherit) => {
+        const input = { start: 1, cigar: "1M", seq: "T", md: "0A0" };
+        const { context, views } = await createTestEmbed({
+            data: {
+                values: [
+                    {
+                        ...input,
+                        ...(inherit ? { baseQuality: 17 } : { qual: [17] }),
+                    },
+                    { ...input, qual: [0] },
+                ],
+            },
+            transform: [
+                { type: "alignmentMismatches" },
+                { type: "project", fields: ["base", "baseQuality"] },
+            ],
+            mark: "point",
+        });
+        expect(views.root().data.read(all).rows).toEqual([
+            { base: "T", baseQuality: 17 },
+            { base: "T", baseQuality: 0 },
+        ]);
+        expect(expanded(context, "alignmentMismatches")).not.toHaveProperty(
+            "seq"
+        );
+    }
+);
+
+test("regexFold discovers samples from unused measures before projecting", async () => {
+    const { context, views } = await createTestEmbed({
+        data: { values: [{ a_x: 1, b_y: 2, locus: "chr1:7", extra: 42 }] },
+        transform: [
+            {
+                type: "regexFold",
+                columnRegex: ["^(.*)_x$", "^(.*)_y$"],
+                asValue: ["x", "y"],
+            },
+        ],
+        layer: [
+            {
+                name: "scores",
+                transform: [
+                    {
+                        type: "regexExtract",
+                        field: "locus",
+                        regex: ":(.*)$",
+                        as: "pos",
+                    },
+                    { type: "project", fields: ["sample", "pos", "y"] },
+                ],
+                mark: "point",
+            },
+        ],
+    });
+    const scores = views.get({ scope: [], view: "scores" });
+    expect(scores.data.read(all).rows).toEqual([
+        { sample: "a", pos: "7", y: undefined },
+        { sample: "b", pos: "7", y: 2 },
+    ]);
+    const columns = expanded(context, "regexFold");
+    expect(columns).not.toHaveProperty("extra");
+    expect(columns).not.toHaveProperty("x");
+    const detail = await views.insert(views.root(), {
+        mark: "point",
+        transform: [{ type: "project", fields: ["sample", "x"] }],
+    });
+    expect(detail.data.read(all).rows[0]).toEqual({ sample: "a", x: 1 });
 });

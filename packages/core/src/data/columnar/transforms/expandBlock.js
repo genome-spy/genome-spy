@@ -1,6 +1,11 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { markDenseColumn } from "../fields.js";
-import { gatherColumn, gatherFields, hasCell } from "../nestedColumns.js";
+import {
+    gatherColumn,
+    gatherFields,
+    hasCell,
+    projectFields,
+} from "../nestedColumns.js";
 
 /** @typedef {import("../block.js").Block} Block */
 
@@ -58,8 +63,9 @@ export function expandBlock(name, names, bind) {
  * file. Reuse that choice across blocks within the same facet and run.
  * @param {readonly string[]} [copyFields]
  * @param {ReadonlySet<string>} [projection]
+ * @param {string} [optional]
  */
-export function createFieldGatherer(copyFields, projection) {
+export function createFieldGatherer(copyFields, projection, optional) {
     /** @type {WeakMap<import("../block.js").Facet, Map<unknown, string[]>>} */
     const shapes = new WeakMap();
     /**
@@ -86,9 +92,7 @@ export function createFieldGatherer(copyFields, projection) {
                         Object.hasOwn(block.columns, name) &&
                         hasCell(block.columns[name], order[0])
                 );
-                // Keep the original shape for missing-field diagnostics.
-                if (projection && projection.isSubsetOf(new Set(fields)))
-                    fields = fields.filter((name) => projection.has(name));
+                fields = projectFields(fields, projection, optional);
                 files.set(block.file, fields);
             }
         }

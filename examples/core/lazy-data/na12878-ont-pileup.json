@@ -231,7 +231,7 @@
               "description": "Filter reads before expanding mismatches so overview windows skip the expansion entirely.",
               "expr": "showMismatchSummary && datum.md != null"
             },
-            { "type": "alignmentMismatches", "copyFields": ["chrom"] },
+            { "type": "alignmentMismatches" },
             {
               "type": "filter",
               "expr": "datum.baseQuality == null || datum.baseQuality >= minBaseQuality"
