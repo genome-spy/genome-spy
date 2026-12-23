@@ -26,6 +26,8 @@ export const signals = [
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
+    // GC content inherits this color. The other signals set their own.
+    config: { style: { "track-signal": { color: "#287da1" } } },
     scales: {
         x: {
             name: "genome",

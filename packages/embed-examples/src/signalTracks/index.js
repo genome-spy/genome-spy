@@ -3,7 +3,9 @@ import { formatCoordinates } from "@genome-spy/core/coordinates";
 import { genes, intervals, signal } from "@genome-spy/tracks";
 import { html, render } from "lit";
 import { live } from "lit/directives/live.js";
-import { gencode } from "../../../../examples/docs/tracks/genes.js";
+import geneExample, {
+    gencode,
+} from "../../../../examples/docs/tracks/genes.js";
 import { ccres } from "../../../../examples/docs/tracks/intervals.js";
 import example, { signals } from "../../../../examples/docs/tracks/signal.js";
 
@@ -29,14 +31,37 @@ document.getElementById("theme").onchange = (event) => {
         : "light";
 };
 
+// Later insertions also inherit the root styles for labels and gene models.
+const styles = geneExample.config.style;
+const initialColors = {
+    model: styles["gene-feature"].color,
+    utr: styles["gene-utr"].color,
+};
+
 // Keep the coordinate system alive even when the last track is removed.
 const api = await embed(document.getElementById("chart"), {
     ...example,
     name: "tracks",
+    params: [
+        { name: "geneColors", value: initialColors },
+        { name: "labelSize", value: styles["track-label"].size },
+    ],
+    config: {
+        style: {
+            ...styles,
+            "track-label": { size: { expr: "labelSize" } },
+            "gene-feature": { color: { expr: "geneColors.model" } },
+            "gene-utr": { color: { expr: "geneColors.utr" } },
+        },
+    },
     vconcat: [],
 });
 const stack = api.views.get({ scope: [], view: "tracks" });
 const genome = api.getScaleResolutionByName("genome");
+/** @type {import("@genome-spy/core/types/embedApi.js").ParamApi<typeof initialColors>} */
+const geneColors = api.params.get("geneColors");
+/** @type {import("@genome-spy/core/types/embedApi.js").ParamApi<number>} */
+const labelSize = api.params.get("labelSize");
 /** @type {Track[]} */
 const tracks = [];
 let nextId = 0;
@@ -47,7 +72,7 @@ function defaults(preset) {
     return {
         kind: "signal",
         visible: true,
-        color: "#287da1",
+        color: example.config.style["track-signal"].color,
         height: 76,
         ...preset,
     };
@@ -59,7 +84,11 @@ const presets = [
     { ...ccres, kind: "intervals", label: "encodeLabel", visible: true },
     ...signals.map(defaults),
 ];
-let saved = presets;
+let saved = {
+    tracks: presets,
+    geneColors: initialColors,
+    labelSize: labelSize.getValue(),
+};
 
 /** @param {Settings} settings @param {boolean} [editable] */
 function trackSpec(settings, editable = false) {
@@ -154,7 +183,11 @@ async function replace(index, updated) {
 async function restore() {
     await api.views.transaction(async () => {
         while (tracks.length) await remove(tracks.length - 1);
-        for (const settings of structuredClone(saved)) await insert(settings);
+        geneColors.setValue(saved.geneColors);
+        labelSize.setValue(saved.labelSize);
+        for (const settings of structuredClone(saved.tracks)) {
+            await insert(settings);
+        }
     });
 }
 
@@ -351,15 +384,55 @@ function addCustom(event) {
     });
 }
 
+/** @param {keyof typeof initialColors} part */
+function geneColorInput(part) {
+    /** @param {Event} event */
+    function change(event) {
+        geneColors.setValue({
+            ...geneColors.getValue(),
+            [part]: input(event).value,
+        });
+        showSpec();
+    }
+    return html`<label>
+        ${part === "utr" ? "UTRs" : "Gene model"}
+        <input
+            type="color"
+            .value=${live(geneColors.getValue()[part])}
+            @input=${change}
+        />
+    </label>`;
+}
+
 function update() {
     empty.hidden = tracks.some((t) => t.settings.visible);
     render(
         html`
             <div class="toolbar">
                 <h2>Tracks</h2>
+                <label>
+                    Label size
+                    <input
+                        type="range"
+                        aria-label="Label size"
+                        min="9"
+                        max="16"
+                        .value=${live(String(labelSize.getValue()))}
+                        @input=${(/** @type {Event} */ event) => {
+                            labelSize.setValue(input(event).valueAsNumber);
+                            update();
+                        }}
+                    />
+                    <span class="label-size">${labelSize.getValue()} px</span>
+                </label>
+                ${geneColorInput("model")} ${geneColorInput("utr")}
                 <button
                     @click=${() => {
-                        saved = structuredClone(tracks.map((t) => t.settings));
+                        saved = structuredClone({
+                            tracks: tracks.map((t) => t.settings),
+                            geneColors: geneColors.getValue(),
+                            labelSize: labelSize.getValue(),
+                        });
                         message.textContent = "Saved for this session.";
                     }}
                 >
@@ -398,8 +471,17 @@ function update() {
 function showSpec() {
     if (!details.open) return;
     copy.textContent = "Copy JSON";
+    const { model, utr } = geneColors.getValue();
     const spec = {
         ...example,
+        config: {
+            style: {
+                ...styles,
+                "track-label": { size: labelSize.getValue() },
+                "gene-feature": { color: model },
+                "gene-utr": { color: utr },
+            },
+        },
         scales: {
             x: { ...example.scales.x, domain: genome.getComplexDomain() },
         },

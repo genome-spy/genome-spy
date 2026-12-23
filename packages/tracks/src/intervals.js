@@ -66,8 +66,17 @@ function features({ layout, strand, color }) {
     /** @type {UnitSpec} */
     const view = {
         mark: strand
-            ? { type: "arrow", style: "arrow-block", clip: true }
-            : { type: "rect", clip: true, minOpacity: 0.5 },
+            ? {
+                  type: "arrow",
+                  style: ["arrow-block", "track-interval"],
+                  clip: true,
+              }
+            : {
+                  type: "rect",
+                  style: "track-interval",
+                  clip: true,
+                  minOpacity: 0.5,
+              },
         encoding: {
             // BED intervals are half-open. Put arrows at the same base
             // boundaries as rectangles, even at single-base resolution.

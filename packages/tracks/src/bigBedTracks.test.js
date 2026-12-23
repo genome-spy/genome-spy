@@ -45,14 +45,26 @@ function renderGenes(values, span = 100, layout = "pack") {
  * @param {import("@genome-spy/core/spec/view.js").MultiscaleSpec} track
  * @param {object[]} values
  * @param {number} [span]
+ * @param {number} [labelSize]
  */
-async function renderTrack(track, values, span = 100) {
+async function renderTrack(track, values, span = 100, labelSize) {
     const spec = JSON.parse(JSON.stringify(track));
     spec.multiscale[1].data = { values };
     const { view } = await createHeadlessEngine(
         {
             assembly: "hg38",
-            config: { style: { "gene-exon": { color: "#8171ac" } } },
+            // Give packing the export width before the first debounced layout.
+            params: [{ name: "width", value: 500 }],
+            config: {
+                style: {
+                    "gene-feature": { color: "#516791" },
+                    "gene-exon": { color: "#8171ac" },
+                    "gene-utr": { color: "#ad9dca" },
+                    "track-label": { color: "#155149", size: labelSize },
+                    "track-interval": { color: "#32746e" },
+                    "zoom-hint": { opacity: 0.4 },
+                },
+            },
             // Authored locus endpoints are inclusive.
             scales: { x: { type: "locus", domain: [0, span - 1] } },
             resolve: { scale: { x: "shared" } },
@@ -93,6 +105,10 @@ test("coding and untranslated blocks partition each exon on its transcript lane"
     const svg = await renderGenes([noncoding, coding]);
     const cds = svg.querySelector('[data-name="coding"] rect');
     expect(cds.parentElement.getAttribute("fill")).toBe("#8171ac");
+    const utr = svg.querySelector('[data-name="untranslatedLeft"] rect');
+    expect(utr.closest("[fill]").getAttribute("fill")).toBe("#ad9dca");
+    const backbone = svg.querySelector('[data-name="introns"] path');
+    expect(backbone.closest("[fill]").getAttribute("fill")).toBe("#516791");
     const rows = Map.groupBy(exonRects(svg), laneCenter);
     expect(rows.size).toBe(2);
 
@@ -166,9 +182,11 @@ test("pack reserves space after the transcript while squish reuses the lane", as
 
 test("zoom hint replaces detail beyond the inclusive BigBed window", async () => {
     const svg = await renderGenes([], 10001);
-    expect(
-        svg.querySelector('[data-name="zoomHint"] text').textContent
-    ).toContain("Zoom in to 10 kb");
+    const hint = svg.querySelector('[data-name="zoomHint"] text');
+    expect(hint.textContent).toContain("Zoom in to 10 kb");
+    expect(hint.closest("[fill-opacity]").getAttribute("fill-opacity")).toBe(
+        "0.4"
+    );
     const cached = await renderGenes([coding], 10001);
     expect(exonRects(cached)).toHaveLength(0);
 });
@@ -183,10 +201,32 @@ test("BED3 needs only coordinates to separate overlaps and reuse lanes", async (
         svg.querySelectorAll('[data-name="features"] rect')
     );
     expect(rects).toHaveLength(3);
+    expect(rects[0].closest("[fill]").getAttribute("fill")).toBe("#32746e");
     const [a, b, c] = rects.map(laneCenter);
     expect(a).not.toBe(b);
     expect(c).toBe(a);
     expect(+rects[2].getAttribute("width")).toBeCloseTo(5, 0);
+});
+
+test("the shared label size determines which intervals fit on one lane", async () => {
+    const track = intervals({ url: "regions.bb", label: "name" });
+    // The 40 px gap has room for three small M's plus the two margins.
+    const values = [
+        { chrom: "chr1", chromStart: 10, chromEnd: 20, name: "MMM" },
+        { chrom: "chr1", chromStart: 28, chromEnd: 40, name: "B" },
+    ];
+    for (const [size, lanes] of [
+        [9, 1],
+        [16, 2],
+    ]) {
+        const svg = await renderTrack(track, values, 100, size);
+        const label = svg.querySelector('[data-name="labels"] text');
+        expect(label.closest("[font-size]").getAttribute("font-size")).toBe(
+            String(size)
+        );
+        const blocks = svg.querySelectorAll('[data-name="features"] rect');
+        expect(new Set(Array.from(blocks, laneCenter)).size).toBe(lanes);
+    }
 });
 
 test("dense intervals share one row and keep the full legend", async () => {
@@ -259,7 +299,7 @@ test("BED item colors apply to intervals independently of their labels", async (
     const label = svg.querySelector('[data-name="labels"] text');
     expect(block.getAttribute("fill")).toBe("#ff0000");
     expect(label.textContent).toBe("PLS");
-    expect(label.closest("[fill]").getAttribute("fill")).not.toBe("#ff0000");
+    expect(label.closest("[fill]").getAttribute("fill")).toBe("#155149");
 });
 
 test("strand arrows accept both BigBed readers and carry score colors", async () => {

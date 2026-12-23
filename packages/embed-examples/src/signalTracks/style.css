@@ -78,6 +78,10 @@ fieldset,
 .toolbar strong {
     color: var(--accent);
 }
+.label-size {
+    min-width: 5ch;
+    font-variant-numeric: tabular-nums;
+}
 output {
     margin-right: auto;
     font:
@@ -243,6 +247,9 @@ footer {
     .colors {
         grid-column: 1;
         grid-row: 2;
+    }
+    .colors:has(select) {
+        grid-column: 1/-1;
     }
     .track > label {
         grid-column: 2;

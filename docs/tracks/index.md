@@ -48,11 +48,6 @@ file contains no overlapping transcripts.
 
 SNIPPET tracks/genes-options.md.inc
 
-Use [named styles](../grammar/config.md#named-styles-and-resets) to match the
-track to your theme. For example, `config.style["gene-exon"] = { color: "#8171ac" }`
-changes the color of both coding and untranslated blocks. The arrow, hint and
-title use `arrow-transcript`, `zoom-hint` and `track-title`.
-
 ## Inspect regulatory elements
 
 The only columns `intervals({ url })` needs are `chrom`, `chromStart` and
@@ -146,11 +141,68 @@ For live edits, `height`, `color` and `negativeColor` also accept
 its own [scope](../api/views.md#mutating-views) so two copies of a signal
 can use the same parameter names.
 
+## Style a stack of tracks
+
+Set [named styles](../grammar/config.md#named-styles-and-resets) in the root
+`config.style` to customize all tracks, including tracks added later. The
+generators work with any built-in theme.
+
+| Style | Applies to |
+| --- | --- |
+| `track-title` | Track titles |
+| `track-label` | Labels beside packed genes and intervals |
+| `zoom-hint` | Messages shown beyond the BigBed window |
+| `track-signal` | Signal bars |
+| `track-interval` | Interval rectangles and strand arrows |
+| `gene-feature` | Transcript backbones and exon blocks |
+| `gene-transcript` | Transcript backbones and direction arrows |
+| `gene-exon` | All exon blocks |
+| `gene-cds` | Coding portions of exons |
+| `gene-utr` | Untranslated portions and noncoding exons |
+
+Within one config, the more specific gene styles override shared properties.
+The [gene example](#inspect-gene-annotations) sets `gene-feature` to purple
+and gives `gene-utr` a lighter color. Set `gene-exon` to change the blocks
+without affecting the backbone.
+
+An explicit color or color encoding takes precedence over a style. In the
+[signal example](#compare-signals-at-the-same-locus), only GC content uses
+`track-signal` for its color.
+
+### Resize packed labels
+
+Packed genes and intervals use `track-label` for both the text mark and
+[`measureText`](../grammar/transform/measure-text.md). Define a size parameter
+at the root to change both tracks while the browser is running. This snippet
+uses the locus and shared axis from the gene example and the `ccres` settings
+from the regulatory elements example.
+
+```js
+const api = await embed(container, {
+    ...example,
+    params: [{ name: "labelSize", value: 12 }],
+    config: { style: { "track-label": { size: { expr: "labelSize" } } } },
+    vconcat: [
+        genes(gencode),
+        intervals({ ...ccres, layout: "pack", label: "encodeLabel" }),
+    ],
+});
+
+api.params.get("labelSize").setValue(16);
+```
+
+When the size changes, GenomeSpy measures the labels again and repacks the
+features. Packed lanes stay 18 px apart. The editor uses 9–16 px text to leave
+room between rows.
+
 ## Try the editor
 
 [Open the track editor](/docs/api/embed-examples/signalTracks/) to compare
-dense, pack and squish layouts for the ENCODE track. Add a second copy,
-reorder tracks and inspect the resulting specification.
+dense, pack and squish layouts for the ENCODE track. Choose **Pack** and drag
+**Label size** to resize labels on both annotation tracks. Add a second GENCODE
+track to see it inherit the current size and colors. **Save stack** and
+**Restore stack** keep these settings for the session. **Generated JSON**
+includes the current values so you can reuse the view in Playground.
 
 The package is private to the repository while its API evolves. To experiment
 locally, run the following from the GenomeSpy checkout with dependencies installed.

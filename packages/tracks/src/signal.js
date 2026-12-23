@@ -5,7 +5,7 @@
  * @property {string} url BigWig file for the host assembly.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
  * @property {number | ExprRef} [height=76] Plot height in pixels (default 76).
- * @property {string | ExprRef} [color="#287da1"] Bar color (default `#287da1`).
+ * @property {string | ExprRef} [color] Bar color. Defaults to the theme unless `negativeColor` is set, in which case the positive color defaults to `#287da1`.
  * @property {string | ExprRef} [negativeColor] Color for scores below zero. Defaults to the bar color.
  * @property {[number, number]} [domain] Fixed score limits including zero.
  * Omit to fit the visible intervals as the user navigates.
@@ -22,7 +22,7 @@ export function signal({
     url,
     title,
     height = 76,
-    color = "#287da1",
+    color,
     negativeColor,
     domain,
 }) {
@@ -42,13 +42,14 @@ export function signal({
         );
     }
 
-    return {
+    /** @type {import("@genome-spy/core/spec/view.js").UnitSpec} */
+    const view = {
         description:
             "Bars extend from zero to the BigWig score. At broad zoom levels the score can be a mean over bases with data.",
         ...(title && { title: { text: title, style: "track-title" } }),
         height,
         data: { lazy: { type: "bigwig", url } },
-        mark: { type: "rect", clip: true },
+        mark: { type: "rect", style: "track-signal", clip: true },
         encoding: {
             // Use both ends of each interval. Adjacent records need not touch.
             x: {
@@ -71,20 +72,6 @@ export function signal({
             },
             y2: { datum: 0 },
 
-            // A threshold at zero separates the two signs without a transform.
-            color:
-                negativeColor === undefined
-                    ? { value: color }
-                    : {
-                          field: "score",
-                          type: "quantitative",
-                          scale: {
-                              type: "threshold",
-                              domain: [0],
-                              range: [negativeColor, color],
-                          },
-                          legend: null,
-                      },
             // Core supplies the genomic interval from x and x2.
             tooltip: {
                 field: "score",
@@ -94,4 +81,21 @@ export function signal({
             },
         },
     };
+
+    // Leave the color channel free for the theme unless the caller sets it.
+    if (negativeColor !== undefined) {
+        view.encoding.color = {
+            field: "score",
+            type: "quantitative",
+            scale: {
+                type: "threshold",
+                domain: [0],
+                range: [negativeColor, color ?? "#287da1"],
+            },
+            legend: null,
+        };
+    } else if (color !== undefined) {
+        view.encoding.color = { value: color };
+    }
+    return view;
 }

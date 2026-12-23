@@ -56,7 +56,6 @@ export function bigBedTrack(
                 mark: {
                     type: "text",
                     style: "zoom-hint",
-                    opacity: 0.7,
                     text: {
                         expr: `'Zoom in to ' + formatUnit(windowSize, 'bp') + (width < 240 ? ' or closer.' : ' or closer to see ${name}.')`,
                     },
@@ -77,7 +76,7 @@ export function bigBedTrack(
     };
 }
 
-const labelSize = 11;
+// Leave the same gap before and after each label when packing.
 const gap = 5;
 
 /**
@@ -176,7 +175,7 @@ function pileup(coordinates, label, tieBreaker) {
         transforms.push({
             type: "measureText",
             field: label,
-            fontSize: labelSize,
+            style: "track-label",
             as: "_labelWidth",
         });
     }
@@ -214,7 +213,7 @@ function labels(label) {
         name: "labels",
         mark: {
             type: "text",
-            size: labelSize,
+            style: "track-label",
             align: "left",
             baseline: "middle",
             dx: gap,
