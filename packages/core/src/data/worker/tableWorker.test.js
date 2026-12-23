@@ -22,8 +22,9 @@ import { createTableProcessor } from "./tableRunner.js";
 /** Let eager views launch, then hold replies after the real computation.
  * Clone in both directions so the graph cannot rely on shared host references.
  * @param {import("../../spec/root.js").RootSpec} spec
+ * @param {import("../../types/viewContext.js").default["publicFieldPolicy"]} [publicFieldPolicy]
  */
-async function setup(spec) {
+async function setup(spec, publicFieldPolicy) {
     /** @type {import("./tableRunner.js").TableInput[]} */
     const sent = [];
     /** @type {number[]} */
@@ -66,6 +67,7 @@ async function setup(spec) {
         /** @type {Worker} */ (/** @type {unknown} */ (new TestWorker()));
     const report = vi.fn();
     const context = createHeadlessViewContext({
+        publicFieldPolicy,
         dataflowWorkerFactory: workerFactory,
         reportError: report,
     });
@@ -92,6 +94,115 @@ async function setup(spec) {
         binding: context.columnarBinding,
     };
 }
+
+test.each(/** @type {const} */ (["encoded", "named", undefined]))(
+    "only private terminal outputs request projection under %s",
+    async (policy) => {
+        const { sent } = await setup(
+            {
+                execution: "worker",
+                data: {
+                    values: [{ _clippedSequence: "ACTG", _clippedBase: "T" }],
+                },
+                transform: [
+                    { type: "formula", expr: "datum._clippedBase", as: "base" },
+                    { type: "publish", dataset: "clips" },
+                ],
+                layer: [
+                    {
+                        mark: "point",
+                        encoding: { tooltip: { field: "_clippedBase" } },
+                    },
+                    {
+                        mark: "point",
+                        encoding: {
+                            retain: { field: "_clippedSequence" },
+                            tooltip: { field: "_clippedBase" },
+                        },
+                    },
+                    { mark: "point", encoding: { retain: "*" } },
+                    // A direct reader cannot narrow a published dataset.
+                    {
+                        data: { name: "clips" },
+                        mark: { type: "point", tooltip: null },
+                        encoding: { retain: { field: "base" } },
+                    },
+                ],
+            },
+            policy
+        );
+        const projected = sent[0].recipe.requests
+            .map((request) => request.projection)
+            .filter(Boolean);
+        const fields = ["__uniqueId", "_clippedBase"];
+        const named = policy === "named";
+        expect(projected).toEqual(
+            policy
+                ? [
+                      { named, fields: new Set(fields) },
+                      {
+                          named,
+                          fields: new Set([...fields, "_clippedSequence"]),
+                      },
+                  ]
+                : []
+        );
+    }
+);
+
+test("a container stays wide even when its only bound reader is a terminal unit", async () => {
+    const { sent, view } = await setup(
+        {
+            execution: "worker",
+            data: { values: [{ x: 1, _late: 7 }] },
+            transform: [{ type: "formula", expr: "datum.x", as: "y" }],
+            layer: [
+                {
+                    mark: { type: "point", tooltip: null },
+                    encoding: { retain: { field: "x" } },
+                },
+                {
+                    name: "later",
+                    visible: false,
+                    execution: "main",
+                    mark: "point",
+                    encoding: { retain: { field: "_late" } },
+                },
+            ],
+        },
+        "encoded"
+    );
+    expect(sent[0].recipe.requests[0].projection).toBeUndefined();
+    const later = createViewMutationApi({ viewRoot: view }).get({
+        scope: [],
+        view: "later",
+    });
+    await later.visibility.setOverride(true);
+    expect(later.data.read({ scope: "all", limit: 1 }).rows).toEqual([
+        { _late: 7 },
+    ]);
+});
+
+test("an authored unit can narrow a table but a lone filter sends only indices", async () => {
+    for (const filter of [false, true]) {
+        const { sent, tableCounts } = await setup(
+            {
+                execution: "worker",
+                data: { values: [{ x: 1, _other: 7 }] },
+                transform: filter
+                    ? [{ type: "filter", expr: "datum.x > 0" }]
+                    : [{ type: "formula", expr: "datum.x", as: "y" }],
+                mark: { type: "point", tooltip: null },
+                encoding: { retain: { field: "x" } },
+            },
+            "encoded"
+        );
+        expect(tableCounts).toEqual([filter ? 0 : 1]);
+        expect(sent[0].recipe.requests[0].projection?.fields).toEqual(
+            filter ? undefined : new Set(["x"])
+        );
+    }
+});
 
 test("shared scales request each distinct field once per changed output", async () => {
     // The test worker runs in this realm. Its scans and any repeated host

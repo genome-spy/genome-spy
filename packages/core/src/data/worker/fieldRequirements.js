@@ -12,7 +12,7 @@ import { getTooltipAccessor } from "../../tooltip/configuredTooltipRows.js";
  *
  * @param {import("../../view/unitView.js").default} unit
  * @param {import("./region.js").OutputRequest} request
- * @returns {"*" | {named: boolean, fields: Set<string>}}
+ * @returns {"*" | import("./region.js").Projection}
  */
 export function unitFieldRequirements(unit, request) {
     const policy = getPublicFields(unit);

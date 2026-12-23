@@ -2,9 +2,9 @@
 
 Proposed for [#815](https://github.com/genome-spy/genome-spy/issues/815).
 [Prototype findings and reproduction](prototype-findings.md) record the
-evidence. Milestones 1, 2 and the per-unit analysis in 3.1 are implemented.
-Narrower public records are opt-in for testing. Physical tables and worker
-exports remain full.
+evidence. Milestones 1 and 2 and steps 3.1–3.2 are implemented. The testing
+opt-in adds projection requests to eligible worker recipes. Physical tables and
+worker replies remain full until step 3.3.
 
 ## Goal and delivery order
 
@@ -294,22 +294,34 @@ precedents only.
       that all readers are covered for the lifetime of the selection. Keep the
       public mask unchanged.
 
-[The analysis](../../packages/core/src/data/worker/fieldRequirements.js) runs in
-tests only. A headless probe bound the ONT example’s soft-clip cell and letter
-layers to a synthetic row with distinct sequence and base fields. Under both
-narrower policies, both layers needed `_clippedBase`. Only the layer explicitly
-retaining `_clippedSequence` requested it. Shared output eligibility and the
-actual packed reply still need verification.
+A headless probe of the
+[field analysis](../../packages/core/src/data/worker/fieldRequirements.js) bound
+the ONT example’s soft-clip cell and letter layers to a synthetic row with
+distinct sequence and base fields. Under both narrower policies, both layers
+needed `_clippedBase`. Only the layer explicitly retaining `_clippedSequence`
+requested it.
 
 #### 3.2. Determine which worker outputs can be narrowed
 
-- [ ] Add the resulting request to
+- [x] Add the resulting request to
       [OutputRequest](../../packages/core/src/data/worker/region.js) via
       [placement](../../packages/core/src/data/worker/placement.js). Union
       **all** readers of a slot even after its first index request. Limit this
       milestone to proven terminal exports. Leave named, attachable, indirect
       and unaccounted outputs wide. A generated transform alone proves nothing
       about exclusivity. Keep the selection-only fast path intact.
+
+[Region planning](../../packages/core/src/data/columnar/deferredRegion.js)
+counts collectors only on leaves without publications or external transform
+readers. Placement excludes containers that can supply future children. A slot
+gets a projection only when every collector contributes a finite unit request.
+An absent projection means keep the full table. An empty field set in encoded
+mode still needs row count and order.
+
+Headless tests inspect the cloned recipe and reveal a hidden reader. A separate
+graph probe verified the union of two units with a preexisting index, then
+checked that a missing collector, an opaque reader or an external primary or
+side dependency prevents narrowing. Verify the packed reply in 3.3.
 
 #### 3.3. Prune and verify packed replies
 

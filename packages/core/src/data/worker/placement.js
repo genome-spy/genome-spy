@@ -5,6 +5,7 @@ import IntervalUrlSource from "../sources/lazy/intervalUrlSource.js";
 import { createRegion } from "../columnar/deferredRegion.js";
 import UrlSource from "../sources/urlSource.js";
 import { fieldDomain, findFieldDomain } from "../fieldDomain.js";
+import { unitFieldRequirements } from "./fieldRequirements.js";
 import { createTableClient } from "./tableClient.js";
 
 /** @typedef {import("../../view/view.js").default} View */
@@ -132,12 +133,13 @@ function collectRegions(graph, bound, origins) {
     for (const region of regions.values()) {
         const { members, generated, source, sourceHandle } = region;
         // A lone filter on a host table returns only selection indices.
-        if (
-            !source &&
-            members.size === 1 &&
-            origins.get(members.values().next().value).spec.type === "filter"
-        )
-            continue;
+        if (!source && members.size === 1) {
+            const handle = members.values().next().value;
+            if (origins.get(handle).spec.type === "filter") {
+                region.publications.add(handle);
+                continue;
+            }
+        }
 
         // A custom URL reader or a viewport assembled from tiles can supply
         // a host table. Keep the zero-step dispatch shortcut in that case.
@@ -208,6 +210,8 @@ export class WorkerBindings {
         const regions = collectRegions(graph, bound, origins);
         /** @type {Map<symbol, OutputRequest>} */
         const outputs = new Map();
+        /** @type {Map<OutputRequest, {remaining:number, projection?:import("./region.js").Projection}>} */
+        const terminal = new Map();
         for (const [owner, region] of regions) {
             try {
                 if (!workerFactory)
@@ -227,6 +231,9 @@ export class WorkerBindings {
                     /** @type {OutputRequest} */
                     const request = { domains: [] };
                     outputs.set(handle, request);
+                    const remaining = plan.terminal.get(handle);
+                    if (context.publicFieldPolicy && remaining)
+                        terminal.set(request, { remaining });
                     return request;
                 });
                 const dispatch = createTableClient(plan, origins, {
@@ -277,8 +284,12 @@ export class WorkerBindings {
         /** @type {WeakMap<import("../dataReadout.js").DataReadout, OutputRequest>} */
         const byReadout = new WeakMap();
         for (const { relation, readout } of bound) {
-            if (readout && outputs.has(relation))
-                byReadout.set(readout, outputs.get(relation));
+            const output = outputs.get(relation);
+            if (!output) continue;
+            if (readout) byReadout.set(readout, output);
+            // A container without a collector can still supply a later child.
+            // Facet collectors are counted but never claimed by a unit.
+            else terminal.delete(output);
         }
         /** @type {import("../../scales/domainInputs.js").RequestDomains} */
         const requestDomains = (readout, type, accessors) => {
@@ -292,15 +303,32 @@ export class WorkerBindings {
         };
 
         /** @param {import("../../view/unitView.js").default[]} units */
-        function requestIndexes(units) {
+        function requestUnitOutputs(units) {
             for (const unit of units) {
                 const output = byReadout.get(unit.getDataReadout());
-                if (!output || output.index) continue;
-                // One index per export. Other field pairs still build locally.
-                output.index = rangeIndexRequest(unit.mark);
+                if (!output) continue;
+                // One index per export, but every reader contributes fields.
+                output.index ??= rangeIndexRequest(unit.mark);
+
+                const readers = terminal.get(output);
+                if (!readers) continue;
+                const projection = unitFieldRequirements(unit, output);
+                if (projection === "*") {
+                    terminal.delete(output);
+                    continue;
+                }
+                if (readers.projection) {
+                    readers.projection.named ||= projection.named;
+                    for (const field of projection.fields)
+                        readers.projection.fields.add(field);
+                } else {
+                    readers.projection = projection;
+                }
+                if (--readers.remaining === 0)
+                    output.projection = readers.projection;
             }
         }
-        return { requestDomains, requestIndexes };
+        return { requestDomains, requestUnitOutputs };
     }
 
     /** @param {Iterable<symbol>} handles */

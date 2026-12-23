@@ -311,7 +311,7 @@ export default class ColumnarViewBinding {
         // intact until the transforms they reference will survive a retry.
         for (const rewrite of rewrites) rewrite();
         const units = initializeBoundViews(bound, requests?.requestDomains);
-        requests?.requestIndexes(units);
+        requests?.requestUnitOutputs(units);
         this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
         const attaching = !this.#initializing;
