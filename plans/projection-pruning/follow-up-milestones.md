@@ -14,7 +14,7 @@ directly to milestone 10 after milestone 4.
 
 ## 6. Widen an existing export without reloading or replaying the worker
 
-- [ ] Start with an already exportable relation, a full table in the worker and
+- **Discarded from PR #921.** Start with an already exportable relation, a full table in the worker and
       direct readers or local paths covered by milestone 4. Use the same binding
       path for first visibility and
       [insertion](../../packages/core/src/view/viewMutationApi.js). Union each
@@ -23,7 +23,7 @@ directly to milestone 10 after milestone 4.
       the generated local tail in this analysis. Track coordinate inputs, sort
       keys and preserved picking IDs before assuming a simple unit can consume a
       narrow export.
-- [ ] Make changes observable to
+- **Discarded from PR #921.** Make changes observable to
       [DeferredWork](../../packages/core/src/data/columnar/deferredWork.js),
       [tableClient](../../packages/core/src/data/worker/tableClient.js) and
       [tableRunner](../../packages/core/src/data/worker/tableRunner.js).
@@ -31,13 +31,13 @@ directly to milestone 10 after milestone 4.
       Capture the field set per job, including after recipe installation and
       while waiting for ID grants. Omit the accepted revision for a slot whose
       stored fields cannot satisfy the job. Reject stale or incomplete replies.
-- [ ] Check the **installed** snapshot before publishing provisional progress.
+- **Discarded from PR #921.** Check the **installed** snapshot before publishing provisional progress.
       An uncovered slot stays pending until the wider result arrives. Gate
       before local transforms,
       [readout notifications](../../packages/core/src/data/columnarReadout.js)
       and eager `subtreeDataReady`. Keep unrelated slots live. Use the existing
       lazy readiness rules. Avoid per-reader versions of the graph.
-- [ ] Protect existing readers from demand-only replay. The
+- **Discarded from PR #921.** Protect existing readers from demand-only replay. The
       [graph cache](../../packages/core/src/data/columnar/graph.js) compares
       input identities. Even a `project` dropping the new field may rerun a
       downstream `formula(random())`,
@@ -62,10 +62,10 @@ directly to milestone 10 after milestone 4.
 
 ## 7. Enable additional container insertion points where needed
 
-- [ ] Treat this as a separate extension of supported insertions. Existing
+- **Discarded from PR #921.** Treat this as a separate extension of supported insertions. Existing
       exports already support late readers. If adding more insertion points
       proves costly, retain today's clear error at unsupported boundaries.
-- [ ] In [worker placement](../../packages/core/src/data/worker/placement.js)
+- **Discarded from PR #921.** In [worker placement](../../packages/core/src/data/worker/placement.js)
       reserve one inactive slot per distinct relation exposed by a mutable layer
       or concat. Reuse
       [deferred region planning](../../packages/core/src/data/columnar/deferredRegion.js),
@@ -86,13 +86,13 @@ directly to milestone 10 after milestone 4.
 
 ## 8. Prove replay on one mutable CIGAR branch
 
-- [ ] Use the milestone 4 operators and a retained full input. Enable inferred
+- **Discarded from PR #921.** Use the milestone 4 operators and a retained full input. Enable inferred
       gathering on one mutable `flattenCigar` relation with a depth consumer. A
       newly visible child needing `name` should grow the copy list. A worker
       test can use a single pass-through `publish` to expose the relation
       without milestone 7. Include its input in the demand walk and keep the
       existing validation of unpartitioned tables.
-- [ ] Trace back to the nearest retained input covering the new request.
+- **Discarded from PR #921.** Trace back to the nearest retained input covering the new request.
       Invalidate affected cached results on demand growth even if source values
       did not change. Send revised copy requirements to the existing worker
       step. Keep operator identity, the fixed recipe and ordinary graph
@@ -109,13 +109,13 @@ directly to milestone 10 after milestone 4.
 
 ## 9. Extend inference to more operators and expansions
 
-- [ ] Add rules as needed for `formula`, authored linearization and identifiers,
+- **Discarded from PR #921.** Add rules as needed for `formula`, authored linearization and identifiers,
       `window`, `pileup`, `stack`, `lookup` and shared publications. Track
       primary and side requirements separately. Preserve self-lookup semantics,
       key and output collision checks, explicit projections, grouping,
       filtering, ordering, parameter values and facet bindings. Preserve a whole
       input when a rule is incomplete.
-- [ ] Apply inferred copy sets to
+- **Discarded from PR #921.** Apply inferred copy sets to
       [sequence expansion](../../packages/core/src/data/columnar/transforms/expandBlock.js)
       and
       [alignment mismatches](../../packages/core/src/data/columnar/transforms/alignmentMismatches.js).
@@ -136,7 +136,7 @@ directly to milestone 10 after milestone 4.
 
 ## 10. Skip unused values in `regexFold`
 
-- [ ] Start with closed consumers using milestone 4. At a mutable output keep
+- **Discarded from PR #921.** Start with closed consumers using milestone 4. At a mutable output keep
       full results until milestone 8 supports replay there. Keep the input
       intact through
       [layout discovery](../../packages/core/src/data/columnar/transforms/regexFold.js).
@@ -145,7 +145,7 @@ directly to milestone 10 after milestone 4.
       every pattern and current duplicate resolution. `skipRegex` affects
       passthrough fields. Use original pattern indices when binding the
       requested outputs.
-- [ ] Omit unneeded passthrough arrays and folded value readers after layout
+- **Discarded from PR #921.** Omit unneeded passthrough arrays and folded value readers after layout
       discovery. Preserve sample count and order even for key-only or count-only
       consumers. Keep keys when internally required. Fall back to the full
       operator on ambiguous output collisions. Keep the transform local and any
@@ -163,7 +163,7 @@ directly to milestone 10 after milestone 4.
 
 ## 11. Widen source requests on first use
 
-- [ ] Start with a single BAM window or site-only VCF load after milestones 5
+- **Discarded from PR #921.** Start with a single BAM window or site-only VCF load after milestones 5
       and 6. Require milestone 8 only where intermediate replay is needed.
       Extend the same demand growth to source connections. Reuse
       [visibility initialization](../../packages/core/src/genomeSpy/viewDataVisibility.js),
@@ -171,14 +171,14 @@ directly to milestone 10 after milestone 4.
       Count required producers, including hidden ones used by visible views,
       legends, named datasets and active side inputs. Defer a truly unused
       hidden subtree until its first activation. Treat insertion the same way.
-- [ ] When a request is already covered, attach without loading. Otherwise union
+- **Discarded from PR #921.** When a request is already covered, attach without loading. Otherwise union
       precisely with the accepted and pending requirements. If they cannot be
       determined, widen the affected input to all available fields. First try
       retained inputs. If insufficient, reload the current window or eager input
       with the larger request even if spatial coverage already matches. Union
       inferred needs within the immutable connection from milestone 5. Never
       rekey an inferred request into an existing authored projection.
-- [ ] Accept only results covering the current descriptor, window and demand.
+- **Discarded from PR #921.** Accept only results covering the current descriptor, window and demand.
       Preserve existing readers on an accepted snapshot when existing mechanisms
       allow it. New readers wait. If independent readiness would require
       parallel graphs or elaborate rollback, use the standard pending state for

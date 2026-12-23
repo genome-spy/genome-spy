@@ -6,6 +6,31 @@ evidence. Milestones 1–3 are implemented. The testing opt-in narrows eligible
 worker replies. The default still sends full tables, and worker computations
 retain the original columns under every policy.
 
+## Delivery decision for PR #921
+
+- [x] Deliver milestones 1–3. Existing embeds keep full records. Only test
+  hosts opt into encoded records and terminal worker projection.
+- [x] Address both reviews. Failed retention checks prevent publication,
+  diagnostics preserve field names, and a valid replacement recovers. Cover
+  empty paths, generic selection reads and cell versus tile field paths.
+- [x] Compare the ONT example across Canvas, WebGL and WebGPU in Chromium.
+  Main and worker runs kept 60,443 backbone rows. Coarse and detail zooms
+  toggled mismatch visibility. The detail probes found 108,226 mismatch rows,
+  resolved a base by picking ID and read the insertion sequence. Canvas SVG
+  export produced a nonempty blob. These are behavioral checks, not pixel diffs.
+- [x] Verify zoom and search on ClinVar and the Parquet matrix, adding search
+  channels in the test host. The App expression example folded five samples
+  into 30 rows, produced six means and restored the selected S1/TP53 record
+  from a bookmark after undo. The test host supplied the key and selection.
+- [x] Retain the bounded benchmark results in branch history. Measurements
+  predate the final diagnostic metadata change. Discard exhaustive renderer
+  comparisons, decoder counters and first-show timing from this delivery.
+  The public default, graph execution and decoder requests remain unchanged.
+- Discard milestones 4–11 from this PR. Each discarded item below remains a
+  possible follow-up in #815. Reassess the cost of inference, widening and
+  replay at each step. The v2 default and wildcard tooltips are separate
+  release decisions.
+
 ## Goal and delivery order
 
 Reduce worker reply size while preserving records, interactions and diagnostics
@@ -361,20 +386,20 @@ decoding costs.
 
 ### 4. Infer the first safe expansion copy list
 
-- [ ] Start with a depth pipeline where the expansion, filter, sort and coverage
+- **Discarded from PR #921.** Start with a depth pipeline where the expansion, filter, sort and coverage
       run inside one view. Children can observe the coverage output only. In the
       [BAM example](../../examples/docs/examples/genomic-data/bam-read-alignments.json)
       the expansion sits on the mutable `cigar-summary` parent. Keep its
       explicit list or the full result until
       [milestone 8](follow-up-milestones.md#8-prove-replay-on-one-mutable-cigar-branch).
       Test both shapes.
-- [ ] Implement the reverse pass in the columnar engine, seeded by the binding.
+- **Discarded from PR #921.** Implement the reverse pass in the columnar engine, seeded by the binding.
       Put rules for `filter`, `collect`, `project`, `coverage`, `aggregate` and
       `flattenCigar` beside their operators. Use parsed paths. Require all
       fields at open attachment points, unmodeled steps and unsupported side
       inputs. Run the pass before worker placement hides the internal steps.
       Send inferred copy lists with the fixed recipe.
-- [ ] Use the pass to limit
+- **Discarded from PR #921.** Use the pass to limit
       [CIGAR gathering](../../packages/core/src/data/columnar/transforms/flattenCigar.js).
       Read `start` and `cigar` to generate operations. Copy only `chrom` for
       depth when the filter, sort and coverage consume generated coordinates.
@@ -394,14 +419,14 @@ decoding costs.
 
 ### 5. Push static requirements into existing readers
 
-- [ ] Feed inferred paths into the same capabilities as
+- **Discarded from PR #921.** Feed inferred paths into the same capabilities as
       [leading project](../../docs/grammar/transform/project.md#source-pruning).
       Start with an unshared input followed by a `filter` and a field-list
       `project` before the first attachment point. The projection fixes what
       later children can read. Include the filter's reads as well as the
       projected fields. Preserve the full logical declaration for diagnostics
       and empty results. Record the request in the dataflow debug snapshot.
-- [ ] [Binding](../../packages/core/src/data/columnarViewBinding.js) selects
+- **Discarded from PR #921.** [Binding](../../packages/core/src/data/columnarViewBinding.js) selects
       connections before all consumers are known. Leave the existing
       [URL identity](../../packages/core/src/data/sources/urlSource.js) based on
       authored projections and scope. Finalize inferred physical demand after
@@ -409,7 +434,7 @@ decoding costs.
       connection. Skip inference if loading already began, the connection can
       acquire unknown readers, or the identity cannot remain stable. Explicit
       leading projections continue to work independently.
-- [ ] Let each loader choose its supported granularity.
+- **Discarded from PR #921.** Let each loader choose its supported granularity.
       [BAM](../../packages/core/src/data/sources/lazy/bamWindow.js) can skip
       name, CIGAR, sequence, qualities, MD and configured tags.
       [Indexed VCF](../../packages/core/src/data/sources/lazy/tabixWindow.js)
