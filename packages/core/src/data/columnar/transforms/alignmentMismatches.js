@@ -4,7 +4,7 @@ import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
 import { createCigarWalker, fitsUint32Span } from "../kernels/cigarUtils.js";
 import { parseMdTag } from "../kernels/mdUtils.js";
 import { hasCell, readCell, readListElement } from "../nestedColumns.js";
-import { createFieldGatherer } from "./expandBlock.js";
+import { createFieldGatherer, expansionFields } from "./expandBlock.js";
 
 // MD reference letters are uppercase. Sequence fields may also contain
 // other characters, in which case we keep the observed bases as strings.
@@ -26,7 +26,7 @@ function grow(column) {
 const singleMOperation = /^[1-9][0-9]*M$/;
 const matchOnlyMd = /^[0-9]+$/;
 // baseQuality can inherit a score when the read lacks one.
-const generatedFields = new Set([
+const generated = new Set([
     "mismatchStart",
     "mismatchEnd",
     "readOffset",
@@ -178,7 +178,7 @@ export function createAlignmentMismatches(
 
     return {
         name: "alignmentMismatches",
-        generatedFields: copyFields === undefined ? generatedFields : undefined,
+        ...expansionFields(generated, [...paths, qualityPath], copyFields),
         run(table, _values, _sides, projection) {
             const gather = createFieldGatherer(
                 copyFields,

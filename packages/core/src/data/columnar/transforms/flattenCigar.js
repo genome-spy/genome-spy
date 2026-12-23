@@ -8,9 +8,9 @@ import {
     fitsUint32Span,
     measureCigar,
 } from "../kernels/cigarUtils.js";
-import { createFieldGatherer } from "./expandBlock.js";
+import { createFieldGatherer, expansionFields } from "./expandBlock.js";
 
-const generatedFields = new Set([
+const generated = new Set([
     "cigarOp",
     "cigarStart",
     "cigarEnd",
@@ -29,7 +29,7 @@ export function createFlattenCigar(
     const cigarPath = locate(cigar, "cigar");
     return {
         name: "flattenCigar",
-        generatedFields: copyFields === undefined ? generatedFields : undefined,
+        ...expansionFields(generated, [startPath, cigarPath], copyFields),
         run(table, _values, _sides, projection) {
             const gather = createFieldGatherer(copyFields, projection);
             return mapBlocks(table, (block, facet) => {

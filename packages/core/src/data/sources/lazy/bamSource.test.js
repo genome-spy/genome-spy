@@ -746,8 +746,17 @@ describe("BamSource", () => {
         ).rejects.toThrow(/metadataParam/);
     });
 
+    const allFields = [
+        "name",
+        "cigar",
+        "seq",
+        "qual",
+        "md",
+        "tag_HP",
+        "tag_XX",
+    ];
     test.each(
-        /** @type {{name: string, transform: import("../../../spec/transform.js").TransformParams[], decoded: string[], output?: object}[]} */ ([
+        /** @type {{name: string, transform: import("../../../spec/transform.js").TransformParams[], decoded: string[], output?: object, error?: RegExp}[]} */ ([
             {
                 name: "coordinate projection",
                 transform: [{ type: "project", fields: ["chrom", "start"] }],
@@ -798,20 +807,52 @@ describe("BamSource", () => {
                     { type: "filter", expr: "datum.qual[0] === 30" },
                     { type: "project", fields: ["chrom", "start"] },
                 ],
-                decoded: [
-                    "name",
-                    "cigar",
-                    "seq",
-                    "qual",
-                    "md",
-                    "tag_HP",
-                    "tag_XX",
+                decoded: allFields,
+            },
+            {
+                name: "filter with an unknown field",
+                transform: [
+                    { type: "filter", expr: "datum.mapqq > 0" },
+                    { type: "aggregate", groupby: ["chrom", "start"] },
                 ],
+                decoded: allFields,
+                error: /Invalid field "mapqq".*cigar.*tag_HP/,
+            },
+            {
+                name: "publication before a summary",
+                transform: [
+                    { type: "publish", dataset: "raw" },
+                    { type: "aggregate", groupby: ["chrom", "start"] },
+                ],
+                decoded: allFields,
+                output: { count: 1 },
+            },
+            {
+                name: "CIGAR summary filtered by a tag",
+                transform: [
+                    { type: "filter", expr: "datum.tag_HP === 1" },
+                    { type: "flattenCigar" },
+                    { type: "aggregate", groupby: ["chrom", "start"] },
+                ],
+                decoded: ["cigar", "tag_HP"],
+                output: { count: 3 },
+            },
+            {
+                name: "mismatch summary",
+                transform: [
+                    { type: "alignmentMismatches" },
+                    {
+                        type: "aggregate",
+                        groupby: ["chrom", "start", "base", "refBase"],
+                    },
+                ],
+                decoded: ["cigar", "seq", "md", "qual"],
+                output: { base: "T", refBase: "A", count: 1 },
             },
         ])
     )(
         "honors field requirements for a $name",
-        async ({ transform, decoded, output }) => {
+        async ({ transform, decoded, output, error }) => {
             const reads = useBamRecord();
             const { view } = await createHeadlessEngine({
                 assembly: "hg38",
@@ -831,10 +872,19 @@ describe("BamSource", () => {
             });
             onTestFinished(() => view.disposeSubtree());
             const source = /** @type {BamSource} */ (view.getDataSource());
+            if (error) vi.spyOn(console, "error").mockImplementation(() => {});
             await source.requestWindow([90, 150]);
+            expect(reads.toSorted()).toEqual(decoded.toSorted());
+            if (error) {
+                expect(console.error).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        message: expect.stringMatching(error),
+                    })
+                );
+                return;
+            }
             const [row] = view.getDataReadout().getData();
             expect(row).toMatchObject({ chrom: "chr1", start: 100, ...output });
-            expect(reads.toSorted()).toEqual(decoded.toSorted());
         }
     );
 
@@ -930,6 +980,7 @@ describe("BamSource", () => {
         const { view } = await createHeadlessEngine({
             assembly: "hg38",
             data: { lazy: { type: "bam", url: "reads.bam", debounce: 0 } },
+            transform: [{ type: "filter", expr: "datum.start > 0" }],
             encoding: {
                 x: {
                     chrom: "chrom",
