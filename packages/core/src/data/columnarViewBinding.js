@@ -527,13 +527,35 @@ export default class ColumnarViewBinding {
         else if (execution !== "main")
             throw new Error("Invalid execution on " + view.getPathString());
 
-        if (transform)
+        if (transform) {
             relation = this.#bindTransforms(
                 relation,
                 transform,
                 owner,
                 inheritsFacetData(view)
             );
+
+            const source = owner.dataSource;
+            if (
+                source instanceof IntervalUrlSource &&
+                source.shareKey == null &&
+                !source.requestedFields &&
+                !transform.some(
+                    (s) => s.type === "branch" || s.type === "publish"
+                )
+            ) {
+                // Future children can read the entire output of this view.
+                // Only its own transforms can bound a fixed source request.
+                /** @type {import("./columnar/graph.js").FieldDemand} */
+                let fields = "*";
+                for (const handle of this.#graph.primaryPath(relation)) {
+                    const operator = this.#graph.getOperator(handle);
+                    if (!operator) break;
+                    fields = operator.inputFields?.(fields) ?? "*";
+                }
+                if (fields !== "*") source.requestKnownFields(fields);
+            }
+        }
 
         /**
          * Keep local operators until placement. Locus specs also describe

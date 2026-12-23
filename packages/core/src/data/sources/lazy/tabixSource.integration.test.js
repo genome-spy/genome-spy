@@ -316,16 +316,20 @@ it("preserves VCF overlap and half-open query boundaries", async () => {
     expect(statuses.at(-1).status).toBe("complete");
 });
 
-it.each([false, true])(
-    "materializes VCF samples only when a Project requires them (%s)",
-    async (withSamples) => {
-        const { Variant } = await import("@gmod/vcf");
-        const parseSamples = vi.spyOn(Variant.prototype, "SAMPLES");
-        onTestFinished(() => parseSamples.mockRestore());
-        const fields = ["CHROM", "POS", "ID"];
-        if (withSamples) fields.push("SAMPLES.TUMOR.GT");
-        const { view, context } = await createHeadlessEngine({
-            name: "variants",
+/**
+ * @param {import("../../../spec/transform.js").TransformParams[]} transform
+ * @param {"main" | "worker"} execution
+ */
+async function loadVcfWindow(transform, execution) {
+    const { Variant } = await import("@gmod/vcf");
+    const parseSamples = vi.spyOn(Variant.prototype, "SAMPLES");
+    onTestFinished(() => parseSamples.mockRestore());
+    const factory =
+        execution === "worker" ? workerFixture().factory : undefined;
+    const { view, context } = await createHeadlessEngine(
+        {
+            execution,
+            params: [{ name: "column", value: "POS" }],
             assembly: "hg38",
             baseUrl: "https://tabix.test/",
             data: {
@@ -336,13 +340,7 @@ it.each([false, true])(
                     addChrPrefix: true,
                 },
             },
-            transform: [
-                {
-                    type: "project",
-                    fields,
-                    ...(withSamples && { as: ["CHROM", "POS", "ID", "gt"] }),
-                },
-            ],
+            transform,
             mark: "point",
             encoding: {
                 x: {
@@ -351,11 +349,37 @@ it.each([false, true])(
                     scale: { domain: [100, 101] },
                 },
             },
-        });
-        onTestFinished(() => view.disposeSubtree());
+        },
+        { contextOptions: { dataflowWorkerFactory: factory } }
+    );
+    onTestFinished(() => view.disposeSubtree());
 
-        const source = /** @type {VcfSource} */ (view.getDataSource());
-        await source.requestWindow([100, 101]);
+    const source = /** @type {VcfSource} */ (view.getDataSource());
+    await source.requestWindow([100, 101]);
+    const readout = view.getDataReadout();
+    await vi.waitFor(() => expect(readout.isPublicationReady()).toBe(true));
+    const rows = Array.from(readout.getData());
+    return { view, context, source, parseSamples, rows };
+}
+
+it.each([false, true])(
+    "materializes VCF samples only when a Project requires them (%s)",
+    async (withSamples) => {
+        const fields = ["CHROM", "POS", "ID"];
+        if (withSamples) fields.push("SAMPLES.TUMOR.GT");
+        const { view, context, source, parseSamples, rows } =
+            await loadVcfWindow(
+                [
+                    {
+                        type: "project",
+                        fields,
+                        ...(withSamples && {
+                            as: ["CHROM", "POS", "ID", "gt"],
+                        }),
+                    },
+                ],
+                "main"
+            );
         let id = 0;
         const snapshot = createDataflowDebugSnapshot(context.dataFlow, {
             rootView: view,
@@ -378,11 +402,29 @@ it.each([false, true])(
             sampleCounts: [1],
         });
         expect(Object.isFrozen(stats.sampleCounts)).toBe(true);
-        const [row] = view.getDataReadout().getData();
-        expect(row).toMatchObject({
+        expect(rows[0]).toMatchObject({
             POS: 101,
             ...(withSamples && { gt: ["0/1"] }),
         });
+    }
+);
+
+it.each([
+    ["datum.POS > 0", 0],
+    ['datum.SAMPLES.TUMOR.GT[0] === "0/1"', 1],
+    ["datum[column] != null", 1],
+])(
+    "decodes VCF samples as needed for a worker filter on %s",
+    async (expr, calls) => {
+        const { parseSamples, rows } = await loadVcfWindow(
+            [
+                { type: "filter", expr },
+                { type: "aggregate", groupby: ["POS"] },
+            ],
+            "worker"
+        );
+        expect(rows).toMatchObject([{ POS: 101, count: 1 }]);
+        expect(parseSamples).toHaveBeenCalledTimes(calls);
     }
 );
 

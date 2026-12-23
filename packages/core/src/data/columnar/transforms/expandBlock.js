@@ -59,6 +59,27 @@ export function expandBlock(name, names, bind) {
 }
 
 /**
+ * Explicit copy lists define their own shape. Otherwise, every input path
+ * is read, including lists replaced under the same name.
+ * @param {ReadonlySet<string>} generatedFields
+ * @param {import("../fields.js").FieldPath[]} paths
+ * @param {string[]} [copyFields]
+ * @returns {Pick<import("../graph.js").Operator, "generatedFields" | "inputFields">}
+ */
+export function expansionFields(generatedFields, paths, copyFields) {
+    if (copyFields) return {};
+    return {
+        generatedFields,
+        inputFields(demand) {
+            if (demand === "*") return "*";
+            const fields = demand.difference(generatedFields);
+            for (const path of paths) fields.add(path[0]);
+            return fields;
+        },
+    };
+}
+
+/**
  * The first emitted parent determines the inherited fields for a fixed-shape
  * file. Reuse that choice across blocks within the same facet and run.
  * @param {readonly string[]} [copyFields]

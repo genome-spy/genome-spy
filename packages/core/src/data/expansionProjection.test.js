@@ -183,7 +183,7 @@ test("nested flatten keeps list roots and widens both expansions for a new reade
 test.each([true, false])(
     "mismatch scores preserve optional inherited quality (present: %s)",
     async (inherit) => {
-        const input = { start: 1, cigar: "1M", seq: "T", md: "0A0" };
+        const input = { start: 1, cigar: "1M", seq: ["T"], md: "0A0" };
         const { context, views } = await createTestEmbed({
             data: {
                 values: [
@@ -195,6 +195,7 @@ test.each([true, false])(
                 ],
             },
             transform: [
+                { type: "flatten", fields: ["seq"] },
                 { type: "alignmentMismatches" },
                 { type: "project", fields: ["base", "baseQuality"] },
             ],

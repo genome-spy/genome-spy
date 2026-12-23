@@ -18,6 +18,7 @@ import {
     structColumn,
 } from "../nestedColumns.js";
 import { packRows } from "../fromRows.js";
+import { expansionFields } from "./expandBlock.js";
 
 /** @typedef {import("../block.js").Block} Block */
 
@@ -141,14 +142,7 @@ export function createFlatten(
     if (index) generatedFields.add(index);
     return {
         name: "flatten",
-        generatedFields,
-        inputFields(demand) {
-            if (demand === "*") return "*";
-            const fields = demand.difference(generatedFields);
-            // All paths are read, including lists replaced under the same name.
-            for (const path of paths) fields.add(path[0]);
-            return fields;
-        },
+        ...expansionFields(generatedFields, paths),
         run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
                 const inputs = paths.map((path) => expansion(block, path));
