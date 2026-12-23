@@ -24,8 +24,9 @@ rows, so the two tracks remain aligned while panning.
 
 The translation view uppercases bases, looks up nucleotide complements, and
 uses four `window` `lead` operations to gather the following two bases and
-complements. Rows without two following bases are removed before translation,
-so a chunk's final two bases never form partial codons.
+complements. Grouping by chromosome keeps each codon on one chromosome even
+when a loaded window crosses a boundary. Rows without two following bases on
+that chromosome are removed before translation.
 
 The forward and reverse views each assemble a codon and look up its amino acid
 in the standard genetic code. Reverse codons concatenate the three complements

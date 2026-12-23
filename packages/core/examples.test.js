@@ -37,6 +37,29 @@ describe("shared examples", () => {
         ).toBe(true);
     });
 
+    test("six-frame translation keeps codons within one chromosome", async () => {
+        const spec = loadSharedExampleSpec(
+            "examples/docs/examples/genomic-data/indexed-fasta-six-frame-translation.json"
+        );
+        // A lazy window straddles the boundary between two chromosomes.
+        spec.data = {
+            values: [
+                { chrom: "chr1", start: 248956419, sequence: "AAA" },
+                { chrom: "chr2", start: 0, sequence: "CCC" },
+            ],
+        };
+        const { view } = await createHeadlessEngine(spec);
+        views.push(view);
+
+        const codons = view
+            .getDescendants()
+            .filter((child) => child.name === "amino-acids")
+            .flatMap((child) =>
+                Array.from(child.getDataReadout().getData(), (row) => row.codon)
+            );
+        expect(codons.sort()).toEqual(["AAA", "CCC", "GGG", "TTT"]);
+    });
+
     test("expands repeated templates into named tracks", async () => {
         const { view } = await initializeExample(
             "examples/core/config/config-imported-track.json"

@@ -212,6 +212,7 @@
         },
         {
           "type": "window",
+          "groupby": ["chrom"],
           "sort": { "field": "pos" },
           "ops": ["lead", "lead", "lead", "lead"],
           "fields": ["base", "base", "complement", "complement"],
