@@ -6,6 +6,7 @@
  */
 
 import { copyDatum, getPublicFields } from "../data/copyDatum.js";
+import { isColorChannel } from "../encoder/channels.js";
 import { asArray } from "../utils/arrayUtils.js";
 import { getEncoderDataAccessor } from "../encoder/encoder.js";
 import { getConfiguredTooltipRows } from "./configuredTooltipRows.js";
@@ -111,11 +112,6 @@ export default function createTooltipContext(
     };
 }
 
-// A conditional color can depend on private selection identity. Keep only the
-// resolved colors for the renderer, never an internal datum in the context.
-/** @type {WeakMap<TooltipContext, Map<string, unknown>>} */
-export const tooltipColors = new WeakMap();
-
 /**
  * @param {import("../types/viewContext.js").Hover} hover
  * @param {TooltipHandlerParams} [params]
@@ -136,17 +132,18 @@ export function createPickedTooltip(
         : createTooltipContext(internal, mark, params, facetId, visible);
 
     if (policy) {
+        // A selection predicate may need the private picking ID. Keep the
+        // colors with the context so custom handlers can copy it safely.
         const colors = new Map();
-        for (const channel of /** @type {const} */ ([
-            "color",
-            "fill",
-            "stroke",
-        ])) {
-            const encoder = mark.encoders[channel];
-            if (encoder && getEncoderDataAccessor(encoder)?.fields.length)
+        for (const [channel, encoder] of Object.entries(mark.encoders)) {
+            if (
+                isColorChannel(channel) &&
+                encoder &&
+                getEncoderDataAccessor(encoder)?.fields.length
+            )
                 colors.set(channel, encoder(internal));
         }
-        tooltipColors.set(context, colors);
+        context.swatches = colors;
     }
     return { datum: visible, context };
 }

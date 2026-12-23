@@ -10,9 +10,7 @@ import {
     createSinglePointSelection,
     isIntervalSelection,
     isIntervalSelectionConfig,
-    isMultiPointSelection,
     isPointSelectionConfig,
-    isSinglePointSelection,
     resolvePointSelectionFromKeyTuples,
     clearPointSelection,
     isCategorySelection,
@@ -303,9 +301,6 @@ function copySelection(selection, runtime, name) {
             ),
         };
     }
-
-    if (!isSinglePointSelection(selection) && !isMultiPointSelection(selection))
-        throw new Error("Unsupported selection snapshot value.");
 
     const data = copySelectionRecords(selection);
     return {

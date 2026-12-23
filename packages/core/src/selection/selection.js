@@ -10,6 +10,7 @@ import { field } from "../utils/field.js";
 import { asEventConfig } from "../utils/asEventConfig.js";
 import {
     isIntervalSelection,
+    pointSelectionRecords,
     isSinglePointSelection,
     isMultiPointSelection,
     isCategorySelection,
@@ -58,24 +59,8 @@ export function getPointSelectionKeyTuples(selection, keyFields) {
     }
 
     const accessors = keyFields.map((fieldName) => field(fieldName));
-    const toTuple = (
-        /** @type {import("../data/dataReadout.js").Datum} */ datum
-    ) => accessors.map((accessor) => accessor(datum));
-
-    if (isSinglePointSelection(selection)) {
-        if (!selection.datum) {
-            return [];
-        }
-
-        return [toTuple(selection.datum)];
-    }
-
-    if (isMultiPointSelection(selection)) {
-        return [...selection.data.values()].map(toTuple);
-    }
-
-    throw new Error(
-        `Expected a point selection, got: ${JSON.stringify(selection)}`
+    return Array.from(pointSelectionRecords(selection), (datum) =>
+        accessors.map((accessor) => accessor(datum))
     );
 }
 

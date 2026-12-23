@@ -31,6 +31,17 @@ export function isCategorySelection(selection) {
 }
 
 /**
+ * Internal records in membership order for snapshots and key serialization.
+ * @param {import("../types/selectionTypes.js").SinglePointSelection | import("../types/selectionTypes.js").MultiPointSelection} selection
+ */
+export function pointSelectionRecords(selection) {
+    if (isMultiPointSelection(selection)) return selection.data.values();
+    if (isSinglePointSelection(selection))
+        return selection.datum ? [selection.datum] : [];
+    throw new Error("Expected a record point selection.");
+}
+
+/**
  * Returns whether a selection contributes membership to a union. This is
  * deliberately based on selection state, avoiding a row scan when all members
  * are empty.

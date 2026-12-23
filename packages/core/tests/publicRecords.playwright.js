@@ -82,7 +82,10 @@ test("picked records and shared selections keep the originating layer's fields",
                         state.keys = context
                             .flattenDatumRows()
                             .map((row) => row.key);
-                        return renderTooltip(datum, mark, params, context);
+                        // The App also copies the context when formatting sample labels.
+                        return renderTooltip(datum, mark, params, {
+                            ...context,
+                        });
                     },
                 },
             }

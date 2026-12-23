@@ -1,3 +1,4 @@
+import { pointSelectionRecords } from "./selectionState.js";
 import { copyInteractionDatum, getPublicFields } from "../data/copyDatum.js";
 
 /** @typedef {import("../types/selectionTypes.js").SinglePointSelection | import("../types/selectionTypes.js").MultiPointSelection} RecordSelection */
@@ -14,15 +15,6 @@ function membership(selection) {
     return selection.type === "multi" ? selection.data : selection;
 }
 
-/** @param {RecordSelection} selection */
-function records(selection) {
-    return selection.type === "multi"
-        ? selection.data.values()
-        : selection.datum
-          ? [selection.datum]
-          : [];
-}
-
 /**
  * Use the resolving unit for a replacement and only the hit row for a toggle.
  * @template {RecordSelection} T
@@ -37,7 +29,7 @@ export function withSelectionSource(selection, view, hit) {
         const owner = membership(selection);
         let fields = origins.get(owner);
         if (!fields) origins.set(owner, (fields = new WeakMap()));
-        for (const datum of hit ? [hit] : records(selection))
+        for (const datum of hit ? [hit] : pointSelectionRecords(selection))
             fields.set(datum, policy);
     }
     return selection;
@@ -46,7 +38,7 @@ export function withSelectionSource(selection, view, hit) {
 /** @param {RecordSelection} selection */
 export function copySelectionRecords(selection) {
     const fields = origins.get(membership(selection));
-    return Array.from(records(selection), (datum) =>
+    return Array.from(pointSelectionRecords(selection), (datum) =>
         copyInteractionDatum(datum, fields?.get(datum))
     );
 }
