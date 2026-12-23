@@ -11,6 +11,9 @@ import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.j
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { workerFixture } from "../columnar/tests/sourceFixtures.js";
 import { parquetFixture } from "../formats/parquet.test.fixture.js";
+import { createTestEmbed } from "../../view/embedTestUtils.js";
+import { createPickedTooltip } from "../../tooltip/tooltipContext.js";
+import UnitView from "../../view/unitView.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -79,6 +82,147 @@ test("retain rejects a field excluded by a worker even on an empty input", async
             ),
         })
     );
+});
+
+/**
+ * Compare identical terminal views without sharing their scales or worker output.
+ * @param {import("../../spec/view.js").ViewSpecBase} parent
+ * @param {import("../../spec/view.js").UnitSpec} child
+ */
+async function pairedViews(parent, child) {
+    const { factory, replies } = workerFixture();
+    const { root, views } = await createTestEmbed(
+        {
+            ...parent,
+            resolve: { scale: { x: "independent" } },
+            vconcat: [
+                { ...child, name: "local", execution: "main" },
+                { ...child, name: "worker", execution: "worker" },
+            ],
+        },
+        {
+            contextOptions: {
+                dataflowWorkerFactory: factory,
+                publicFieldPolicy: "encoded",
+            },
+        }
+    );
+    const units = root.getDescendants().filter((v) => v instanceof UnitView);
+    expect(units).toHaveLength(2);
+    return { root, views, units, replies };
+}
+
+test.each([
+    { expr: "datum.record[key]", low: 2, high: 5, full: false },
+    { expr: "datum[key]", low: 3, high: 7, full: true },
+])(
+    "keeps the columns needed when the key changes in $expr",
+    async ({ expr, low, high, full }) => {
+        const { root, units, replies } = await pairedViews(
+            {
+                params: [{ name: "key", value: "low" }],
+                data: {
+                    values: [{ record: { low: 2, high: 5 }, low: 3, high: 7 }],
+                },
+            },
+            {
+                transform: [{ type: "formula", expr: "42", as: "unused" }],
+                mark: "point",
+                encoding: { size: { expr, type: "quantitative", scale: null } },
+            }
+        );
+
+        const reply = replies.find((r) => Array.isArray(r.outcome));
+        const { columns } = reply.outcome[0].table[0].blocks[0];
+        expect(columns).toHaveProperty("record");
+        expect("unused" in columns).toBe(full);
+
+        const sizes = () =>
+            units.map((view) => {
+                const [row] = view.getDataReadout().getData();
+                return view.mark.encoders.size(row);
+            });
+        expect(sizes()).toEqual([low, low]);
+        root.paramRuntime.setValue("key", "high");
+        await root.paramRuntime.whenPropagated();
+        expect(sizes()).toEqual([high, high]);
+    }
+);
+
+test("local and worker views agree after folding file-specific sample columns", async () => {
+    vi.stubGlobal(
+        "fetch",
+        async (/** @type {string} */ url) =>
+            new Response(
+                url.endsWith("a.tsv")
+                    ? "FILTER\tA.AF\tB.AF\nPASS\t0.1\t0.4"
+                    : "FILTER\tC.AF\nFAIL\t0.7"
+            )
+    );
+    const { root, views, units } = await pairedViews(
+        {
+            params: [{ name: "minimum", value: 0 }],
+            data: { url: ["a.tsv", "b.tsv"] },
+            // Discover the sample names per file before entering the worker.
+            transform: [
+                {
+                    type: "formula",
+                    expr: "datum.FILTER === 'PASS'",
+                    as: "passesFilter",
+                },
+                {
+                    type: "regexFold",
+                    columnRegex: "^(.*)\\.AF$",
+                    asValue: "VAF",
+                },
+            ],
+        },
+        {
+            transform: [
+                { type: "formula", expr: "+datum.VAF", as: "VAF" },
+                { type: "filter", expr: "datum.VAF >= minimum" },
+            ],
+            mark: "point",
+            encoding: {
+                key: { field: "sample" },
+                x: { field: "VAF", type: "quantitative", axis: null },
+                tooltip: { expr: "datum.passesFilter ? 'pass' : 'fail'" },
+            },
+        }
+    );
+    const rows = [
+        { sample: "A", VAF: 0.1 },
+        { sample: "B", VAF: 0.4 },
+        { sample: "C", VAF: 0.7 },
+    ];
+
+    /** @param {number} start First sample above the threshold. */
+    async function checkRows(start) {
+        for (const view of units) {
+            const handle = views.get({ scope: [], view: view.name });
+            await vi.waitFor(() =>
+                expect(
+                    handle.data.read({ scope: "all", limit: 5 }).rows
+                ).toEqual(rows.slice(start))
+            );
+            const x = getRequiredScaleResolution(view, "x");
+            expect(Array.from(x.getDataDomain())).toEqual([
+                rows[start].VAF,
+                0.7,
+            ]);
+            const labels = Array.from(
+                view.getDataReadout().getData(),
+                (datum) =>
+                    createPickedTooltip({ datum, mark: view.mark }).context
+                        .tooltipRows[0].value
+            );
+            expect(labels).toEqual(["pass", "pass", "fail"].slice(start));
+        }
+    }
+
+    await checkRows(0);
+    root.paramRuntime.setValue("minimum", 0.3);
+    await checkRows(1);
 });
 
 test("worker collects sorted locus marks within facets across input files", async () => {

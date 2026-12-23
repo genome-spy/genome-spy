@@ -106,25 +106,25 @@ Proposed commit
 
 ### 2. Collect bound mark inputs once for worker planning
 
-- [ ] Add a `getMarkDatumRoots(mark)` helper beside
+- [x] Add a `getMarkDatumRoots(mark)` helper beside
       [Mark](../../packages/core/src/marks/mark.js). After selection binding,
       union the current encoder branches, including fallbacks and nonvisual
       inputs created for field projections used only by `order`. Include
       required record identity. Avoid walking authored predicates or caching a
       second copy of the binding. Return `"*"` for uninitialized and raster
       marks.
-- [ ] Have the same helper include
+- [x] Have the same helper include
       [configured tooltip accessors](../../packages/core/src/tooltip/configuredTooltipRows.js)
       when planning a projection. Limit error handling to lazy tooltip binding.
       A failed binding forces a full reply and leaves the diagnostic for first
       hover. Keep the helper out of the mark's rendering path.
-- [ ] Delete accessor inference from
+- [x] Delete accessor inference from
       [worker field requirements](../../packages/core/src/data/worker/fieldRequirements.js).
       Combine the helper's result with facet paths, domain roots, index paths
       and [public fields](../../packages/core/src/data/copyDatum.js). Preserve
       [the union across readers](../../packages/core/src/data/worker/placement.js)
       and each view's own public projection. Default replies stay full.
-- [ ] Preserve the full internal record for producers of record-based point
+- [x] Preserve the full internal record for producers of record-based point
       selections, including inherited selections and writes by key. A hidden
       reader may inspect the original record after the source window changes.
       Keep
@@ -148,7 +148,7 @@ Proposed commit
 
 ## Integration and acceptance
 
-- [ ] Exercise the short-variant workflow with two synthetic TSVs in a
+- [x] Exercise the short-variant workflow with two synthetic TSVs in a
       [headless view](../../packages/core/src/data/worker/eagerSources.test.js).
       Give both a `FILTER` column, one file `A.AF` and `B.AF`, the other `C.AF`.
       In a main-thread parent, compute `passesFilter` and fold the `.AF` columns
@@ -161,7 +161,7 @@ Proposed commit
       order, values, domains and tooltip output before and after changing the
       threshold. In encoded mode, read `passesFilter` only through a tooltip
       expression and check that it stays out of public records.
-- [ ] In separate runs with the encoded policy, use `datum.record[key]` and
+- [x] In separate runs with the encoded policy, use `datum.record[key]` and
       `datum[key]` in host-side encodings. Change `key` after publication and
       compare each result with local execution. Inspect the terminal worker
       replies. The first must keep `record` and omit an unused column. The
@@ -172,8 +172,14 @@ Proposed commit
       Brush and zoom the
       [legend torus](../../examples/core/interaction/legend-brush-torus.json) to
       verify selection order and reactive size.
-- [ ] Run focused Vitest suites, Core type checks, lint, dependency and release
+- [x] Run focused Vitest suites, Core type checks, lint, dependency and release
       checks.
+
+The full suite passed with 6,366 tests. In the browser, the dense rectangle
+rendered red and then blue after a parameter update on Canvas, WebGL and WebGPU.
+On WebGPU, moving the torus selection changed which points matched the last draw
+pass, and zooming increased point size. The existing brush and public record
+browser tests also passed.
 
 Keep upstream pruning in
 [#815](https://github.com/genome-spy/genome-spy/issues/815), constant folding in
