@@ -206,6 +206,7 @@ export function makeConstantExprRef(value) {
         identifier: () => "constant",
         scaleBindings: new Map(),
         fields: [],
+        datumRoots: new Set(),
         globals: [],
         code: JSON.stringify(value),
     });

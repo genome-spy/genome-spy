@@ -226,7 +226,7 @@ function createExpressionCodegen(scaleCall) {
 /**
  * @typedef { object } ExpressionProps
  * @prop { string[] } fields
- * @prop {ReadonlySet<string> | "*"} [datumRoots] Literal root names, or all columns for an opaque datum read.
+ * @prop {ReadonlySet<string> | "*"} datumRoots Literal root columns. An empty set needs no row. "*" may read any column.
  * @prop { string[] } globals
  * @prop { string } code
  * @prop {(globalObject: Record<string, any>) => (datum?: import("../data/dataReadout.js").Datum) => any} [createEvaluator] Creates an evaluator over the already compiled expression using an alternate globals object.

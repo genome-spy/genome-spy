@@ -274,10 +274,9 @@ class SeriesRequests {
 /**
  * Decide for the whole mark before the first channel can allocate an array.
  * @param {import("../../marks/mark.js").default} mark
- * @param {MarkData} data
  * @param {import("@genome-spy/webgpu-renderer").MarkConfig["placementIndex"]} placement
  */
-function canPrepare(mark, data, placement) {
+function canPrepare(mark, placement) {
     if (
         mark.nonvisualInputs.size ||
         mark.getOrder?.() ||
@@ -287,7 +286,7 @@ function canPrepare(mark, data, placement) {
     for (const [channel, encoder] of Object.entries(mark.encoders)) {
         if (encoder.branches.length !== 1) return false;
         const { accessor } = encoder.branches[0];
-        if (encoder.constant && !data.getColumnExpression(accessor)) continue;
+        if (encoder.constant) continue;
         const binding = accessor.fieldBinding;
         if (
             !binding ||
@@ -331,7 +330,7 @@ export function createWebGpuMarkConfig(
     const requests =
         prepare &&
         (markType === "rect" || markType === "rule" || markType === "arrow") &&
-        canPrepare(mark, data, placementIndex)
+        canPrepare(mark, placementIndex)
             ? new SeriesRequests()
             : undefined;
 

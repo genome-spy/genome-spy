@@ -65,22 +65,22 @@ presence tests. This work needs no schema inference pass.
 
 ### 1. Make row-independent evaluation safe
 
-- [ ] Populate roots for literals,
+- [x] Populate roots for literals,
       [constant expression refs](../../packages/core/src/paramRuntime/exprRef.js)
       and direct fields, including quantitative wrappers. Use the root from the
       [parsed field path](../../packages/core/src/utils/field.js). Pass compiler
       roots through unchanged. Keep static field checks even when another read
       makes the result `"*"`.
-- [ ] Derive `accessor.constant` solely from the empty set. Keep conditional
+- [x] Derive `accessor.constant` solely from the empty set. Keep conditional
       encoders row-dependent even if their branch values are literals. Preserve
       [parameter and scale subscriptions](../../packages/core/src/paramRuntime/expressionRef.js).
       Row independence says nothing about lifetime stability or purity.
-- [ ] Apply the same rule to the existing `datum` and `value` expression guard.
+- [x] Apply the same rule to the existing `datum` and `value` expression guard.
       Previously overlooked whole-row reads will now fail there. Document how to
       use a channel-level [`expr`](../../docs/grammar/mark/index.md#expression)
       instead, with `scale: null` for an unscaled value. Include the corrected
       rendering and validation in a Core changeset when implementing.
-- [ ] In Core's
+- [x] In Core's
       [WebGPU adapter](../../packages/core/src/rendering/webgpu/webGpuMarkAdapter.js),
       let `canPrepare` trust constant encoders and drop its `data` argument. In
       [mark data](../../packages/core/src/rendering/webgpu/webGpuMarkData.js),
@@ -167,12 +167,13 @@ Proposed commit
       replies. The first must keep `record` and omit an unused column. The
       second must retain the full row. Sharing one output would mask the
       difference.
-- [ ] Check the dense presence example on Canvas, WebGL and WebGPU against SVG.
+- [x] Check the dense presence example on Canvas, WebGL and WebGPU against SVG.
       Change a parameter-only channel on the same mark and verify it updates.
       Brush and zoom the
       [legend torus](../../examples/core/interaction/legend-brush-torus.json) to
-      verify selection order and reactive size. Use focused Vitest suites, Core
-      type checks, lint, dependency and release checks.
+      verify selection order and reactive size.
+- [ ] Run focused Vitest suites, Core type checks, lint, dependency and release
+      checks.
 
 Keep upstream pruning in
 [#815](https://github.com/genome-spy/genome-spy/issues/815), constant folding in

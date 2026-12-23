@@ -6,8 +6,7 @@ import facetKey from "../../data/columnar/facetKey.js";
 import ColumnarReadout from "../../data/columnarReadout.js";
 import { compileColumnExpression } from "../../data/columnar/expressions/compile.js";
 import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
-import { isDatumDef, isExprDef, isValueDef } from "../../encoder/channelDef.js";
-import { isExprRef } from "../../paramRuntime/exprRef.js";
+import { isExprDef } from "../../encoder/channelDef.js";
 import {
     bindColumnarAccessor,
     bindRecord,
@@ -28,7 +27,7 @@ import {
 
 const emptyDatum = Object.freeze({});
 
-/** @type {WeakMap<Accessor, ((block: Block) => ReadValue) | null>} */
+/** @type {WeakMap<Accessor, (block: Block) => ReadValue>} */
 const columnExpressions = new WeakMap();
 
 /** @param {import("../../view/unitView.js").default} view @param {import("../../spec/parameter.js").ExprRef} source */
@@ -49,7 +48,6 @@ function bindEncodingExpression(view, source) {
                 compiled.createEvaluator({ ...helpers, ...values }),
         };
     });
-    if (!expression.readsDatum) return null;
 
     // The authored encoder already subscribes to these parameters and scales.
     const refs = expression.parameters.map((name) => {
@@ -94,35 +92,18 @@ export class ColumnarMarkData {
         return this.#bindAccessor(block, accessor)(physicalIndex(block, 0));
     }
 
-    /**
-     * An expression can read the entire datum even when the encoder reports
-     * no individual fields. Use the same decision for translation and binding.
-     * @param {Accessor} accessor
-     */
-    getColumnExpression(accessor) {
-        const def = accessor.channelDef;
-        const source = isExprDef(def)
-            ? def
-            : isValueDef(def)
-              ? def.value
-              : isDatumDef(def)
-                ? def.datum
-                : undefined;
-        if (isExprRef(source)) {
+    /** @param {Block} block @param {Accessor} accessor @returns {ReadValue} */
+    #bindAccessor(block, accessor) {
+        if (accessor.constant) return () => accessor(emptyDatum);
+        const source = accessor.channelDef;
+        if (isExprDef(source)) {
             let bind = columnExpressions.get(accessor);
             if (bind === undefined) {
                 bind = bindEncodingExpression(this.view, source);
                 columnExpressions.set(accessor, bind);
             }
-            return bind;
+            return bind(block);
         }
-    }
-
-    /** @param {Block} block @param {Accessor} accessor @returns {ReadValue} */
-    #bindAccessor(block, accessor) {
-        const bind = this.getColumnExpression(accessor);
-        if (bind) return bind(block);
-        if (accessor.constant) return () => accessor(emptyDatum);
         return bindColumnarAccessor(block, accessor, bindRecord(block));
     }
 

@@ -23,5 +23,9 @@ export function field(fieldExpr, name, diagnostic) {
         path.length > 1 && typeof diagnostic === "function"
             ? withReadError(fn, diagnostic)
             : fn;
-    return accessor(read, [fieldName], name ?? fieldName);
+    return Object.assign(accessor(read, [fieldName], name ?? fieldName), {
+        datumRoots: path.length
+            ? new Set([path[0]])
+            : /** @type {const} */ ("*"),
+    });
 }

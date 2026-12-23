@@ -10,6 +10,9 @@ import { field } from "../utils/field.js";
 import { isExprRef } from "../paramRuntime/exprRef.js";
 import { annotateSpecError, MissingFieldError } from "../utils/specError.js";
 
+/** @type {ReadonlySet<string>} */
+const noDatumRoots = new Set();
+
 /**
  * Keeps the consuming view and the authored declaration on the same error.
  *
@@ -67,13 +70,13 @@ export function createAccessor(
     }
 
     /**
-     * @param {(datum?: Datum) => Scalar} fn
+     * @param {((datum?: Datum) => Scalar) & Pick<import("../types/encoder.js").Accessor, "datumRoots">} fn
      * @returns {import("../types/encoder.js").Accessor<Scalar>}
      */
     function asAccessor(fn) {
         const a = /** @type {import("../types/encoder.js").Accessor} */ (fn);
         a.fields ??= [];
-        a.constant = a.fields.length === 0;
+        a.constant = a.datumRoots !== "*" && a.datumRoots.size === 0;
         a.channelDef = channelDef;
         a.channel = channel;
         a.sourceKey = buildAccessorSourceKey(channelDef);
@@ -113,7 +116,7 @@ export function createAccessor(
             const a = asAccessor(
                 paramRuntime.createExpression(potentialExprRef)
             );
-            if (a.fields.length > 0) {
+            if (!a.constant) {
                 throw new Error(
                     "Expression in DatumDef/ValueDef cannot access data fields: " +
                         potentialExprRef.expr
@@ -122,7 +125,9 @@ export function createAccessor(
             return a;
         } else {
             const v = potentialExprRef;
-            return asAccessor(() => v);
+            return asAccessor(
+                Object.assign(() => v, { datumRoots: noDatumRoots })
+            );
         }
     }
 
@@ -143,7 +148,7 @@ export function createAccessor(
                     ? Object.assign(
                           (/** @type {Datum} */ datum) =>
                               normalize(read(datum)),
-                          { fields: read.fields }
+                          { fields: read.fields, datumRoots: read.datumRoots }
                       )
                     : read
             );

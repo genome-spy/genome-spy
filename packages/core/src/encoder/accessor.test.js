@@ -64,6 +64,28 @@ describe("Accessors for different encoding types", () => {
         expect(a.constant).toBeTruthy();
         expect(a.fields).toEqual([]);
     });
+
+    test("shared values may follow parameters but cannot read the row", () => {
+        const runtime = new ViewParamRuntime(() => undefined);
+        const setMinimum = runtime.registerParam({ name: "minimum", value: 2 });
+        const size = createAccessor(
+            "size",
+            { value: { expr: "minimum * 2" } },
+            runtime
+        );
+        expect(size.constant).toBe(true);
+        expect(size({})).toBe(4);
+        setMinimum(3);
+        expect(size({})).toBe(6);
+
+        const expr = "isObject(datum) ? 1 : 0";
+        expect(() =>
+            createAccessor("size", { value: { expr } }, runtime)
+        ).toThrow(/cannot access data fields/);
+        expect(() =>
+            createAccessor("size", { datum: { expr } }, runtime)
+        ).toThrow(/cannot access data fields/);
+    });
 });
 
 describe("Accessor equality", () => {
