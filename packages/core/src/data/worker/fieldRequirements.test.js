@@ -1,8 +1,5 @@
 import { expect, test } from "vitest";
-import {
-    createTestEmbed,
-    getPointSelection,
-} from "../../view/embedTestUtils.js";
+import { createTestEmbed } from "../../view/embedTestUtils.js";
 import { createPickedTooltip } from "../../tooltip/tooltipContext.js";
 import UnitView from "../../view/unitView.js";
 import { unitFieldRequirements } from "./fieldRequirements.js";
@@ -118,36 +115,6 @@ test("normalized locus fields survive without retaining private source positions
         named: true,
         fields: new Set([field]),
     });
-});
-
-test("a keyed selection keeps its producer wide even before a reader exists", async () => {
-    const { root, views } = await createTestEmbed(
-        {
-            params: [
-                { name: "selected", select: { type: "point", toggle: false } },
-            ],
-            datasets: { rows: [{ id: 1, _score: 44 }] },
-            data: { name: "rows" },
-            vconcat: [
-                {
-                    name: "source",
-                    mark: { type: "point", tooltip: null },
-                    encoding: { key: { field: "id" } },
-                },
-            ],
-        },
-        { contextOptions: { publicFieldPolicy: "encoded" } }
-    );
-    expect(unitFieldRequirements(unit(root), { domains: [] })).toBe("*");
-    const selection = getPointSelection(
-        views.get({ scope: [], view: "source" })
-    );
-    selection.setValue([[1]]);
-    expect(selection.getValue().data).toEqual([{ id: 1 }]);
-    views.root().datasets.set("rows", [{ id: 2, _score: 99 }]);
-    expect(root.paramRuntime.createExpression("selected.datum._score")()).toBe(
-        44
-    );
 });
 
 test.each(["datum[key]", "isObject(datum) ? datum.x : 0"])(

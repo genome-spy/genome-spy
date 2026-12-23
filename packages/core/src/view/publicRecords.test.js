@@ -165,58 +165,67 @@ test("selection snapshots keep the removed source's policy and detach nested dat
     ]);
 });
 
-test("locus rows use normalized positions and suppress only public pairs", async () => {
-    const { root } = await createTestEmbed(
-        {
-            data: { values: [{ chrom: "chr1", _pos: 101 }] },
-            encoding: {
-                x: {
-                    type: "locus",
-                    chrom: "chrom",
-                    pos: "_pos",
-                    offset: 1,
-                    axis: null,
+test.each([false, true])(
+    "locus rows suppress only public pairs (worker %s)",
+    async (worker) => {
+        const { root } = await createTestEmbed(
+            {
+                execution: worker ? "worker" : "main",
+                data: { values: [{ chrom: "chr1", position: 101 }] },
+                transform: [
+                    { type: "formula", expr: "datum.position", as: "_pos" },
+                ],
+                encoding: {
+                    x: {
+                        type: "locus",
+                        chrom: "chrom",
+                        pos: "_pos",
+                        offset: 1,
+                        axis: null,
+                    },
                 },
+                layer: [
+                    {
+                        name: "chromOnly",
+                        mark: "point",
+                        encoding: { retain: { field: "chrom" } },
+                    },
+                    { name: "both", mark: "point", encoding: { retain: "*" } },
+                    { name: "neither", mark: "point" },
+                ],
             },
-            layer: [
-                {
-                    name: "chromOnly",
-                    mark: "point",
-                    encoding: { retain: { field: "chrom" } },
+            {
+                contextOptions: {
+                    publicFieldPolicy: "encoded",
+                    dataflowWorkerFactory: worker
+                        ? workerFixture().factory
+                        : undefined,
                 },
-                { name: "both", mark: "point", encoding: { retain: "*" } },
-                { name: "neither", mark: "point" },
-            ],
-        },
-        { contextOptions: { publicFieldPolicy: "encoded" } }
-    );
-    for (const unit of root
-        .getDescendants()
-        .filter((v) => v instanceof UnitView)) {
-        const datum = Array.from(unit.getDataReadout().getData())[0];
-        const mark = unit.mark;
-        const { context, datum: visible } = createPickedTooltip({
-            datum,
-            mark,
-        });
-        expect(context.genomicRows).toEqual([
-            { key: "Coordinate", value: "chr1:101" },
-        ]);
-        expect(Object.values(visible)).toContain(100);
-        expect(context.hiddenRowKeys).toEqual(
-            unit.name === "both" ? ["chrom", "_pos"] : []
+            }
         );
-        if (unit.name === "chromOnly") {
-            const narrow = { ...datum };
-            delete narrow._pos;
-            const other = createPickedTooltip({ datum: narrow, mark });
-            expect(other.datum).toEqual(visible);
-            expect(other.context.genomicRows).toEqual(context.genomicRows);
-            expect(other.context.flattenDatumRows()).toEqual([
-                { key: "chrom", value: "chr1" },
+        for (const unit of root
+            .getDescendants()
+            .filter((v) => v instanceof UnitView)) {
+            const datum = Array.from(unit.getDataReadout().getData())[0];
+            const mark = unit.mark;
+            const { context, datum: visible } = createPickedTooltip({
+                datum,
+                mark,
+            });
+            expect(context.genomicRows).toEqual([
+                { key: "Coordinate", value: "chr1:101" },
             ]);
-            expect(other.context.hiddenRowKeys).toEqual([]);
-        } else if (unit.name === "neither")
-            expect(context.flattenDatumRows()).toEqual([]);
+            expect(Object.values(visible)).toContain(100);
+            expect(context.hiddenRowKeys).toEqual(
+                unit.name === "both" ? ["chrom", "_pos"] : []
+            );
+            if (unit.name === "chromOnly") {
+                expect(datum._pos).toBe(worker ? undefined : 101);
+                expect(context.flattenDatumRows()).toEqual([
+                    { key: "chrom", value: "chr1" },
+                ]);
+            } else if (unit.name === "neither")
+                expect(context.flattenDatumRows()).toEqual([]);
+        }
     }
-});
+);

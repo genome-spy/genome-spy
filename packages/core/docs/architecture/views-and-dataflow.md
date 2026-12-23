@@ -171,6 +171,22 @@ sorting, in that order. The worker retains the sorted snapshot. The host
 installs the returned table in its usual readout for rendering, domains, picking
 and export. Guides and encoding rewrites stay local.
 
+Worker replies include all columns by default. With a narrower public field
+policy enabled for testing, placement can request fewer columns on terminal
+outputs. Every collector must belong to a known unit, and the output must have
+no external transform readers or open attachment points. The
+[field analysis](../../src/data/worker/fieldRequirements.js) includes internal
+reads such as tooltip expressions and picking IDs. A whole-row read or record
+selection keeps the output wide. Each unit still applies its own public field
+policy when exposing a record.
+
+The [packer](../../src/data/worker/packTable.js) filters root columns before
+gathering selected rows, encoding strings or decoding lazy backings. It shares
+packed columns across runs and leaves the worker's retained table available for
+later computations. A retained column can still be expensive. After expanding a
+sequence into individual bases, requesting the original string in a tooltip can
+send a copy for every base.
+
 During initial scale binding, `domainInputs.js` identifies flat fields that can
 contribute to a data domain or zoom extent. Placement combines equivalent
 requests for each direct output in the worker's first recipe. For each changed

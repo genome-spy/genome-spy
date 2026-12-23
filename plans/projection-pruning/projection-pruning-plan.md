@@ -2,9 +2,9 @@
 
 Proposed for [#815](https://github.com/genome-spy/genome-spy/issues/815).
 [Prototype findings and reproduction](prototype-findings.md) record the
-evidence. Milestones 1 and 2 and steps 3.1–3.2 are implemented. The testing
-opt-in adds projection requests to eligible worker recipes. Physical tables and
-worker replies remain full until step 3.3.
+evidence. Milestones 1–3 are implemented. The testing opt-in narrows eligible
+worker replies. The default still sends full tables, and worker computations
+retain the original columns under every policy.
 
 ## Goal and delivery order
 
@@ -325,7 +325,7 @@ side dependency prevents narrowing. Verify the packed reply in 3.3.
 
 #### 3.3. Prune and verify packed replies
 
-- [ ] Select columns before
+- [x] Select columns before
       [packing](../../packages/core/src/data/worker/packTable.js) and
       [lazy materialization](../../packages/core/src/data/worker/prepareTable.js),
       including small blocks. Reuse shared references across sorted runs.
@@ -346,14 +346,17 @@ side dependency prevents narrowing. Verify the packed reply in 3.3.
 - **Commit**
   `perf(core): prune unused columns before packing terminal worker replies`
 
-**First delivery checkpoint.** Under each narrower policy, verify that the
-actual bound cells and letters qualify for pruning with the original distinct
-field names. Check the packed reply before cloning. A fallback that still sends
-`_clippedSequence` without a reader fails this checkpoint, even if the current
-example happens to work. A legacy full-row API counts as a reader. Handle any
-such gap in the terminal proof first. Recheck the
-[review probes](prototype-findings.md#review-probes) for selection and tooltip
-parity. Stop here if the remaining costs do not justify more machinery.
+**First delivery checkpoint.** Both soft-clip layers dropped the whole sequence
+in the bounded ONT replay. Explicitly requesting the original string in the
+cells restored it only there. The 2,048-base reply fell from 4.40 MB to 121 KB
+under the named policy and 65 KB under encoded-only, excluding transfers. See
+[measurements and limitations](prototype-findings.md#milestone-3-worker-replies).
+
+The long-read benchmark showed no clear improvement under the named policy. The
+encoded-only policy improved reply read time, with two outputs still wide
+because generated legends inherit their relations. Investigate these readers
+before pursuing broader graph changes for this workload. Keep milestones 4 and 5
+conditional on measurable expansion or decoding costs.
 
 ### 4. Infer the first safe expansion copy list
 

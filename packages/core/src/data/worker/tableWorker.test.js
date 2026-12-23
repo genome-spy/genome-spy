@@ -96,59 +96,127 @@ async function setup(spec, publicFieldPolicy) {
 }
 
 test.each(/** @type {const} */ (["encoded", "named", undefined]))(
-    "only private terminal outputs request projection under %s",
+    "soft-clip exports preserve bases and pickable identities under %s",
     async (policy) => {
-        const { sent } = await setup(
+        // Distinct names expose the quadratic cost of repeating an entire
+        // sequence for every base. The public example reuses one name.
+        const sequence = "ACTG".repeat(256);
+        const { readout } = await setup(
             {
                 execution: "worker",
                 data: {
-                    values: [{ _clippedSequence: "ACTG", _clippedBase: "T" }],
+                    values: [
+                        {
+                            _clippedSequence: sequence,
+                            read: "A",
+                            chrom: "chr1",
+                        },
+                    ],
                 },
                 transform: [
-                    { type: "formula", expr: "datum._clippedBase", as: "base" },
+                    {
+                        type: "flattenSequence",
+                        field: "_clippedSequence",
+                        as: ["_offset", "_clippedBase"],
+                    },
                     { type: "publish", dataset: "clips" },
                 ],
                 layer: [
                     {
-                        mark: "point",
-                        encoding: { tooltip: { field: "_clippedBase" } },
-                    },
-                    {
+                        name: "cells",
                         mark: "point",
                         encoding: {
-                            retain: { field: "_clippedSequence" },
                             tooltip: { field: "_clippedBase" },
+                            retain: { field: "_clippedSequence" },
                         },
                     },
-                    { mark: "point", encoding: { retain: "*" } },
-                    // A direct reader cannot narrow a published dataset.
                     {
+                        name: "letters",
+                        mark: { type: "text", tooltip: null },
+                        encoding: {
+                            text: { field: "_clippedBase", type: "nominal" },
+                            x: {
+                                type: "locus",
+                                chrom: "chrom",
+                                pos: "_offset",
+                                axis: null,
+                            },
+                        },
+                    },
+                    { name: "all", mark: "point", encoding: { retain: "*" } },
+                    {
+                        name: "published",
                         data: { name: "clips" },
                         mark: { type: "point", tooltip: null },
-                        encoding: { retain: { field: "base" } },
+                        encoding: { retain: { field: "read" } },
                     },
                 ],
             },
             policy
         );
-        const projected = sent[0].recipe.requests
-            .map((request) => request.projection)
-            .filter(Boolean);
-        const fields = ["__uniqueId", "_clippedBase"];
-        const named = policy === "named";
-        expect(projected).toEqual(
-            policy
-                ? [
-                      { named, fields: new Set(fields) },
-                      {
-                          named,
-                          fields: new Set([...fields, "_clippedSequence"]),
-                      },
-                  ]
-                : []
-        );
+        const cells = readout("cells");
+        const rows = Array.from(cells.getData());
+        expect(rows.map((r) => r._clippedBase).join("")).toBe(sequence);
+        const letters = Array.from(readout("letters").getData());
+        expect(letters.map((r) => r._clippedBase).join("")).toBe(sequence);
+        expect(letters[1]._clippedSequence).toBe(policy ? undefined : sequence);
+        expect(rows[1]._clippedSequence).toBe(sequence);
+        expect(rows[1].read).toBe(policy === "encoded" ? undefined : "A");
+        expect(cells.findDatumByUniqueId(rows[1].__uniqueId)).toEqual(rows[1]);
+        for (const name of ["all", "published"])
+            expect(firstRow(readout(name))._clippedSequence).toBe(sequence);
     }
 );
+
+test("a hidden reader sees the original keyed selection after worker data replacement", async () => {
+    const { view, reply, readout } = await setup(
+        {
+            params: [
+                { name: "selected", select: { type: "point", toggle: false } },
+            ],
+            datasets: { rows: [{ id: 1, _score: 44 }] },
+            vconcat: [
+                {
+                    name: "source",
+                    execution: "worker",
+                    data: { name: "rows" },
+                    transform: [
+                        { type: "formula", expr: "datum.id", as: "key" },
+                    ],
+                    mark: { type: "point", tooltip: null },
+                    encoding: { key: { field: "key" } },
+                },
+                {
+                    name: "later",
+                    visible: false,
+                    data: { values: [{}] },
+                    transform: [
+                        {
+                            type: "formula",
+                            expr: "selected.datum._score",
+                            as: "score",
+                        },
+                    ],
+                    mark: "point",
+                    encoding: { retain: { field: "score" } },
+                },
+            ],
+        },
+        "encoded"
+    );
+    const api = createViewMutationApi({ viewRoot: view });
+    const selection = getPointSelection(api.get({ scope: [], view: "source" }));
+    selection.setValue([[1]]);
+    api.root().datasets.set("rows", [{ id: 2, _score: 99 }]);
+    reply();
+    expect(firstRow(readout("source")).key).toBe(2);
+    const later = api.get({ scope: [], view: "later" });
+    await later.visibility.setOverride(true);
+    expect(later.data.read({ scope: "all", limit: 1 }).rows).toEqual([
+        { score: 44 },
+    ]);
+    expect(selection.getValue().data).toEqual([{ key: 1 }]);
+});
 
 test("a container stays wide even when its only bound reader is a terminal unit", async () => {
     const { sent, view } = await setup(
