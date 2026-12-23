@@ -159,6 +159,7 @@ test.each(/** @type {const} */ (["encoded", "named", undefined]))(
         expect(rows.map((r) => r._clippedBase).join("")).toBe(sequence);
         const letters = Array.from(readout("letters").getData());
         expect(letters.map((r) => r._clippedBase).join("")).toBe(sequence);
+        expect(letters[1]._offset).toBe(policy ? undefined : 1);
         expect(letters[1]._clippedSequence).toBe(policy ? undefined : sequence);
         expect(rows[1]._clippedSequence).toBe(sequence);
         expect(rows[1].read).toBe(policy === "encoded" ? undefined : "A");
@@ -216,6 +217,48 @@ test("a hidden reader sees the original keyed selection after worker data replac
         { score: 44 },
     ]);
     expect(selection.getValue().data).toEqual([{ key: 1 }]);
+});
+
+test("generated legends use their own data without widening the plot", async () => {
+    // A grid child gets a generated legend region during guide initialization.
+    const values = [
+        { score: 3, _unused: 7 },
+        { score: 8, _unused: 5 },
+    ];
+    const { view, readout } = await setup(
+        {
+            data: { values },
+            vconcat: [
+                {
+                    name: "plot",
+                    execution: "worker",
+                    mark: "point",
+                    transform: [
+                        {
+                            type: "formula",
+                            expr: "datum.score * 2",
+                            as: "value",
+                        },
+                    ],
+                    encoding: {
+                        size: {
+                            field: "value",
+                            type: "quantitative",
+                            scale: { zero: false },
+                            legend: { title: "Size" },
+                        },
+                    },
+                },
+            ],
+        },
+        "encoded"
+    );
+    const rows = Array.from(readout("plot").getData());
+    expect(rows.map((row) => row.value)).toEqual([6, 16]);
+    expect(rows[0]).not.toHaveProperty("_unused");
+    const plot = view.getDescendants().find((v) => v.name === "plot");
+    const scale = getRequiredScaleResolution(plot, "size");
+    expect(Array.from(scale.getDataDomain())).toEqual([6, 16]);
 });
 
 test("a container stays wide even when its only bound reader is a terminal unit", async () => {

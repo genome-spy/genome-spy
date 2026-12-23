@@ -3,10 +3,9 @@
 [Implementation plan](projection-pruning-plan.md) ·
 [Issue #815](https://github.com/genome-spy/genome-spy/issues/815)
 
-These local experiments on `ab0f35cfa` illustrate the tradeoffs. Absolute
-timings depend on the machine. The working scripts and raw logs live in the
-ignored `tmp/projection-pruning/` directory of the research checkout. The cases
-below describe what to reproduce in permanent tests without those scripts.
+The milestone 3 measurements use the implemented worker path. The earlier
+experiments below used `ab0f35cfa`. Timings depend on the machine and should be
+compared within each run.
 
 ## Milestone 3 worker replies
 
@@ -14,29 +13,34 @@ The implemented packer was tested with the ONT recipe and both synthetic BAM
 windows below. All 12 outputs matched the retained columns and row order of full
 replies after structured cloning. All 12 domain summary sets and the available
 range indexes (six long-read, seven clipped) matched and were keyed by the
-returned tables and block arrays. Ten outputs could narrow. Generated legend
-containers inherited the two remaining relations, including the read backbone,
-so placement kept them wide.
+returned tables and block arrays. All 12 outputs qualified for pruning. The
+first implementation kept two wide because generated legend containers inherited
+the same relations. Those containers cannot accept authored children. Their
+marks use separate data sources. Accounting for actual readers reduced the read
+backbone from 34 columns to 15 and the mismatch layer from 15 to 10 under
+encoded-only.
 
 | Median time in ms                             |  Full | Named | Encoded |
 | --------------------------------------------- | ----: | ----: | ------: |
-| Chromium, first access to the long-read reply |  3.15 |  3.25 |    2.30 |
-| Node, long-read graph through receipt         | 73.08 | 72.51 |   63.82 |
-| Node, clipped-read graph through receipt      | 10.63 | 10.49 |    9.95 |
+| Chromium, first access to the long-read reply |  3.20 |  1.80 |    0.80 |
+| Node, long-read graph through receipt         | 87.91 | 74.49 |   70.62 |
+| Node, clipped-read graph through receipt      | 10.93 |  9.35 |    9.04 |
 
 The Chromium replay rotated policies over 20 measured rounds after four
 warm-ups. A dedicated worker ran the bound recipe with a preloaded input table
 and posted each reply with its transfer list. The timing covers the first access
 to `MessageEvent.data` on the main thread. All 12 row counts matched. Node used
 16 measured rounds after four warm-ups, fresh graphs and lazy backings, and a
-MessageChannel. Both exclude file I/O and rendering. These local measurements do
-not reproduce the original interactive browser workload. The small differences
-for named fields are inconclusive.
+MessageChannel. Both exclude file I/O and rendering. The original interactive
+browser workload included different inputs. In a separate Chromium run before
+the legend fix, first access took 3.15, 3.25 and 2.30 ms respectively. Graph
+execution varied between runs, so the Node totals are less precise than the
+payload comparison.
 
 A separate bounded replay used distinct `_clippedSequence` and `_clippedBase`
 names. At 2,048 bases the V8 serializer estimated 4,402,000 bytes for the full
-reply, 120,812 for named and 65,066 for encoded, excluding transferred buffers.
-Adding the sequence to the cell tooltip raised the encoded reply to 4,271,620
+reply, 120,520 for named and 64,200 for encoded, excluding transferred buffers.
+Adding the sequence to the cell tooltip raised the encoded reply to 4,270,754
 bytes. The letter layer still omitted it. Both layers retained all bases in
 order. The public example was unchanged.
 

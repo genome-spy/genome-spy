@@ -174,8 +174,10 @@ and export. Guides and encoding rewrites stay local.
 Worker replies include all columns by default. With a narrower public field
 policy enabled for testing, placement can request fewer columns on terminal
 outputs. Every collector must belong to a known unit, and the output must have
-no external transform readers or open attachment points. The
-[field analysis](../../src/data/worker/fieldRequirements.js) includes internal
+no external transform readers or open attachment points. Generated legend
+containers inherit the plot's data scope but cannot receive authored children.
+Placement still counts any collectors or transforms that read the relation.
+The [field analysis](../../src/data/worker/fieldRequirements.js) includes internal
 reads such as tooltip expressions and picking IDs. A whole-row read or record
 selection keeps the output wide. Each unit still applies its own public field
 policy when exposing a record.

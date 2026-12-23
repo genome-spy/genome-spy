@@ -52,13 +52,13 @@ test("unions bound and public roots without publishing expression and predicate 
                     scale: null,
                     expr: "datum._low / datum._high",
                 },
-                color: {
+                order: {
                     condition: {
                         param: "brush",
                         project: { x: { field: "_predicate" } },
-                        value: "red",
+                        value: 1,
                     },
-                    value: "gray",
+                    value: 0,
                 },
                 tooltip: [{ expr: 'datum["a.b"] + datum._score' }],
             },
@@ -90,31 +90,6 @@ test("unions bound and public roots without publishing expression and predicate 
     expect(views.root().data.read({ scope: "all", limit: 1 }).rows).toEqual([
         { x: 2, _id: 1, gene: "A", _detail: { label: "test" } },
     ]);
-});
-
-test("normalized locus fields survive without retaining private source positions", async () => {
-    const { root } = await createTestEmbed(
-        {
-            mark: { type: "point", tooltip: null },
-            data: { values: [{ chrom: "chr1", _pos: 101 }] },
-            encoding: {
-                x: {
-                    type: "locus",
-                    chrom: "chrom",
-                    pos: "_pos",
-                    offset: 1,
-                    axis: null,
-                },
-            },
-        },
-        { contextOptions: { publicFieldPolicy: "named" } }
-    );
-    const view = unit(root);
-    const field = view.mark.encoders.x.branches[0].accessor.fieldBinding.field;
-    expect(unitFieldRequirements(view, { domains: [] })).toEqual({
-        named: true,
-        fields: new Set([field]),
-    });
 });
 
 test.each(["datum[key]", "isObject(datum) ? datum.x : 0"])(

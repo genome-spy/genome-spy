@@ -321,7 +321,7 @@ mode still needs row count and order.
 Headless tests inspect the cloned recipe and reveal a hidden reader. A separate
 graph probe verified the union of two units with a preexisting index, then
 checked that a missing collector, an opaque reader or an external primary or
-side dependency prevents narrowing. Verify the packed reply in 3.3.
+side dependency prevents narrowing. Step 3.3 checks the packed reply.
 
 #### 3.3. Prune and verify packed replies
 
@@ -349,14 +349,15 @@ side dependency prevents narrowing. Verify the packed reply in 3.3.
 **First delivery checkpoint.** Both soft-clip layers dropped the whole sequence
 in the bounded ONT replay. Explicitly requesting the original string in the
 cells restored it only there. The 2,048-base reply fell from 4.40 MB to 121 KB
-under the named policy and 65 KB under encoded-only, excluding transfers. See
+under the named policy and 64 KB under encoded-only, excluding transfers. See
 [measurements and limitations](prototype-findings.md#milestone-3-worker-replies).
 
-The long-read benchmark showed no clear improvement under the named policy. The
-encoded-only policy improved reply read time, with two outputs still wide
-because generated legends inherit their relations. Investigate these readers
-before pursuing broader graph changes for this workload. Keep milestones 4 and 5
-conditional on measurable expansion or decoding costs.
+All 12 active ONT outputs qualified after the review of generated legends. A
+decorative container excluded from selector resolution cannot receive authored
+children. Its collectors and transform dependencies still count. Median Chromium
+reply access fell from 3.20 ms to 1.80 ms under named and 0.80 ms under
+encoded-only. Keep milestones 4 and 5 conditional on measurable expansion or
+decoding costs.
 
 ### 4. Infer the first safe expansion copy list
 

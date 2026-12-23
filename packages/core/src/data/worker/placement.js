@@ -1,6 +1,7 @@
 import { rangeIndexRequest } from "../../rendering/xIndex/markXIndex.js";
 import { isIntervalSelection } from "../../selection/selection.js";
 import { annotateSpecError } from "../../utils/specError.js";
+import { isNonAddressableChrome } from "../../view/viewSelectors.js";
 import IntervalUrlSource from "../sources/lazy/intervalUrlSource.js";
 import { createRegion } from "../columnar/deferredRegion.js";
 import UrlSource from "../sources/urlSource.js";
@@ -210,7 +211,7 @@ export class WorkerBindings {
         const regions = collectRegions(graph, bound, origins);
         /** @type {Map<symbol, OutputRequest>} */
         const outputs = new Map();
-        /** @type {Map<OutputRequest, {remaining:number, projection?:import("./region.js").Projection}>} */
+        /** @type {Map<OutputRequest, {remaining:number, fields:Set<string>}>} */
         const terminal = new Map();
         for (const [owner, region] of regions) {
             try {
@@ -233,7 +234,7 @@ export class WorkerBindings {
                     outputs.set(handle, request);
                     const remaining = plan.terminal.get(handle);
                     if (context.publicFieldPolicy && remaining)
-                        terminal.set(request, { remaining });
+                        terminal.set(request, { remaining, fields: new Set() });
                     return request;
                 });
                 const dispatch = createTableClient(plan, origins, {
@@ -283,13 +284,13 @@ export class WorkerBindings {
         // The completion callback can retain this scope after a child detaches.
         /** @type {WeakMap<import("../dataReadout.js").DataReadout, OutputRequest>} */
         const byReadout = new WeakMap();
-        for (const { relation, readout } of bound) {
+        for (const { view, relation, readout } of bound) {
             const output = outputs.get(relation);
             if (!output) continue;
             if (readout) byReadout.set(readout, output);
-            // A container without a collector can still supply a later child.
-            // Facet collectors are counted but never claimed by a unit.
-            else terminal.delete(output);
+            // Guide wrappers inherit the relation for scope only. Any real
+            // collector or transform below them still counts in the graph.
+            else if (!isNonAddressableChrome(view)) terminal.delete(output);
         }
         /** @type {import("../../scales/domainInputs.js").RequestDomains} */
         const requestDomains = (readout, type, accessors) => {
@@ -312,20 +313,14 @@ export class WorkerBindings {
 
                 const readers = terminal.get(output);
                 if (!readers) continue;
-                const projection = unitFieldRequirements(unit, output);
-                if (projection === "*") {
-                    terminal.delete(output);
-                    continue;
-                }
-                if (readers.projection) {
-                    readers.projection.named ||= projection.named;
-                    for (const field of projection.fields)
-                        readers.projection.fields.add(field);
-                } else {
-                    readers.projection = projection;
-                }
-                if (--readers.remaining === 0)
-                    output.projection = readers.projection;
+                const projection = unitFieldRequirements(
+                    unit,
+                    output,
+                    readers.fields
+                );
+                if (projection === "*") terminal.delete(output);
+                else if (--readers.remaining === 0)
+                    output.projection = projection;
             }
         }
         return { requestDomains, requestUnitOutputs };
