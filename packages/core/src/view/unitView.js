@@ -1,3 +1,4 @@
+import { withSelectionSource } from "../selection/selectionRecords.js";
 import { validateNeighborDefinitions } from "./neighborScale.js";
 import RectMark from "../marks/rect.js";
 import RasterMark from "../marks/raster.js";
@@ -319,6 +320,8 @@ export default class UnitView extends View {
                     }
 
                     if (selection !== undefined) {
+                        if (datum && !select.encodings)
+                            withSelectionSource(selection, this, datum);
                         setter(selection);
                     }
                 };

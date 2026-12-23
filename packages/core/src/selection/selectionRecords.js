@@ -1,0 +1,52 @@
+import { copyInteractionDatum, getPublicFields } from "../data/copyDatum.js";
+
+/** @typedef {import("../types/selectionTypes.js").SinglePointSelection | import("../types/selectionTypes.js").MultiPointSelection} RecordSelection */
+/** @typedef {import("../data/dataReadout.js").Datum} Datum */
+
+// Multi-point updates reuse the membership map. Scope origins to that map,
+// since the same row can participate in another selection through another unit.
+// Neither the view nor the policy belongs in expression data or bookmarks.
+/** @type {WeakMap<object, WeakMap<Datum, import("../data/copyDatum.js").PublicFields>>} */
+const origins = new WeakMap();
+
+/** @param {RecordSelection} selection */
+function membership(selection) {
+    return selection.type === "multi" ? selection.data : selection;
+}
+
+/** @param {RecordSelection} selection */
+function records(selection) {
+    return selection.type === "multi"
+        ? selection.data.values()
+        : selection.datum
+          ? [selection.datum]
+          : [];
+}
+
+/**
+ * Use the resolving unit for a replacement and only the hit row for a toggle.
+ * @template {RecordSelection} T
+ * @param {T} selection
+ * @param {import("../view/view.js").default} view
+ * @param {Datum} [hit]
+ * @returns {T}
+ */
+export function withSelectionSource(selection, view, hit) {
+    const policy = getPublicFields(view);
+    if (policy) {
+        const owner = membership(selection);
+        let fields = origins.get(owner);
+        if (!fields) origins.set(owner, (fields = new WeakMap()));
+        for (const datum of hit ? [hit] : records(selection))
+            fields.set(datum, policy);
+    }
+    return selection;
+}
+
+/** @param {RecordSelection} selection */
+export function copySelectionRecords(selection) {
+    const fields = origins.get(membership(selection));
+    return Array.from(records(selection), (datum) =>
+        copyInteractionDatum(datum, fields?.get(datum))
+    );
+}

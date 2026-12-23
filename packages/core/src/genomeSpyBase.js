@@ -493,6 +493,9 @@ export default class GenomeSpy {
                 this.#loadingIndicatorManager.waitForProcessingPaint(signal),
             getSpecOrigin: this.options.getSpecOrigin,
             dataflowWorkerFactory: this.options.dataflowWorkerFactory,
+            publicFieldPolicy: this.options.experimentalEncodedPublicFields
+                ? "encoded"
+                : undefined,
             updateTooltip: this.updateTooltip.bind(this),
             getNamedDataFromProvider: this.getNamedDataFromProvider.bind(this),
             getCurrentHover: () =>

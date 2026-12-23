@@ -1,3 +1,7 @@
+import {
+    copySelectionRecords,
+    withSelectionSource,
+} from "../selection/selectionRecords.js";
 import UnitView from "../view/unitView.js";
 import { getEncodingKeyFields } from "../encoder/metadataChannels.js";
 import {
@@ -258,7 +262,7 @@ function resolvePointSelectionKeys(view, select, keys) {
     if (resolved.unresolved.length)
         throw new Error("Selection keys were not found in loaded data.");
 
-    return resolved.selection;
+    return withSelectionSource(resolved.selection, view);
 }
 
 /**
@@ -300,28 +304,16 @@ function copySelection(selection, runtime, name) {
         };
     }
 
-    let data;
-    if (isSinglePointSelection(selection)) {
-        data = selection.datum ? [selection.datum] : [];
-    } else if (isMultiPointSelection(selection)) {
-        data = Array.from(selection.data.values());
-    } else {
+    if (!isSinglePointSelection(selection) && !isMultiPointSelection(selection))
         throw new Error("Unsupported selection snapshot value.");
-    }
 
+    const data = copySelectionRecords(selection);
     return {
         type: "point",
         membership: "records",
         active: data.length > 0,
-        data: data.map(copyDatum),
+        data,
     };
-}
-
-/** @param {import("../data/dataReadout.js").Datum} datum */
-function copyDatum(datum) {
-    const copy = { ...datum };
-    delete copy.__uniqueId;
-    return copy;
 }
 
 /** @param {(value: any) => void} listener @param {any} value */

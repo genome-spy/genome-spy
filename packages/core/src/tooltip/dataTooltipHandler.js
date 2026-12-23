@@ -3,7 +3,7 @@ import { splitAccessPath } from "vega-util";
 import { getEncoderDataAccessor } from "../encoder/encoder.js";
 import formatObject from "../utils/formatObject.js";
 import { flattenDatumRows } from "./flattenDatumRows.js";
-import createTooltipContext from "./tooltipContext.js";
+import createTooltipContext, { tooltipColors } from "./tooltipContext.js";
 
 /**
  * @type {import("./tooltipHandler.js").TooltipHandler}
@@ -51,7 +51,10 @@ export default async function dataTooltipHandler(datum, mark, params, context) {
                     case "color":
                     case "fill":
                     case "stroke": {
-                        const encodedColor = encoder(datum);
+                        const colors = tooltipColors.get(context);
+                        const encodedColor = colors?.has(channel)
+                            ? colors.get(channel)
+                            : encoder(datum);
                         if (
                             encodedColor !== null &&
                             encodedColor !== undefined
@@ -87,19 +90,15 @@ export default async function dataTooltipHandler(datum, mark, params, context) {
     };
 
     const tooltipContext = context ?? createTooltipContext(datum, mark, params);
-    const rawRows = tooltipContext.tooltipRows
-        ? tooltipContext.tooltipRows
-        : tooltipContext.flattenDatumRows
-          ? tooltipContext.flattenDatumRows()
-          : flattenDatumRows(datum);
     const genomicRows = tooltipContext.genomicRows ?? [];
-    const hiddenRowKeys = new Set(tooltipContext.hiddenRowKeys ?? []);
-
-    const visibleRawRows = rawRows.filter(
-        (row) =>
-            !hiddenRowKeys.has(row.key) ||
-            legend(row.sourceField ?? row.key, row.value, datum)
-    );
+    const hiddenRowKeys = new Set(tooltipContext.hiddenRowKeys);
+    const visibleRawRows =
+        tooltipContext.tooltipRows ??
+        (tooltipContext.flattenDatumRows?.() ?? flattenDatumRows(datum)).filter(
+            (row) =>
+                !hiddenRowKeys.has(row.key) ||
+                legend(row.sourceField ?? row.key, row.value, datum)
+        );
     const orderedRows = [...genomicRows, ...visibleRawRows];
     if (!orderedRows.length) {
         return;

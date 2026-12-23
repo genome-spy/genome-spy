@@ -168,6 +168,27 @@ accept interval selections only.
 See [Read and select records](https://github.com/genome-spy/genome-spy/tree/master/packages/embed-examples/src/dataReadback)
 for a small readback-to-selection example.
 
+### Declaring fields for programmatic access
+
+GenomeSpy currently exposes the full transformed record by default. To prepare
+for narrower records, declare the fields your code reads on the unit view that
+supplies them. For example, a host that opens a report from a picked variant
+can use `"retain": { "field": "report.url" }` in that view's encoding. Use
+`"retain": "*"` if the host needs every transformed field.
+
+The experimental encoded-field policy uses the same public fields for data
+reads, analysis inputs, search results, mark hits, click events, record
+selection snapshots and custom tooltips. It includes direct field references
+in visual channels, `key`, `search`, `tooltip` and `retain`. An expression can
+use a field internally without exposing it. Retaining `report.url` preserves
+the nested object and leaves out its other properties unless requested.
+
+For a shared selection, each row follows the unit that supplied the hit or
+resolved the key. Declare any extra fields on each source unit, even if your
+code reads the selection from a parent. Use `encoding.key` for stable identity.
+For locus encodings, retain the original chromosome and position fields if
+your code needs the source coordinates alongside the normalized position.
+
 ## Calculating results from scoped records
 
 `view.data.transform()` is designed primarily for agentic queries: calculate

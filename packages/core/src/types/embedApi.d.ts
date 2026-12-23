@@ -53,6 +53,13 @@ export interface FontCatalogEntry {
 
 export interface EmbedOptions {
     /**
+     * Test public records limited to direct encodings and retained fields.
+     * @experimental
+     * @internal
+     */
+    experimentalEncodedPublicFields?: boolean;
+
+    /**
      * Saved manual choices to apply once before initial layout and data loading.
      * Entries for missing, ambiguous, or expression-controlled views are skipped.
      * The last eligible entry for a view wins.

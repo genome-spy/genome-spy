@@ -1003,27 +1003,35 @@ describe("ParamProvenanceBridge", () => {
             label: "other",
             visible: true,
         };
-        const { root, views } = await createTestEmbed({
-            data: { name: "variants" },
-            datasets: {
-                variants: [{ ...selected, visible: false }, other, selected],
-            },
-            facet: { column: { field: "facet", header: null } },
-            spec: {
-                name: "variants",
-                mark: "point",
-                params: [
-                    {
-                        name: "selected",
-                        select: { type: "point", toggle: false },
+        const { root, views } = await createTestEmbed(
+            {
+                data: { name: "variants" },
+                datasets: {
+                    variants: [
+                        { ...selected, visible: false },
+                        other,
+                        selected,
+                    ],
+                },
+                facet: { column: { field: "facet", header: null } },
+                spec: {
+                    name: "variants",
+                    mark: "point",
+                    params: [
+                        {
+                            name: "selected",
+                            select: { type: "point", toggle: false },
+                        },
+                    ],
+                    transform: [{ type: "filter", expr: "datum.visible" }],
+                    encoding: {
+                        key: [{ field: "sample.id" }, { field: "position" }],
+                        retain: { field: "label" },
                     },
-                ],
-                transform: [{ type: "filter", expr: "datum.visible" }],
-                encoding: {
-                    key: [{ field: "sample.id" }, { field: "position" }],
                 },
             },
-        });
+            { contextOptions: { publicFieldPolicy: "encoded" } }
+        );
         const store = createStore();
         const bridge = new ParamProvenanceBridge({
             root,
@@ -1076,6 +1084,9 @@ describe("ParamProvenanceBridge", () => {
             expect(view.paramRuntime.getValue("selected").datum).toMatchObject(
                 replacement
             );
+            expect(selection.getValue().data).toEqual([
+                { sample: { id: "S|B" }, position: 7, label: "after" },
+            ]);
 
             views
                 .root()

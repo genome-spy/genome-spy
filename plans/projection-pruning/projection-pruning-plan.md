@@ -2,8 +2,8 @@
 
 Proposed for [#815](https://github.com/genome-spy/genome-spy/issues/815).
 [Prototype findings and reproduction](prototype-findings.md) record the
-evidence. Milestone 1 is implemented on this branch. Public record narrowing and
-automatic pruning remain unimplemented.
+evidence. Milestones 1 and 2 are implemented on this branch. Narrower public
+records are opt-in for testing. Physical tables and worker exports remain full.
 
 ## Goal and delivery order
 
@@ -230,7 +230,7 @@ precedents only.
 
 ### 2. Make public records independent of storage
 
-- [ ] Resolve a public field policy per unit. Project at the outward boundary
+- [x] Resolve a public field policy per unit. Project at the outward boundary
       before copying. Keep
       [readback](../../packages/core/src/view/viewMutationApi.js),
       [search](../../packages/core/src/search.js),
@@ -239,14 +239,14 @@ precedents only.
       [interaction events](../../packages/core/src/genomeSpy/interactionController.js)
       consistent. Use the same path for the testing-only embed option. Keep
       physical tables full in this step.
-- [ ] [Point selections](../../packages/core/src/selection/selection.js) hold
+- [x] [Point selections](../../packages/core/src/selection/selection.js) hold
       rows. Capture the originating unit's public policy for each entry when the
       [unit](../../packages/core/src/view/unitView.js) accepts the hit or the
       key resolves. Keep the internal row available for expressions. Avoid
       retaining a live view or serializing field policies into bookmarks. Cover
       programmatic set, toggle, clear, restoration and removal of the origin.
       Settle ambiguous shared origins before changing either public default.
-- [ ] Separate configured rows from default suppression in
+- [x] Separate configured rows from default suppression in
       [dataTooltipHandler](../../packages/core/src/tooltip/dataTooltipHandler.js).
       Use [tooltipContext](../../packages/core/src/tooltip/tooltipContext.js)
       for normalized coordinates, public duplicate checks and internal swatch
@@ -256,6 +256,10 @@ precedents only.
       and
       [feature summaries](../../packages/app/src/sampleView/selectionFeatureFieldValues.js)
       for consumers needing internal access or explicit fields.
+- **Origin rule.** A hit belongs to the picked unit. Programmatic writes and
+  bookmark restoration use the unit resolving the keys. A shared selection keeps
+  that policy per member after the source unit is removed. Bookmarks still store
+  keys alone. App feature summaries continue reading internal rows.
 - **Verify** one shared source with different sibling policies, both execution
   modes and both candidate policies. Check the shipped default independently.
   Compare read, analysis, search, picked datum, shared selection set/get,

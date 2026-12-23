@@ -95,6 +95,10 @@ export default interface ViewContext {
     columnarBinding?: import("../data/columnarViewBinding.js").default;
 
     dataflowWorkerFactory?: () => Worker;
+
+    /** Internal policy override for migration tests. */
+    publicFieldPolicy?: "named" | "encoded";
+
     getMarkRenderingDebugState?: (mark: Mark) => MarkRenderingDebugState;
     layoutMotion?: import("../view/layout/layoutMotion.js").default;
     animator: Animator;

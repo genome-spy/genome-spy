@@ -5,6 +5,7 @@
  * @typedef {import("./tooltipHandler.js").TooltipHandlerParams} TooltipHandlerParams
  */
 
+import { copyDatum, getPublicFields } from "../data/copyDatum.js";
 import { asArray } from "../utils/arrayUtils.js";
 import { getEncoderDataAccessor } from "../encoder/encoder.js";
 import { getConfiguredTooltipRows } from "./configuredTooltipRows.js";
@@ -35,9 +36,16 @@ const linearizationMappingCache = new WeakMap();
  * @param {import("../marks/mark.js").default} mark
  * @param {import("./tooltipHandler.js").TooltipHandlerParams} [params]
  * @param {import("../spec/channel.js").Scalar[]} [facetId]
+ * @param {Record<string, any>} [visible] Public fields for default rows and duplicate suppression.
  * @returns {TooltipContext}
  */
-export default function createTooltipContext(datum, mark, params, facetId) {
+export default function createTooltipContext(
+    datum,
+    mark,
+    params,
+    facetId,
+    visible = datum
+) {
     const mappingByLinearizedField = getLinearizationMappings(mark);
 
     const xGenomic = buildGenomicRowsForAxis(
@@ -78,7 +86,7 @@ export default function createTooltipContext(datum, mark, params, facetId) {
             }
 
             const verified = verifyLinearizationMapping(
-                datum,
+                visible,
                 field,
                 mapping,
                 mark
@@ -95,13 +103,18 @@ export default function createTooltipContext(datum, mark, params, facetId) {
         tooltipRows: getConfiguredTooltipRows(datum, mark),
         hiddenRowKeys: [...hiddenRowKeys],
         genomicRows,
-        flattenDatumRows: () => flattenDatumRows(datum),
+        flattenDatumRows: () => flattenDatumRows(visible),
         formatGenomicLocus: (axis, continuousPos) =>
             formatGenomicLocus(mark, axis, continuousPos),
         formatGenomicInterval: (axis, interval) =>
             formatGenomicInterval(mark, axis, interval),
     };
 }
+
+// A conditional color can depend on private selection identity. Keep only the
+// resolved colors for the renderer, never an internal datum in the context.
+/** @type {WeakMap<TooltipContext, Map<string, unknown>>} */
+export const tooltipColors = new WeakMap();
 
 /**
  * @param {import("../types/viewContext.js").Hover} hover
@@ -115,12 +128,27 @@ export function createPickedTooltip(
         cellIndex === undefined
             ? undefined
             : mark.getCellTooltipData(datum, cellIndex);
-    return {
-        datum: cell?.datum ?? datum,
-        context: cell
-            ? createCellTooltipContext(cell, mark, params, facetId)
-            : createTooltipContext(datum, mark, params, facetId),
-    };
+    const internal = cell?.datum ?? datum;
+    const policy = getPublicFields(mark.unitView);
+    const visible = policy ? copyDatum(internal, policy) : internal;
+    const context = cell
+        ? createCellTooltipContext(cell, mark, params, facetId, visible)
+        : createTooltipContext(internal, mark, params, facetId, visible);
+
+    if (policy) {
+        const colors = new Map();
+        for (const channel of /** @type {const} */ ([
+            "color",
+            "fill",
+            "stroke",
+        ])) {
+            const encoder = mark.encoders[channel];
+            if (encoder && getEncoderDataAccessor(encoder)?.fields.length)
+                colors.set(channel, encoder(internal));
+        }
+        tooltipColors.set(context, colors);
+    }
+    return { datum: visible, context };
 }
 
 /**
@@ -128,13 +156,15 @@ export function createPickedTooltip(
  * @param {import("../marks/mark.js").default} mark
  * @param {TooltipHandlerParams} [params]
  * @param {import("../spec/channel.js").Scalar[]} [facetId]
+ * @param {Record<string, any>} [visible]
  * @returns {TooltipContext}
  */
 function createCellTooltipContext(
     { datum, cell, axes, scaleAxis },
     mark,
     params,
-    facetId
+    facetId,
+    visible = datum
 ) {
     /** @type {TooltipRow[]} */
     const indexRows = [];
@@ -180,7 +210,7 @@ function createCellTooltipContext(
         rasterCell: cell,
         tooltipRows: getConfiguredTooltipRows(datum, mark),
         genomicRows,
-        flattenDatumRows: () => [...indexRows, ...flattenDatumRows(datum)],
+        flattenDatumRows: () => [...indexRows, ...flattenDatumRows(visible)],
         formatGenomicLocus: (axis, position) =>
             formatGenomicLocus(mark, scaleAxis(axis), position),
         formatGenomicInterval: (axis, interval) =>

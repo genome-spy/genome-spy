@@ -21,7 +21,7 @@ function toContainer(content) {
     return container;
 }
 
-test("Renders genomic rows first and hides configured raw rows", async () => {
+test("Renders genomic rows first and hides redundant default rows", async () => {
     const datum = {
         chrom: "chr1",
         start: 10,
@@ -97,9 +97,10 @@ test("Preserves full sample names in the default tooltip", async () => {
     expect(values).toEqual([longText, "Primary T helper cells from pe"]);
 });
 
-test("Renders only configured tooltip rows when provided", async () => {
+test("Keeps explicitly requested fields even when genomic rows hide duplicates", async () => {
     const datum = {
-        sample: "S1",
+        chrom: "chr1",
+        start: 10,
         score: 5,
         seq: "ACTG",
         qual: "IIII",
@@ -114,8 +115,10 @@ test("Renders only configured tooltip rows when provided", async () => {
     });
 
     const context = {
+        genomicRows: [{ key: "Coordinate", value: "chr1:11" }],
+        hiddenRowKeys: ["chrom", "start"],
         tooltipRows: [
-            { key: "Sample", value: "S1", sourceField: "sample" },
+            { key: "chrom", value: "chr1", sourceField: "chrom" },
             { key: "Score", value: 5, sourceField: "score" },
         ],
     };
@@ -131,7 +134,7 @@ test("Renders only configured tooltip rows when provided", async () => {
     const keys = Array.from(container.querySelectorAll("th")).map((el) =>
         el.textContent?.trim()
     );
-    expect(keys).toEqual(["Sample", "Score"]);
+    expect(keys).toEqual(["Coordinate", "chrom", "Score"]);
 });
 
 test("Uses source fields for color legends when tooltip titles differ", async () => {

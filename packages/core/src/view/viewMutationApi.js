@@ -1,6 +1,10 @@
 import { positionBounds } from "../encoder/positionBounds.js";
 import { registerViewRuntime } from "./viewRuntime.js";
-import { copyDatum } from "../data/copyDatum.js";
+import {
+    copyDatum,
+    copyInteractionDatum,
+    getPublicFields,
+} from "../data/copyDatum.js";
 import runDataTransforms from "../data/runDataTransforms.js";
 import { matchesViewport } from "../data/viewportDomain.js";
 import { createSelectionPredicate } from "../encoder/encoder.js";
@@ -26,7 +30,6 @@ import { getViewIdentityRegistry } from "./viewIdentityRegistry.js";
 import { getTopLevelSpecView } from "./viewFactory.js";
 import { readBinaryData } from "../data/formats/readBinary.js";
 import { createEmbedParamNamespace } from "../paramRuntime/embedParamApi.js";
-import { UNIQUE_ID_KEY } from "../data/columnar/kernels/identifierAllocator.js";
 import { bindDisposer } from "../utils/bindDisposer.js";
 import { NamedDataBinding } from "../data/namedDataScope.js";
 import { borrowColumns } from "../data/columnar/fromColumns.js";
@@ -417,12 +420,13 @@ export function createViewMutationApi(
                         view,
                         options.scope
                     );
+                    const fields = getPublicFields(view);
                     const rows = [];
                     for (const datum of readout.getData()) {
                         if (!matches(datum)) continue;
                         if (rows.length === options.limit)
                             return { rows, truncated: true };
-                        rows.push(copyDatum(datum));
+                        rows.push(copyDatum(datum, fields));
                     }
                     return { rows, truncated: false };
                 },
@@ -582,8 +586,10 @@ export function createViewMutationApi(
      * @returns {import("../types/embedApi.js").MarkHit}
      */
     function toPublicMarkHit(hit) {
-        const datum = { ...hit.datum };
-        delete datum[UNIQUE_ID_KEY];
+        const datum = copyInteractionDatum(
+            hit.datum,
+            getPublicFields(hit.mark.unitView)
+        );
         return {
             view: getHandle(hit.mark.unitView),
             uniqueId: hit.uniqueId,

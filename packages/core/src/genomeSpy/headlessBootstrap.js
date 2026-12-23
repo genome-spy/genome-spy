@@ -79,6 +79,7 @@ function createHeadlessAnimator() {
  *   animator?: import("../utils/animator.js").default,
  *   getSpecOrigin?: ViewContext["getSpecOrigin"],
  *   reportError?: ViewContext["reportError"],
+ *   publicFieldPolicy?: ViewContext["publicFieldPolicy"],
  *   dataflowWorkerFactory?: ViewContext["dataflowWorkerFactory"],
  *   baseConfig?: ReturnType<typeof resolveBaseConfig>,
  *   getNamedDataFromProvider?: (name: string) => any[] | undefined,
@@ -130,6 +131,7 @@ export function createHeadlessViewContext(options = {}) {
         getSpecOrigin: options.getSpecOrigin,
         reportError: options.reportError,
         dataflowWorkerFactory: options.dataflowWorkerFactory,
+        publicFieldPolicy: options.publicFieldPolicy,
         updateTooltip: options.updateTooltip ?? (() => undefined),
         getNamedDataFromProvider:
             options.getNamedDataFromProvider ?? (() => undefined),
