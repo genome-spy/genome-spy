@@ -638,14 +638,11 @@ export default class ColumnarViewBinding {
             view instanceof UnitView &&
             getRetainedFieldDefs(view.getEncoding());
         if (retained && retained !== "*") {
-            const validate = bindRetainedFields(
+            readout.validateSnapshot = bindRetainedFields(
                 retained.map((def) =>
                     bindEncodingField(view, "retain", def)(def.field)
                 ),
                 (field) => this.#traceField(relation, field)
-            );
-            owner.subscriptions.push(
-                readout.observe(() => validate(readout.snapshot))
             );
         }
         owner.readout = readout;
@@ -1055,8 +1052,32 @@ export default class ColumnarViewBinding {
                 this.#readouts.get(handle).provisional = progress;
         }
         if (result.collectors.size) this.#publicationRevision++;
+        /** @type {Error | undefined} */
+        let unhandled;
         for (const [handle, state] of result.collectors) {
             const readout = this.#readouts.get(handle);
+            if (state.status === "ready" && readout.validateSnapshot) {
+                try {
+                    readout.validateSnapshot(state.snapshot);
+                } catch (error) {
+                    // A shared input can still be valid for sibling collectors.
+                    if (readout.completed)
+                        this.root.context.animator.requestRender();
+                    readout.install({
+                        status: "failed",
+                        origin: handle,
+                        error,
+                        revision: state.snapshot.revision,
+                    });
+                    const wait = this.#initialWorkerWaits?.get(readout);
+                    const load = loads && this.#processingSource(handle, loads);
+                    if (load && !wait?.attaching)
+                        load.reportProcessingError(error, { downstream: true });
+                    else if (wait) wait.reject(error);
+                    else unhandled ??= error;
+                    continue;
+                }
+            }
             if (loads && state.status === "ready")
                 this.#publicationLoads.set(state.snapshot, loads);
             if (readout.completed && state.status !== "ready") {
@@ -1086,8 +1107,6 @@ export default class ColumnarViewBinding {
                           this.runtime.flushNow();
                       }, timer.delay);
         }
-        /** @type {Error | undefined} */
-        let unhandled;
         for (const handle of result.collectors.keys()) {
             const readout = this.#readouts.get(handle);
             const wait = this.#initialWorkerWaits?.get(readout);

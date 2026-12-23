@@ -1,3 +1,5 @@
+import { splitAccessPath } from "vega-util";
+
 /**
  * Returns key fields used for point selections, if configured.
  *
@@ -56,7 +58,10 @@ export function getEncodingFieldDefs(channelDef, channelName) {
         }
 
         const fieldName = definition.field;
-        if (typeof fieldName !== "string") {
+        if (
+            typeof fieldName !== "string" ||
+            !splitAccessPath(fieldName).length
+        ) {
             throw new Error(
                 "The " +
                     channelName +

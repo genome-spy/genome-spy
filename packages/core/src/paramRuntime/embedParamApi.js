@@ -1,5 +1,6 @@
 import {
     copySelectionRecords,
+    publicSelectionValue,
     withSelectionSource,
 } from "../selection/selectionRecords.js";
 import UnitView from "../view/unitView.js";
@@ -343,11 +344,16 @@ function subscribeToSettledValue(runtime, name, listener, lifecycle) {
  * @returns {ParamApi}
  */
 function createParamApi(valueRuntime, name, lifecycle, setValue) {
+    function getValue() {
+        ensureParamApiIsLive(lifecycle);
+        const value = valueRuntime.getValue(name);
+        return valueRuntime.findSelectionCapability(name) &&
+            (value?.type === "single" || value?.type === "multi")
+            ? publicSelectionValue(value)
+            : value;
+    }
     return {
-        getValue() {
-            ensureParamApiIsLive(lifecycle);
-            return valueRuntime.getValue(name);
-        },
+        getValue,
 
         setValue(value) {
             ensureParamApiIsLive(lifecycle);
@@ -372,7 +378,7 @@ function createParamApi(valueRuntime, name, lifecycle, setValue) {
                 valueRuntime,
                 name,
                 () => {
-                    callEmbedListener(listener, valueRuntime.getValue(name));
+                    callEmbedListener(listener, getValue());
                 },
                 lifecycle
             );

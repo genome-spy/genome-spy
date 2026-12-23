@@ -75,7 +75,8 @@ export function bindRetainedFields(paths, getOrigin) {
                     for (const name of declaredFields(block) ?? []) {
                         if (getOrigin(name) === "source") available.add(name);
                     }
-                    for (const name of Object.keys(block.columns))
+                    for (const name of block.unprojectedFields ??
+                        Object.keys(block.columns))
                         available.add(name);
                 }
             }

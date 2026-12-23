@@ -42,3 +42,24 @@ export function copySelectionRecords(selection) {
         copyInteractionDatum(datum, fields?.get(datum))
     );
 }
+
+/**
+ * Preserve the generic parameter shape without handing out live selection rows.
+ * @param {RecordSelection} selection
+ */
+export function publicSelectionValue(selection) {
+    const fields = origins.get(membership(selection));
+    if (!fields) return selection;
+    if (selection.type === "single")
+        return {
+            ...selection,
+            datum: copyInteractionDatum(
+                selection.datum,
+                fields.get(selection.datum)
+            ),
+        };
+    const data = new Map();
+    for (const [id, row] of selection.data)
+        data.set(id, copyInteractionDatum(row, fields.get(row)));
+    return { ...selection, data };
+}

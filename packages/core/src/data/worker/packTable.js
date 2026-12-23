@@ -96,13 +96,20 @@ export function createTablePacker() {
                     (projection.named && !name.startsWith("_"))
             );
 
-        return Object.fromEntries(
+        const packedColumns = Object.fromEntries(
             entries.map(([name, column]) => {
                 if (!cache.has(column))
                     cache.set(column, packColumn(column, order));
                 return [name, cache.get(column)];
             })
         );
+        // Preserve logical names for retain diagnostics, without the values.
+        return projection
+            ? {
+                  columns: packedColumns,
+                  unprojectedFields: Object.keys(columns),
+              }
+            : { columns: packedColumns };
     }
 
     /** @param {Table} table @param {import("./region.js").OutputRequest} [request] */
@@ -120,7 +127,7 @@ export function createTablePacker() {
                         (rows.get(block.columns) ?? 0) + rowCount(block)
                     );
 
-        /** @type {Map<Columns, Columns>} */
+        /** @type {Map<Columns, ReturnType<typeof packColumns>>} */
         const shared = new Map();
         /** @param {Block} block @returns {Block} */
         function packBlock(block) {
@@ -134,7 +141,7 @@ export function createTablePacker() {
             )
                 return {
                     ...block,
-                    columns: packColumns(columns, selection, projection),
+                    ...packColumns(columns, selection, projection),
                     length: selection.length,
                     selection: undefined,
                 };
@@ -144,7 +151,7 @@ export function createTablePacker() {
                     columns,
                     packColumns(columns, undefined, projection)
                 );
-            return { ...block, columns: shared.get(columns) };
+            return { ...block, ...shared.get(columns) };
         }
 
         const result = prepareTable(mapBlocks(table, packBlock));

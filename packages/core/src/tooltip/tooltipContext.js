@@ -126,7 +126,9 @@ export function createPickedTooltip(
             : mark.getCellTooltipData(datum, cellIndex);
     const internal = cell?.datum ?? datum;
     const policy = getPublicFields(mark.unitView);
-    const visible = policy ? copyDatum(internal, policy) : internal;
+    const visible = policy
+        ? copyDatum(internal, policy, cell && datum.fields)
+        : internal;
     const context = cell
         ? createCellTooltipContext(cell, mark, params, facetId, visible)
         : createTooltipContext(internal, mark, params, facetId, visible);

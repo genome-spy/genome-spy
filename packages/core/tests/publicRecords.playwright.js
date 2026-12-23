@@ -107,9 +107,17 @@ test("picked records and shared selections keep the originating layer's fields",
     });
     const first = { id: 1, group: "A" };
     expect(hit).toEqual(first);
-    // Move slowly into the mark to avoid the fast-pointer tooltip suppression.
-    await page.mouse.move(50, 50, { steps: 16 });
-    await expect(page.locator(".gs-tooltip th")).toHaveText(["Group", "Score"]);
+    // Coalesced moves can suppress the tooltip until the next pointer event.
+    await expect
+        .poll(
+            async () => {
+                await page.mouse.move(49, 50);
+                await page.mouse.move(50, 50);
+                return page.locator(".gs-tooltip th").allTextContents();
+            },
+            { intervals: [100] }
+        )
+        .toEqual(["Group", "Score"]);
     await expect(page.locator(".gs-tooltip td").last()).toHaveText("6");
     await expect(page.locator(".gs-tooltip .color-legend")).toHaveCSS(
         "background-color",

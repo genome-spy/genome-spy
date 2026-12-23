@@ -61,6 +61,9 @@ export default class ColumnarReadout {
         this.locateKeyField = locateKeyField;
     }
 
+    /** @type {((snapshot: import("./columnar/collector.js").Snapshot) => void) | undefined} */
+    validateSnapshot;
+
     /** The installed snapshot is displayable while its replacement runs. */
     provisional = false;
 

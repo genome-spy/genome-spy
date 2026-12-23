@@ -127,8 +127,16 @@ for (const mode of /** @type {const} */ ([undefined, "named", "encoded"])) {
                 { key: "Score", value: 8 },
             ]);
             const selection = getPointSelection(batch);
+            const generic = batch.params.get("selected");
+            const listener = vi.fn();
+            generic.subscribe(listener);
             getPointSelection(sample).setValue([[1]]);
             expect(selection.getValue().data).toEqual([first]);
+            if (mode) {
+                const [value] = listener.mock.lastCall;
+                expect(Array.from(value.data.values())).toEqual([first]);
+                expect(generic.getValue()).toEqual(value);
+            }
             selection.setValue([[1]]);
             expect(getPointSelection(sample).getValue().data).toEqual([second]);
             selection.clear();
@@ -229,3 +237,97 @@ test.each([false, true])(
         }
     }
 );
+
+test.each([
+    [false, true],
+    [true, true],
+    [true, false],
+])(
+    "invalid retain fails before publishing and recovers (worker %s, encoded %s)",
+    async (worker, encoded) => {
+        /** @type {Parameters<typeof createTestEmbed>[0]} */
+        const spec = {
+            ...(worker ? { execution: "worker" } : {}),
+            datasets: { rows: [{ x: 1, identity: "one" }] },
+            data: { name: "rows" },
+            transform: [
+                {
+                    type: "formula",
+                    expr: "datum.x+1",
+                    as: "z",
+                },
+            ],
+            mark: "point",
+            encoding: { retain: { field: "identity" } },
+        };
+        const reportError = vi.fn();
+        const contextOptions = {
+            publicFieldPolicy: encoded
+                ? /** @type {const} */ ("encoded")
+                : undefined,
+            reportError,
+            dataflowWorkerFactory: worker ? workerFixture().factory : undefined,
+        };
+        await expect(
+            createTestEmbed(
+                { ...spec, encoding: { retain: { field: "identit" } } },
+                { contextOptions }
+            )
+        ).rejects.toThrow(/identit.*x.*identity.*z/s);
+        const { views } = await createTestEmbed(spec, { contextOptions });
+        const root = views.root();
+        const read = () => root.data.read({ scope: "all", limit: 1 }).rows;
+        expect(read()).toMatchObject([{ identity: "one" }]);
+        const replace = () => root.datasets.set("rows", [{ x: 2 }]);
+        if (worker) {
+            replace();
+            await vi.waitFor(() => expect(reportError).toHaveBeenCalled());
+        } else expect(replace).toThrow(/identity/);
+        expect(read).toThrow();
+        root.datasets.set("rows", [{ x: 3, identity: "three" }]);
+        await vi.waitFor(() =>
+            expect(read()).toMatchObject([{ identity: "three" }])
+        );
+    }
+);
+
+test("raster tile and cell expose corresponding fields", async () => {
+    const dimensions = {
+        column: { origin: 10, step: 2, count: 2 },
+        row: { origin: 0, step: 1, count: 1 },
+    };
+    const fields = { value: [1, 2], extra: [3, 4] };
+    const { root, views } = await createTestEmbed(
+        {
+            data: {
+                values: [{ dimensions, fields: { ...fields, secret: [5, 6] } }],
+            },
+            mark: "raster",
+            encoding: {
+                x: { dimension: "column", type: "quantitative" },
+                y: { dimension: "row", type: "quantitative" },
+                color: { field: "value", type: "quantitative" },
+                retain: { field: "fields.extra" },
+            },
+        },
+        { contextOptions: { publicFieldPolicy: "encoded" } }
+    );
+    if (!(root instanceof UnitView)) throw new Error("Missing raster");
+    expect(views.root().data.read({ scope: "all", limit: 1 }).rows).toEqual([
+        { dimensions, fields },
+    ]);
+    const datum = Array.from(root.getDataReadout().getData())[0];
+    expect(
+        createPickedTooltip({ datum, mark: root.mark, cellIndex: 1 }).datum
+    ).toEqual({ value: 2, extra: 4 });
+});
+
+test("empty retain paths cannot request a whole record", async () => {
+    await expect(
+        createTestEmbed({
+            data: { values: [input] },
+            mark: "point",
+            encoding: { retain: { field: "." } },
+        })
+    ).rejects.toThrow(/retain/);
+});

@@ -23,15 +23,33 @@ export function getPublicFields(view) {
 
     /** @type {FieldTree} */
     const root = { children: new Map() };
-    /** @param {unknown} def */
-    function collect(def) {
-        if (Array.isArray(def)) return def.forEach(collect);
+    const mark = "mark" in view.spec ? view.spec.mark : undefined;
+    const raster = (typeof mark === "object" ? mark.type : mark) === "raster";
+
+    /** @param {unknown} def @param {string} channel */
+    function collect(def, channel) {
+        if (Array.isArray(def))
+            return def.forEach((item) => collect(item, channel));
         if (!def || typeof def !== "object") return;
-        if ("condition" in def) collect(def.condition);
-        if (!("field" in def) || typeof def.field !== "string") return;
+        if ("condition" in def) collect(def.condition, channel);
+        let path;
+        if (raster && "dimension" in def && typeof def.dimension === "string")
+            path = ["dimensions", def.dimension];
+        else if ("field" in def && typeof def.field === "string") {
+            path = splitAccessPath(def.field);
+            if (!path.length)
+                throw new Error("Empty field path in encoding." + channel);
+            if (
+                raster &&
+                (channel === "color" ||
+                    channel === "opacity" ||
+                    channel === "tooltip")
+            )
+                path.unshift("fields");
+        } else return;
 
         let node = root;
-        for (const key of splitAccessPath(def.field)) {
+        for (const key of path) {
             if (!node.children.has(key))
                 node.children.set(key, { children: new Map() });
             node = node.children.get(key);
@@ -41,7 +59,9 @@ export function getPublicFields(view) {
 
     const encoding = view.getEncoding();
     if (encoding.retain === "*") root.whole = true;
-    else Object.values(encoding).forEach(collect);
+    else
+        for (const [channel, def] of Object.entries(encoding))
+            collect(def, channel);
     const policy = { root, named: mode === "named" };
     policies.set(view, policy);
     return policy;
@@ -82,9 +102,20 @@ function project(value, node, named = false) {
  * large, and a shared physical table can contain another unit's fields.
  * @param {Datum} datum
  * @param {PublicFields} [policy]
+ * @param {object} [cellFields] Tile arrays flattened to scalars on a raster cell.
  * @returns {Datum}
  */
-export function copyDatum(datum, policy) {
+export function copyDatum(datum, policy, cellFields) {
+    if (cellFields && policy && !policy.root.whole) {
+        const children = new Map(policy.root.children);
+        const fields = children.get("fields");
+        for (const key of Object.keys(cellFields)) {
+            const field = fields?.whole ? fields : fields?.children.get(key);
+            if (field) children.set(key, field);
+            else children.delete(key);
+        }
+        policy = { root: { children }, named: policy.named };
+    }
     const row = /** @type {Datum} */ (
         structuredClone(
             policy ? project(datum, policy.root, policy.named) : datum
