@@ -24,7 +24,7 @@ defaults are still experimental. The status below describes the tracks branch.
 | Milestone | Status | What remains |
 | --- | --- | --- |
 | 1. BigWig and the authoring workflow | Working | Keep the editor and docs usable as the library grows. |
-| 2. Genes, intervals and peaks | In progress | Try narrowPeak summits alongside genes and signal. |
+| 2. Genes, intervals and peaks | Working | Revisit index-band tick spans in Core. |
 | 3. JSON authoring | Expanded JSON works | Decide whether to support compact generator imports. |
 | 4. UCSC hubs | Proposed | Load an unfamiliar hub without per-URL code. |
 | 5. More track families | Proposed | Prioritize real datasets and browser use cases. |
@@ -348,24 +348,27 @@ cover exon boundaries, lane reuse, missing labels, the inclusive zoom limit,
 strand arrows, item colors and the dense legend. A pair of intervals fits in
 one lane at 9 px and needs two at 16 px. The [signal tests](../../packages/tracks/src/signal.test.js)
 cover signed bars, scale limits and theme inheritance. In the live editor,
-shared settings survived insertion, save and restore. The three documentation
+shared settings survived insertion, save and restore. The four documentation
 examples and an exported six-track stack validated against Core's schema.
 
-#### Next experiment — narrowPeak summits
+#### Peak summits
 
-Try a real peak file alongside its matching signal and GENCODE genes. Check
-the declared fields, summit coordinate convention and missing-value handling
-before deciding how to expose them. Start with an ordinary interval body,
-a summit mark and a tooltip. Reuse the same pileup so both marks stay on
-one lane. Compare an option on `intervals()` with a small dedicated generator.
-Choose the API after inspecting the calls and their expanded JSON.
+The [K562 CTCF example](../../examples/docs/tracks/peaks.js) aligns indexed
+narrowPeak calls with their fold-change signal and GENCODE annotations.
+`intervals({ url, summitOffset: "peak" })` adds a marker layer. The example
+supplies field-specific tooltips. A dedicated generator would duplicate the
+existing window, layout and color options.
 
-Verify summit placement at both interval edges, absent summits, overlapping
-peaks and alignment with the signal while navigating. Keep ordinary BED3
-usable with no peak fields. Add a runnable example and document field
-requirements and limits. Keep narrowPeak support out of Core.
+Filter invalid offsets on the marker layer only. A peak with no summit still
+occupies its lane. The summit is at the center of the base at
+`chromStart + peak`, even when the displayed BigWig signal uses summaries.
+SVG tests exercise both ends of a peak in all three layouts.
 
-Tentative commit `feat(tracks): show peak summits alongside genomic intervals`
+A vertical rule uses the edges of the assigned lane. Core's
+[`tick` mark](../../packages/core/src/marks/rule.js) currently spans the whole
+view for index lanes. Revisit this in Core separately. Supporting index and
+locus bands for an explicit tick orientation should preserve existing
+orientation inference for mixed genomic and categorical axes.
 
 ### 3. Decide how JSON authors invoke generators
 

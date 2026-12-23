@@ -1,5 +1,5 @@
 /** @import { ColorDef, TooltipDef } from "@genome-spy/core/spec/channel.js" */
-/** @import { MultiscaleSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
+/** @import { LayerSpec, MultiscaleSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
 
 import { bigBedTrack, packedBigBed } from "./bigBed.js";
 
@@ -9,6 +9,7 @@ import { bigBedTrack, packedBigBed } from "./bigBed.js";
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
  * @property {"pack" | "squish" | "dense"} [layout="pack"] Pack overlapping intervals into lanes, squish into shorter unlabeled lanes, or draw one dense row.
  * @property {string} [label] Field to show beside each interval in pack mode. Omit for unlabeled intervals.
+ * @property {string} [summitOffset] Field containing a zero-based summit offset from chromStart, e.g. `peak` in bigNarrowPeak. Missing or out-of-range summits are skipped.
  * @property {boolean} [strand=false] Draw arrows using the BED strand column.
  * @property {string | ColorDef} [color] CSS color or GenomeSpy color encoding for the intervals. Defaults to the theme.
  * @property {TooltipDef} [tooltip] Fields to show on hover. Omit to use the default tooltip.
@@ -22,12 +23,20 @@ import { bigBedTrack, packedBigBed } from "./bigBed.js";
  * @returns {MultiscaleSpec}
  */
 export function intervals(options) {
-    const { layout = "pack", tooltip } = options;
-    const detail = features(options);
+    const { layout = "pack", tooltip, summitOffset } = options;
+    const body = features(options);
+    /** @type {UnitSpec[]} */
+    const layer = [{ name: "features", ...body }];
+    if (summitOffset !== undefined) {
+        layer.push(summits(summitOffset, layout === "dense"));
+    }
 
     if (layout === "dense") {
         // Without a y encoding all intervals fill the same row.
-        if (tooltip !== undefined) detail.encoding.tooltip = tooltip;
+        /** @type {LayerSpec | UnitSpec} */
+        const detail = summitOffset === undefined ? body : { layer };
+        if (tooltip !== undefined)
+            detail.encoding = { ...detail.encoding, tooltip };
         return bigBedTrack(options, {
             name: "intervals",
             description: "BigBed intervals in a single row.",
@@ -49,9 +58,46 @@ export function intervals(options) {
             },
             tieBreaker: options.label,
             tooltip,
-            layer: [{ name: "features", ...detail }],
+            layer,
         }
     );
+}
+
+/**
+ * Filter only the marker layer. A peak without a valid summit still takes
+ * part in packing and has its usual tooltip.
+ * @param {string} field
+ * @param {boolean} dense
+ * @returns {UnitSpec}
+ */
+function summits(field, dense) {
+    const offset = /^[A-Za-z_]\w*$/.test(field)
+        ? "datum." + field
+        : `datum[${JSON.stringify(field)}]`;
+    return {
+        name: "summits",
+        transform: [
+            {
+                type: "filter",
+                expr: `isNumber(${offset}) && ${offset} >= 0 && ${offset} < datum.chromEnd - datum.chromStart && ${offset} % 1 == 0`,
+            },
+            {
+                type: "formula",
+                expr: `datum.chromStart + ${offset}`,
+                as: "_summit",
+            },
+        ],
+        mark: { type: "rule", style: "track-summit", clip: true },
+        encoding: {
+            x: { chrom: "chrom", pos: "_summit", type: "locus" },
+            // A tick would span the whole view on an index scale.
+            // Limit the rule to the band already assigned to this peak.
+            ...(!dense && {
+                y: { field: "_lane", type: "index", band: 0 },
+                y2: { field: "_lane", band: 1 },
+            }),
+        },
+    };
 }
 
 /**

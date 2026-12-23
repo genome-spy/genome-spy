@@ -3,12 +3,14 @@ import { URL } from "node:url";
 import path from "node:path";
 import { format } from "prettier";
 import ts from "typescript";
+import * as tracks from "@genome-spy/tracks";
 import genes from "../examples/docs/tracks/genes.js";
 import intervals from "../examples/docs/tracks/intervals.js";
+import peaks from "../examples/docs/tracks/peaks.js";
 import signal from "../examples/docs/tracks/signal.js";
 import { preparePublishedExample } from "./schema-workflow.mjs";
 
-const examples = { genes, intervals, signal };
+const examples = { genes, intervals, peaks, signal };
 
 /**
  * Expand the explicitly imported examples. The live view and Playground
@@ -39,6 +41,8 @@ export async function stageTrackExample(
     const dir = path.join(snippetsDir, "tracks");
     await mkdir(dir, { recursive: true });
     await copyFile(sourcePath, path.join(dir, name + ".js"));
+    // Composed examples such as peaks reuse the existing generators.
+    if (!Object.hasOwn(tracks, name)) return;
     await writeFile(
         path.join(dir, name + "-options.md.inc"),
         await optionsTable(name)

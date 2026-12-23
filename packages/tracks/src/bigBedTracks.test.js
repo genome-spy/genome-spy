@@ -229,6 +229,41 @@ test("the shared label size determines which intervals fit on one lane", async (
     }
 });
 
+test.each(["pack", "squish", "dense"])(
+    "%s draws summits at base centers without removing peaks or crossing lanes",
+    async (layout) => {
+        const track = intervals({
+            url: "peaks.bb",
+            layout,
+            summitOffset: "peak",
+        });
+        // The first and last bases of two overlapping peaks, then missing or invalid calls.
+        const values = [0, 9, -1, null, NaN, 10, 0.5].map((peak, i) => ({
+            chrom: "chr1",
+            chromStart: 10 + i * 5,
+            chromEnd: 20 + i * 5,
+            peak,
+        }));
+        const svg = await renderTrack(track, values);
+        const bodies = svg.querySelectorAll('[data-name="features"] rect');
+        const summits = svg.querySelectorAll('[data-name="summits"] line');
+        expect(bodies).toHaveLength(values.length);
+        expect(summits).toHaveLength(2);
+        // The 500 px view spans 100 bases.
+        for (const [i, x] of [52.5, 122.5].entries()) {
+            const line = summits[i];
+            expect(+line.getAttribute("x1")).toBeCloseTo(x);
+            expect(+line.getAttribute("x2")).toBeCloseTo(x);
+            const y = +bodies[i].getAttribute("y");
+            const height = +bodies[i].getAttribute("height");
+            const y1 = +line.getAttribute("y1");
+            const y2 = +line.getAttribute("y2");
+            expect(Math.min(y1, y2)).toBeCloseTo(y, 0);
+            expect(Math.abs(y2 - y1)).toBeCloseTo(height, 0);
+        }
+    }
+);
+
 test("dense intervals share one row and keep the full legend", async () => {
     const track = intervals({
         url: "regions.bb",
