@@ -137,9 +137,19 @@ export function createFlatten(
             'Flatten "fields" and "as" must have the same nonzero length.'
         );
 
+    const generatedFields = new Set(names);
+    if (index) generatedFields.add(index);
     return {
         name: "flatten",
-        run(table) {
+        generatedFields,
+        inputFields(demand) {
+            if (demand === "*") return "*";
+            const fields = demand.difference(generatedFields);
+            // All paths are read, including lists replaced under the same name.
+            for (const path of paths) fields.add(path[0]);
+            return fields;
+        },
+        run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
                 const inputs = paths.map((path) => expansion(block, path));
                 const parentRows = [];
@@ -158,7 +168,11 @@ export function createFlatten(
                 const additions = Object.fromEntries(
                     names.map((name, i) => [name, inputs[i].finish()])
                 );
-                const inherited = gatherFields(block.columns, parentRows);
+                const inherited = gatherFields(
+                    block.columns,
+                    parentRows,
+                    projection
+                );
                 return {
                     length: parentRows.length,
                     file: block.file,

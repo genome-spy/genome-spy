@@ -16,12 +16,11 @@ const read = {
 };
 const data = { values: [read] };
 
-/** @param {import("../types/viewContext.js").default} context */
-function expanded(context) {
+/** @param {import("../types/viewContext.js").default} context @param {string} name */
+function expanded(context, name) {
     return context.columnarBinding
         .debugNodes()
-        .find((n) => n.operator?.name === "flattenCigar").table[0].blocks[0]
-        .columns;
+        .find((n) => n.operator?.name === name).table[0].blocks[0].columns;
 }
 const all = { scope: /** @type {const} */ ("all"), limit: 10 };
 
@@ -66,7 +65,7 @@ test("shared CIGAR readers widen through a filter only on new demand", async () 
     const original = depth.data.read(all).rows;
     expect(original).toMatchObject([{ chrom: "chr1", coverage: 2 }]);
     // All current readers are summaries. A hidden reader has not attached yet.
-    const initial = expanded(context);
+    const initial = expanded(context, "flattenCigar");
     expect(initial).toHaveProperty("rank");
     expect(initial).toHaveProperty("tags");
     expect(initial).not.toHaveProperty("seq");
@@ -77,7 +76,7 @@ test("shared CIGAR readers widen through a filter only on new demand", async () 
         mark: "point",
         transform: [{ type: "aggregate", groupby: ["chrom"] }],
     });
-    expect(expanded(context)).toBe(initial);
+    expect(expanded(context, "flattenCigar")).toBe(initial);
     const scores = await views.insert(parent, {
         mark: "point",
         transform: [{ type: "project", fields: ["mapq"], as: ["q"] }],
@@ -87,7 +86,7 @@ test("shared CIGAR readers widen through a filter only on new demand", async () 
         { q: 12 },
         { q: 12 },
     ]);
-    expect(expanded(context)).not.toHaveProperty("seq");
+    expect(expanded(context, "flattenCigar")).not.toHaveProperty("seq");
     await views.remove(scores);
 
     const later = views.get({ scope: [], view: "later" });
@@ -150,4 +149,33 @@ test("missing-field diagnostics respect the logical expansion schema", async () 
     await expect(check("mapq", ["chrom"])).rejects.toThrow(
         /Invalid field "mapq".*chrom, cigarOp/
     );
+});
+
+test("nested flatten keeps list roots and widens both expansions for a new reader", async () => {
+    const { context, views } = await createTestEmbed({
+        data: { values: [{ gene: "a", extra: 7, items: [[1, 2], [3]] }] },
+        transform: [
+            { type: "flatten", fields: ["items"] },
+            { type: "flatten", fields: ["items"], as: ["item"], index: "i" },
+        ],
+        layer: [
+            {
+                name: "items",
+                transform: [{ type: "project", fields: ["gene", "item", "i"] }],
+                mark: "point",
+            },
+        ],
+    });
+    const items = views.get({ scope: [], view: "items" });
+    expect(items.data.read(all).rows).toEqual([
+        { gene: "a", item: 1, i: 0 },
+        { gene: "a", item: 2, i: 1 },
+        { gene: "a", item: 3, i: 0 },
+    ]);
+    expect(expanded(context, "flatten")).not.toHaveProperty("extra");
+    const detail = await views.insert(views.root(), {
+        mark: "point",
+        transform: [{ type: "project", fields: ["extra", "items"] }],
+    });
+    expect(detail.data.read(all).rows[2]).toEqual({ extra: 7, items: [3] });
 });

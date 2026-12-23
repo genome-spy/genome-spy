@@ -387,12 +387,23 @@ function gatherArray(column, order, missingAsUndefined) {
     return values;
 }
 
-/** @param {Columns} columns @param {ArrayLike<number>} order @returns {Columns} */
-export function gatherFields(columns, order) {
+/**
+ * Keep the original shape for diagnostics if a requested field is missing.
+ * @param {string[]} fields
+ * @param {ReadonlySet<string>} [projection]
+ */
+export function projectFields(fields, projection) {
+    return projection && projection.isSubsetOf(new Set(fields))
+        ? fields.filter((name) => projection.has(name))
+        : fields;
+}
+
+/** @param {Columns} columns @param {ArrayLike<number>} order @param {ReadonlySet<string>} [projection] @returns {Columns} */
+export function gatherFields(columns, order, projection) {
     return Object.fromEntries(
-        Object.entries(columns).map(([name, column]) => [
+        projectFields(Object.keys(columns), projection).map((name) => [
             name,
-            gatherColumn(column, order),
+            gatherColumn(columns[name], order),
         ])
     );
 }

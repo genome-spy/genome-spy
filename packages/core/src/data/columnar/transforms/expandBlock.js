@@ -1,6 +1,11 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { markDenseColumn } from "../fields.js";
-import { gatherColumn, gatherFields, hasCell } from "../nestedColumns.js";
+import {
+    gatherColumn,
+    gatherFields,
+    hasCell,
+    projectFields,
+} from "../nestedColumns.js";
 
 /** @typedef {import("../block.js").Block} Block */
 
@@ -86,9 +91,7 @@ export function createFieldGatherer(copyFields, projection) {
                         Object.hasOwn(block.columns, name) &&
                         hasCell(block.columns[name], order[0])
                 );
-                // Keep the original shape for missing-field diagnostics.
-                if (projection && projection.isSubsetOf(new Set(fields)))
-                    fields = fields.filter((name) => projection.has(name));
+                fields = projectFields(fields, projection);
                 files.set(block.file, fields);
             }
         }
