@@ -209,3 +209,44 @@ test.each([true, false])(
         );
     }
 );
+
+test("regexFold discovers samples from unused measures before projecting", async () => {
+    const { context, views } = await createTestEmbed({
+        data: { values: [{ a_x: 1, b_y: 2, locus: "chr1:7", extra: 42 }] },
+        transform: [
+            {
+                type: "regexFold",
+                columnRegex: ["^(.*)_x$", "^(.*)_y$"],
+                asValue: ["x", "y"],
+            },
+        ],
+        layer: [
+            {
+                name: "scores",
+                transform: [
+                    {
+                        type: "regexExtract",
+                        field: "locus",
+                        regex: ":(.*)$",
+                        as: "pos",
+                    },
+                    { type: "project", fields: ["sample", "pos", "y"] },
+                ],
+                mark: "point",
+            },
+        ],
+    });
+    const scores = views.get({ scope: [], view: "scores" });
+    expect(scores.data.read(all).rows).toEqual([
+        { sample: "a", pos: "7", y: undefined },
+        { sample: "b", pos: "7", y: 2 },
+    ]);
+    const columns = expanded(context, "regexFold");
+    expect(columns).not.toHaveProperty("extra");
+    expect(columns).not.toHaveProperty("x");
+    const detail = await views.insert(views.root(), {
+        mark: "point",
+        transform: [{ type: "project", fields: ["sample", "x"] }],
+    });
+    expect(detail.data.read(all).rows[0]).toEqual({ sample: "a", x: 1 });
+});

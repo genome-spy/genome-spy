@@ -15,8 +15,9 @@ import { snapshot } from "./collector.js";
  * fieldOrigin distinguishes an unchanged input, a declared output (including
  * aliases) and a removed field even on empty tables. Omit it for unknown schemas.
  * inputFields maps downstream demand to required roots. Without a rule the
- * entire input is required. Only operators declaring generatedFields support
- * projecting their inherited columns. A missing projection means full width.
+ * entire input is required. Operators opt into projection by declaring the
+ * fields they always generate. Other requested fields, including optional
+ * outputs, reach run as a projection. A missing projection means full width.
  * @typedef {{name: string, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ReadonlySet<string>) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */

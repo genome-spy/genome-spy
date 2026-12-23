@@ -4,5 +4,5 @@
 
 <!-- category: improvement -->
 
-GenomeSpy skips copying unused fields when expanding nested lists and
-summarizing mismatches in aligned reads.
+GenomeSpy skips unused columns when expanding nested lists, summarizing
+alignment mismatches, and folding wide tables with `regexFold`.

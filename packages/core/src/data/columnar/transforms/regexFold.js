@@ -4,7 +4,12 @@ import {
     dictionaryColumn,
 } from "../dictionaryColumn.js";
 import { getColumn, markDenseColumn } from "../fields.js";
-import { bindCellReader, hasCell, hasNestedValues } from "../nestedColumns.js";
+import {
+    bindCellReader,
+    hasCell,
+    hasNestedValues,
+    projectFields,
+} from "../nestedColumns.js";
 
 /**
  * @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec
@@ -17,7 +22,8 @@ export function createRegexFold(
 ) {
     const patterns = [columnRegex].flat().map((pattern) => new RegExp(pattern));
     const names = [asValue].flat();
-    const dictionaryOutput = names.includes(asKey) ? undefined : asKey;
+    // A value with the same name overwrites the key. Keep that layout intact.
+    const keyFields = names.includes(asKey) ? undefined : [asKey];
     if (patterns.length !== names.length)
         throw new Error('Lengths of "columnRegex" and "asValue" must match.');
     for (const pattern of patterns) {
@@ -27,8 +33,8 @@ export function createRegexFold(
             throw new Error(`Regex ${pattern} must have one capturing group.`);
     }
     const skip = skipRegex && new RegExp(skipRegex);
-    /** @param {string[]} fields */
-    function schema(fields) {
+    /** @param {string[]} fields @param {ReadonlySet<string>} [projection] */
+    function schema(fields, projection) {
         /** @type {Map<string, string[]>} */
         const samples = new Map();
         for (const [i, pattern] of patterns.entries()) {
@@ -43,22 +49,36 @@ export function createRegexFold(
             if (!matched)
                 throw new Error(`No columns matching ${pattern} were found.`);
         }
+
+        // Even an unused measure can introduce samples or fail validation.
+        // Select outputs only after discovering the complete file layout.
+        let retained = fields.filter(
+            (field) =>
+                !patterns.some((pattern) => pattern.test(field)) &&
+                !skip?.test(field)
+        );
+        let measures = names.map((_, i) => i);
+        if (projection) {
+            const selected = new Set(
+                projectFields([...retained, ...names], projection)
+            );
+            retained = retained.filter((field) => selected.has(field));
+            measures = measures.filter((i) => selected.has(names[i]));
+        }
         return {
             samples,
+            retained,
+            measures,
+            fields: [...retained, asKey, ...measures.map((i) => names[i])],
             /** @type {import("../dictionaryColumn.js").Dictionary | undefined} */
             dictionary: undefined,
-            retained: fields.filter(
-                (field) =>
-                    !patterns.some((pattern) => pattern.test(field)) &&
-                    !skip?.test(field)
-            ),
         };
     }
     return {
         name: "regexFold",
-        dictionaryOutputs:
-            dictionaryOutput === undefined ? undefined : [dictionaryOutput],
-        run(table) {
+        dictionaryOutputs: keyFields,
+        generatedFields: keyFields && new Set(keyFields),
+        run(table, _values, _sides, projection) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */
             const schemas = new Map();
             return mapBlocks(table, (block) => {
@@ -71,17 +91,18 @@ export function createRegexFold(
                     layout = schema(
                         Object.keys(block.columns).filter((field) =>
                             hasCell(block.columns[field], first)
-                        )
+                        ),
+                        projection
                     );
                     schemas.set(file, layout);
                 }
                 const length = count * layout.samples.size;
-                const fields = [...layout.retained, asKey, ...names];
+                const { fields } = layout;
                 const sampleIndex = layout.retained.length;
                 // The captured labels are already ordered by the file layout.
                 // Emit their indices directly when each label will be reused.
                 const codes =
-                    dictionaryOutput !== undefined &&
+                    keyFields &&
                     length >= 128 &&
                     count >= 8 &&
                     dictionaryHint?.(asKey) !== 0
@@ -111,7 +132,7 @@ export function createRegexFold(
                     layout.samples,
                     ([sample, sources], code) => ({
                         key: codes ? code : sample,
-                        reads: names.map((_, i) =>
+                        reads: layout.measures.map((i) =>
                             bindCellReader(getColumn(block, sources[i]))
                         ),
                     })
