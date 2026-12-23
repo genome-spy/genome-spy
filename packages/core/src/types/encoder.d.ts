@@ -44,17 +44,17 @@ export interface Accessor<T = Scalar> {
     equals(other: Accessor): boolean;
 
     /**
-     * True if the accessor returns the same value for all objects
+     * Safe to evaluate without a datum. Parameters and scales can still change.
      */
     constant: boolean;
 
     /**
-     * The fields that the return value is based on (if any)
+     * Vega field metadata for display and field matching.
      */
     fields: string[];
 
-    /** Expression dependencies from the parser, independent of Vega accessor metadata. */
-    datumRoots?: import("../utils/expression.js").ExpressionProps["datumRoots"];
+    /** Literal top-level columns needed to evaluate this accessor. */
+    datumRoots: import("../utils/expression.js").ExpressionProps["datumRoots"];
 
     /** Raw, single-field input. Internal native readers apply the same normalization. */
     fieldBinding?: {
@@ -83,7 +83,7 @@ export interface Accessor<T = Scalar> {
     /**
      * A stable key derived from the accessor's data source. Used for equality.
      */
-    sourceKey?: string;
+    sourceKey: string;
 }
 
 export interface ScaleAccessor<T = Scalar> extends Accessor<T> {
@@ -121,7 +121,7 @@ export interface Encoder {
     (datum: Datum): Scalar;
 
     /**
-     * True if the accessor returns the same value for all objects
+     * Safe to evaluate without a datum. Conditional encoders need a row.
      */
     constant: boolean;
 

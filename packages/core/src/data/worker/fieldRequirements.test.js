@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { createTestEmbed } from "../../view/embedTestUtils.js";
 import { createPickedTooltip } from "../../tooltip/tooltipContext.js";
+import { intervalSelection } from "../../selection/index.js";
 import UnitView from "../../view/unitView.js";
 import { unitFieldRequirements } from "./fieldRequirements.js";
 
@@ -24,7 +25,7 @@ test("unions bound and public roots without publishing expression and predicate 
                         _low: 1,
                         _high: 5,
                         _score: 4,
-                        _predicate: 2,
+                        _predicate: { value: 4 },
                         "a.b": 3,
                         extra: "unused",
                     },
@@ -47,15 +48,20 @@ test("unions bound and public roots without publishing expression and predicate 
                 key: { field: "_id" },
                 search: { field: "gene" },
                 retain: { field: "_detail.label" },
-                opacity: {
-                    type: "quantitative",
-                    scale: null,
-                    expr: "datum._low / datum._high",
+                fillOpacity: {
+                    condition: {
+                        param: "brush",
+                        empty: false,
+                        type: "quantitative",
+                        scale: null,
+                        expr: "datum._low / datum._high",
+                    },
+                    value: 1,
                 },
                 order: {
                     condition: {
                         param: "brush",
-                        project: { x: { field: "_predicate" } },
+                        project: { x: { field: "_predicate.value" } },
                         value: 1,
                     },
                     value: 0,
@@ -65,7 +71,8 @@ test("unions bound and public roots without publishing expression and predicate 
         },
         { contextOptions: { publicFieldPolicy: "encoded" } }
     );
-    const result = unitFieldRequirements(unit(root), {
+    const view = unit(root);
+    const result = unitFieldRequirements(view, {
         domains: [{ field: "domain.key", type: "quantitative", finite: true }],
         index: { x: "span.start", x2: "end", domain: [0, 10] },
     });
@@ -87,6 +94,16 @@ test("unions bound and public roots without publishing expression and predicate 
             "end",
         ]),
     });
+    // The branch was inactive at planning time. Order uses a different field.
+    const [row] = view.getDataReadout().getData();
+    const { mark } = view;
+    expect(mark.encoders.fillOpacity(row)).toBe(1);
+    views
+        .root()
+        .params.get("brush")
+        .setValue(intervalSelection({ x: [1, 3] }));
+    expect(mark.encoders.fillOpacity(row)).toBe(0.2);
+    expect(mark.getOrder().predicate(row)).toBe(false);
     expect(views.root().data.read({ scope: "all", limit: 1 }).rows).toEqual([
         { x: 2, _id: 1, gene: "A", _detail: { label: "test" } },
     ]);

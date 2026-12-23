@@ -1523,7 +1523,6 @@ describe("WebGPU mark adapter", () => {
         onTestFinished(() => view.disposeSubtree());
         const mark = /** @type {UnitView} */ (view).mark;
         const { data } = getPackedMarkData(mark);
-        const first = vi.spyOn(data, "readFirst");
         const translated = translateMark(
             mark,
             Rectangle.ZERO,
@@ -1534,7 +1533,6 @@ describe("WebGPU mark adapter", () => {
         if (!("prepared" in translated))
             throw new Error("Expected prepared fields");
         const { fields, indexers } = translated.prepared.key;
-        expect(first).not.toHaveBeenCalled();
         const blocks = [
             { ...data.blocks[0], selection: Uint32Array.of(1, 0, 1) },
         ];
@@ -1578,17 +1576,17 @@ describe("WebGPU mark adapter", () => {
         );
     });
 
-    test.each(["raw color", "expression", "indirect datum", "named input"])(
+    test.each(["raw color", "indirect datum", "named input"])(
         "keeps all channels ordinary for a late %s",
         async (reason) => {
-            // Whole-datum reads can have an empty static field list.
-            const expr =
-                reason === "indirect datum"
-                    ? "(datum || {}).opacity || 0"
-                    : "datum.opacity";
             const { view } = await createHeadlessEngine({
                 mark: "rect",
-                data: { values: [{ x: 3, c: "red", opacity: 0.8 }] },
+                data: {
+                    values: [
+                        { x: 3, c: "red", opacity: 0.8 },
+                        { x: 4, c: "blue", opacity: 0.2 },
+                    ],
+                },
                 encoding: {
                     x: { field: "x", type: "index" },
                     x2: { value: 1 },
@@ -1599,8 +1597,12 @@ describe("WebGPU mark adapter", () => {
                             ? { field: "c", type: "nominal", scale: null }
                             : { value: "red" },
                     fillOpacity:
-                        reason === "expression" || reason === "indirect datum"
-                            ? { expr, type: "quantitative", scale: null }
+                        reason === "indirect datum"
+                            ? {
+                                  expr: "(datum || {}).opacity || 0",
+                                  type: "quantitative",
+                                  scale: null,
+                              }
                             : { value: 1 },
                 },
             });
@@ -1616,11 +1618,13 @@ describe("WebGPU mark adapter", () => {
             );
             expect("prepared" in translation).toBe(false);
             expect(translation.config).toMatchObject({
-                channels: { x: { data: Uint32Array.of(3) } },
+                channels: { x: { data: Uint32Array.of(3, 4) } },
             });
             if (reason === "indirect datum") {
                 expect(translation.config).toMatchObject({
-                    channels: { fillOpacity: { value: 0.8 } },
+                    channels: {
+                        fillOpacity: { data: Float32Array.of(0.8, 0.2) },
+                    },
                 });
             }
         }

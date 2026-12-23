@@ -10,6 +10,9 @@ import { field } from "../utils/field.js";
 import { isExprRef } from "../paramRuntime/exprRef.js";
 import { annotateSpecError, MissingFieldError } from "../utils/specError.js";
 
+/** @type {ReadonlySet<string>} */
+const noDatumRoots = new Set();
+
 /**
  * Keeps the consuming view and the authored declaration on the same error.
  *
@@ -67,16 +70,17 @@ export function createAccessor(
     }
 
     /**
-     * @param {(datum?: Datum) => Scalar} fn
+     * @param {((datum?: Datum) => Scalar) & Pick<import("../types/encoder.js").Accessor, "datumRoots">} fn
+     * @param {string} sourceKey
      * @returns {import("../types/encoder.js").Accessor<Scalar>}
      */
-    function asAccessor(fn) {
+    function asAccessor(fn, sourceKey) {
         const a = /** @type {import("../types/encoder.js").Accessor} */ (fn);
         a.fields ??= [];
-        a.constant = a.fields.length === 0;
+        a.constant = a.datumRoots !== "*" && a.datumRoots.size === 0;
         a.channelDef = channelDef;
         a.channel = channel;
-        a.sourceKey = buildAccessorSourceKey(channelDef);
+        a.sourceKey = sourceKey;
 
         a.scaleChannel =
             ((isChannelDefWithScale(channelDef) &&
@@ -84,46 +88,11 @@ export function createAccessor(
                 (isChannelWithScale(channel) && channel)) ||
             undefined;
 
-        a.equals = (other) => {
-            if (!other) {
-                return false;
-            } else {
-                return (
-                    a === other ||
-                    (a.sourceKey !== undefined &&
-                        a.sourceKey === other.sourceKey)
-                );
-            }
-        };
-
+        a.equals = (other) => sourceKey === other?.sourceKey;
         a.asNumberAccessor = () =>
             /** @type {import("../types/encoder.js").Accessor<number>} */ (a);
 
         return a;
-    }
-
-    /**
-     * Creates an accessor for a literal value or an expression reference.
-     *
-     * @param {Scalar | import("../spec/parameter.js").ExprRef} potentialExprRef
-     * @returns {import("../types/encoder.js").Accessor<Scalar>}
-     */
-    function potentialExprRefToAccessor(potentialExprRef) {
-        if (isExprRef(potentialExprRef)) {
-            const a = asAccessor(
-                paramRuntime.createExpression(potentialExprRef)
-            );
-            if (a.fields.length > 0) {
-                throw new Error(
-                    "Expression in DatumDef/ValueDef cannot access data fields: " +
-                        potentialExprRef.expr
-                );
-            }
-            return a;
-        } else {
-            const v = potentialExprRef;
-            return asAccessor(() => v);
-        }
     }
 
     if (isFieldDef(channelDef)) {
@@ -143,9 +112,10 @@ export function createAccessor(
                     ? Object.assign(
                           (/** @type {Datum} */ datum) =>
                               normalize(read(datum)),
-                          { fields: read.fields }
+                          read
                       )
-                    : read
+                    : read,
+                "field|" + channelDef.field
             );
             accessor.fieldBinding = {
                 field: channelDef.field,
@@ -159,11 +129,32 @@ export function createAccessor(
             });
         }
     } else if (isExprDef(channelDef)) {
-        return asAccessor(paramRuntime.createExpression(channelDef));
-    } else if (isDatumDef(channelDef)) {
-        return potentialExprRefToAccessor(channelDef.datum);
-    } else if (isValueDef(channelDef)) {
-        return potentialExprRefToAccessor(channelDef.value);
+        return asAccessor(
+            paramRuntime.createExpression(channelDef),
+            "expr|" + channelDef.expr
+        );
+    } else if (isDatumDef(channelDef) || isValueDef(channelDef)) {
+        const value = isDatumDef(channelDef)
+            ? channelDef.datum
+            : channelDef.value;
+        if (!isExprRef(value)) {
+            return asAccessor(
+                Object.assign(() => value, { datumRoots: noDatumRoots }),
+                "constant|" + JSON.stringify(value)
+            );
+        }
+
+        const accessor = asAccessor(
+            paramRuntime.createExpression(value),
+            "constant|expr:" + value.expr
+        );
+        if (!accessor.constant) {
+            throw new Error(
+                "Expression in DatumDef/ValueDef cannot access data fields: " +
+                    value.expr
+            );
+        }
+        return accessor;
     } else {
         throw new Error(
             `Invalid channel definition: "${channel}": ${JSON.stringify(
@@ -187,55 +178,10 @@ export function isScaleAccessor(accessor) {
 }
 
 /**
- * Identifies an accessor's source independently of channel, predicate, and scale.
- * @param {import("../spec/channel.js").ChannelDef} channelDef
- */
-function buildAccessorSourceKey(channelDef) {
-    if (isFieldDef(channelDef)) {
-        return "field|" + channelDef.field;
-    }
-
-    if (isExprDef(channelDef)) {
-        return "expr|" + channelDef.expr;
-    }
-
-    if (isDatumDef(channelDef)) {
-        return "constant|" + stringifyDomainValue(channelDef.datum);
-    }
-
-    if (isValueDef(channelDef)) {
-        return "constant|" + stringifyDomainValue(channelDef.value);
-    }
-
-    throw new Error(
-        "Cannot derive an accessor source key from channel definition: " +
-            JSON.stringify(channelDef)
-    );
-}
-
-/**
  * Identifies an accessor's contribution to a resolved domain.
  * @param {import("../types/encoder.js").ScaleAccessor} accessor
  * @param {import("../spec/channel.js").Type} type
  */
 export function getAccessorDomainKey(accessor, type) {
-    const sourceKey =
-        accessor.sourceKey ?? buildAccessorSourceKey(accessor.channelDef);
-    return `${type}|${accessor.scaleChannel}|${sourceKey}`;
-}
-
-/**
- * @param {import("../spec/channel.js").Scalar | import("../spec/parameter.js").ExprRef} value
- * @returns {string}
- */
-function stringifyDomainValue(value) {
-    if (isExprRef(value)) {
-        return "expr:" + value.expr;
-    }
-
-    if (value === undefined) {
-        return "undefined";
-    }
-
-    return JSON.stringify(value);
+    return `${type}|${accessor.scaleChannel}|${accessor.sourceKey}`;
 }

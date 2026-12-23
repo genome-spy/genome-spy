@@ -5,6 +5,38 @@ import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createSvg } from "../index.js";
 
 describe("SVG rectangle renderer", () => {
+    test("uses the current row for presence checks in scales and paint", async () => {
+        // Even when every row has the field, evaluating against {} gives zero.
+        const expr = '"_score" in datum ? 1 : 0';
+        const { view } = await createHeadlessEngine({
+            data: { values: [{ _score: 2 }] },
+            mark: "rect",
+            encoding: {
+                x: {
+                    expr,
+                    type: "quantitative",
+                    axis: null,
+                    scale: { nice: false },
+                },
+                x2: { datum: 0 },
+                fill: { value: "red" },
+                fillOpacity: { expr, type: "quantitative", scale: null },
+            },
+        });
+        const { svg } = createSvg({
+            viewRoot: view,
+            logicalWidth: 100,
+            logicalHeight: 100,
+            background: null,
+        });
+        expect(view.getScaleResolution("x").getDomain()).toEqual([0, 1]);
+        const rect = svg.querySelector('[data-mark-type="rect"] rect');
+        expect(
+            rect.closest("[fill-opacity]").getAttribute("fill-opacity")
+        ).toBe("1");
+        view.disposeSubtree();
+    });
+
     test("uses padded index bandwidth for vertical and horizontal bars", async () => {
         const { view } = await createHeadlessEngine({
             data: {

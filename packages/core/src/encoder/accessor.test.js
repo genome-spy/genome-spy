@@ -43,87 +43,61 @@ describe("Accessors for different encoding types", () => {
         expect(a.fields.sort()).toEqual(["b", "x\\.c"].sort());
     });
 
-    test("Creates a constant accessor", () => {
-        const a = createAccessor(
-            "x",
-            { datum: 0 },
-            new ViewParamRuntime(() => undefined)
-        );
-        expect(a(datum)).toEqual(0);
-        expect(a.constant).toBeTruthy();
+    test.each([{ datum: 0 }, { value: 0 }])("reads literal %j", (def) => {
+        const a = createAccessor("x", def, new ViewParamRuntime());
+        expect(a(datum)).toBe(0);
+        expect(a.constant).toBe(true);
         expect(a.fields).toEqual([]);
     });
 
-    test("Creates a value accessor", () => {
-        const a = createAccessor(
-            "x",
-            { value: 123 },
-            new ViewParamRuntime(() => undefined)
+    test("shared values may follow parameters but cannot read the row", () => {
+        const runtime = new ViewParamRuntime(() => undefined);
+        const setMinimum = runtime.registerParam({ name: "minimum", value: 2 });
+        const size = createAccessor(
+            "size",
+            { value: { expr: "minimum * 2" } },
+            runtime
         );
-        expect(a(datum)).toEqual(123);
-        expect(a.constant).toBeTruthy();
-        expect(a.fields).toEqual([]);
+        expect(size.constant).toBe(true);
+        expect(size({})).toBe(4);
+        setMinimum(3);
+        expect(size({})).toBe(6);
+
+        const expr = "isObject(datum) ? 1 : 0";
+        expect(() =>
+            createAccessor("size", { value: { expr } }, runtime)
+        ).toThrow(/cannot access data fields/);
+        expect(() =>
+            createAccessor("size", { datum: { expr } }, runtime)
+        ).toThrow(/cannot access data fields/);
     });
 });
 
+/** @typedef {import("../spec/channel.js").ChannelDef} ChannelDef */
+
 describe("Accessor equality", () => {
-    const paramRuntime = new ViewParamRuntime(() => undefined);
+    const runtime = new ViewParamRuntime();
+    /** @type {[ChannelDef, ChannelDef, boolean][]} */
+    const cases = [
+        [{ field: "a" }, { field: "a" }, true],
+        [{ field: "a" }, { field: "b" }, false],
+        [{ expr: "datum.a" }, { expr: "datum.a" }, true],
+        [{ expr: "datum.a" }, { expr: "datum.b" }, false],
+        [{ datum: 5 }, { value: 5 }, true],
+        [{ datum: 5 }, { value: 6 }, false],
+        [{ datum: { expr: "1 + 1" } }, { value: { expr: "1 + 1" } }, true],
+        [{ datum: { expr: "1 + 1" } }, { value: { expr: "1 + 2" } }, false],
+        [{ field: "a" }, { value: "a" }, false],
+    ];
 
-    test("Field accessors with the same field are equal", () => {
-        const a = createAccessor("x", { field: "a" }, paramRuntime);
-        const b = createAccessor("x", { field: "a" }, paramRuntime);
-        expect(a.equals(b)).toBeTruthy();
-    });
-
-    test("Field accessors with different fields are not equal", () => {
-        const a = createAccessor("x", { field: "a" }, paramRuntime);
-        const b = createAccessor("x", { field: "b" }, paramRuntime);
-        expect(a.equals(b)).toBeFalsy();
-    });
-
-    test("Expression accessors with the same expression are equal", () => {
-        const a = createAccessor("x", { expr: "datum.a + 1" }, paramRuntime);
-        const b = createAccessor("x", { expr: "datum.a + 1" }, paramRuntime);
-        expect(a.equals(b)).toBeTruthy();
-    });
-
-    test("Expression accessors with different expressions are not equal", () => {
-        const a = createAccessor("x", { expr: "datum.a + 1" }, paramRuntime);
-        const b = createAccessor("x", { expr: "datum.a + 2" }, paramRuntime);
-        expect(a.equals(b)).toBeFalsy();
-    });
-
-    test("Constant accessors with the same literal are equal", () => {
-        const a = createAccessor("x", { datum: 5 }, paramRuntime);
-        const b = createAccessor("x", { value: 5 }, paramRuntime);
-        expect(a.equals(b)).toBeTruthy();
-    });
-
-    test("Constant accessors with different literals are not equal", () => {
-        const a = createAccessor("x", { datum: 5 }, paramRuntime);
-        const b = createAccessor("x", { value: 6 }, paramRuntime);
-        expect(a.equals(b)).toBeFalsy();
-    });
-
-    test("Expression references compare by expression string", () => {
-        const a = createAccessor(
-            "x",
-            { datum: { expr: "1 + 1" } },
-            paramRuntime
-        );
-        const b = createAccessor(
-            "x",
-            { value: { expr: "1 + 1" } },
-            paramRuntime
-        );
-        const c = createAccessor(
-            "x",
-            { value: { expr: "1 + 2" } },
-            paramRuntime
-        );
-        expect(a.equals(b)).toBeTruthy();
-        expect(a.equals(c)).toBeFalsy();
-    });
+    test.each(cases)(
+        "compares %j with %j across channels (equal = %s)",
+        (left, right, equal) => {
+            const x = createAccessor("x", left, runtime);
+            const y = createAccessor("y", right, runtime);
+            expect(x.equals(y)).toBe(equal);
+        }
+    );
 });
 
 test("Throws on incomplete encoding spec", () => {
@@ -452,53 +426,22 @@ describe("createConditionalBranches", () => {
     });
 });
 
-describe("Accessor domain keys", () => {
-    /** @type {Array<{
-     *  name: string,
-     *  channel: import("../spec/channel.js").Channel,
-     *  channelDef: import("../spec/channel.js").ChannelDef,
-     *  resolvedType: import("../spec/channel.js").Type,
-     *  expectedKey: string,
-     * }>} */
-    const cases = [
-        {
-            name: "field definitions",
-            channel: "x",
-            channelDef: { field: "value", type: "quantitative" },
-            resolvedType: "quantitative",
-            expectedKey: "quantitative|x|field|value",
-        },
-        {
-            name: "expression definitions",
-            channel: "y",
-            channelDef: { expr: "datum.value + 1", type: "quantitative" },
-            resolvedType: "quantitative",
-            expectedKey: "quantitative|y|expr|datum.value + 1",
-        },
-        {
-            name: "datum values",
-            channel: "x",
-            channelDef: { datum: 123, type: "quantitative" },
-            resolvedType: "quantitative",
-            expectedKey: "quantitative|x|constant|123",
-        },
-    ];
+test("domain keys distinguish the source, scale channel and resolved type", () => {
+    const runtime = new ViewParamRuntime();
+    /** @param {"x" | "y"} channel @param {ChannelDef} def @param {import("../spec/channel.js").Type} type */
+    function key(channel, def, type) {
+        const accessor = createAccessor(channel, def, runtime);
+        if (!isScaleAccessor(accessor))
+            throw new Error("Expected a scale accessor");
+        return getAccessorDomainKey(accessor, type);
+    }
 
-    test.each(cases)(
-        "$name",
-        ({ channel, channelDef, resolvedType, expectedKey }) => {
-            // ViewParamRuntime is required even when accessors only read fields.
-            const paramRuntime = new ViewParamRuntime(() => undefined);
-            const accessor = createAccessor(channel, channelDef, paramRuntime);
-
-            if (!isScaleAccessor(accessor)) {
-                throw new Error(
-                    "Expected a scale accessor for " + channel + " channel."
-                );
-            }
-            expect(getAccessorDomainKey(accessor, resolvedType)).toBe(
-                expectedKey
-            );
-        }
-    );
+    // The same text can identify a field, an expression or a literal.
+    const field = { field: "1" };
+    const x = key("x", field, "quantitative");
+    expect(key("x", { ...field }, "quantitative")).toBe(x);
+    expect(key("y", field, "quantitative")).not.toBe(x);
+    expect(key("x", field, "index")).not.toBe(x);
+    expect(key("x", { expr: "1" }, "quantitative")).not.toBe(x);
+    expect(key("x", { datum: 1 }, "quantitative")).not.toBe(x);
 });

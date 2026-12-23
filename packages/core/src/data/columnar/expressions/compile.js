@@ -470,7 +470,6 @@ export function compileColumnExpression(
                       )
                       .toArray()
                 : undefined,
-        readsDatum: observesRecord || columns.size > 0,
         /** @param {Block} block @param {Values} values @param {Values} [facet] @param {SpecLocation} [location] */
         bind(block, values, facet = {}, location) {
             return prepare(block, values, facet, false, location).evaluate;

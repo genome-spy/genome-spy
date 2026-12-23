@@ -309,8 +309,12 @@ types](https://vega.github.io/vega-lite/docs/type.html) of the same name.
 
 #### Expression
 
-`expr` applies an [expression](../expressions.md) before passing the value for
-a scale transformation.
+Use `expr` directly on the channel to read the current row through `datum`. The
+scale maps the result to a visual value. Set `"scale": null` if the
+[expression](../expressions.md) already returns a visual value.
+
+Expressions nested inside `value` or `datum` are shared by all rows. They can
+depend on parameters and scales but cannot read the current row.
 
 ```json
 {
