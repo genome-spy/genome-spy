@@ -1016,31 +1016,24 @@ export interface SampleParams extends TransformParamsBase {
     size?: number | ExprRef;
 }
 
-export interface MeasureTextParams extends TransformParamsBase {
+interface MeasureTextParamsBase extends TransformParamsBase {
     type: "measureText";
 
-    /**
-     * The field that contains the text to be measured.
-     */
+    /** The field that contains the text to measure. */
     field: Field;
-
-    /**
-     * The font size in pixels.
-     */
-    fontSize: number | ExprRef;
 
     /**
      * The font typeface. Uses the same asynchronously loaded SDF fonts as the
      * `"text"` mark.
      *
-     * **Default:** `"Lato"`
+     * **Default without `style`:** `"Lato"`
      */
     font?: string;
 
     /**
      * The font style. Valid values: `"normal"` and `"italic"`.
      *
-     * **Default:** `"normal"`
+     * **Default without `style`:** `"normal"`
      */
     fontStyle?: FontStyle;
 
@@ -1050,7 +1043,7 @@ export interface MeasureTextParams extends TransformParamsBase {
      * `"normal"` (`400`), `"medium"` (`500`), `"bold"` (`700`),
      * `"black"` (`900`)
      *
-     * **Default:** `"regular"`
+     * **Default without `style`:** `"regular"`
      */
     fontWeight?: FontWeight;
 
@@ -1059,6 +1052,27 @@ export interface MeasureTextParams extends TransformParamsBase {
      */
     as: string;
 }
+
+export interface SizedMeasureTextParams extends MeasureTextParamsBase {
+    style?: never;
+
+    /** Font size in pixels. */
+    fontSize: number | ExprRef;
+}
+
+export interface StyledMeasureTextParams extends MeasureTextParamsBase {
+    /**
+     * Named styles to resolve as for a text mark in the transform's view.
+     * Explicit font properties on the transform take precedence.
+     */
+    style: string | string[];
+
+    /** Override the text mark's configured `size` in pixels. */
+    fontSize?: number | ExprRef;
+}
+
+export type MeasureTextParams =
+    SizedMeasureTextParams | StyledMeasureTextParams;
 
 export interface TruncateTextParams extends TransformParamsBase {
     type: "truncateText";

@@ -1,6 +1,16 @@
 {
   "description": "Measure text widths in a table-like layout.",
 
+  "config": {
+    "style": {
+      "row-label": {
+        "font": "Roboto Condensed",
+        "fontWeight": "bold",
+        "size": 16
+      }
+    }
+  },
+
   "data": {
     "values": [
       { "label": "BRCA1" },
@@ -15,9 +25,7 @@
     {
       "type": "measureText",
       "field": "label",
-      "font": "Roboto Condensed",
-      "fontWeight": "bold",
-      "fontSize": 16,
+      "style": "row-label",
       "as": "width"
     }
   ],
@@ -36,9 +44,7 @@
       "title": "Text",
       "mark": {
         "type": "text",
-        "size": 16,
-        "font": "Roboto Condensed",
-        "fontWeight": "bold",
+        "style": "row-label",
         "align": "left"
       },
       "encoding": {
