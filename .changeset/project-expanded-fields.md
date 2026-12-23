@@ -4,5 +4,5 @@
 
 <!-- category: improvement -->
 
-GenomeSpy skips copying unused parent fields when flattening nested lists
-for summaries and projections.
+GenomeSpy skips copying unused fields when expanding nested lists and
+summarizing mismatches in aligned reads.

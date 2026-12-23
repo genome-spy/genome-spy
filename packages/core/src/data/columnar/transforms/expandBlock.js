@@ -63,8 +63,9 @@ export function expandBlock(name, names, bind) {
  * file. Reuse that choice across blocks within the same facet and run.
  * @param {readonly string[]} [copyFields]
  * @param {ReadonlySet<string>} [projection]
+ * @param {string} [optional]
  */
-export function createFieldGatherer(copyFields, projection) {
+export function createFieldGatherer(copyFields, projection, optional) {
     /** @type {WeakMap<import("../block.js").Facet, Map<unknown, string[]>>} */
     const shapes = new WeakMap();
     /**
@@ -91,7 +92,7 @@ export function createFieldGatherer(copyFields, projection) {
                         Object.hasOwn(block.columns, name) &&
                         hasCell(block.columns[name], order[0])
                 );
-                fields = projectFields(fields, projection);
+                fields = projectFields(fields, projection, optional);
                 files.set(block.file, fields);
             }
         }

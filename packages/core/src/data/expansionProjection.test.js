@@ -179,3 +179,33 @@ test("nested flatten keeps list roots and widens both expansions for a new reade
     });
     expect(detail.data.read(all).rows[2]).toEqual({ extra: 7, items: [3] });
 });
+
+test.each([true, false])(
+    "mismatch scores preserve optional inherited quality (present: %s)",
+    async (inherit) => {
+        const input = { start: 1, cigar: "1M", seq: "T", md: "0A0" };
+        const { context, views } = await createTestEmbed({
+            data: {
+                values: [
+                    {
+                        ...input,
+                        ...(inherit ? { baseQuality: 17 } : { qual: [17] }),
+                    },
+                    { ...input, qual: [0] },
+                ],
+            },
+            transform: [
+                { type: "alignmentMismatches" },
+                { type: "project", fields: ["base", "baseQuality"] },
+            ],
+            mark: "point",
+        });
+        expect(views.root().data.read(all).rows).toEqual([
+            { base: "T", baseQuality: 17 },
+            { base: "T", baseQuality: 0 },
+        ]);
+        expect(expanded(context, "alignmentMismatches")).not.toHaveProperty(
+            "seq"
+        );
+    }
+);

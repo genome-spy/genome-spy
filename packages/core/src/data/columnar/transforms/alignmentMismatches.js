@@ -25,6 +25,14 @@ function grow(column) {
 
 const singleMOperation = /^[1-9][0-9]*M$/;
 const matchOnlyMd = /^[0-9]+$/;
+// baseQuality can inherit a score when the read lacks one.
+const generatedFields = new Set([
+    "mismatchStart",
+    "mismatchEnd",
+    "readOffset",
+    "base",
+    "refBase",
+]);
 
 /** @param {{start?: string, cigar?: string, sequence?: string, quality?: string, md?: string, copyFields?: string[]}} [spec] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
 export function createAlignmentMismatches(
@@ -170,8 +178,13 @@ export function createAlignmentMismatches(
 
     return {
         name: "alignmentMismatches",
-        run(table) {
-            const gather = createFieldGatherer(copyFields);
+        generatedFields: copyFields === undefined ? generatedFields : undefined,
+        run(table, _values, _sides, projection) {
+            const gather = createFieldGatherer(
+                copyFields,
+                projection,
+                "baseQuality"
+            );
             return mapBlocks(table, (block, facet) => {
                 const output = expandBlock(block);
                 const order = output.order();

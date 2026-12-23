@@ -25,10 +25,9 @@ The transform preserves the input fields, or only the fields listed in
 Reference coordinates are 0-based and half-open. Unavailable CIGAR values
 (`*`) produce no rows.
 
-The `copyFields` parameter limits which top-level input fields are copied to
-the emitted mismatch rows after they have been used by the transform. For
-example, `seq`, `qual`, and `md` can be read as inputs without being copied to
-every mismatch row.
+For mismatch summaries, GenomeSpy can skip copying unused fields such as
+`seq`, `qual`, and `md` automatically. Set `copyFields` to restrict which
+input fields downstream transforms and marks can access.
 
 ## Parameters
 

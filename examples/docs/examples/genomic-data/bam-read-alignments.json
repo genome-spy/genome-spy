@@ -147,7 +147,7 @@
           "title": "Mismatch support",
           "transform": [
             { "type": "filter", "expr": "datum.md != null" },
-            { "type": "alignmentMismatches", "copyFields": ["chrom"] },
+            { "type": "alignmentMismatches" },
             {
               "type": "filter",
               "expr": "datum.baseQuality == null || datum.baseQuality >= minBaseQuality"
