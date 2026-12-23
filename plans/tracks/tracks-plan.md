@@ -17,8 +17,9 @@ while still accepting hand-authored GenomeSpy views.
 
 The [private workspace](../../packages/tracks/package.json) exports
 [`signal()`](../../packages/tracks/src/signal.js),
-[`genes()`](../../packages/tracks/src/genes.js) and
-[`intervals()`](../../packages/tracks/src/intervals.js). The API and visual
+[`genes()`](../../packages/tracks/src/genes.js),
+[`intervals()`](../../packages/tracks/src/intervals.js), and
+[`sequence()` and `translation()`](../../packages/tracks/src/sequence.js). The API and visual
 defaults are still experimental. The status below describes the tracks branch.
 
 | Milestone | Status | What remains |
@@ -27,7 +28,7 @@ defaults are still experimental. The status below describes the tracks branch.
 | 2. Genes, intervals and peaks | Working | Revisit index-band tick spans in Core. |
 | 3. JSON authoring | Expanded JSON works | Decide whether to support compact generator imports. |
 | 4. UCSC hubs | Proposed | Load an unfamiliar hub without per-URL code. |
-| 5. More track families | Proposed | Prioritize real datasets and browser use cases. |
+| 5. More track families | Reference sequence draft | Test the two tracks in a larger browser stack. |
 
 To try it, run `npm -w @genome-spy/embed-examples run dev` and open
 `/signalTracks/`. At the hg38 beta-globin locus, switch ENCODE to **Pack**,
@@ -348,7 +349,7 @@ cover exon boundaries, lane reuse, missing labels, the inclusive zoom limit,
 strand arrows, item colors and the dense legend. A pair of intervals fits in
 one lane at 9 px and needs two at 16 px. The [signal tests](../../packages/tracks/src/signal.test.js)
 cover signed bars, scale limits and theme inheritance. In the live editor,
-shared settings survived insertion, save and restore. The four documentation
+shared settings survived insertion, save and restore. The five documentation
 examples and an exported six-track stack validated against Core's schema.
 
 #### Peak summits
@@ -372,9 +373,9 @@ orientation inference for mixed genomic and categorical axes.
 
 ### 3. Decide how JSON authors invoke generators
 
-Compare the three generators and the peak experiment before committing to
-shared options. Prototype the [import proposal](#a-path-to-json-only-authoring)
-separately if it fits them. Require equivalent JS and JSON output at startup
+Compare the five generators before committing to shared options. Prototype
+the [import proposal](#a-path-to-json-only-authoring) separately if it fits
+them. Require equivalent JS and JSON output at startup
 and after insertion, including two scoped copies with independent parameters.
 Test a host without the generator, document compatibility and demonstrate
 exporting a generator-free spec. Keep hub work independent of this decision.
@@ -416,7 +417,30 @@ and check explicit data and index URLs under a nonempty `baseUrl`. Cover
 the URL resolution issue from the BigWig experiment in Core and test that
 relative remote paths still resolve correctly.
 
-Tentative first commit `feat(tracks): add reference sequence and cytoband views`
+#### Reference sequence and translation
+
+Generate `sequence()` and `translation()` as separate sibling views. Hosts can
+omit translation altogether or toggle it without rebuilding the bases.
+Use the same indexed FASTA or twoBit source options for standalone views.
+When composed, let both views inherit one lazy source on the parent. Keep
+assembly, domain, view names and visibility controls in the host.
+
+Adapt the [six-frame example](../../examples/docs/examples/genomic-data/indexed-fasta-six-frame-translation.json).
+Preserve soft masking in labels, anchor the six lanes to chromosome positions
+and keep codons within chromosome boundaries. Use one lookup with forward
+and reverse readings for each triplet in the standard genetic code. Distinguish
+starts, stops and ambiguous triplets. Keep all transformations in the existing
+grammar.
+
+The [runnable example](../../examples/docs/tracks/sequence.js) controls
+translation with a checkbox. An embedder using visibility overrides must omit
+the expression on `visible`. The two mechanisms are mutually exclusive.
+The [headless test](../../packages/tracks/src/sequence.test.js) covers both
+strands, incomplete codons and a chromosome boundary. In Chromium, hiding
+and restoring translation reclaimed the space without another FASTA request.
+The draft uses a narrow spatial fade. With a timed transition,
+`awaitVisibleLazyData()` can remain pending after zooming beyond the shared
+FASTA window ([#927](https://github.com/genome-spy/genome-spy/issues/927)).
 
 ## Decisions to revisit
 
