@@ -86,12 +86,6 @@ export class ColumnarMarkData {
         this.view = view;
     }
 
-    /** @param {Accessor} accessor */
-    readFirst(accessor) {
-        const block = this.blocks[0];
-        return this.#bindAccessor(block, accessor)(physicalIndex(block, 0));
-    }
-
     /** @param {Block} block @param {Accessor} accessor @returns {ReadValue} */
     #bindAccessor(block, accessor) {
         if (accessor.constant) return () => accessor(emptyDatum);

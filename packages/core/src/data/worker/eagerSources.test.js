@@ -109,7 +109,10 @@ async function pairedViews(parent, child) {
     );
     const units = root.getDescendants().filter((v) => v instanceof UnitView);
     expect(units).toHaveLength(2);
-    return { root, views, units, replies };
+    const reply = replies.find((r) => Array.isArray(r.outcome));
+    expect(reply, "Expected a worker table reply").toBeDefined();
+    const { columns } = reply.outcome[0].table[0].blocks[0];
+    return { root, views, units, columns };
 }
 
 test.each([
@@ -118,7 +121,7 @@ test.each([
 ])(
     "keeps the columns needed when the key changes in $expr",
     async ({ expr, low, high, full }) => {
-        const { root, units, replies } = await pairedViews(
+        const { root, units, columns } = await pairedViews(
             {
                 params: [{ name: "key", value: "low" }],
                 data: {
@@ -132,8 +135,6 @@ test.each([
             }
         );
 
-        const reply = replies.find((r) => Array.isArray(r.outcome));
-        const { columns } = reply.outcome[0].table[0].blocks[0];
         expect(columns).toHaveProperty("record");
         expect("unused" in columns).toBe(full);
 
@@ -159,7 +160,7 @@ test("local and worker views agree after folding file-specific sample columns", 
                     : "FILTER\tC.AF\nFAIL\t0.7"
             )
     );
-    const { root, views, units } = await pairedViews(
+    const { root, views, units, columns } = await pairedViews(
         {
             params: [{ name: "minimum", value: 0 }],
             data: { url: ["a.tsv", "b.tsv"] },
@@ -190,6 +191,9 @@ test("local and worker views agree after folding file-specific sample columns", 
             },
         }
     );
+    expect(columns).toHaveProperty("passesFilter");
+    expect(columns).not.toHaveProperty("FILTER");
+
     const rows = [
         { sample: "A", VAF: 0.1 },
         { sample: "B", VAF: 0.4 },

@@ -8,6 +8,7 @@ import {
     resolveSelectionDomainInfo,
 } from "./domainPlanner.js";
 import createDomain, { toRegularArray } from "../utils/domainArray.js";
+import { createAccessor } from "../encoder/accessor.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { validateSharedViewportDomain } from "./viewportDomain.js";
 
@@ -52,31 +53,16 @@ function configuredMember(domain, type = "quantitative", channel = "x") {
 
 /**
  * @param {string} field
- * @returns {import("../types/encoder.js").ScaleAccessor}
- */
-function createAccessor(field) {
-    return /** @type {import("../types/encoder.js").ScaleAccessor} */ (
-        /** @type {unknown} */ (
-            Object.assign(
-                (/** @type {Record<string, string>} */ datum) => datum[field],
-                {
-                    constant: false,
-                    scaleChannel: "x",
-                    channel: "x",
-                    channelDef: { field, type: "nominal" },
-                }
-            )
-        )
-    );
-}
-
-/**
- * @param {import("../types/encoder.js").ScaleAccessor[]} accessors
  * @param {object} collector
  * @param {boolean} [contributesToDomain]
  * @returns {Member}
  */
-function dataMember(accessors, collector, contributesToDomain = true) {
+function dataMember(field, collector, contributesToDomain = true) {
+    const accessor = createAccessor(
+        "x",
+        { field, type: "nominal" },
+        selectionRuntime
+    );
     return /** @type {Member} */ (
         /** @type {unknown} */ ({
             channel: "x",
@@ -86,10 +72,7 @@ function dataMember(accessors, collector, contributesToDomain = true) {
                 mark: {
                     encoders: {
                         x: {
-                            branches: accessors.map((accessor) => ({
-                                accessor,
-                                predicate: () => true,
-                            })),
+                            branches: [{ accessor }],
                         },
                     },
                 },
@@ -329,10 +312,10 @@ describe("raw data and default domains", () => {
                 createDomain(type, [accessor({ a: "third" })]),
         };
         const members = new Set([
-            dataMember([createAccessor("a")], first),
-            dataMember([createAccessor("a")], second),
-            dataMember([createAccessor("b")], first),
-            dataMember([createAccessor("excluded")], first, false),
+            dataMember("a", first),
+            dataMember("a", second),
+            dataMember("b", first),
+            dataMember("excluded", first, false),
         ]);
         const domain = resolveDataDomain(
             members,

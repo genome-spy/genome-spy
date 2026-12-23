@@ -1523,7 +1523,6 @@ describe("WebGPU mark adapter", () => {
         onTestFinished(() => view.disposeSubtree());
         const mark = /** @type {UnitView} */ (view).mark;
         const { data } = getPackedMarkData(mark);
-        const first = vi.spyOn(data, "readFirst");
         const translated = translateMark(
             mark,
             Rectangle.ZERO,
@@ -1534,7 +1533,6 @@ describe("WebGPU mark adapter", () => {
         if (!("prepared" in translated))
             throw new Error("Expected prepared fields");
         const { fields, indexers } = translated.prepared.key;
-        expect(first).not.toHaveBeenCalled();
         const blocks = [
             { ...data.blocks[0], selection: Uint32Array.of(1, 0, 1) },
         ];

@@ -74,7 +74,9 @@ presence tests. This work needs no schema inference pass.
 - [x] Derive `accessor.constant` solely from the empty set. Keep conditional
       encoders row-dependent even if their branch values are literals. Preserve
       [parameter and scale subscriptions](../../packages/core/src/paramRuntime/expressionRef.js).
-      Row independence says nothing about lifetime stability or purity.
+      Row independence says nothing about lifetime stability or purity. Assign
+      the source key when binding the accessor so equality and domain
+      deduplication can use it without inspecting the definition again.
 - [x] Apply the same rule to the existing `datum` and `value` expression guard.
       Previously overlooked whole-row reads will now fail there. Document how to
       use a channel-level [`expr`](../../docs/grammar/mark/index.md#expression)
@@ -82,9 +84,11 @@ presence tests. This work needs no schema inference pass.
       rendering and validation in a Core changeset when implementing.
 - [x] In Core's
       [WebGPU adapter](../../packages/core/src/rendering/webgpu/webGpuMarkAdapter.js),
-      let `canPrepare` trust constant encoders and drop its `data` argument. In
+      let `canPrepare` trust constant encoders and drop its `data` argument.
+      Evaluate constants directly without reading a first row. Use the encoder
+      for scaled results and the accessor for raw channel inputs. In
       [mark data](../../packages/core/src/rendering/webgpu/webGpuMarkData.js),
-      handle `accessor.constant` before calling `getColumnExpression`. Only
+      handle `accessor.constant` before binding a column expression. Only
       nonconstant expression definitions need column compilation. Remove the
       duplicate decision and the
       [column compiler's](../../packages/core/src/data/columnar/expressions/compile.js)
@@ -160,7 +164,8 @@ Proposed commit
       worker filter over host data would return indices only. Compare sample
       order, values, domains and tooltip output before and after changing the
       threshold. In encoded mode, read `passesFilter` only through a tooltip
-      expression and check that it stays out of public records.
+      expression and check that it stays out of public records. Verify that the
+      worker returns `passesFilter` and omits the original `FILTER` column.
 - [x] In separate runs with the encoded policy, use `datum.record[key]` and
       `datum[key]` in host-side encodings. Change `key` after publication and
       compare each result with local execution. Inspect the terminal worker

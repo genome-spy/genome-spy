@@ -252,7 +252,6 @@ export function prepareMarkSeries(mark, { key, bindings, blocks }, layout) {
     return { packet, accept: () => CATEGORY_SERIES_WIDTHS.set(mark, widths) };
 }
 
-// Shared by constant getters. Never attach a block or a typed array here.
 class SeriesRequests {
     /** @type {import("./webGpuSeries.js").FieldRequest[]} */
     fields = [];
@@ -262,13 +261,6 @@ class SeriesRequests {
 
     /** @type {Record<string,import("../dictionaryIds.js").CategoryIndexer>} */
     indexers = {};
-
-    /** @param {Accessor} accessor */
-    readFirst(accessor) {
-        if (!accessor.constant)
-            throw new Error("Expected a constant accessor.");
-        return accessor(emptyDatum);
-    }
 }
 
 /**
@@ -1130,7 +1122,7 @@ function createPointShapeConfig(mark, data) {
     const encoder = mark.encoders.shape;
     if (encoder.constant) {
         return {
-            config: { shape: String(readFirstEncoded(data, encoder)) },
+            config: { shape: String(encoder(emptyDatum)) },
             channel: {},
         };
     }
@@ -1612,7 +1604,7 @@ function createPositionBranch(
         const { intern, readSeries, readDomain, readViewport } =
             getCategoricalMapping(mark, channel, scale);
         const input = encoder.constant
-            ? liveValue(() => intern(data.readFirst(accessor)), "u32")
+            ? liveValue(() => intern(accessor(emptyDatum)), "u32")
             : {
                   data: readSeries(data, accessor),
                   type: /** @type {const} */ ("u32"),
@@ -1648,12 +1640,7 @@ function createPositionBranch(
         const large =
             packedIndex || isLargeIndexDomain(scale.domain().map(Number));
         const input = encoder.constant
-            ? createIndexValue(
-                  mark,
-                  channel,
-                  () => data.readFirst(accessor),
-                  large
-              )
+            ? createIndexValue(mark, channel, () => accessor(emptyDatum), large)
             : {
                   data: numericSeries(
                       mark,
@@ -1678,7 +1665,7 @@ function createPositionBranch(
 
     const input = encoder.constant
         ? liveValue(() => {
-              const value = Number(data.readFirst(accessor));
+              const value = Number(accessor(emptyDatum));
               if (!Number.isFinite(value)) {
                   throw unsupported(
                       mark,
@@ -1823,9 +1810,7 @@ function retainBandScaleProperties(target, scale, channel, peer) {
 function createNumericChannel(mark, channel, data) {
     return createConditionalChannel(mark, channel, (encoder) =>
         isStaticConstantEncoder(encoder)
-            ? {
-                  value: Number(data.readFirst(encoder.branches[0].accessor)),
-              }
+            ? { value: Number(encoder(emptyDatum)) }
             : createNumericBranch(mark, channel, data, encoder)
     );
 }
@@ -1849,13 +1834,11 @@ function isStaticConstantEncoder(encoder) {
  * @returns {ChannelInput}
  */
 function createNumericBranch(mark, channel, data, encoder) {
+    const accessor = encoder.branches[0].accessor;
     if (encoder.constant) {
-        return liveValue(() =>
-            Number(data.readFirst(encoder.branches[0].accessor))
-        );
+        return liveValue(() => Number(accessor(emptyDatum)));
     }
 
-    const accessor = encoder.branches[0].accessor;
     if (
         encoder.scale?.type == "ordinal" ||
         encoder.scale?.type == "band" ||
@@ -1920,7 +1903,7 @@ function createEnumBranch(mark, channel, data, values, encoder) {
     /** @param {unknown} value */
     const encode = (value) => getEnumValue(fail, channel, values, value);
     if (encoder.constant) {
-        return liveValue(() => encode(data.readFirst(accessor)), "u32");
+        return liveValue(() => encode(accessor(emptyDatum)), "u32");
     }
 
     const scale = encoder.scale;
@@ -1987,18 +1970,14 @@ function createColorChannel(mark, channel, data) {
  * @returns {ChannelInput}
  */
 function createColorBranch(mark, channel, data, encoder) {
+    const accessor = encoder.branches[0].accessor;
     if (isStaticConstantEncoder(encoder)) {
-        return {
-            value: toRgba(mark, data.readFirst(encoder.branches[0].accessor)),
-        };
+        return { value: toRgba(mark, accessor(emptyDatum)) };
     }
     if (encoder.constant) {
-        return liveValue(() =>
-            toRgba(mark, data.readFirst(encoder.branches[0].accessor))
-        );
+        return liveValue(() => toRgba(mark, accessor(emptyDatum)));
     }
 
-    const accessor = encoder.branches[0].accessor;
     const scale = encoder.scale;
     if (!scale || scale.type === "null") {
         if (data instanceof SeriesRequests)
@@ -2142,7 +2121,7 @@ function createTextChannel(mark, data) {
         return value == null ? "" : String(value);
     };
     if (encoder.constant) {
-        return { value: stringify(readFirstEncoded(data, encoder)) };
+        return { value: stringify(encoder(emptyDatum)) };
     }
     return {
         data: getCachedSeries(mark, "text", data, accessor, () => {
@@ -2177,7 +2156,7 @@ function createGlyphOffsetChannel(mark, axis, data) {
     assertUnconditional(mark, channel, encoder);
     const accessor = encoder.branches[0].accessor;
     if (accessor.constant) {
-        return liveValue(() => Number(data.readFirst(accessor)));
+        return liveValue(() => Number(accessor(emptyDatum)));
     }
     return {
         data: data.writeSeries(accessor, new Float32Array(data.length), Number),
@@ -2370,7 +2349,7 @@ function createUniqueIdChannel(mark, data) {
                     readUnsignedInteger(
                         seriesError(mark),
                         "uniqueId",
-                        readFirstEncoded(data, encoder)
+                        encoder(emptyDatum)
                     ),
                 "u32"
             ),
@@ -2486,12 +2465,6 @@ function numericSeries(mark, channel, data, accessor, kind = "float", indexer) {
         },
         format
     );
-}
-
-/** @param {Inputs} data @param {import("../../types/encoder.js").Encoder} encoder */
-function readFirstEncoded(data, encoder) {
-    const value = data.readFirst(encoder.branches[0].accessor);
-    return encoder.scale ? /** @type {any} */ (encoder.scale)(value) : value;
 }
 
 /**

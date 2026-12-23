@@ -83,7 +83,7 @@ export interface Accessor<T = Scalar> {
     /**
      * A stable key derived from the accessor's data source. Used for equality.
      */
-    sourceKey?: string;
+    sourceKey: string;
 }
 
 export interface ScaleAccessor<T = Scalar> extends Accessor<T> {
@@ -121,7 +121,7 @@ export interface Encoder {
     (datum: Datum): Scalar;
 
     /**
-     * True if the accessor returns the same value for all objects
+     * Safe to evaluate without a datum. Conditional encoders need a row.
      */
     constant: boolean;
 
