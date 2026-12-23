@@ -60,6 +60,7 @@ function error(unit, channel, reason) {
 /** @param {Unit} unit @param {Encoding} encoding */
 export function validateNeighborDefinitions(unit, encoding) {
     for (const [channel, def] of Object.entries(encoding)) {
+        if (def === "*") continue;
         const scale = neighborScale(def);
         if (!scale) continue;
         const supported = unit.mark.getSupportedChannels().includes(channel);

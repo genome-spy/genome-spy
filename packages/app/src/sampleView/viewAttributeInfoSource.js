@@ -104,11 +104,17 @@ export default function getViewAttributeInfo(rootView, attributeIdentifier) {
 
     // Find the channel and scale that matches the field
     const channelEntry = Object.entries(view.getEncoding()).find(
-        ([_channel, channelDef]) =>
-            "field" in channelDef && channelDef.field == specifier.field
+        ([channel, channelDef]) =>
+            channel !== "retain" &&
+            typeof channelDef === "object" &&
+            "field" in channelDef &&
+            channelDef.field == specifier.field
     );
     const channel = channelEntry?.[0];
-    const channelDef = channelEntry?.[1];
+    const channelDef =
+        /** @type {import("@genome-spy/core/spec/channel.js").ChannelDef} */ (
+            channelEntry?.[1]
+        );
     if (!channelDef && !("aggregation" in specifier)) {
         throw new Error(
             `Cannot resolve field '${specifier.field}' in view '${view.name}'`

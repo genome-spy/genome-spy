@@ -1,5 +1,6 @@
 import * as hyparquet from "hyparquet";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
+import ColumnarReadout from "../columnarReadout.js";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../view/viewMutationApi.js";
@@ -15,6 +16,46 @@ const data = { url: "https://example.org/data.parquet" };
 
 afterEach(() => {
     vi.unstubAllGlobals();
+});
+
+test("retain validates the declared empty Parquet schema through bin and project", async () => {
+    // Keep the fixture's real column declarations but omit all row groups.
+    const metadata = hyparquet.parquetMetadata(parquetFixture.buffer);
+    const read = vi
+        .mocked(hyparquet.parquetMetadata)
+        .mockReturnValue({ ...metadata, num_rows: 0n, row_groups: [] });
+    onTestFinished(() => read.mockRestore());
+    vi.stubGlobal("fetch", async () => new Response(parquetFixture));
+
+    /** @param {string} field @param {boolean} project */
+    const launch = async (field, project) => {
+        /** @type {import("../../spec/transform.js").TransformParams[]} */
+        const transform = [{ type: "bin", field: "value" }];
+        if (project)
+            transform.push({ type: "project", fields: ["sample"], as: ["id"] });
+        const { view } = await createHeadlessEngine({
+            data,
+            transform,
+            mark: "point",
+            encoding: { retain: { field } },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const readout = view.getDataReadout();
+        assert(readout instanceof ColumnarReadout);
+        if (readout.failure) throw readout.failure.error;
+        return Array.from(readout.getData());
+    };
+
+    expect(await launch("sample", false)).toEqual([]);
+    expect(await launch("bin0", false)).toEqual([]);
+    expect(await launch("id", true)).toEqual([]);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(launch("typo", false)).rejects.toThrow(
+        /Invalid field "typo".*sample, value/
+    );
+    await expect(launch("sample", true)).rejects.toThrow(
+        /Invalid field "sample".*properties: id$/
+    );
 });
 
 const rangeResponseModes = [

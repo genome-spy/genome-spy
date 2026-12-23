@@ -412,7 +412,7 @@ export default class UnitView extends View {
 
         const supportedChannels = this.mark.getSupportedChannels();
         for (const channel of Object.keys(encoding)) {
-            if (channel === "key") {
+            if (channel === "key" || channel === "retain") {
                 continue;
             }
 

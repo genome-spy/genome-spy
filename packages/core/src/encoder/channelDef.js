@@ -70,7 +70,7 @@ export function isNestedDiscreteOffsetDef(channelDef) {
 
 /**
  * @param {import("../view/unitView.js").default} view
- * @param {import("../spec/channel.js").Channel} channel
+ * @param {import("../spec/channel.js").ChannelWithScale} channel
  */
 export function getChannelDefWithScale(view, channel) {
     const channelDef = view.mark.encoding[channel];

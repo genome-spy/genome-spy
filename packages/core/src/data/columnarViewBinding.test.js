@@ -8,6 +8,88 @@ import { createViewMutationApi } from "../view/viewMutationApi.js";
 import { isDictionaryColumn } from "./columnar/dictionaryColumn.js";
 import { intervalSelection } from "../selection/index.js";
 import { createCategorySelection } from "../selection/categorySelection.js";
+import UnitView from "../view/unitView.js";
+
+test("retain inherits, replaces and cancels per unit without narrowing or grouping sparse rows", async () => {
+    const rows = [{ x: 1 }, { x: 2, _id: "a", extra: 3 }];
+    const { view } = await createHeadlessEngine({
+        data: { values: rows },
+        encoding: { retain: { field: "_id" } },
+        layer: [
+            { name: "inherited", mark: "point" },
+            {
+                name: "replaced",
+                mark: "point",
+                encoding: { retain: [{ field: "x" }, { field: "extra" }] },
+            },
+            { name: "all", mark: "point", encoding: { retain: "*" } },
+            { name: "cancelled", mark: "point", encoding: { retain: null } },
+        ],
+    });
+    onTestFinished(() => view.disposeSubtree());
+    const units = view
+        .getDescendants()
+        .filter((child) => child instanceof UnitView);
+    expect(units.map((unit) => unit.getEncoding().retain)).toEqual([
+        { field: "_id" },
+        [{ field: "x" }, { field: "extra" }],
+        "*",
+        undefined,
+    ]);
+    for (const unit of units) {
+        expect(unit.mark.encoders).not.toHaveProperty("retain");
+        expect(unit.resolutions.scale).not.toHaveProperty("retain");
+        expect(unit.resolutions.legend).not.toHaveProperty("retain");
+        expect(unit.getFacetFields()).toEqual([]);
+        const data = Array.from(unit.getDataReadout().getData());
+        expect(data).toMatchObject(rows);
+        expect(data[0]).not.toHaveProperty("_id");
+    }
+});
+
+test("retain checks the output of the child's transforms at the inherited declaration", async () => {
+    const missing = { field: "x" };
+    const context = createHeadlessViewContext();
+    context.getSpecOrigin = (fragment) =>
+        fragment === missing ? "parent" : undefined;
+    await expect(
+        createHeadlessEngine(
+            {
+                data: { values: [{ x: 1 }] },
+                encoding: { retain: [{ field: "alias" }, missing] },
+                layer: [
+                    {
+                        name: "renamed",
+                        transform: [
+                            { type: "project", fields: ["x"], as: ["alias"] },
+                        ],
+                        mark: "point",
+                    },
+                ],
+            },
+            { context }
+        )
+    ).rejects.toMatchObject({
+        message: expect.stringMatching(
+            /renamed.*encoding channel "retain".*Invalid field "x"/
+        ),
+        specLocation: { origin: "parent", path: ["field"] },
+    });
+});
+
+test("retained paths honor literal dots and nested access errors", async () => {
+    await expect(
+        createHeadlessEngine({
+            data: { values: [{ "a.b": 1, details: null }] },
+            mark: "point",
+            encoding: {
+                retain: [{ field: "a\\.b" }, { field: "details.name" }],
+            },
+        })
+    ).rejects.toThrow(
+        /encoding channel "retain".*Cannot read field "details.name"/
+    );
+});
 
 test("shares a category domain across encoded aliases and plain fields while encoding a count key", async () => {
     const rows = Array.from({ length: 256 }, (_, i) =>

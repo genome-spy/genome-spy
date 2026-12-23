@@ -95,13 +95,13 @@ describe("selectionAggregationCandidates", () => {
         );
     });
 
-    it("uses itemCount for synthetic item aggregation candidates", async () => {
+    it("keeps itemCount available when a position-only track retains metadata", async () => {
         /** @type {import("@genome-spy/app/spec/sampleView.js").SampleSpec} */
         const spec = {
             data: {
                 values: [
-                    { sample: "S1", pos: 1 },
-                    { sample: "S2", pos: 2 },
+                    { sample: "S1", pos: 1, _id: "a" },
+                    { sample: "S2", pos: 2, _id: "b" },
                 ],
             },
             samples: {},
@@ -111,6 +111,7 @@ describe("selectionAggregationCandidates", () => {
                 encoding: {
                     sample: { field: "sample" },
                     x: { field: "pos", type: "quantitative" },
+                    retain: { field: "_id" },
                 },
             },
         };

@@ -821,6 +821,18 @@ See the [RegexFoldParams documentation](transform/regex-fold.md#parameters).
 
 SCHEMA ResolutionBehavior
 
+## RetainDef
+
+SCHEMA RetainDef
+
+## RetainFieldDef
+
+SCHEMA RetainFieldDef
+
+## RetainFieldList
+
+SCHEMA RetainFieldList
+
 ## RibbonConfig
 
 SCHEMA RibbonConfig

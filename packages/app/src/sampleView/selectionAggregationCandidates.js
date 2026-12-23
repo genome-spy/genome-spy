@@ -97,8 +97,9 @@ export function getSelectionAggregationFieldInfos(
                 const hasXField = encoding?.x && "field" in encoding.x;
                 const hasNonPositionalField = Object.entries(encoding).some(
                     ([channel, def]) =>
-                        !["sample", "x", "x2"].includes(channel) &&
+                        !["sample", "x", "x2", "retain"].includes(channel) &&
                         def &&
+                        typeof def === "object" &&
                         "field" in def
                 );
 
@@ -244,7 +245,7 @@ function getVisibleNonPositionalFieldInfosFromEncoding(view) {
 
     for (const [channel, def] of Object.entries(encoding)) {
         if (
-            ["sample", "x", "x2"].includes(channel) ||
+            ["sample", "x", "x2", "retain"].includes(channel) ||
             !def ||
             typeof def !== "object" ||
             !("field" in def) ||

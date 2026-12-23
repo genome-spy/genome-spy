@@ -9,6 +9,7 @@
 export function isNonMarkPropertyChannel(channel) {
     return (
         channel === "key" ||
+        channel === "retain" ||
         channel === "search" ||
         channel === "tooltip" ||
         channel === "order"

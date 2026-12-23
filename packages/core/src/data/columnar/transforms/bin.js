@@ -238,9 +238,8 @@ export function createBin(
         name: "bin",
         parameters,
         outputFields: as,
+        fieldOrigin: (field) => (as.includes(field) ? "output" : "input"),
         dictionaryOutputs: as,
-        traceDictionaryInput: (name) =>
-            name === lower || name === upper ? undefined : name,
         run(input, values) {
             const { fixedGrid, step, maxbins } =
                 staticOptions ?? readGridOptions(values);

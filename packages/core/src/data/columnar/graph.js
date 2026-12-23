@@ -11,7 +11,9 @@ import { snapshot } from "./collector.js";
  * Parameters listed in readinessParameters are used only by ready().
  * Changing them rechecks readiness. Reuse a result that stays ready when
  * the execution inputs are unchanged.
- * @typedef {{name: string, outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
+ * fieldOrigin distinguishes an unchanged input, a declared output (including
+ * aliases) and a removed field even on empty tables. Omit it for unknown schemas.
+ * @typedef {{name: string, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */

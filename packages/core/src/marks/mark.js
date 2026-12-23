@@ -79,7 +79,7 @@ export default class Mark {
     /**
      * @typedef {import("../spec/mark.js").MarkProps} MarkProps
      * @typedef {import("../spec/channel.js").Channel} Channel
-     * @typedef {import("../spec/channel.js").Encoding} Encoding
+     * @typedef {Omit<import("../spec/channel.js").Encoding, "retain">} Encoding
      * @typedef {import("../spec/channel.js").ValueDef} ValueDef
      */
 
@@ -310,6 +310,8 @@ export default class Mark {
     get encoding() {
         return getCachedOrCall(this, "encoding", () => {
             const configured = this.unitView.getEncoding();
+            // Retention belongs to the view. Its wildcard is not a mark definition.
+            delete configured.retain;
 
             /** @type {(property: string) => ValueDef} */
             const propToValueDef = (property) => {
@@ -398,7 +400,7 @@ export default class Mark {
 
             for (const [channel, { resolution }] of this.unitView
                 .neighborScales) {
-                if (merged[channel])
+                if (mutable[channel])
                     mutable[channel] = withScaleProperties(mutable[channel], {
                         type: resolution.type,
                     });

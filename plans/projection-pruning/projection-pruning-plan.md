@@ -2,7 +2,8 @@
 
 Proposed for [#815](https://github.com/genome-spy/genome-spy/issues/815).
 [Prototype findings and reproduction](prototype-findings.md) record the
-evidence. The milestones below are unimplemented. Check them off as they land.
+evidence. Milestone 1 is implemented on this branch. Public record narrowing and
+automatic pruning remain unimplemented.
 
 ## Goal and delivery order
 
@@ -203,13 +204,13 @@ precedents only.
 
 ### 1. Declare and validate retained fields
 
-- [ ] Add `retain` to
+- [x] Add `retain` to
       [channel types](../../packages/core/src/spec/channel.d.ts), the
       [metadata helpers](../../packages/core/src/encoder/metadataChannels.js)
       and non-mark channel routing. Handle the wildcard before object-only
       normalization in [Mark](../../packages/core/src/marks/mark.js). Use
       existing encoding inheritance. Keep full records while authors migrate.
-- [ ] Validate against the logical schema at the view. Start with complete
+- [x] Validate against the logical schema at the view. Start with complete
       declarations where available.
       [Bin](../../packages/core/src/data/columnar/transforms/bin.js) adds fields
       to its input, while

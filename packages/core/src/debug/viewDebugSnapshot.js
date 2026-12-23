@@ -344,7 +344,7 @@ function getEncodings(view, options) {
     const encodings = {};
 
     for (const [channel, channelDef] of Object.entries(encoding)) {
-        if (!channelDef) {
+        if (!channelDef || channelDef === "*") {
             continue;
         }
 

@@ -19,9 +19,9 @@ export function createFormula({ expr, as }, compile, facetBindings) {
     const changes = { writtenFields: [as] };
     return {
         name: "formula",
+        fieldOrigin: (field) => (field === as ? "output" : "input"),
         parameters: expression.parameters,
         indexedExpressionFields: expression.indexedFields,
-        traceDictionaryInput: (field) => (field === as ? undefined : field),
         run(input, values) {
             const output = mapBlocks(input, (source, facet) => {
                 const block = separateRepeatedRows(source);
