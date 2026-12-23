@@ -328,6 +328,7 @@ function compileSort(sort, locate, wholeFacet) {
     const numericOrder = last === 0 ? numericKey : undefined;
 
     return {
+        paths,
         numericOrder,
         /** @param {readonly Block[]} blocks */
         forFacet(blocks) {
@@ -380,6 +381,11 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
 
     return {
         name: "collect",
+        inputFields(demand) {
+            if (demand === "*") return "*";
+            const paths = groupPaths.concat(order?.paths ?? []);
+            return demand.union(new Set(paths.map((path) => path[0])));
+        },
         run(table) {
             if (groupReaders.length) {
                 const blocks = table.flatMap(({ blocks }) => blocks);

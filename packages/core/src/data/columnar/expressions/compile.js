@@ -458,6 +458,8 @@ export function compileColumnExpression(
 
     return {
         parameters,
+        // A computed lookup can select another root on a future parameter change.
+        datumRoots: observesRecord || computedReads.size ? undefined : required,
         // Prefer plain inputs when we cannot evaluate once per dictionary entry.
         indexedFields:
             evaluateBlock && !dictionaryRead

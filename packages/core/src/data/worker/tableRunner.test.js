@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { BLOCK_SIZE } from "../columnar/kernels/identifierAllocator.js";
 import { createTableProcessor } from "./tableRunner.js";
 
@@ -63,4 +63,54 @@ test("batch ID requests, isolate exhaustion and resume only waiting outputs", ()
         { status: "unchanged" },
         { status: "ready" },
     ]);
+});
+
+test("CIGAR planning includes exports that subscribe after the summary", () => {
+    for (const expose of [false, true]) {
+        // A count needs no inherited column. Observe whether it gathers seq.
+        const read = vi.fn(() => "GT");
+        const seq = Object.defineProperty([""], 0, { get: read });
+        const columns = { start: [1], cigar: ["1M1I"], seq };
+        const bindings = { parameters: {}, sides: {} };
+        const compute = createTableProcessor();
+        /** @type {Omit<import("./tableRunner.js").TableInput, "outputIndices">} */
+        const job = { parameterUpdates: new Map(), sides: [], accepted: [] };
+        const initial = compute({
+            ...job,
+            outputIndices: [0],
+            table: [{ key: null, blocks: [{ length: 1, columns }] }],
+            recipe: {
+                parameterCount: 0,
+                sideCount: 0,
+                outputs: expose ? [2, 1] : [2],
+                steps: [
+                    {
+                        parent: 0,
+                        ...bindings,
+                        operation: { type: "flattenCigar" },
+                    },
+                    {
+                        parent: 1,
+                        ...bindings,
+                        operation: { type: "aggregate" },
+                    },
+                ],
+            },
+        });
+        expect(initial).toMatchObject({
+            outcome: [{ table: [{ blocks: [{ columns: { count: [2] } }] }] }],
+        });
+        if (!expose) expect(read).not.toHaveBeenCalled();
+        else
+            expect(compute({ ...job, outputIndices: [0, 1] })).toMatchObject({
+                outcome: [
+                    expect.anything(),
+                    {
+                        table: [
+                            { blocks: [{ columns: { seq: ["GT", "GT"] } }] },
+                        ],
+                    },
+                ],
+            });
+    }
 });

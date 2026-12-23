@@ -90,6 +90,7 @@ export function buildRunner(
             )
         );
     }
+    graph.planProjections(outputs.map((slot) => relations[slot]));
     /** @type {symbol[]} */
     const collectors = [];
 

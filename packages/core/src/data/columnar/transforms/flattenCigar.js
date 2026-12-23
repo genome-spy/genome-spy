@@ -10,6 +10,16 @@ import {
 } from "../kernels/cigarUtils.js";
 import { createFieldGatherer } from "./expandBlock.js";
 
+const generatedFields = new Set([
+    "cigarOp",
+    "cigarStart",
+    "cigarEnd",
+    "cigarLength",
+    "readStart",
+    "readEnd",
+    "cigarType",
+]);
+
 /** @param {{start?: string, cigar?: string, copyFields?: string[]}} [spec] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
 export function createFlattenCigar(
     { start = "start", cigar = "cigar", copyFields } = {},
@@ -19,8 +29,9 @@ export function createFlattenCigar(
     const cigarPath = locate(cigar, "cigar");
     return {
         name: "flattenCigar",
-        run(table) {
-            const gather = createFieldGatherer(copyFields);
+        generatedFields: copyFields === undefined ? generatedFields : undefined,
+        run(table, _values, _sides, projection) {
+            const gather = createFieldGatherer(copyFields, projection);
             return mapBlocks(table, (block, facet) => {
                 const readPosition = bindField(block, startPath);
                 const readCigar = bindField(block, cigarPath);

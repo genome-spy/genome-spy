@@ -307,6 +307,7 @@ export default class ColumnarViewBinding {
                         this.#graph.attachDeferredInputs(relation);
             }
         }
+        this.#graph.planProjections();
         // Placement can reject this batch. Keep authored locus encodings
         // intact until the transforms they reference will survive a retry.
         for (const rewrite of rewrites) rewrite();

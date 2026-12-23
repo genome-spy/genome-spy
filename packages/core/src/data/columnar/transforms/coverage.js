@@ -24,12 +24,13 @@ export function createCoverage(
     },
     locate = fieldPath
 ) {
-    const bind = bindSharedFields([
+    const paths = [
         locate(start, "start"),
         locate(end, "end"),
         chrom ? locate(chrom, "chrom") : undefined,
         weight ? locate(weight, "weight") : undefined,
-    ]);
+    ];
+    const bind = bindSharedFields(paths);
 
     /**
      * @param {{file: unknown, blocks: readonly Block[]}} partition
@@ -119,6 +120,8 @@ export function createCoverage(
 
     return {
         name: "coverage",
+        inputFields: () =>
+            new Set(paths.filter((p) => p !== undefined).map((p) => p[0])),
         fieldOrigin: closedSchema([
             asStart,
             asEnd,

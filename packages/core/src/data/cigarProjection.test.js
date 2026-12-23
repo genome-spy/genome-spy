@@ -1,0 +1,153 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { createTestEmbed } from "../view/embedTestUtils.js";
+import { workerFixture } from "./columnar/tests/sourceFixtures.js";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const read = {
+    chrom: "chr1",
+    start: 1,
+    cigar: "2M1I3M",
+    seq: "ACTGTA",
+    mapq: 12,
+    weight: 2,
+    rank: 1,
+    tags: { id: 5 },
+};
+const data = { values: [read] };
+
+/** @param {import("../types/viewContext.js").default} context */
+function expanded(context) {
+    return context.columnarBinding
+        .debugNodes()
+        .find((n) => n.operator?.name === "flattenCigar").table[0].blocks[0]
+        .columns;
+}
+const all = { scope: /** @type {const} */ ("all"), limit: 10 };
+
+test("shared CIGAR readers widen through a filter only on new demand", async () => {
+    const { context, views } = await createTestEmbed({
+        data,
+        transform: [
+            { type: "flattenCigar" },
+            { type: "filter", expr: "datum.cigarLength > 0" },
+        ],
+        layer: [
+            {
+                name: "depth",
+                transform: [
+                    { type: "filter", expr: "datum.cigarType == 'aligned'" },
+                    {
+                        type: "collect",
+                        sort: { field: ["rank", "cigarStart"] },
+                    },
+                    {
+                        type: "coverage",
+                        chrom: "chrom",
+                        start: "cigarStart",
+                        end: "cigarEnd",
+                        weight: "weight",
+                    },
+                ],
+                mark: "rect",
+            },
+            {
+                name: "counts",
+                transform: [
+                    { type: "filter", expr: "datum.tags.id == 5" },
+                    { type: "aggregate", groupby: ["cigarType"] },
+                ],
+                mark: "point",
+            },
+            { name: "later", visible: false, mark: "point" },
+        ],
+    });
+    const depth = views.get({ scope: [], view: "depth" });
+    const original = depth.data.read(all).rows;
+    expect(original).toMatchObject([{ chrom: "chr1", coverage: 2 }]);
+    // All current readers are summaries. A hidden reader has not attached yet.
+    const initial = expanded(context);
+    expect(initial).toHaveProperty("rank");
+    expect(initial).toHaveProperty("tags");
+    expect(initial).not.toHaveProperty("seq");
+    expect(initial).not.toHaveProperty("mapq");
+
+    const parent = views.root();
+    await views.insert(parent, {
+        mark: "point",
+        transform: [{ type: "aggregate", groupby: ["chrom"] }],
+    });
+    expect(expanded(context)).toBe(initial);
+    const scores = await views.insert(parent, {
+        mark: "point",
+        transform: [{ type: "project", fields: ["mapq"], as: ["q"] }],
+    });
+    expect(scores.data.read(all).rows).toEqual([
+        { q: 12 },
+        { q: 12 },
+        { q: 12 },
+    ]);
+    expect(expanded(context)).not.toHaveProperty("seq");
+    await views.remove(scores);
+
+    const later = views.get({ scope: [], view: "later" });
+    await later.visibility.setOverride(true);
+    expect(later.data.read(all).rows[0]).toMatchObject(read);
+    expect(depth.data.read(all).rows).toEqual(original);
+});
+
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "computed filter reads follow parameter changes (%s)",
+    async (execution) => {
+        const { views } = await createTestEmbed(
+            {
+                execution,
+                data,
+                params: [{ name: "keyName", value: "weight" }],
+                transform: [
+                    { type: "flattenCigar" },
+                    { type: "filter", expr: "datum[keyName] > 4" },
+                    { type: "aggregate", groupby: ["cigarType"] },
+                ],
+                mark: "point",
+            },
+            {
+                contextOptions: {
+                    dataflowWorkerFactory:
+                        execution === "worker"
+                            ? workerFixture().factory
+                            : undefined,
+                },
+            }
+        );
+        const root = views.root();
+        expect(root.data.read(all).rows).toEqual([]);
+        root.params.get("keyName").setValue("mapq");
+        await vi.waitFor(() =>
+            expect(root.data.read(all).rows).toHaveLength(2)
+        );
+    }
+);
+
+test("missing-field diagnostics respect the logical expansion schema", async () => {
+    /** @param {string} field @param {string[]} [copyFields] */
+    const check = (field, copyFields) =>
+        createTestEmbed(
+            {
+                data,
+                transform: [
+                    { type: "flattenCigar", copyFields },
+                    { type: "filter", expr: "datum." + field + " > 0" },
+                    { type: "aggregate", groupby: ["chrom"] },
+                ],
+                mark: "point",
+            },
+            { contextOptions: { reportError: vi.fn() } }
+        );
+    await expect(check("mapqq")).rejects.toThrow(
+        /Invalid field "mapqq".*mapq,/
+    );
+    await expect(check("mapq", ["chrom"])).rejects.toThrow(
+        /Invalid field "mapq".*chrom, cigarOp/
+    );
+});

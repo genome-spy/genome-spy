@@ -42,6 +42,7 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
         as ?? paths.map((path, i) => (path.length === 1 ? path[0] : fields[i]));
     return {
         name: "project",
+        inputFields: () => new Set(paths.map((p) => p[0])),
         outputFields: names,
         fieldOrigin: closedSchema(names),
         traceDictionaryInput(field) {
