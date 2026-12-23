@@ -102,6 +102,31 @@ intervals({
 
 SNIPPET tracks/intervals-options.md.inc
 
+## Compare peak calls with signal
+
+Set `summitOffset: "peak"` to show the called summit in a
+[bigNarrowPeak](https://genome.ucsc.edu/goldenPath/help/bigNarrowPeak.html)
+file. This example uses the indexed BigBed form of narrowPeak. The `peak`
+field counts bases from the start of the interval. Zero marks the first base.
+A value of `-1` means that no summit was called, so only the interval appears.
+
+The dark line marks the center of the summit base. Zoom in to compare it with
+the signal above. GenomeSpy reads the summit from the peak file, so the line
+stays at the called position even when BigWig summaries smooth the signal.
+Hover over a peak for enrichment and significance. A dash means the file
+does not report that statistic.
+
+SNIPPET tracks/peaks.js
+
+GENERATED_EXAMPLE examples/docs/tracks/peaks.json height=auto spechidden
+
+!!! disclaimer ""
+
+    The [CTCF peaks](https://www.encodeproject.org/files/ENCFF651WYF/) and
+    [fold change over control](https://www.encodeproject.org/files/ENCFF682MFJ/)
+    come from [ENCODE K562 ChIP-seq experiment ENCSR000EGM](https://www.encodeproject.org/experiments/ENCSR000EGM/).
+    See [gene annotations](#inspect-gene-annotations) for the GENCODE source.
+
 ## Compare signals at the same locus
 
 The following example opens at the beta-globin locus. Drag to pan or zoom
@@ -154,6 +179,7 @@ generators work with any built-in theme.
 | `zoom-hint` | Messages shown beyond the BigBed window |
 | `track-signal` | Signal bars |
 | `track-interval` | Interval rectangles and strand arrows |
+| `track-summit` | Summit lines within intervals |
 | `gene-feature` | Transcript backbones and exon blocks |
 | `gene-transcript` | Transcript backbones and direction arrows |
 | `gene-exon` | All exon blocks |
