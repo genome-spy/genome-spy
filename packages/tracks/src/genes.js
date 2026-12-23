@@ -65,8 +65,7 @@ function transcriptBodies(packed) {
         name: "introns",
         mark: {
             type: "arrow",
-            style: "arrow-transcript",
-            headSpacing: 16,
+            style: ["arrow-transcript", "gene-feature", "gene-transcript"],
             headWidth: packed ? 6 : 4,
             clip: true,
         },
@@ -120,29 +119,43 @@ function exonBlocks(offsets) {
         ],
         // Left and right refer to genomic position on either strand.
         layer: [
-            exonSegment("untranslatedLeft", "_exonStart", "_codingStart", 0.55),
-            exonSegment("coding", "_codingStart", "_codingEnd", 1),
-            exonSegment("untranslatedRight", "_codingEnd", "_exonEnd", 0.55),
+            exonSegment("untranslatedLeft", "_exonStart", "_codingStart"),
+            exonSegment("coding", "_codingStart", "_codingEnd"),
+            exonSegment("untranslatedRight", "_codingEnd", "_exonEnd"),
         ],
     };
 }
 
 /**
- * @param {string} name
+ * @param {"untranslatedLeft" | "coding" | "untranslatedRight"} name
  * @param {string} start
  * @param {string} end
- * @param {number} band
  * @returns {UnitSpec}
  */
-function exonSegment(name, start, end, band) {
+function exonSegment(name, start, end) {
+    const coding = name === "coding";
     return {
         name,
         transform: [{ type: "filter", expr: `datum.${start} < datum.${end}` }],
-        mark: { type: "rect", style: "gene-exon", clip: true, minOpacity: 0.5 },
+        mark: {
+            type: "rect",
+            style: [
+                "gene-feature",
+                "gene-exon",
+                coding ? "gene-cds" : "gene-utr",
+            ],
+            clip: true,
+            minOpacity: 0.5,
+        },
         encoding: {
             x: { field: start, type: "locus" },
             x2: { field: end },
-            y: { field: "_lane", type: "index", band, axis: null },
+            y: {
+                field: "_lane",
+                type: "index",
+                band: coding ? 1 : 0.55,
+                axis: null,
+            },
         },
     };
 }

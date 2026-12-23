@@ -78,19 +78,30 @@ test("a fixed scale cannot omit the baseline", () => {
     );
 });
 
-test("the host can style signal labels through track-title", async () => {
+test("signal styles override bar color and title size while keeping the theme's title color", async () => {
     const { view } = await createHeadlessEngine(
         {
             assembly: "hg38",
-            config: { style: { "track-title": { fontSize: 17 } } },
+            config: {
+                style: {
+                    "track-title": { fontSize: 17 },
+                    "track-signal": { color: "#135a63" },
+                },
+            },
+            scales: { x: { type: "locus", domain: [0, 100] } },
             vconcat: [
                 {
                     ...signal({ url: "example.bw", title: "Coverage" }),
-                    data: { values: [] },
+                    name: "coverage",
+                    data: {
+                        values: [
+                            { chrom: "chr1", start: 5, end: 25, score: 3 },
+                        ],
+                    },
                 },
             ],
         },
-        { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
+        { contextOptions: { baseConfig: resolveCoreBaseConfig("dark") } }
     );
     try {
         const { svg } = createSvg({
@@ -98,8 +109,11 @@ test("the host can style signal labels through track-title", async () => {
             logicalWidth: 320,
             logicalHeight: 120,
         });
+        const bar = svg.querySelector('[data-name="coverage"] rect');
+        expect(bar.closest("[fill]").getAttribute("fill")).toBe("#135a63");
         const label = svg.querySelector('[data-name="title"] text');
         expect(label.textContent).toBe("Coverage");
+        expect(label.closest("[fill]").getAttribute("fill")).toBe("#fff");
         expect(label.parentElement.getAttribute("font-size")).toBe("17");
     } finally {
         view.disposeSubtree();

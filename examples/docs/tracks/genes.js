@@ -13,6 +13,15 @@ export const gencode = {
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
+    // Color the whole model, then lighten the untranslated segments.
+    config: {
+        style: {
+            "track-label": { size: 12 },
+            "gene-feature": { color: "#8165b2" },
+            "gene-utr": { color: "#b198d4" },
+            "zoom-hint": { opacity: 0.7 },
+        },
+    },
     scales: {
         x: {
             type: "locus",
