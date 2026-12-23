@@ -40,6 +40,7 @@ import {
 } from "./columnar/index.js";
 import { compileExpression } from "../paramRuntime/expressionCompiler.js";
 import { requestFont } from "../fonts/textMetrics.js";
+import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import { isSelfLookup } from "./transforms/auxiliaryData.js";
 import {
@@ -299,11 +300,15 @@ function createOperator(
             return createPileup(spec, locate);
         case "measureText":
         case "truncateText": {
-            const font = requestFont(view.context.textMetrics, spec);
+            const params =
+                spec.type === "measureText"
+                    ? resolveMeasureText(spec, view)
+                    : spec;
+            const font = requestFont(view.context.textMetrics, params);
             const measure = font.measureWidth.bind(font);
-            return spec.type === "measureText"
-                ? createMeasureText(spec, measure, compile, locate)
-                : createTruncateText(spec, measure, locate);
+            return params.type === "measureText"
+                ? createMeasureText(params, measure, compile, locate)
+                : createTruncateText(params, measure, locate);
         }
         case "packLegendLabels":
             return createPackLegendLabels(spec, compile, locate);
@@ -330,6 +335,26 @@ function createOperator(
                 `Columnar transform "${spec.type}" is not bound yet.`
             );
     }
+}
+
+/**
+ * Resolve typography in the transform's scope. Keep size expressions intact
+ * so the operator can subscribe to their parameters.
+ * @param {import("../spec/transform.js").MeasureTextParams} params
+ * @param {import("../view/view.js").default} view
+ */
+function resolveMeasureText({ style, ...spec }, view) {
+    const text =
+        style === undefined
+            ? undefined
+            : getConfiguredMarkDefaults(view.getConfigScopes(), "text", style);
+    return {
+        ...spec,
+        font: spec.font ?? text?.font,
+        fontStyle: spec.fontStyle ?? text?.fontStyle,
+        fontWeight: spec.fontWeight ?? text?.fontWeight,
+        fontSize: spec.fontSize ?? text?.size,
+    };
 }
 
 /**

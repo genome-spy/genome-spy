@@ -587,7 +587,7 @@ SCHEMA MarkType
 
 ## MeasureTextParams
 
-See the [MeasureTextParams documentation](transform/measure-text.md#parameters).
+SCHEMA MeasureTextParams
 
 ## MergeFacetsParams
 
@@ -1041,6 +1041,10 @@ SCHEMA SingleUrlSourceRef
 
 See the [SizeDef documentation](composition/concat.md#sizedef).
 
+## SizedMeasureTextParams
+
+See the [SizedMeasureTextParams documentation](transform/measure-text.md#with-an-explicit-size-only).
+
 ## SortOrder
 
 SCHEMA SortOrder
@@ -1068,6 +1072,10 @@ SCHEMA StrokeAlign
 ## StyleConfig
 
 See the [StyleConfig documentation](config.md#theme-config-and-style).
+
+## StyledMeasureTextParams
+
+See the [StyledMeasureTextParams documentation](transform/measure-text.md).
 
 ## SurroundPlotSpec
 
