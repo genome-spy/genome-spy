@@ -23,9 +23,9 @@ Reference coordinates are 0-based and half-open. Insertions and clipped bases
 are emitted as zero-width reference-anchored rows. Unavailable CIGAR values
 (`*`) produce no rows.
 
-The `copyFields` parameter limits which top-level input fields are copied to
-the emitted operation rows. For example, BAM reads often contain long sequence
-and base-quality fields that are needed upstream but not in CIGAR overlay rows.
+For summaries such as coverage, GenomeSpy can skip copying unused fields
+automatically. Set `copyFields` only to restrict which input fields downstream
+transforms and marks can access.
 
 ## Parameters
 

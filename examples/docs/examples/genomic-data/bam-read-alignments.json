@@ -76,7 +76,7 @@
       "layer": [
         {
           "name": "cigar-summary",
-          "transform": [{ "type": "flattenCigar", "copyFields": ["chrom"] }],
+          "transform": [{ "type": "flattenCigar" }],
           "layer": [
             {
               "name": "depth",

@@ -105,8 +105,12 @@ export function createFilter(
         facetBindings,
         "filter"
     );
+    const roots =
+        interval || acceptsAllRows ? undefined : expression.datumRoots;
     return {
         name: "filter",
+        inputFields: (demand) =>
+            !roots || demand === "*" ? "*" : demand.union(roots),
         parameters: expression.parameters,
         indexedExpressionFields: expression.indexedFields,
         run(input, values) {

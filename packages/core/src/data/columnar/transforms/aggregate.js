@@ -433,6 +433,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
 
     return {
         name: "aggregate",
+        inputFields: () => new Set([...keys, ...paths].map((p) => p[0])),
         fieldOrigin: closedSchema(fieldNames),
         dictionaryKey: countKey,
         run: (table) => table.map(aggregateFacet),

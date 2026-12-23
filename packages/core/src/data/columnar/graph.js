@@ -4,6 +4,7 @@ import { snapshot } from "./collector.js";
 /** @typedef {import("./block.js").Table} Table */
 /** @typedef {import("./collector.js").Snapshot} Snapshot */
 /** @typedef {symbol} Handle */
+/** @typedef {ReadonlySet<string> | "*"} FieldDemand */
 /** @typedef {Readonly<Record<string, Handle>>} Bindings */
 /** @typedef {Readonly<Record<string, unknown>>} Values */
 /** @typedef {{initial: unknown, read: (table: Table) => unknown, equals: (previous: any, next: any) => boolean}} ValueOutput */
@@ -13,7 +14,10 @@ import { snapshot } from "./collector.js";
  * the execution inputs are unchanged.
  * fieldOrigin distinguishes an unchanged input, a declared output (including
  * aliases) and a removed field even on empty tables. Omit it for unknown schemas.
- * @typedef {{name: string, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>) => Table}} Operator
+ * inputFields maps downstream demand to required roots. Without a rule the
+ * entire input is required. Only operators declaring generatedFields support
+ * projecting their inherited columns. A missing projection means full width.
+ * @typedef {{name: string, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ReadonlySet<string>) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
@@ -31,8 +35,20 @@ import { snapshot } from "./collector.js";
 /** @typedef {{kind: "source", result: Result | Resident, boundary?: DeferredWork}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
-/** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
+/** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, projection?: FieldDemand, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
 /** @typedef {{progress?: Set<Handle>, work?: Map<Handle, WorkChange>, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
+
+/**
+ * Retain the previous set by identity when every requested field is covered.
+ * @param {FieldDemand | undefined} previous
+ * @param {FieldDemand} next
+ * @returns {FieldDemand}
+ */
+function widen(previous, next) {
+    if (previous === "*" || next === "*") return "*";
+    if (!previous) return next;
+    return next.isSubsetOf(previous) ? previous : previous.union(next);
+}
 
 /**
  * A synchronous graph of owned relations. The host supplies accepted sources,
@@ -55,6 +71,7 @@ export class Graph {
 
     // Skip value dependency validation in graphs that never opt in.
     #usesDeferredWork = false;
+    #hasProjections = false;
 
     /** @param {string} name */
     source(name) {
@@ -100,6 +117,7 @@ export class Graph {
             for (const [, input] of boundSides) this.#checkValueInput(input);
         }
 
+        this.#hasProjections ||= !!operator.generatedFields;
         const handle = Symbol(operator.name);
         this.#relations.set(handle, {
             kind: "transform",
@@ -251,6 +269,49 @@ export class Graph {
     getOperator(relation) {
         const node = this.#requireRelation(relation);
         return node.kind === "transform" ? node.operator : undefined;
+    }
+
+    /**
+     * Run after binding new readers, before settlement. Every possible worker
+     * export is observable, including outputs with no active collector yet.
+     * @param {Iterable<Handle>} [exports]
+     */
+    planProjections(exports = []) {
+        if (!this.#hasProjections) return;
+
+        /** @type {Map<Handle, FieldDemand>} */
+        const needs = new Map();
+        for (const handle of exports) needs.set(handle, "*");
+        for (const { input } of this.#collectors.values())
+            needs.set(input, "*");
+
+        // Relations attach only to existing inputs, so all children contribute
+        // before their parent. Cross-boundary inputs and side tables stay wide.
+        for (const [handle, node] of Array.from(this.#relations).reverse()) {
+            if (node.kind === "source") continue;
+            const { operator, primary, sides } = node;
+            for (const [, side] of sides) needs.set(side, "*");
+            const demand = needs.get(handle);
+            if (node.boundary || sides.length || operator.output) {
+                needs.set(primary, "*");
+                continue;
+            }
+            if (!demand) continue;
+            const generated = operator.generatedFields;
+            if (generated && node.projection !== "*") {
+                const inherited =
+                    demand === "*" ? "*" : demand.difference(generated);
+                const projection = widen(node.projection, inherited);
+                // Ordinary settlement propagates the new publication to descendants.
+                if (projection !== node.projection) {
+                    node.projection = projection;
+                    node.cache = undefined;
+                }
+            }
+
+            const fields = operator.inputFields?.(demand) ?? "*";
+            needs.set(primary, widen(needs.get(primary), fields));
+        }
     }
 
     /** Read the graph's primary edges and latest available tables for debugging. */
@@ -708,7 +769,8 @@ export class Graph {
                 const table = node.operator.run(
                     inputs[0].table,
                     values,
-                    tables
+                    tables,
+                    node.projection === "*" ? undefined : node.projection
                 );
                 result = { status: "ready", table, revision };
                 if (output) {

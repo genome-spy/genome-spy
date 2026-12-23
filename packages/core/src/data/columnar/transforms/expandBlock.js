@@ -57,8 +57,9 @@ export function expandBlock(name, names, bind) {
  * The first emitted parent determines the inherited fields for a fixed-shape
  * file. Reuse that choice across blocks within the same facet and run.
  * @param {readonly string[]} [copyFields]
+ * @param {ReadonlySet<string>} [projection]
  */
-export function createFieldGatherer(copyFields) {
+export function createFieldGatherer(copyFields, projection) {
     /** @type {WeakMap<import("../block.js").Facet, Map<unknown, string[]>>} */
     const shapes = new WeakMap();
     /**
@@ -85,6 +86,9 @@ export function createFieldGatherer(copyFields) {
                         Object.hasOwn(block.columns, name) &&
                         hasCell(block.columns[name], order[0])
                 );
+                // Keep the original shape for missing-field diagnostics.
+                if (projection && projection.isSubsetOf(new Set(fields)))
+                    fields = fields.filter((name) => projection.has(name));
                 files.set(block.file, fields);
             }
         }
