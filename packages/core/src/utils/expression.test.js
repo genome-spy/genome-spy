@@ -521,3 +521,15 @@ function createFakeScaleResolution(
         },
     };
 }
+
+test("distinguishes literal datum roots from property names and dynamic access", () => {
+    const expression = createFunction(
+        'datum["a.b"] + datum.record[key] + selected.datum.score + datum[2]'
+    );
+    expect(expression.datumRoots).toEqual(new Set(["a.b", "record", "2"]));
+    expect(createFunction("selected.datum.score").datumRoots).toEqual(
+        new Set()
+    );
+    expect(createFunction("datum[key] + datum.x").datumRoots).toBe("*");
+    expect(createFunction("isObject(datum)").datumRoots).toBe("*");
+});

@@ -61,7 +61,7 @@ function resolveTooltipRow(datum, mark, definition) {
  * @param {import("../spec/channel.js").TextDef} definition
  * @returns {import("../types/encoder.js").Accessor & { sourceField?: string }}
  */
-function getTooltipAccessor(mark, definition) {
+export function getTooltipAccessor(mark, definition) {
     let cache = accessorCache.get(mark);
     if (!cache) {
         cache = new WeakMap();

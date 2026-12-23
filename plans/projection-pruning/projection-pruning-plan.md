@@ -2,8 +2,9 @@
 
 Proposed for [#815](https://github.com/genome-spy/genome-spy/issues/815).
 [Prototype findings and reproduction](prototype-findings.md) record the
-evidence. Milestones 1 and 2 are implemented on this branch. Narrower public
-records are opt-in for testing. Physical tables and worker exports remain full.
+evidence. Milestones 1, 2 and the per-unit analysis in 3.1 are implemented.
+Narrower public records are opt-in for testing. Physical tables and worker
+exports remain full.
 
 ## Goal and delivery order
 
@@ -277,19 +278,31 @@ precedents only.
 
 ### 3. Narrow terminal worker replies
 
-- [ ] Gather internal reads alongside public requirements from bound encoder
+#### 3.1. Collect requirements for one bound unit
+
+- [x] Gather internal reads alongside public requirements from bound encoder
       branches, metadata, expressions, selection predicates, scale and index
       requests, generated identity and genomic accessors. Extend the existing
       AST traversal in
       [expression.js](../../packages/core/src/utils/expression.js). An empty
       `accessor.fields` list cannot establish independence.
-- [ ] Treat expressions reading a selection as potential consumers of the
+- [x] Treat expressions reading a selection as potential consumers of the
       **producing** row. Direct `datum` analysis misses `selected.datum._score`.
       Initially keep a point selection's producers wide internally wherever a
       current or future reader can inspect selected records. Include shared
       parameters, hidden branches and insertions. A narrower request needs proof
       that all readers are covered for the lifetime of the selection. Keep the
       public mask unchanged.
+
+[The analysis](../../packages/core/src/data/worker/fieldRequirements.js) runs in
+tests only. A headless probe bound the ONT example’s soft-clip cell and letter
+layers to a synthetic row with distinct sequence and base fields. Under both
+narrower policies, both layers needed `_clippedBase`. Only the layer explicitly
+retaining `_clippedSequence` requested it. Shared output eligibility and the
+actual packed reply still need verification.
+
+#### 3.2. Determine which worker outputs can be narrowed
+
 - [ ] Add the resulting request to
       [OutputRequest](../../packages/core/src/data/worker/region.js) via
       [placement](../../packages/core/src/data/worker/placement.js). Union
@@ -297,6 +310,9 @@ precedents only.
       milestone to proven terminal exports. Leave named, attachable, indirect
       and unaccounted outputs wide. A generated transform alone proves nothing
       about exclusivity. Keep the selection-only fast path intact.
+
+#### 3.3. Prune and verify packed replies
+
 - [ ] Select columns before
       [packing](../../packages/core/src/data/worker/packTable.js) and
       [lazy materialization](../../packages/core/src/data/worker/prepareTable.js),
