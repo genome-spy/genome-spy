@@ -150,8 +150,8 @@ derived genomic rows before raw rows:
 - `Endpoint 1` / `Endpoint 2` for two independent endpoints
 - `X ...` / `Y ...` prefixes when both axes contribute genomic rows
 
-Raw source fields are hidden only when the mapping from source fields to
-linearized coordinates can be verified for the hovered datum.
+The default handler hides source fields that match the derived coordinates
+unless you explicitly include them in `encoding.tooltip`.
 
 The
 [`refseqgene`](https://github.com/genome-spy/genome-spy/blob/master/packages/core/src/tooltip/refseqGeneTooltipHandler.js)

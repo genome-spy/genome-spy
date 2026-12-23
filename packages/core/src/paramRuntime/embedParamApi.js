@@ -1,3 +1,8 @@
+import {
+    copySelectionRecords,
+    publicSelectionValue,
+    withSelectionSource,
+} from "../selection/selectionRecords.js";
 import UnitView from "../view/unitView.js";
 import { getEncodingKeyFields } from "../encoder/metadataChannels.js";
 import {
@@ -6,9 +11,7 @@ import {
     createSinglePointSelection,
     isIntervalSelection,
     isIntervalSelectionConfig,
-    isMultiPointSelection,
     isPointSelectionConfig,
-    isSinglePointSelection,
     resolvePointSelectionFromKeyTuples,
     clearPointSelection,
     isCategorySelection,
@@ -258,7 +261,7 @@ function resolvePointSelectionKeys(view, select, keys) {
     if (resolved.unresolved.length)
         throw new Error("Selection keys were not found in loaded data.");
 
-    return resolved.selection;
+    return withSelectionSource(resolved.selection, view);
 }
 
 /**
@@ -300,28 +303,13 @@ function copySelection(selection, runtime, name) {
         };
     }
 
-    let data;
-    if (isSinglePointSelection(selection)) {
-        data = selection.datum ? [selection.datum] : [];
-    } else if (isMultiPointSelection(selection)) {
-        data = Array.from(selection.data.values());
-    } else {
-        throw new Error("Unsupported selection snapshot value.");
-    }
-
+    const data = copySelectionRecords(selection);
     return {
         type: "point",
         membership: "records",
         active: data.length > 0,
-        data: data.map(copyDatum),
+        data,
     };
-}
-
-/** @param {import("../data/dataReadout.js").Datum} datum */
-function copyDatum(datum) {
-    const copy = { ...datum };
-    delete copy.__uniqueId;
-    return copy;
 }
 
 /** @param {(value: any) => void} listener @param {any} value */
@@ -356,11 +344,16 @@ function subscribeToSettledValue(runtime, name, listener, lifecycle) {
  * @returns {ParamApi}
  */
 function createParamApi(valueRuntime, name, lifecycle, setValue) {
+    function getValue() {
+        ensureParamApiIsLive(lifecycle);
+        const value = valueRuntime.getValue(name);
+        return valueRuntime.findSelectionCapability(name) &&
+            (value?.type === "single" || value?.type === "multi")
+            ? publicSelectionValue(value)
+            : value;
+    }
     return {
-        getValue() {
-            ensureParamApiIsLive(lifecycle);
-            return valueRuntime.getValue(name);
-        },
+        getValue,
 
         setValue(value) {
             ensureParamApiIsLive(lifecycle);
@@ -385,7 +378,7 @@ function createParamApi(valueRuntime, name, lifecycle, setValue) {
                 valueRuntime,
                 name,
                 () => {
-                    callEmbedListener(listener, valueRuntime.getValue(name));
+                    callEmbedListener(listener, getValue());
                 },
                 lifecycle
             );

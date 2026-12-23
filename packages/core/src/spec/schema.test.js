@@ -24,6 +24,27 @@ describe("generated core schema", () => {
         }).compile(schema);
     }, 30000);
 
+    test("retain accepts only field definitions, a wildcard or cancellation", () => {
+        const field = { field: "_id" };
+        for (const retain of [field, [field, { field: "name" }], "*", null]) {
+            expect(validate({ mark: "point", encoding: { retain } })).toBe(
+                true
+            );
+        }
+        for (const retain of [
+            [],
+            {},
+            "name",
+            { expr: "datum.x" },
+            [field, "*"],
+            { field: "x", scale: {} },
+        ]) {
+            expect(validate({ mark: "point", encoding: { retain } })).toBe(
+                false
+            );
+        }
+    });
+
     test("only direct units of linear concats can map navigation", () => {
         const connector = { mark: "link", mapNavigation: true };
         expect(validate({ vconcat: [connector] })).toBe(true);

@@ -64,6 +64,23 @@ test("a worker sort failure points to the inherited encoding field", async () =>
     });
 });
 
+test("retain rejects a field excluded by a worker even on an empty input", async () => {
+    const { reportError } = await launch({
+        execution: "worker",
+        data: { values: [] },
+        transform: [{ type: "project", exclude: ["removed"] }],
+        mark: "point",
+        encoding: { retain: { field: "removed" } },
+    });
+    expect(reportError).toHaveBeenCalledWith(
+        expect.objectContaining({
+            message: expect.stringMatching(
+                /encoding channel "retain".*Invalid field "removed"/
+            ),
+        })
+    );
+});
+
 test("worker collects sorted locus marks within facets across input files", async () => {
     vi.stubGlobal("fetch", async (/** @type {string} */ url) =>
         Response.json([

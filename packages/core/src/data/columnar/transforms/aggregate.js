@@ -16,6 +16,7 @@ import { getDictionaryGroup } from "../kernels/partitionRows.js";
 import { isValidCode } from "../dictionaryColumn.js";
 import {
     bindField,
+    closedSchema,
     commonPrimitiveRunWidth,
     getColumn,
     getDenseFlatColumn,
@@ -432,6 +433,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
 
     return {
         name: "aggregate",
+        fieldOrigin: closedSchema(fieldNames),
         dictionaryKey: countKey,
         run: (table) => table.map(aggregateFacet),
     };

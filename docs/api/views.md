@@ -126,6 +126,10 @@ including when the bookmark has no saved visibility choices.
 Each handle exposes `data` for reading and analyzing its current transformed
 records. Declared input datasets are updated through `datasets`.
 
+By default, reads return all transformed fields. You can declare fields your
+code depends on with [`encoding.retain`](../grammar/mark/index.md#non-visual-channels)
+on the unit view that supplies the records.
+
 `view.data.read({scope, limit})` returns `{rows, truncated}` from a unit view's
 loaded transformed records. Scope is required:
 

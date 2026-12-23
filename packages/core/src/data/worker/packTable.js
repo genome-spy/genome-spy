@@ -74,25 +74,47 @@ export function createTablePacker() {
         return encode(gathered);
     }
 
-    /** @param {Columns} columns @param {Uint32Array | undefined} order */
-    function packColumns(columns, order) {
+    /**
+     * @param {Columns} columns
+     * @param {Uint32Array | undefined} order
+     * @param {import("./region.js").Projection | undefined} projection
+     */
+    function packColumns(columns, order, projection) {
         let cache = packed.get(order);
         if (!cache) {
             cache = new Map();
             packed.set(order, cache);
         }
 
-        return Object.fromEntries(
-            Object.entries(columns).map(([name, column]) => {
+        // Filter before gathering or encoding. Only retained lazy backings
+        // should reach prepareTable, even for small blocks.
+        let entries = Object.entries(columns);
+        if (projection)
+            entries = entries.filter(
+                ([name]) =>
+                    projection.fields.has(name) ||
+                    (projection.named && !name.startsWith("_"))
+            );
+
+        const packedColumns = Object.fromEntries(
+            entries.map(([name, column]) => {
                 if (!cache.has(column))
                     cache.set(column, packColumn(column, order));
                 return [name, cache.get(column)];
             })
         );
+        // Preserve logical names for retain diagnostics, without the values.
+        return projection
+            ? {
+                  columns: packedColumns,
+                  unprojectedFields: Object.keys(columns),
+              }
+            : { columns: packedColumns };
     }
 
     /** @param {Table} table @param {import("./region.js").OutputRequest} [request] */
     function pack(table, request) {
+        const projection = request?.projection;
         // Count rows across runs. A sorted file can contribute thousands of
         // one-row selections that together cover its entire backing storage.
         /** @type {Map<Columns, number>} */
@@ -105,23 +127,31 @@ export function createTablePacker() {
                         (rows.get(block.columns) ?? 0) + rowCount(block)
                     );
 
-        /** @type {Map<Columns, Columns>} */
+        /** @type {Map<Columns, ReturnType<typeof packColumns>>} */
         const shared = new Map();
         /** @param {Block} block @returns {Block} */
         function packBlock(block) {
-            if (block.root || block.length < MIN_ROWS) return block;
+            if (block.root || (!projection && block.length < MIN_ROWS))
+                return block;
             const { selection, columns } = block;
-            if (selection && rows.get(columns) * 3 < block.length * 2)
+            if (
+                selection &&
+                block.length >= MIN_ROWS &&
+                rows.get(columns) * 3 < block.length * 2
+            )
                 return {
                     ...block,
-                    columns: packColumns(columns, selection),
+                    ...packColumns(columns, selection, projection),
                     length: selection.length,
                     selection: undefined,
                 };
 
             if (!shared.has(columns))
-                shared.set(columns, packColumns(columns, undefined));
-            return { ...block, columns: shared.get(columns) };
+                shared.set(
+                    columns,
+                    packColumns(columns, undefined, projection)
+                );
+            return { ...block, ...shared.get(columns) };
         }
 
         const result = prepareTable(mapBlocks(table, packBlock));

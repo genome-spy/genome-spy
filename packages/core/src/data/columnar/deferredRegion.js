@@ -70,8 +70,16 @@ export function createRegion(relations, collectors, region, source) {
     }
     if (!primary || slots.size !== members.size)
         throw new Error("Worker execution requires bound transforms.");
-    for (const { input } of collectors.values())
-        if (members.has(input)) exposed.add(input);
+    // Only collectors may read these leaves. The host still has to rule
+    // out future attachments and account for each collector.
+    /** @type {Map<symbol, number>} */
+    const terminal = new Map();
+    for (const { input } of collectors.values()) {
+        if (!members.has(input)) continue;
+        if (!leaves.has(input)) exposed.add(input);
+        else if (!exposed.has(input))
+            terminal.set(input, (terminal.get(input) ?? 0) + 1);
+    }
 
     // A reader can later expose the input itself, even with no transforms.
     if (sourceHandle) {
@@ -91,6 +99,7 @@ export function createRegion(relations, collectors, region, source) {
     return {
         boundary,
         output: boundary.output,
+        terminal,
         steps,
         outputs: outputs.map((handle) => slots.get(handle)),
         parameterCount: parameters.size,

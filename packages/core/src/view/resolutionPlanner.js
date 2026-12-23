@@ -166,7 +166,7 @@ const collectLegendResolutionMembers = (view) => {
     /** @type {ResolutionMember[]} */
     const legendMembers = [];
     for (const [channel, channelDef] of Object.entries(view.getEncoding())) {
-        if (!channelDef || Array.isArray(channelDef)) {
+        if (channel === "retain" || !channelDef || Array.isArray(channelDef)) {
             continue;
         }
 

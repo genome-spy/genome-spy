@@ -96,6 +96,7 @@ describe("getViewAttributeInfo", () => {
         const view = createViewStub();
         view.getEncoding = () =>
             /** @type {any} */ ({
+                retain: "*",
                 x: { field: "x", type: "quantitative" },
                 color: {
                     field: "value",

@@ -1,7 +1,7 @@
 import { positionBounds } from "./encoder/positionBounds.js";
 import { getViewRuntime } from "./view/viewRuntime.js";
 import { getEncodingSearchFields } from "./encoder/metadataChannels.js";
-import { copyDatum } from "./data/copyDatum.js";
+import { copyDatum, getPublicFields } from "./data/copyDatum.js";
 import { isContinuous, isDiscrete } from "vega-scale";
 
 /**
@@ -140,7 +140,7 @@ export function createDatumSearch(views) {
                         }
                         matches.push({
                             view: source.view,
-                            datum: copyDatum(datum),
+                            datum: copyDatum(datum, getPublicFields(unit)),
                             fields: matchedFields.map(({ field }) => field),
                             facetId:
                                 facetId === undefined

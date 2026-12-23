@@ -96,6 +96,49 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
     expect(Array.from(materializeRows([retry]))).toStrictEqual(expected);
 });
 
+test("projection skips lazy decoding and preserves sparse rows and summary keys", () => {
+    const length = 2048;
+    const unused = lazyStringColumn(length, {
+        read: () => {
+            throw Error("Unexpected read");
+        },
+        decodeAll: () => {
+            throw Error("Unexpected decode");
+        },
+    });
+    const x = Uint32Array.from({ length }, (_, i) => i);
+    const columns = { x, end: x.map((i) => i + 1), unused };
+    const selection = Uint32Array.from({ length: 600 }, (_, i) => 2 * i);
+    const { pack, domains, indexes, transfer } = createTablePacker();
+    const table = pack(
+        [{ key: null, blocks: [{ length, columns, selection }] }],
+        {
+            domains: [{ field: "x", type: "quantitative", finite: true }],
+            index: { x: "x", x2: "end", domain: [0, length] },
+            projection: { named: false, fields: new Set(["x", "end"]) },
+        }
+    );
+    // Small blocks bypass compaction, including when no columns survive.
+    const small = {
+        length: 2,
+        columns: { unused: gatherLazyStrings(unused, [0, 1]) },
+    };
+    const empty = pack([{ key: null, blocks: [small] }], {
+        domains: [],
+        projection: { named: false, fields: new Set() },
+    });
+    const wire = globalThis.structuredClone(
+        { table, domains, indexes, empty },
+        { transfer }
+    );
+    const blocks = wire.table[0].blocks;
+    expect(wire.domains.get(wire.table)[0].values).toEqual([0, 1198]);
+    expect(wire.indexes.get(blocks).bins.bounds.length).toBeGreaterThan(0);
+    expect(blocks[0].columns.x).toEqual(selection);
+    expect(Array.from(materializeRows(wire.empty[0].blocks))).toEqual([{}, {}]);
+    expect(x.length).toBe(length);
+});
+
 test("sorting interleaved files shares packed columns across runs", () => {
     const length = 1024;
     const blocks = [0, 1].map((file) => ({
@@ -104,12 +147,19 @@ test("sorting interleaved files shares packed columns across runs", () => {
         columns: {
             x: Uint32Array.from({ length }, (_, i) => 2 * i + file),
             label: new Array(length).fill("file" + file),
+            _extra: new Array(length).fill("drop"),
         },
     }));
     const sort = createCollect({ sort: { field: "x" } });
     const sorted = sort.run([{ key: null, blocks }], {}, {});
     const { pack, transfer } = createTablePacker();
-    const [facet] = globalThis.structuredClone(pack(sorted), { transfer });
+    const [facet] = globalThis.structuredClone(
+        pack(sorted, {
+            domains: [],
+            projection: { named: true, fields: new Set() },
+        }),
+        { transfer }
+    );
 
     // Each run has one row. Sending each field separately would create
     // thousands of transfers and lose sharing between runs of the same file.
@@ -119,6 +169,9 @@ test("sorting interleaved files shares packed columns across runs", () => {
         Array.from({ length: 2 * length }, (_, i) => i % 2)
     );
     expect(Array.from(materializeRows(facet.blocks))).toEqual(
-        Array.from(materializeRows(sorted[0].blocks))
+        Array.from(materializeRows(sorted[0].blocks), ({ x, label }) => ({
+            x,
+            label,
+        }))
     );
 });

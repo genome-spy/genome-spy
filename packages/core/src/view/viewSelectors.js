@@ -110,6 +110,18 @@ export function markViewAsChrome(view, options = {}) {
 }
 
 /**
+ * Generated guides are closed to authored child insertion. Chrome alone
+ * also covers application containers that can receive new children.
+ * @param {import("./view.js").default} view
+ */
+export function isNonAddressableChrome(view) {
+    return (
+        getChromeOverride(view) === "excludeSubtree" &&
+        addressableOverrides.get(view) === "excludeSubtree"
+    );
+}
+
+/**
  * Returns whether a view has a chrome view in its layout ancestry.
  *
  * @param {import("./view.js").default} view

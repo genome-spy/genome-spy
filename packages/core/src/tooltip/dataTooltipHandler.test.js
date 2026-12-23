@@ -21,7 +21,7 @@ function toContainer(content) {
     return container;
 }
 
-test("Renders genomic rows first and hides configured raw rows", async () => {
+test("Renders genomic rows first and hides redundant default rows", async () => {
     const datum = {
         chrom: "chr1",
         start: 10,
@@ -97,9 +97,10 @@ test("Preserves full sample names in the default tooltip", async () => {
     expect(values).toEqual([longText, "Primary T helper cells from pe"]);
 });
 
-test("Renders only configured tooltip rows when provided", async () => {
+test("Keeps explicitly requested fields even when genomic rows hide duplicates", async () => {
     const datum = {
-        sample: "S1",
+        chrom: "chr1",
+        start: 10,
         score: 5,
         seq: "ACTG",
         qual: "IIII",
@@ -114,8 +115,10 @@ test("Renders only configured tooltip rows when provided", async () => {
     });
 
     const context = {
+        genomicRows: [{ key: "Coordinate", value: "chr1:11" }],
+        hiddenRowKeys: ["chrom", "start"],
         tooltipRows: [
-            { key: "Sample", value: "S1", sourceField: "sample" },
+            { key: "chrom", value: "chr1", sourceField: "chrom" },
             { key: "Score", value: 5, sourceField: "score" },
         ],
     };
@@ -131,165 +134,57 @@ test("Renders only configured tooltip rows when provided", async () => {
     const keys = Array.from(container.querySelectorAll("th")).map((el) =>
         el.textContent?.trim()
     );
-    expect(keys).toEqual(["Sample", "Score"]);
+    expect(keys).toEqual(["Coordinate", "chrom", "Score"]);
 });
 
-test("Uses source fields for color legends when tooltip titles differ", async () => {
-    const datum = {
-        category: "A",
-    };
-
-    const fieldAccessor = /** @type {any} */ (
-        Object.assign(() => datum.category, {
-            constant: false,
-            fields: ["category"],
-        })
-    );
-
-    const fillEncoder = /** @type {any} */ (
-        Object.assign(() => "#ff0000", {
-            branches: [{ accessor: fieldAccessor }],
-        })
-    );
-
-    const mark = /** @type {any} */ ({
-        encoders: {
-            fill: fillEncoder,
-        },
+/**
+ * @param {string | null} color
+ * @param {string} [path]
+ */
+function categoryMark(color, path = "category") {
+    const accessor = { constant: false, fields: [path] };
+    const fill = Object.assign(() => color, { branches: [{ accessor }] });
+    return /** @type {any} */ ({
+        encoders: { fill },
         encoding: {},
-        unitView: {
-            getTitleText: () => "",
-        },
+        unitView: { getTitleText: () => "" },
     });
+}
 
-    const context = {
-        tooltipRows: [
-            { key: "Category label", value: "A", sourceField: "category" },
-        ],
-    };
-
+test("matches the source field behind a custom tooltip label", async () => {
     const content = await dataTooltipHandler(
-        datum,
-        mark,
+        { category: "A" },
+        categoryMark("red"),
         undefined,
-        /** @type {any} */ (context)
+        {
+            tooltipRows: [
+                { key: "Category label", value: "A", sourceField: "category" },
+            ],
+        }
     );
     const container = toContainer(content);
-
-    const keys = Array.from(container.querySelectorAll("th")).map((el) =>
-        el.textContent?.trim()
+    expect(container.querySelector("th").textContent.trim()).toBe(
+        "Category label"
     );
-    expect(keys).toEqual(["Category label"]);
     expect(container.querySelector(".color-legend")).not.toBeNull();
 });
 
-test("Matches color legend fields that use bracket notation", async () => {
-    const datum = {
-        category: "A",
-    };
-
-    const fieldAccessor = /** @type {any} */ (
-        Object.assign(() => datum.category, {
-            constant: false,
-            fields: ["['category']"],
-        })
+test("matches bracket notation against a flattened field", async () => {
+    const content = await dataTooltipHandler(
+        { category: "A" },
+        categoryMark("red", "['category']")
     );
-
-    const fillEncoder = /** @type {any} */ (
-        Object.assign(() => "#ff0000", {
-            branches: [{ accessor: fieldAccessor }],
-        })
-    );
-
-    const mark = /** @type {any} */ ({
-        encoders: {
-            fill: fillEncoder,
-        },
-        encoding: {},
-        unitView: {
-            getTitleText: () => "",
-        },
-    });
-
-    const content = await dataTooltipHandler(datum, mark);
-    const container = toContainer(content);
-    const legend = container.querySelector(".color-legend");
-    expect(legend).not.toBeNull();
+    expect(toContainer(content).querySelector(".color-legend")).not.toBeNull();
 });
 
-test("Shows an empty swatch when color scale returns null for a present value", async () => {
-    const datum = {
-        category: "C",
-    };
-
-    /**
-     * @returns {null}
-     */
-    const fillEncoderFn = () => null;
-    const fieldAccessor = /** @type {any} */ (
-        Object.assign(() => datum.category, {
-            constant: false,
-            fields: ["category"],
-        })
-    );
-    const fillEncoder = /** @type {any} */ (
-        Object.assign(fillEncoderFn, {
-            branches: [{ accessor: fieldAccessor }],
-        })
-    );
-
-    const mark = /** @type {any} */ ({
-        encoders: {
-            fill: fillEncoder,
-        },
-        encoding: {},
-        unitView: {
-            getTitleText: () => "",
-        },
-    });
-
-    const content = await dataTooltipHandler(datum, mark);
-    const container = toContainer(content);
-    const legend = container.querySelector(".color-legend-unmapped");
-    expect(legend).not.toBeNull();
-});
-
-test("Does not show swatch for null value when color scale returns null", async () => {
-    /** @type {{ category: string | null }} */
-    const datum = {
-        category: null,
-    };
-
-    /**
-     * @returns {null}
-     */
-    const fillEncoderFn = () => null;
-    const fieldAccessor = /** @type {any} */ (
-        Object.assign(() => datum.category, {
-            constant: false,
-            fields: ["category"],
-        })
-    );
-    const fillEncoder = /** @type {any} */ (
-        Object.assign(fillEncoderFn, {
-            branches: [{ accessor: fieldAccessor }],
-        })
-    );
-
-    const mark = /** @type {any} */ ({
-        encoders: {
-            fill: fillEncoder,
-        },
-        encoding: {},
-        unitView: {
-            getTitleText: () => "",
-        },
-    });
-
-    const content = await dataTooltipHandler(datum, mark);
-    const container = toContainer(content);
-    const legend = container.querySelector(".color-legend");
-    expect(legend).toBeNull();
+test("outlines an unmapped value and omits the swatch for a missing value", async () => {
+    const mark = categoryMark(null);
+    const present = await dataTooltipHandler({ category: "C" }, mark);
+    const missing = await dataTooltipHandler({ category: null }, mark);
+    expect(
+        toContainer(present).querySelector(".color-legend-unmapped")
+    ).not.toBeNull();
+    expect(toContainer(missing).querySelector(".color-legend")).toBeNull();
 });
 
 test("Uses the active conditional color branch for point tooltip legends", async () => {

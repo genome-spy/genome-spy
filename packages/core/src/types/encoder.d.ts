@@ -53,6 +53,9 @@ export interface Accessor<T = Scalar> {
      */
     fields: string[];
 
+    /** Expression dependencies from the parser, independent of Vega accessor metadata. */
+    datumRoots?: import("../utils/expression.js").ExpressionProps["datumRoots"];
+
     /** Raw, single-field input. Internal native readers apply the same normalization. */
     fieldBinding?: {
         field: string;

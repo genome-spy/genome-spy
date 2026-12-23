@@ -1,3 +1,4 @@
+import { withSelectionSource } from "@genome-spy/core/selection/selectionRecords.js";
 import { html } from "lit";
 import { ActionCreators } from "redux-undo";
 import {
@@ -840,7 +841,7 @@ export default class ParamProvenanceBridge {
                     );
                 }
 
-                return resolved.selection;
+                return withSelectionSource(resolved.selection, entry.view);
             }
 
             if (isIntervalSelectionConfig(select)) {
@@ -973,7 +974,10 @@ export default class ParamProvenanceBridge {
                 }
             });
 
-            return createMultiPointSelection(matched);
+            return withSelectionSource(
+                createMultiPointSelection(matched),
+                entry.view
+            );
         } catch (error) {
             this.#warnSelection(
                 entry.param,

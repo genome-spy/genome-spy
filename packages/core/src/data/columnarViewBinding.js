@@ -9,6 +9,7 @@ import {
 } from "./columnar/index.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { fieldPath, locatedFieldPath } from "./columnar/fields.js";
+import { bindRetainedFields } from "./columnar/retainedFields.js";
 import {
     bindColumnarOperator,
     getLocusGenome,
@@ -27,6 +28,7 @@ import NamedSource, { isNamedData } from "./sources/namedSource.js";
 import UrlSource from "./sources/urlSource.js";
 import { getAuxiliaryDataInput } from "./transforms/auxiliaryData.js";
 import { isFieldDef } from "../encoder/channelDef.js";
+import { getRetainedFieldDefs } from "../encoder/metadataChannels.js";
 import {
     encodingFieldDiagnostic,
     isScaleAccessor,
@@ -60,13 +62,20 @@ import {
 /** @typedef {{assembly?:ReturnType<typeof linearizationAssembly>, preserveExisting?:boolean, locate?:import("./columnar/fields.js").LocateField}} GeneratedStep */
 /** @typedef {{location?: import("../types/embedApi.js").SpecLocation, spec?:Transform, generated?:GeneratedStep, facetBindings?:Readonly<Record<string,string>>}} TransformOrigin */
 
-const dictionaryPassthrough = new Set([
+const fieldPassthrough = new Set([
     "filter",
     "collect",
     "sample",
     "identifier",
     "publish",
 ]);
+
+/** @param {import("./columnar/graph.js").Operator} operator @param {string} field */
+function fieldOrigin(operator, field) {
+    return fieldPassthrough.has(operator.name)
+        ? "input"
+        : operator.fieldOrigin?.(field);
+}
 
 /**
  * Generated operators can read encoding fields before the mark is evaluated.
@@ -302,7 +311,7 @@ export default class ColumnarViewBinding {
         // intact until the transforms they reference will survive a retry.
         for (const rewrite of rewrites) rewrite();
         const units = initializeBoundViews(bound, requests?.requestDomains);
-        requests?.requestIndexes(units);
+        requests?.requestUnitOutputs(units);
         this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
         const attaching = !this.#initializing;
@@ -615,7 +624,7 @@ export default class ColumnarViewBinding {
             owner,
             this.#graph.collect(relation, view.name)
         );
-        owner.readout = new ColumnarReadout(
+        const readout = new ColumnarReadout(
             (error) => this.#reportReadoutError(handle, error),
             (field) => {
                 const key = view.getEncoding().key;
@@ -625,7 +634,19 @@ export default class ColumnarViewBinding {
                 return bindEncodingField(view, "key", declaration)(field);
             }
         );
-        this.#readouts.set(handle, owner.readout);
+        const retained =
+            view instanceof UnitView &&
+            getRetainedFieldDefs(view.getEncoding());
+        if (retained && retained !== "*") {
+            readout.validateSnapshot = bindRetainedFields(
+                retained.map((def) =>
+                    bindEncodingField(view, "retain", def)(def.field)
+                ),
+                (field) => this.#traceField(relation, field)
+            );
+        }
+        owner.readout = readout;
+        this.#readouts.set(handle, readout);
         this.#initializingEndpoints.add(handle);
     }
 
@@ -1031,8 +1052,32 @@ export default class ColumnarViewBinding {
                 this.#readouts.get(handle).provisional = progress;
         }
         if (result.collectors.size) this.#publicationRevision++;
+        /** @type {Error | undefined} */
+        let unhandled;
         for (const [handle, state] of result.collectors) {
             const readout = this.#readouts.get(handle);
+            if (state.status === "ready" && readout.validateSnapshot) {
+                try {
+                    readout.validateSnapshot(state.snapshot);
+                } catch (error) {
+                    // A shared input can still be valid for sibling collectors.
+                    if (readout.completed)
+                        this.root.context.animator.requestRender();
+                    readout.install({
+                        status: "failed",
+                        origin: handle,
+                        error,
+                        revision: state.snapshot.revision,
+                    });
+                    const wait = this.#initialWorkerWaits?.get(readout);
+                    const load = loads && this.#processingSource(handle, loads);
+                    if (load && !wait?.attaching)
+                        load.reportProcessingError(error, { downstream: true });
+                    else if (wait) wait.reject(error);
+                    else unhandled ??= error;
+                    continue;
+                }
+            }
             if (loads && state.status === "ready")
                 this.#publicationLoads.set(state.snapshot, loads);
             if (readout.completed && state.status !== "ready") {
@@ -1062,8 +1107,6 @@ export default class ColumnarViewBinding {
                           this.runtime.flushNow();
                       }, timer.delay);
         }
-        /** @type {Error | undefined} */
-        let unhandled;
         for (const handle of result.collectors.keys()) {
             const readout = this.#readouts.get(handle);
             const wait = this.#initialWorkerWaits?.get(readout);
@@ -1259,6 +1302,16 @@ export default class ColumnarViewBinding {
         );
     }
 
+    /** @param {Handle} relation @param {string} field */
+    #traceField(relation, field) {
+        for (const handle of this.#graph.primaryPath(relation)) {
+            const operator = this.#graph.getOperator(handle);
+            if (!operator) return "source";
+            const origin = fieldOrigin(operator, field);
+            if (origin !== "input") return origin;
+        }
+    }
+
     /** @param {Handle} relation @param {string} field @param {boolean} [fromInput] */
     #dictionaryOrigin(relation, field, fromInput = false) {
         const relations = this.#graph.primaryPath(relation);
@@ -1271,7 +1324,7 @@ export default class ColumnarViewBinding {
             if (operator.traceDictionaryInput) {
                 field = operator.traceDictionaryInput(field);
                 if (field === undefined) return;
-            } else if (!dictionaryPassthrough.has(operator.name)) return;
+            } else if (fieldOrigin(operator, field) !== "input") return;
         }
     }
 

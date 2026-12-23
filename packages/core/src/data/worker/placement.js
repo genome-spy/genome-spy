@@ -1,10 +1,12 @@
 import { rangeIndexRequest } from "../../rendering/xIndex/markXIndex.js";
 import { isIntervalSelection } from "../../selection/selection.js";
 import { annotateSpecError } from "../../utils/specError.js";
+import { isNonAddressableChrome } from "../../view/viewSelectors.js";
 import IntervalUrlSource from "../sources/lazy/intervalUrlSource.js";
 import { createRegion } from "../columnar/deferredRegion.js";
 import UrlSource from "../sources/urlSource.js";
 import { fieldDomain, findFieldDomain } from "../fieldDomain.js";
+import { unitFieldRequirements } from "./fieldRequirements.js";
 import { createTableClient } from "./tableClient.js";
 
 /** @typedef {import("../../view/view.js").default} View */
@@ -132,12 +134,13 @@ function collectRegions(graph, bound, origins) {
     for (const region of regions.values()) {
         const { members, generated, source, sourceHandle } = region;
         // A lone filter on a host table returns only selection indices.
-        if (
-            !source &&
-            members.size === 1 &&
-            origins.get(members.values().next().value).spec.type === "filter"
-        )
-            continue;
+        if (!source && members.size === 1) {
+            const handle = members.values().next().value;
+            if (origins.get(handle).spec.type === "filter") {
+                region.publications.add(handle);
+                continue;
+            }
+        }
 
         // A custom URL reader or a viewport assembled from tiles can supply
         // a host table. Keep the zero-step dispatch shortcut in that case.
@@ -208,6 +211,8 @@ export class WorkerBindings {
         const regions = collectRegions(graph, bound, origins);
         /** @type {Map<symbol, OutputRequest>} */
         const outputs = new Map();
+        /** @type {Map<OutputRequest, {remaining:number, fields:Set<string>}>} */
+        const terminal = new Map();
         for (const [owner, region] of regions) {
             try {
                 if (!workerFactory)
@@ -227,6 +232,9 @@ export class WorkerBindings {
                     /** @type {OutputRequest} */
                     const request = { domains: [] };
                     outputs.set(handle, request);
+                    const remaining = plan.terminal.get(handle);
+                    if (context.publicFieldPolicy && remaining)
+                        terminal.set(request, { remaining, fields: new Set() });
                     return request;
                 });
                 const dispatch = createTableClient(plan, origins, {
@@ -276,9 +284,13 @@ export class WorkerBindings {
         // The completion callback can retain this scope after a child detaches.
         /** @type {WeakMap<import("../dataReadout.js").DataReadout, OutputRequest>} */
         const byReadout = new WeakMap();
-        for (const { relation, readout } of bound) {
-            if (readout && outputs.has(relation))
-                byReadout.set(readout, outputs.get(relation));
+        for (const { view, relation, readout } of bound) {
+            const output = outputs.get(relation);
+            if (!output) continue;
+            if (readout) byReadout.set(readout, output);
+            // Guide wrappers inherit the relation for scope only. Any real
+            // collector or transform below them still counts in the graph.
+            else if (!isNonAddressableChrome(view)) terminal.delete(output);
         }
         /** @type {import("../../scales/domainInputs.js").RequestDomains} */
         const requestDomains = (readout, type, accessors) => {
@@ -292,15 +304,26 @@ export class WorkerBindings {
         };
 
         /** @param {import("../../view/unitView.js").default[]} units */
-        function requestIndexes(units) {
+        function requestUnitOutputs(units) {
             for (const unit of units) {
                 const output = byReadout.get(unit.getDataReadout());
-                if (!output || output.index) continue;
-                // One index per export. Other field pairs still build locally.
-                output.index = rangeIndexRequest(unit.mark);
+                if (!output) continue;
+                // One index per export, but every reader contributes fields.
+                output.index ??= rangeIndexRequest(unit.mark);
+
+                const readers = terminal.get(output);
+                if (!readers) continue;
+                const projection = unitFieldRequirements(
+                    unit,
+                    output,
+                    readers.fields
+                );
+                if (projection === "*") terminal.delete(output);
+                else if (--readers.remaining === 0)
+                    output.projection = projection;
             }
         }
-        return { requestDomains, requestIndexes };
+        return { requestDomains, requestUnitOutputs };
     }
 
     /** @param {Iterable<symbol>} handles */

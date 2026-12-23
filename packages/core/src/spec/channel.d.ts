@@ -59,6 +59,7 @@ export type NonPositionalChannelWithScale = Exclude<
 export type ChannelWithoutScale =
     | "uniqueId"
     | "search"
+    | "retain"
     | "text"
     | "tooltip"
     | "key"
@@ -222,6 +223,13 @@ export type ScaleFieldDef<T extends Type> = FieldDefBase &
 export type FieldDefWithoutScale = FieldDefBase & TitleMixins;
 export type KeyDef = FieldDefWithoutScale | FieldDefWithoutScale[];
 export type SearchDef = FieldDefWithoutScale | FieldDefWithoutScale[];
+
+type RetainFieldDef = FieldDefWithoutScale & { field: string };
+
+/** @minItems 1 */
+type RetainFieldList = RetainFieldDef[];
+
+export type RetainDef = RetainFieldDef | RetainFieldList | "*" | null;
 
 export interface ScaleMixins {
     /**
@@ -674,7 +682,7 @@ export type TooltipDef = TextDef | TextDef[] | null;
 
 export type ChannelDef = Exclude<
     Encoding[keyof Encoding],
-    FieldDefWithoutScale[] | TextDef[]
+    FieldDefWithoutScale[] | TextDef[] | "*"
 >;
 
 // TODO: Does this make sense?
@@ -886,6 +894,14 @@ export interface Encoding {
      * significant.
      */
     key?: KeyDef;
+
+    /**
+     * Fields to keep available for programmatic access after transforms.
+     * Accepts a field definition, a nonempty array of field definitions or
+     * `"*"` for all available fields. A child replaces the inherited setting
+     * or cancels it with `null`. This channel does not add tooltip rows.
+     */
+    retain?: RetainDef;
 
     /**
      * For internal use

@@ -226,6 +226,7 @@ function createExpressionCodegen(scaleCall) {
 /**
  * @typedef { object } ExpressionProps
  * @prop { string[] } fields
+ * @prop {ReadonlySet<string> | "*"} [datumRoots] Literal root names, or all columns for an opaque datum read.
  * @prop { string[] } globals
  * @prop { string } code
  * @prop {(globalObject: Record<string, any>) => (datum?: import("../data/dataReadout.js").Datum) => any} [createEvaluator] Creates an evaluator over the already compiled expression using an alternate globals object.
@@ -564,26 +565,40 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
         }} */ (parseExpression(expr));
         /** @type {Set<string>} */
         const datumFields = new Set();
+        // Vega visits parents first. Distinguish references to the whole
+        // datum from static member bases and names such as selected.datum.
+        const staticIdentifiers = new Set();
+        let wholeDatum = false;
         let optimizeBlock = false;
         parsed.visit((node) => {
             if (node.type === "CallExpression")
                 optimizeBlock ||= mayBenefitFromReuse(node);
             if (
-                node.type === "MemberExpression" &&
-                node.object.type === "Identifier" &&
-                node.object.name === "datum"
+                node.type === "Identifier" &&
+                node.name === "datum" &&
+                !staticIdentifiers.has(node)
+            )
+                wholeDatum = true;
+            if (node.type === "Property" && !node.computed)
+                staticIdentifiers.add(node.key);
+            if (node.type !== "MemberExpression") return;
+
+            const { object, property, computed } = node;
+            if (!computed) staticIdentifiers.add(property);
+            if (object.type !== "Identifier" || object.name !== "datum") return;
+            if (!computed && property.type === "Identifier") {
+                datumFields.add(property.name);
+            } else if (
+                computed &&
+                property.type === "Literal" &&
+                (typeof property.value === "string" ||
+                    typeof property.value === "number")
             ) {
-                if (!node.computed && node.property.type === "Identifier") {
-                    datumFields.add(node.property.name);
-                } else if (
-                    node.computed &&
-                    node.property.type === "Literal" &&
-                    (typeof node.property.value === "string" ||
-                        typeof node.property.value === "number")
-                ) {
-                    datumFields.add(String(node.property.value));
-                }
+                datumFields.add(String(property.value));
+            } else {
+                return; // A dynamic key leaves the datum reference opaque.
             }
+            staticIdentifiers.add(object);
         });
         const generatedCode = generate(parsed);
         const errorPrefix = JSON.stringify(
@@ -626,6 +641,7 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
             };
         }
         exprFunction.fields = generatedCode.fields;
+        exprFunction.datumRoots = wholeDatum ? "*" : datumFields;
         exprFunction.globals = generatedCode.globals;
         exprFunction.code = generatedCode.code;
         // Reactive bookkeeping lives outside the generated expression body.

@@ -251,9 +251,6 @@ order.
 
 #### Non-visual channels
 
-Some channels carry metadata for interaction features and are not encoded into
-visual mark properties.
-
 `key`
 : Defines a stable identity for rows. This is used by point-selection
 persistence in the GenomeSpy App. The key can be a single field definition
@@ -263,6 +260,12 @@ field order is significant.
 `search`
 : Exposes one or more fields to the GenomeSpy App's
 [search behavior](../../sample-collections/app-features.md#search).
+
+`retain`
+: Declares fields your code needs after transforms. For example, a custom
+tooltip that reads `datum._batch` can declare `"retain": { "field": "_batch" }`.
+GenomeSpy checks that the field exists. An array declares several fields,
+and `"*"` requests all transformed fields.
 
 #### Channels for sample collections
 

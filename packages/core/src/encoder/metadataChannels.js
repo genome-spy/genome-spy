@@ -1,3 +1,5 @@
+import { splitAccessPath } from "vega-util";
+
 /**
  * Returns key fields used for point selections, if configured.
  *
@@ -20,13 +22,18 @@ export function getEncodingSearchFields(encoding) {
     );
 }
 
+/** @param {import("../spec/channel.js").Encoding} encoding */
+export function getRetainedFieldDefs({ retain }) {
+    return retain === "*" ? retain : getEncodingFieldDefs(retain, "retain");
+}
+
 /**
  * @param {import("../spec/channel.js").FieldDefWithoutScale | import("../spec/channel.js").FieldDefWithoutScale[] | undefined} channelDef
- * @param {"key" | "search"} channelName
+ * @param {"key" | "search" | "retain"} channelName
  * @returns {import("../spec/channel.js").FieldDefWithoutScale[] | undefined}
  */
 export function getEncodingFieldDefs(channelDef, channelName) {
-    if (!channelDef) {
+    if (channelDef == null) {
         return;
     }
 
@@ -51,7 +58,10 @@ export function getEncodingFieldDefs(channelDef, channelName) {
         }
 
         const fieldName = definition.field;
-        if (typeof fieldName !== "string") {
+        if (
+            typeof fieldName !== "string" ||
+            !splitAccessPath(fieldName).length
+        ) {
             throw new Error(
                 "The " +
                     channelName +

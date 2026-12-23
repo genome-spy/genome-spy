@@ -22,8 +22,9 @@ import { createTableProcessor } from "./tableRunner.js";
 /** Let eager views launch, then hold replies after the real computation.
  * Clone in both directions so the graph cannot rely on shared host references.
  * @param {import("../../spec/root.js").RootSpec} spec
+ * @param {import("../../types/viewContext.js").default["publicFieldPolicy"]} [publicFieldPolicy]
  */
-async function setup(spec) {
+async function setup(spec, publicFieldPolicy) {
     /** @type {import("./tableRunner.js").TableInput[]} */
     const sent = [];
     /** @type {number[]} */
@@ -66,6 +67,7 @@ async function setup(spec) {
         /** @type {Worker} */ (/** @type {unknown} */ (new TestWorker()));
     const report = vi.fn();
     const context = createHeadlessViewContext({
+        publicFieldPolicy,
         dataflowWorkerFactory: workerFactory,
         reportError: report,
     });
@@ -92,6 +94,226 @@ async function setup(spec) {
         binding: context.columnarBinding,
     };
 }
+
+test.each(/** @type {const} */ (["encoded", "named", undefined]))(
+    "soft-clip exports preserve bases and pickable identities under %s",
+    async (policy) => {
+        // Distinct names expose the quadratic cost of repeating an entire
+        // sequence for every base. The public example reuses one name.
+        const sequence = "ACTG".repeat(256);
+        const { readout } = await setup(
+            {
+                execution: "worker",
+                data: {
+                    values: [
+                        {
+                            _clippedSequence: sequence,
+                            read: "A",
+                            chrom: "chr1",
+                        },
+                    ],
+                },
+                transform: [
+                    {
+                        type: "flattenSequence",
+                        field: "_clippedSequence",
+                        as: ["_offset", "_clippedBase"],
+                    },
+                    { type: "publish", dataset: "clips" },
+                ],
+                layer: [
+                    {
+                        name: "cells",
+                        mark: "point",
+                        encoding: {
+                            tooltip: { field: "_clippedBase" },
+                            retain: { field: "_clippedSequence" },
+                        },
+                    },
+                    {
+                        name: "letters",
+                        mark: { type: "text", tooltip: null },
+                        encoding: {
+                            text: { field: "_clippedBase", type: "nominal" },
+                            x: {
+                                type: "locus",
+                                chrom: "chrom",
+                                pos: "_offset",
+                                axis: null,
+                            },
+                        },
+                    },
+                    { name: "all", mark: "point", encoding: { retain: "*" } },
+                    {
+                        name: "published",
+                        data: { name: "clips" },
+                        mark: { type: "point", tooltip: null },
+                        encoding: { retain: { field: "read" } },
+                    },
+                ],
+            },
+            policy
+        );
+        const cells = readout("cells");
+        const rows = Array.from(cells.getData());
+        expect(rows.map((r) => r._clippedBase).join("")).toBe(sequence);
+        const letters = Array.from(readout("letters").getData());
+        expect(letters.map((r) => r._clippedBase).join("")).toBe(sequence);
+        expect(letters[1]._offset).toBe(policy ? undefined : 1);
+        expect(letters[1]._clippedSequence).toBe(policy ? undefined : sequence);
+        expect(rows[1]._clippedSequence).toBe(sequence);
+        expect(rows[1].read).toBe(policy === "encoded" ? undefined : "A");
+        expect(cells.findDatumByUniqueId(rows[1].__uniqueId)).toEqual(rows[1]);
+        for (const name of ["all", "published"])
+            expect(firstRow(readout(name))._clippedSequence).toBe(sequence);
+    }
+);
+
+test("a hidden reader sees the original keyed selection after worker data replacement", async () => {
+    const { view, reply, readout } = await setup(
+        {
+            params: [
+                { name: "selected", select: { type: "point", toggle: false } },
+            ],
+            datasets: { rows: [{ id: 1, _score: 44 }] },
+            vconcat: [
+                {
+                    name: "source",
+                    execution: "worker",
+                    data: { name: "rows" },
+                    transform: [
+                        { type: "formula", expr: "datum.id", as: "key" },
+                    ],
+                    mark: { type: "point", tooltip: null },
+                    encoding: { key: { field: "key" } },
+                },
+                {
+                    name: "later",
+                    visible: false,
+                    data: { values: [{}] },
+                    transform: [
+                        {
+                            type: "formula",
+                            expr: "selected.datum._score",
+                            as: "score",
+                        },
+                    ],
+                    mark: "point",
+                    encoding: { retain: { field: "score" } },
+                },
+            ],
+        },
+        "encoded"
+    );
+    const api = createViewMutationApi({ viewRoot: view });
+    const selection = getPointSelection(api.get({ scope: [], view: "source" }));
+    selection.setValue([[1]]);
+    api.root().datasets.set("rows", [{ id: 2, _score: 99 }]);
+    reply();
+    expect(firstRow(readout("source")).key).toBe(2);
+    const later = api.get({ scope: [], view: "later" });
+    await later.visibility.setOverride(true);
+    expect(later.data.read({ scope: "all", limit: 1 }).rows).toEqual([
+        { score: 44 },
+    ]);
+    expect(selection.getValue().data).toEqual([{ key: 1 }]);
+});
+
+test("generated legends use their own data without widening the plot", async () => {
+    // A grid child gets a generated legend region during guide initialization.
+    const values = [
+        { score: 3, _unused: 7 },
+        { score: 8, _unused: 5 },
+    ];
+    const { view, readout } = await setup(
+        {
+            data: { values },
+            vconcat: [
+                {
+                    name: "plot",
+                    execution: "worker",
+                    mark: "point",
+                    transform: [
+                        {
+                            type: "formula",
+                            expr: "datum.score * 2",
+                            as: "value",
+                        },
+                    ],
+                    encoding: {
+                        size: {
+                            field: "value",
+                            type: "quantitative",
+                            scale: { zero: false },
+                            legend: { title: "Size" },
+                        },
+                    },
+                },
+            ],
+        },
+        "encoded"
+    );
+    const rows = Array.from(readout("plot").getData());
+    expect(rows.map((row) => row.value)).toEqual([6, 16]);
+    expect(rows[0]).not.toHaveProperty("_unused");
+    const plot = view.getDescendants().find((v) => v.name === "plot");
+    const scale = getRequiredScaleResolution(plot, "size");
+    expect(Array.from(scale.getDataDomain())).toEqual([6, 16]);
+});
+
+test("a container stays wide even when its only bound reader is a terminal unit", async () => {
+    const { sent, view } = await setup(
+        {
+            execution: "worker",
+            data: { values: [{ x: 1, _late: 7 }] },
+            transform: [{ type: "formula", expr: "datum.x", as: "y" }],
+            layer: [
+                {
+                    mark: { type: "point", tooltip: null },
+                    encoding: { retain: { field: "x" } },
+                },
+                {
+                    name: "later",
+                    visible: false,
+                    execution: "main",
+                    mark: "point",
+                    encoding: { retain: { field: "_late" } },
+                },
+            ],
+        },
+        "encoded"
+    );
+    expect(sent[0].recipe.requests[0].projection).toBeUndefined();
+    const later = createViewMutationApi({ viewRoot: view }).get({
+        scope: [],
+        view: "later",
+    });
+    await later.visibility.setOverride(true);
+    expect(later.data.read({ scope: "all", limit: 1 }).rows).toEqual([
+        { _late: 7 },
+    ]);
+});
+
+test("an authored unit can narrow a table but a lone filter sends only indices", async () => {
+    for (const filter of [false, true]) {
+        const { sent, tableCounts } = await setup(
+            {
+                execution: "worker",
+                data: { values: [{ x: 1, _other: 7 }] },
+                transform: filter
+                    ? [{ type: "filter", expr: "datum.x > 0" }]
+                    : [{ type: "formula", expr: "datum.x", as: "y" }],
+                mark: { type: "point", tooltip: null },
+                encoding: { retain: { field: "x" } },
+            },
+            "encoded"
+        );
+        expect(tableCounts).toEqual([filter ? 0 : 1]);
+        expect(sent[0].recipe.requests[0].projection?.fields).toEqual(
+            filter ? undefined : new Set(["x"])
+        );
+    }
+});
 
 test("shared scales request each distinct field once per changed output", async () => {
     // The test worker runs in this realm. Its scans and any repeated host

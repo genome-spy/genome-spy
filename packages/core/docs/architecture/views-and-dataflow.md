@@ -171,6 +171,12 @@ sorting, in that order. The worker retains the sorted snapshot. The host
 installs the returned table in its usual readout for rendering, domains, picking
 and export. Guides and encoding rewrites stay local.
 
+Worker replies include all columns by default. In tests, the
+[packer](../../src/data/worker/packTable.js) can narrow terminal outputs when
+[all readers and their required fields](../../src/data/worker/fieldRequirements.js)
+are known. The worker keeps the full table. Each unit independently controls
+which fields it exposes.
+
 During initial scale binding, `domainInputs.js` identifies flat fields that can
 contribute to a data domain or zoom extent. Placement combines equivalent
 requests for each direct output in the worker's first recipe. For each changed

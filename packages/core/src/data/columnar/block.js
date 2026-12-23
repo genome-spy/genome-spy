@@ -3,7 +3,7 @@ import { gatherColumn, gatherFields, readFields } from "./nestedColumns.js";
 /** @typedef {import("./nestedColumns.js").List} List */
 /** @typedef {ArrayLike<unknown>} Column */
 /** @typedef {Readonly<Record<string, Column>>} Columns */
-/** @typedef {Readonly<{length: number, columns: Columns, selection?: Uint32Array, file?: unknown, root?: List}>} Block */
+/** @typedef {Readonly<{length: number, columns: Columns, unprojectedFields?: readonly string[], selection?: Uint32Array, file?: unknown, root?: List}>} Block */
 /** @typedef {Readonly<{key: readonly unknown[] | null, blocks: readonly Block[], metadata?: Readonly<Record<string, unknown>>}>} Facet */
 /** @typedef {readonly Facet[]} Table */
 

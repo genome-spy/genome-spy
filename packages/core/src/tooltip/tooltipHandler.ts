@@ -23,6 +23,9 @@ export interface TooltipRow {
 }
 
 export interface TooltipContext {
+    /** @internal Colors evaluated before the picked record is projected. */
+    swatches?: ReadonlyMap<string, unknown>;
+
     /** Tuple for a `facet` cell in row/column order, or undefined outside one. */
     readonly facetId?: readonly import("../spec/channel.js").Scalar[];
 
