@@ -18,6 +18,15 @@ import {
 /** @typedef {readonly string[] & {diagnostic?: ErrorContext}} FieldPath */
 /** @typedef {(field: string, property: string, index?: number, declaration?: object) => FieldPath} LocateField */
 
+/**
+ * A transform with a complete output schema replaces all input fields.
+ * @param {readonly string[]} names
+ * @returns {(field: string) => "output" | "absent"}
+ */
+export function closedSchema(names) {
+    return (field) => (names.includes(field) ? "output" : "absent");
+}
+
 const ordinaryRecord = Object.freeze({});
 
 // Published columns and selections are immutable. Only true covers every physical row.

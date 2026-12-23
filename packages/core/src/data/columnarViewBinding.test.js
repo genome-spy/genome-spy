@@ -77,6 +77,25 @@ test("retain checks the output of the child's transforms at the inherited declar
     });
 });
 
+test("retain checks closed schemas even when filtering removes every row", async () => {
+    /** @param {import("../spec/transform.js").TransformParams} transform @param {string} output */
+    const check = (transform, output) =>
+        expect(
+            createHeadlessEngine({
+                data: { values: [{ group: "a", start: 0, end: 3, score: 1 }] },
+                transform: [{ type: "filter", expr: "false" }, transform],
+                mark: "point",
+                encoding: { retain: [{ field: output }, { field: "score" }] },
+            })
+        ).rejects.toThrow(/encoding channel "retain".*Invalid field "score"/);
+
+    await check({ type: "aggregate", groupby: ["group"] }, "count");
+    await check(
+        { type: "coverage", start: "start", end: "end", as: "depth" },
+        "depth"
+    );
+});
+
 test("retained paths honor literal dots and nested access errors", async () => {
     await expect(
         createHeadlessEngine({

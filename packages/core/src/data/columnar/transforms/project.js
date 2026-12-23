@@ -1,5 +1,5 @@
 import { mapBlocks } from "../block.js";
-import { fieldPath, requireColumn } from "../fields.js";
+import { closedSchema, fieldPath, requireColumn } from "../fields.js";
 
 /**
  * @param {{fields?: readonly string[], as?: readonly string[], exclude?: readonly string[]}} spec
@@ -43,7 +43,7 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
     return {
         name: "project",
         outputFields: names,
-        fieldOrigin: (field) => (names.includes(field) ? "output" : "absent"),
+        fieldOrigin: closedSchema(names),
         traceDictionaryInput(field) {
             const path = paths[names.lastIndexOf(field)];
             return path?.length === 1 ? path[0] : undefined;

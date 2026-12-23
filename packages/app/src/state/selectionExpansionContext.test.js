@@ -134,6 +134,7 @@ describe("selectionExpansionContext", () => {
             encoding: {
                 key: [{ field: "id" }],
                 sample: { field: "sample" },
+                retain: { field: "REF" },
                 color: { field: "Func", type: "nominal" },
                 x: { field: "POS", type: "quantitative" },
                 shape: {

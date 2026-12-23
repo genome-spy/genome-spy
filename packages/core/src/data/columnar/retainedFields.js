@@ -20,35 +20,38 @@ function declaredFields(block) {
  * paths require reading values, using the ordinary member access diagnostics.
  * @param {Snapshot} snapshot
  * @param {FieldPath} path
- * @param {boolean} inherited Whether file declarations still apply to this field.
+ * @param {"source" | "output" | "absent" | undefined} origin
  */
-function checkField(snapshot, path, inherited) {
+function checkField(snapshot, path, origin) {
+    if (origin === "absent") return false;
+    if (origin === "output" && path.length === 1) return true;
+
     let found = false;
-    let sawDeclaration = false;
-    let complete = inherited;
+    let declared = false;
     for (const { blocks } of snapshot.facets) {
         for (const block of blocks) {
             const column = getColumn(block, path[0]);
-            if (column) {
-                if (path.length === 1) return true;
-                found = true;
-                const read = bindField(block, path);
-                for (let i = 0, count = rowCount(block); i < count; i++) {
-                    const row = physicalIndex(block, i);
-                    if (hasCell(column, row)) read(row);
+            if (!column) {
+                const names =
+                    origin === "source" ? declaredFields(block) : undefined;
+                if (!names && !snapshot.rowCount) return true;
+                if (names) {
+                    declared = true;
+                    found ||= names.includes(path[0]);
                 }
-            } else if (inherited) {
-                const fields = declaredFields(block);
-                if (fields) {
-                    sawDeclaration = true;
-                    if (fields.includes(path[0])) found = true;
-                } else {
-                    complete = false;
-                }
+                continue;
+            }
+
+            if (path.length === 1) return true;
+            found = true;
+            const read = bindField(block, path);
+            for (let i = 0, count = rowCount(block); i < count; i++) {
+                const row = physicalIndex(block, i);
+                if (hasCell(column, row)) read(row);
             }
         }
     }
-    return found || (!snapshot.rowCount && !(sawDeclaration && complete));
+    return found || (!snapshot.rowCount && !declared);
 }
 
 /**
@@ -64,12 +67,7 @@ export function bindRetainedFields(paths, getOrigin) {
     }));
     return (/** @type {Snapshot} */ snapshot) => {
         for (const { path, origin } of fields) {
-            if (origin === "output" && path.length === 1) continue;
-            if (
-                origin !== "absent" &&
-                checkField(snapshot, path, origin === "source")
-            )
-                continue;
+            if (checkField(snapshot, path, origin)) continue;
 
             const available = new Set();
             for (const { blocks } of snapshot.facets) {

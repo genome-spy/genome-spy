@@ -164,25 +164,11 @@ export function createSelectionExpansionFieldOptions(context) {
         ...(defaultPartitionBy ?? []),
     ]);
 
-    const encodingFields = getEncodingReferencedFields(hoveredView);
-
-    const preferredFields = getPreferredSelectionExpansionFields(
+    const scalarValueFields = getSelectionExpansionFields(
         hoveredView,
         hoveredDatum,
         excludedFields
     );
-
-    const additionalFields = getFallbackSelectionExpansionFields(
-        hoveredDatum,
-        excludedFields
-    ).filter((fieldName) => !encodingFields.has(fieldName));
-
-    const scalarValueFields = [...preferredFields];
-    for (const fieldName of additionalFields) {
-        if (!scalarValueFields.includes(fieldName)) {
-            scalarValueFields.push(fieldName);
-        }
-    }
 
     /** @type {SelectionExpansionFieldOption[]} */
     const options = [];
@@ -243,130 +229,50 @@ export function createSelectionExpansionFieldOptions(context) {
 }
 
 /**
- * @param {UnitView} hoveredView
- * @returns {Set<string>}
- */
-function getEncodingReferencedFields(hoveredView) {
-    const encoding = hoveredView.getEncoding();
-    const fields = new Set();
-
-    /**
-     * @param {unknown} channelDef
-     */
-    const collect = (channelDef) => {
-        if (
-            !channelDef ||
-            typeof channelDef !== "object" ||
-            Array.isArray(channelDef)
-        ) {
-            return;
-        }
-
-        /** @type {any} */
-        const definition = channelDef;
-
-        if (typeof definition.field === "string") {
-            fields.add(definition.field);
-        }
-
-        if (typeof definition.chrom === "string") {
-            fields.add(definition.chrom);
-        }
-
-        if (typeof definition.pos === "string") {
-            fields.add(definition.pos);
-        }
-
-        if ("condition" in definition) {
-            const { condition } = definition;
-            if (Array.isArray(condition)) {
-                for (const subCondition of condition) {
-                    collect(subCondition);
-                }
-            } else {
-                collect(condition);
-            }
-        }
-    };
-
-    for (const channelDef of Object.values(encoding)) {
-        collect(channelDef);
-    }
-
-    return fields;
-}
-
-/**
+ * Prefer categorical encodings, then offer other scalar datum fields in
+ * record order. Retention alone does not give a field a visual role.
  * @param {UnitView} hoveredView
  * @param {Datum} hoveredDatum
  * @param {Set<string>} excludedFields
- * @returns {string[]}
  */
-function getPreferredSelectionExpansionFields(
+function getSelectionExpansionFields(
     hoveredView,
     hoveredDatum,
     excludedFields
 ) {
-    const encoding = hoveredView.getEncoding();
-    /** @type {string[]} */
-    const orderedFields = [];
-    const seen = new Set();
+    const encoded = new Set();
+    /** @type {Set<string>} */
+    const preferred = new Set();
 
-    /**
-     * @param {unknown} channelDef
-     */
-    const collectFromChannelDef = (channelDef) => {
-        if (
-            !channelDef ||
-            typeof channelDef !== "object" ||
-            Array.isArray(channelDef)
-        ) {
-            return;
-        }
+    /** @param {unknown} def */
+    function collect(def) {
+        if (!def || typeof def !== "object" || Array.isArray(def)) return;
 
-        /** @type {any} */
-        const definition = channelDef;
-        if (
-            typeof definition.field === "string" &&
-            (definition.type === "nominal" || definition.type === "ordinal") &&
-            !seen.has(definition.field) &&
-            isUsableSelectionExpansionField(
-                definition.field,
-                hoveredDatum,
-                excludedFields
+        if ("field" in def && typeof def.field === "string") {
+            encoded.add(def.field);
+            if (
+                "type" in def &&
+                (def.type === "nominal" || def.type === "ordinal")
             )
-        ) {
-            seen.add(definition.field);
-            orderedFields.push(definition.field);
+                preferred.add(def.field);
         }
+        if ("chrom" in def) encoded.add(def.chrom);
+        if ("pos" in def) encoded.add(def.pos);
 
-        if ("condition" in definition) {
-            const { condition } = definition;
-            if (Array.isArray(condition)) {
-                for (const subCondition of condition) {
-                    collectFromChannelDef(subCondition);
-                }
-            } else {
-                collectFromChannelDef(condition);
-            }
+        if ("condition" in def) {
+            for (const condition of [def.condition].flat()) collect(condition);
         }
-    };
-
-    for (const channelDef of Object.values(encoding)) {
-        collectFromChannelDef(channelDef);
     }
 
-    return orderedFields;
-}
+    for (const [channel, def] of Object.entries(hoveredView.getEncoding())) {
+        if (channel !== "retain") collect(def);
+    }
 
-/**
- * @param {Datum} hoveredDatum
- * @param {Set<string>} excludedFields
- * @returns {string[]}
- */
-function getFallbackSelectionExpansionFields(hoveredDatum, excludedFields) {
-    return Object.keys(hoveredDatum).filter((fieldName) =>
-        isUsableSelectionExpansionField(fieldName, hoveredDatum, excludedFields)
+    const additional = Object.keys(hoveredDatum).filter(
+        (name) => !encoded.has(name)
+    );
+    return [...preferred, ...additional].filter((name) =>
+        isUsableSelectionExpansionField(name, hoveredDatum, excludedFields)
     );
 }
 

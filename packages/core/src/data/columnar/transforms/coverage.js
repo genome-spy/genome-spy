@@ -1,7 +1,7 @@
 import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedFields, iterateFilePartitions } from "../blockRows.js";
 import { allocateDictionaryColumn } from "../dictionaryColumn.js";
-import { fieldPath, markDenseColumn } from "../fields.js";
+import { closedSchema, fieldPath, markDenseColumn } from "../fields.js";
 import CoverageSweep from "../kernels/coverageSweep.js";
 
 /** @typedef {import("../block.js").Block} Block */
@@ -119,6 +119,12 @@ export function createCoverage(
 
     return {
         name: "coverage",
+        fieldOrigin: closedSchema([
+            asStart,
+            asEnd,
+            as,
+            ...(asChrom ? [asChrom] : []),
+        ]),
         run(table) {
             return table.map((facet) => ({
                 ...facet,
