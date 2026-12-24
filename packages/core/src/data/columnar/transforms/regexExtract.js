@@ -1,3 +1,4 @@
+import derivedFields from "../derivedFields.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { bindField, fieldPath, getColumn } from "../fields.js";
 import { hasCell, readCell } from "../nestedColumns.js";
@@ -12,13 +13,8 @@ export function createRegexExtract(
     const pattern = new RegExp(regex);
     return {
         name: "regexExtract",
-        inputFields(demand) {
-            // Skipped inputs can retain values under the output names.
-            if (demand === "*" || skipInvalidInput) return "*";
-            const fields = demand.difference(new Set(names));
-            fields.add(path[0]);
-            return fields;
-        },
+        // Skipped inputs can retain values under the output names.
+        ...derivedFields(names, skipInvalidInput ? undefined : [path[0]]),
         run(table) {
             return mapBlocks(table, (block) => {
                 const read = bindField(block, path);

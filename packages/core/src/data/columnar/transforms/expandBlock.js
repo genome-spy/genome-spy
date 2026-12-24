@@ -1,3 +1,4 @@
+import derivedFields from "../derivedFields.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { completeProjection, markDenseColumn } from "../fields.js";
 import {
@@ -73,12 +74,10 @@ export function expansionFields(generatedFields, paths, copyFields) {
     if (copyFields) return {};
     return {
         generatedFields,
-        inputFields(demand) {
-            if (demand === "*") return "*";
-            const fields = demand.difference(generatedFields);
-            for (const path of paths) fields.add(path[0]);
-            return fields;
-        },
+        ...derivedFields(
+            generatedFields,
+            paths.map((path) => path[0])
+        ),
     };
 }
 

@@ -76,11 +76,11 @@ export function createTablePacker() {
     }
 
     /**
-     * @param {Columns} columns
+     * @param {Columns} source
      * @param {Uint32Array | undefined} order
      * @param {import("./region.js").Projection | undefined} projection
      */
-    function packColumns(columns, order, projection) {
+    function packColumns(source, order, projection) {
         let cache = packed.get(order);
         if (!cache) {
             cache = new Map();
@@ -89,28 +89,26 @@ export function createTablePacker() {
 
         // Filter before gathering or encoding. Only retained lazy backings
         // should reach prepareTable, even for small blocks.
-        let entries = Object.entries(columns);
-        if (projection)
-            entries = entries.filter(
-                ([name]) =>
-                    projection.fields.has(name) ||
-                    (projection.named && !name.startsWith("_"))
-            );
-
-        const packedColumns = Object.fromEntries(
-            entries.map(([name, column]) => {
-                if (!cache.has(column))
-                    cache.set(column, packColumn(column, order));
-                return [name, cache.get(column)];
-            })
-        );
+        /** @type {Record<string, Column>} */
+        const columns = Object.create(null);
+        for (const [name, column] of Object.entries(source)) {
+            if (
+                projection &&
+                !projection.fields.has(name) &&
+                (!projection.named || name.startsWith("_"))
+            )
+                continue;
+            if (!cache.has(column))
+                cache.set(column, packColumn(column, order));
+            columns[name] = cache.get(column);
+        }
         // Preserve logical names for retain diagnostics, without the values.
         return projection
             ? {
-                  columns: packedColumns,
-                  unprojectedFields: Object.keys(columns),
+                  columns,
+                  unprojectedFields: Object.keys(source),
               }
-            : { columns: packedColumns };
+            : { columns };
     }
 
     /** @param {Table} table @param {import("./region.js").OutputRequest} [request] */

@@ -1,3 +1,4 @@
+import derivedFields from "../derivedFields.js";
 import { accessor, compare } from "vega-util";
 import { rowCount, separateRepeatedRows } from "../block.js";
 import { iterateFilePartitions } from "../blockRows.js";
@@ -134,14 +135,7 @@ export function createWindow(spec, locate = fieldPath) {
 
     return {
         name: spec.type,
-        collectorProjection: {
-            inputFields(demand) {
-                if (demand === "*") return "*";
-                return demand
-                    .difference(new Set(prepared.outputFields))
-                    .union(roots);
-            },
-        },
+        collectorProjection: derivedFields(prepared.outputFields, roots),
         run(table) {
             const output = table.map((facet) => ({
                 ...facet,

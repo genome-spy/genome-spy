@@ -5,7 +5,7 @@
  * @typedef {import("./tooltipHandler.js").TooltipHandlerParams} TooltipHandlerParams
  */
 
-import { copyDatum, getPublicFields } from "../data/copyDatum.js";
+import { copyDatum, getPublicFields, projectDatum } from "../data/copyDatum.js";
 import { isColorChannel } from "../encoder/channels.js";
 import { asArray } from "../utils/arrayUtils.js";
 import { getEncoderDataAccessor } from "../encoder/encoder.js";
@@ -133,7 +133,7 @@ export function createPickedTooltip(
     const rows =
         tooltipPolicy === policy
             ? visible
-            : copyDatum(internal, tooltipPolicy, cell && datum.fields);
+            : projectDatum(visible, tooltipPolicy, cell && datum.fields);
     const context = cell
         ? createCellTooltipContext(cell, mark, params, facetId, rows)
         : createTooltipContext(internal, mark, params, facetId, rows);
