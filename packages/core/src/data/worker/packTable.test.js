@@ -4,9 +4,57 @@ import {
     gatherLazyStrings,
     lazyStringColumn,
 } from "../columnar/lazyStringColumn.js";
+import { createAggregate } from "../columnar/transforms/aggregate.js";
 import { createCollect } from "../columnar/transforms/collect.js";
+import { createFlattenSequence } from "../columnar/transforms/flattenSequence.js";
 import { createTablePacker } from "./packTable.js";
 import { createTableProcessor } from "./tableRunner.js";
+
+test("a worker reply stores the retained sequence once across its bases", () => {
+    const sequence = "ACTG".repeat(256);
+    const block = { length: 1, columns: { sequence: [sequence] } };
+    const flatten = createFlattenSequence({ as: ["pos", "base"] });
+    const expanded = flatten.run([{ key: null, blocks: [block] }], {}, {});
+    const [facet] = createTablePacker().pack(expanded);
+    expect(facet.blocks[0].columns.sequence).toMatchObject({
+        dictionary: [sequence],
+        codes: expect.any(Uint8Array),
+    });
+});
+
+test("packed strings widen beyond 256 levels and still group in selection order", () => {
+    const length = 8192;
+    const labels = Array.from({ length: 300 }, (_, i) =>
+        i ? "sample" + i : null
+    );
+    const sample = Array.from({ length }, (_, i) => labels[i % labels.length]);
+    // Compact the reversed selection before assigning codes.
+    const selection = Uint32Array.from({ length: 3000 }, (_, i) => 2999 - i);
+    const block = { length, columns: { sample }, selection };
+    const { pack, transfer } = createTablePacker();
+    const wire = structuredClone(pack([{ key: null, blocks: [block] }]), {
+        transfer,
+    });
+    expect(wire[0].blocks[0].columns.sample).toMatchObject({
+        codes: expect.any(Uint16Array),
+    });
+
+    const count = createAggregate({ groupby: ["sample"] });
+    const [result] = count.run(wire, {}, {});
+    expect(Array.from(materializeRows(result.blocks))).toEqual(
+        labels.toReversed().map((sample) => ({ sample, count: 10 }))
+    );
+});
+
+test("skips dictionaries when the codes would outweigh the repeated text", () => {
+    const length = 4096;
+    const label = Array.from({ length }, (_, i) =>
+        i < 300 ? "sample" + i : ""
+    );
+    const block = { length, columns: { label } };
+    const [facet] = createTablePacker().pack([{ key: null, blocks: [block] }]);
+    expect(facet.blocks[0].columns.label).toBe(label);
+});
 
 test("a packed reply preserves logical rows and leaves the worker's cached columns reusable", () => {
     const length = 4096;

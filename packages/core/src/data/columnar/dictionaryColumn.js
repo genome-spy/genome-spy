@@ -60,10 +60,11 @@ export function isDictionaryColumn(column) {
 }
 
 /**
- * Encode a complete string lane when byte codes and a small vocabulary fit.
+ * Publications use small byte dictionaries. For transfer, allow wider codes
+ * when they cost less than sending the repeated strings.
  * A prefix buffer avoids allocating a full code lane for early rejections.
  * @param {ArrayLike<unknown>} values
- * @param {DictionaryBudget} budget
+ * @param {DictionaryBudget & {transfer?: boolean}} budget
  * @returns {DictionaryColumn | undefined}
  */
 export function encodeStringColumn(values, budget) {
@@ -75,14 +76,18 @@ export function encodeStringColumn(values, budget) {
     ) {
         return;
     }
-    const maxLevels = Math.min(256, Math.floor(length / 8));
-    const prefixLength = Math.min(512, length);
-    let codes = new Uint8Array(prefixLength);
+    const { transfer } = budget;
+    const maxText = transfer ? Infinity : length;
+    const maxLevels = Math.min(transfer ? 65_536 : 256, Math.floor(length / 8));
+    // Let an all-unique column hit the level cap before allocating full codes.
+    const prefixLength = Math.min(length, Math.max(512, maxLevels));
+    let codes = allocateDictionaryCodes(prefixLength, 0);
     /** @type {(string | null)[]} */
     const dictionary = [];
     /** @type {Map<string | null, number>} */
     const slots = new Map();
     let textUnits = 0;
+    let repeatedBytes = 0;
 
     let row = 0;
     for (; row < length; row++) {
@@ -90,17 +95,22 @@ export function encodeStringColumn(values, budget) {
         if (typeof value !== "string" && value !== null) break;
         const label = /** @type {string | null} */ (value);
         const labelUnits = (label?.length ?? 0) + 1;
-        if (labelUnits > length) break;
+        if (labelUnits > maxText) break;
         let code = slots.get(label);
         if (code === undefined) {
             textUnits += labelUnits;
-            if (dictionary.length === maxLevels || textUnits > length) break;
+            if (dictionary.length === maxLevels || textUnits > maxText) break;
             code = dictionary.length;
+            if (code === 256) codes = new Uint16Array(codes);
             dictionary.push(label);
             slots.set(label, code);
+        } else if (transfer) {
+            // Each distinct label is sent once either way. Estimate one byte
+            // per code unit plus a tag for each occurrence we can omit.
+            repeatedBytes += labelUnits;
         }
         if (row === prefixLength) {
-            const full = new Uint8Array(length);
+            const full = allocateDictionaryCodes(length, dictionary.length);
             full.set(codes);
             codes = full;
         }
@@ -108,7 +118,7 @@ export function encodeStringColumn(values, budget) {
     }
 
     budget.remaining -= Math.min(row + 1, length);
-    if (row === length) {
+    if (row === length && (!transfer || repeatedBytes > codes.byteLength)) {
         const column = dictionaryColumn(codes, Object.freeze(dictionary));
         // Every level was observed in first-encounter order during encoding.
         physicalDomains.set(column, dictionary);
