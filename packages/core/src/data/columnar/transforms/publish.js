@@ -7,6 +7,7 @@
 export function createPublish({ dataset }) {
     return {
         name: `publish ${dataset}`,
+        fieldOrigin: () => "input",
         run(table) {
             if (table.some(({ key }) => key !== null)) {
                 throw new Error(

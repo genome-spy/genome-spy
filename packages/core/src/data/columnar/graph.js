@@ -16,10 +16,10 @@ import { snapshot } from "./collector.js";
  * the execution inputs are unchanged.
  * fieldOrigin distinguishes an unchanged input, a declared output (including
  * aliases) and a removed field even on empty tables. Omit it for unknown schemas.
- * inputFields maps downstream demand to required roots. Without a rule the
- * entire input is required. Operators opt into projection by declaring the
- * fields they always generate. Other requested fields, including optional
- * outputs, reach run as a projection. A missing projection means full width.
+ * Projection is optional. Without inputFields the entire input is required.
+ * collectorProjection overrides the rule during collector-aware planning.
+ * Only expansions that honor the fourth run argument set generatedFields.
+ * A missing projection means full width. See the operator guide in README.md.
  * preserveFields adds names whose presence matters even when absent values
  * are valid. Only required roots participate in missing-field diagnostics.
  * @typedef {{preserveFields?: ReadonlySet<string>, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection

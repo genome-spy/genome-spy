@@ -63,21 +63,6 @@ import {
 /** @typedef {{assembly?:ReturnType<typeof linearizationAssembly>, preserveExisting?:boolean, locate?:import("./columnar/fields.js").LocateField}} GeneratedStep */
 /** @typedef {{location?: import("../types/embedApi.js").SpecLocation, spec?:Transform, generated?:GeneratedStep, facetBindings?:Readonly<Record<string,string>>}} TransformOrigin */
 
-const fieldPassthrough = new Set([
-    "filter",
-    "collect",
-    "sample",
-    "identifier",
-    "publish",
-]);
-
-/** @param {import("./columnar/graph.js").Operator} operator @param {string} field */
-function fieldOrigin(operator, field) {
-    return fieldPassthrough.has(operator.name)
-        ? "input"
-        : operator.fieldOrigin?.(field);
-}
-
 /**
  * Generated operators can read encoding fields before the mark is evaluated.
  * @param {View} view
@@ -1344,7 +1329,7 @@ export default class ColumnarViewBinding {
         for (const handle of this.#graph.primaryPath(relation)) {
             const operator = this.#graph.getOperator(handle);
             if (!operator) return "source";
-            const origin = fieldOrigin(operator, field);
+            const origin = operator.fieldOrigin?.(field);
             if (origin !== "input") return origin;
         }
     }
@@ -1361,7 +1346,7 @@ export default class ColumnarViewBinding {
             if (operator.traceDictionaryInput) {
                 field = operator.traceDictionaryInput(field);
                 if (field === undefined) return;
-            } else if (fieldOrigin(operator, field) !== "input") return;
+            } else if (operator.fieldOrigin?.(field) !== "input") return;
         }
     }
 

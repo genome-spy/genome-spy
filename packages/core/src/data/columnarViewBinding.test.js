@@ -96,6 +96,26 @@ test("retain checks closed schemas even when filtering removes every row", async
     );
 });
 
+test("retain checks the schema of an empty published dataset", async () => {
+    await expect(
+        createHeadlessEngine({
+            data: { values: [{ x: 1 }] },
+            transform: [
+                { type: "filter", expr: "false" },
+                { type: "project", fields: ["x"] },
+                { type: "publish", dataset: "summary" },
+            ],
+            layer: [
+                {
+                    data: { name: "summary" },
+                    mark: "point",
+                    encoding: { retain: { field: "typo" } },
+                },
+            ],
+        })
+    ).rejects.toThrow(/encoding channel "retain".*Invalid field "typo"/);
+});
+
 test("retained paths honor literal dots and nested access errors", async () => {
     await expect(
         createHeadlessEngine({

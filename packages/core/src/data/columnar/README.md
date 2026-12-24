@@ -123,12 +123,6 @@ Choose the simplest way to publish the result that fits the algorithm.
 - When a layout can drop rows, use [`orderedOutput`](blockRows.js) to publish
   the surviving rows, as in [axisLabelLayout](transforms/axisLabelLayout.js).
 
-An expansion can receive a column projection from the graph. Gather the
-`retained` roots that exist. Only `required` roots need the full set of
-alternatives for missing-field diagnostics. For example, an explicit lookup
-must detect an existing output name on the primary row, but a missing name
-is valid. Its side table stays complete.
-
 Start with ordinary field readers. Specialize for a storage type when profiling
 shows that field access matters, and keep the general path for other inputs.
 
@@ -162,6 +156,54 @@ Run a focused test from the repository root.
 ```sh
 npx vitest run packages/core/src/data/columnar/transforms/project.test.js --reporter=agent
 ```
+
+## Optional field projection
+
+Start with a full-width transform or source. An operator with just `name` and
+`run` gets its entire input. A reader can ignore field requests and decode
+everything. Neither needs a change to the planner or worker transport.
+
+### Transforms
+
+Keep field information on the operator. Two independent questions matter.
+
+- **Which fields exist?** For a row filter or sort, use
+  `fieldOrigin: () => "input"`. For a fixed output schema, use
+  [`closedSchema(names)`](fields.js). This lets Core check `encoding.retain`
+  even on empty tables. Omit `fieldOrigin` for unknown schemas.
+- **Which fields must be read?** For a transform that writes `score` from
+  `calls[0].depth`, use `collectorProjection: derivedFields(["score"], ["calls"])`.
+  Pass top-level names from located paths (`path[0]`). Include every read,
+  even an input overwritten under the same name. Unknown dependencies need
+  the full row. See [Formula](transforms/formula.js).
+
+Use `collectorProjection` for rules that depend on the current viewers.
+A top-level `inputFields` rule can also limit source decoding for the lifetime
+of a view. It must remain valid for future children. For example,
+[Project](transforms/project.js) knows all its inputs even when a child
+requests every output.
+
+For expansions, follow [FlattenSequence](transforms/flattenSequence.js).
+[`expandBlock`](transforms/expandBlock.js) gathers inherited columns and keeps
+alternatives for diagnostics when a required field is missing. Declare only
+unconditional outputs as generated. [Lookup](transforms/lookup.js) shows how
+to preserve optional fields for collision checks.
+
+### Sources
+
+- For an interval reader with a known schema, return the full list from
+  `declaredFieldNames`. Gate expensive decoding with `shouldLoadField` as in
+  [VCF](../sources/lazy/tabixSource.js). The binding checks requested names
+  against that schema before narrowing the read.
+- For a binary URL format, see [Parquet](../formats/parquet.js) for
+  `readProjectedUrl` and the [full-download path](../formats/parquetColumns.js).
+  Keep the complete schema in `batch.fieldNames`. Read all columns if a
+  requested name is unknown so the error can suggest alternatives.
+
+An undefined request means all fields. An empty list still needs row counts,
+file provenance and metadata. Test a valid narrow request and a typo in both
+execution modes. Check that the expensive decoder was skipped as well as
+checking the result, as in the [VCF tests](../sources/lazy/tabixSource.integration.test.js).
 
 ## Running a graph in isolation
 
