@@ -1,5 +1,5 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { markDenseColumn } from "../fields.js";
+import { completeProjection, markDenseColumn } from "../fields.js";
 import {
     gatherColumn,
     gatherFields,
@@ -20,7 +20,7 @@ import {
 export function expandBlock(name, names, bind) {
     return {
         name,
-        run(table) {
+        run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
                 const expand = bind(block);
                 /** @type {number[]} */
@@ -37,7 +37,10 @@ export function expandBlock(name, names, bind) {
                     row = physicalIndex(block, i);
                     expand(row, emit);
                 }
-                const result = { ...gatherFields(block.columns, order) };
+                const fields = completeProjection(block, projection);
+                const result = {
+                    ...gatherFields(block.columns, order, fields),
+                };
                 for (let i = 0; i < names.length; i++) {
                     const field = names[i];
                     if (field === undefined) continue;
@@ -84,18 +87,18 @@ export function expansionFields(generatedFields, paths, copyFields) {
  * file. Reuse that choice across blocks within the same facet and run.
  * @param {readonly string[]} [copyFields]
  * @param {ReadonlySet<string>} [projection]
- * @param {string} [optional]
  */
-export function createFieldGatherer(copyFields, projection, optional) {
+export function createFieldGatherer(copyFields, projection) {
     /** @type {WeakMap<import("../block.js").Facet, Map<unknown, string[]>>} */
     const shapes = new WeakMap();
     /**
      * @param {Block} block
      * @param {import("../block.js").Facet} facet
      * @param {ArrayLike<number>} order
+     * @param {string} [optional] The block supplies this field for every emitted row.
      * @returns {Record<string, import("../block.js").Column>}
      */
-    return (block, facet, order) => {
+    return (block, facet, order, optional) => {
         /** @type {string[]} */
         let fields;
         if (!order.length) {
@@ -113,9 +116,9 @@ export function createFieldGatherer(copyFields, projection, optional) {
                         Object.hasOwn(block.columns, name) &&
                         hasCell(block.columns[name], order[0])
                 );
-                fields = projectFields(fields, projection, optional);
                 files.set(block.file, fields);
             }
+            fields = projectFields(fields, projection, optional);
         }
         return Object.fromEntries(
             fields.map((name) => {

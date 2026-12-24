@@ -7,6 +7,7 @@ import {
     createMergeFacets,
     createPublish,
 } from "./columnar/index.js";
+import { unitFieldRequirements } from "./worker/fieldRequirements.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { fieldPath, locatedFieldPath } from "./columnar/fields.js";
 import { bindRetainedFields } from "./columnar/retainedFields.js";
@@ -307,12 +308,12 @@ export default class ColumnarViewBinding {
                         this.#graph.attachDeferredInputs(relation);
             }
         }
-        this.#graph.planProjections();
         // Placement can reject this batch. Keep authored locus encodings
         // intact until the transforms they reference will survive a retry.
         for (const rewrite of rewrites) rewrite();
         const units = initializeBoundViews(bound, requests?.requestDomains);
         requests?.requestUnitOutputs(units);
+        this.#graph.planProjections();
         this.#refreshDictionaryHints();
         onDataFlowBuilt?.(dataFlow);
         const attaching = !this.#initializing;
@@ -643,9 +644,18 @@ export default class ColumnarViewBinding {
     /** @param {BoundView} owner @param {Handle} relation */
     #collect(owner, relation) {
         const { view } = owner;
+        // Encoders become available after binding, before planning.
+        const fields =
+            view instanceof UnitView &&
+            view.context.publicFieldPolicy === "encoded"
+                ? () => {
+                      const request = unitFieldRequirements(view);
+                      return request === "*" ? "*" : request.fields;
+                  }
+                : undefined;
         const handle = this.#own(
             owner,
-            this.#graph.collect(relation, view.name)
+            this.#graph.collect(relation, view.name, fields)
         );
         const readout = new ColumnarReadout(
             (error) => this.#reportReadoutError(handle, error),

@@ -18,7 +18,8 @@ import { snapshot } from "./collector.js";
  * entire input is required. Operators opt into projection by declaring the
  * fields they always generate. Other requested fields, including optional
  * outputs, reach run as a projection. A missing projection means full width.
- * @typedef {{name: string, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ReadonlySet<string>) => Table}} Operator
+ * @typedef {{inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection
+ * @typedef {Projection & {name: string, collectorProjection?: Projection, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ReadonlySet<string>) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
@@ -65,7 +66,7 @@ export class Graph {
     /** @type {Map<Handle, {result: Result, state: ValueState}>} */
     #outputs = new Map();
 
-    /** @type {Map<Handle, {input: Handle, result: Result, state: CollectorState, progress?: boolean}>} */
+    /** @type {Map<Handle, {input: Handle, fields?: () => FieldDemand, result: Result, state: CollectorState, progress?: boolean}>} */
     #collectors = new Map();
 
     #revision = 0;
@@ -118,7 +119,10 @@ export class Graph {
             for (const [, input] of boundSides) this.#checkValueInput(input);
         }
 
-        this.#hasProjections ||= !!operator.generatedFields;
+        this.#hasProjections ||= !!(
+            operator.generatedFields ||
+            operator.collectorProjection?.generatedFields
+        );
         const handle = Symbol(operator.name);
         this.#relations.set(handle, {
             kind: "transform",
@@ -228,12 +232,13 @@ export class Graph {
         return running;
     }
 
-    /** @param {Handle} input @param {string} name */
-    collect(input, name) {
+    /** @param {Handle} input @param {string} name @param {() => FieldDemand} [fields] */
+    collect(input, name, fields) {
         this.#requireInput(input);
         const handle = Symbol(name);
         this.#collectors.set(handle, {
             input,
+            fields,
             result: pending,
             state: pending,
         });
@@ -283,8 +288,11 @@ export class Graph {
         /** @type {Map<Handle, FieldDemand>} */
         const needs = new Map();
         for (const handle of exports) needs.set(handle, "*");
-        for (const { input } of this.#collectors.values())
-            needs.set(input, "*");
+        let projectCollectors = false;
+        for (const { input, fields } of this.#collectors.values()) {
+            projectCollectors ||= !!fields;
+            needs.set(input, widen(needs.get(input), fields?.() ?? "*"));
+        }
 
         // Relations attach only to existing inputs, so all children contribute
         // before their parent. Cross-boundary inputs and side tables stay wide.
@@ -298,7 +306,10 @@ export class Graph {
                 continue;
             }
             if (!demand) continue;
-            const generated = operator.generatedFields;
+            // Collector-only rules must not narrow fixed source or worker requests.
+            const rule =
+                (projectCollectors && operator.collectorProjection) || operator;
+            const generated = rule.generatedFields;
             if (generated && node.projection !== "*") {
                 const inherited =
                     demand === "*" ? "*" : demand.difference(generated);
@@ -310,7 +321,7 @@ export class Graph {
                 }
             }
 
-            const fields = operator.inputFields?.(demand) ?? "*";
+            const fields = rule.inputFields?.(demand) ?? "*";
             needs.set(primary, widen(needs.get(primary), fields));
         }
     }

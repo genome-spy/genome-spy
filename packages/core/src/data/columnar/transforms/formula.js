@@ -19,6 +19,14 @@ export function createFormula({ expr, as }, compile, facetBindings) {
     const changes = { writtenFields: [as] };
     return {
         name: "formula",
+        collectorProjection: {
+            inputFields(demand) {
+                if (demand === "*" || !expression.datumRoots) return "*";
+                return demand
+                    .difference(new Set([as]))
+                    .union(expression.datumRoots);
+            },
+        },
         fieldOrigin: (field) => (field === as ? "output" : "input"),
         parameters: expression.parameters,
         indexedExpressionFields: expression.indexedFields,

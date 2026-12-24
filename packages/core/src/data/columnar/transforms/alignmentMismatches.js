@@ -180,15 +180,15 @@ export function createAlignmentMismatches(
         name: "alignmentMismatches",
         ...expansionFields(generated, [...paths, qualityPath], copyFields),
         run(table, _values, _sides, projection) {
-            const gather = createFieldGatherer(
-                copyFields,
-                projection,
-                "baseQuality"
-            );
+            const gather = createFieldGatherer(copyFields, projection);
             return mapBlocks(table, (block, facet) => {
                 const output = expandBlock(block);
                 const order = output.order();
-                const columns = gather(block, facet, order);
+                // Sparse scores may need an inherited value or a missing-field diagnostic.
+                const optional = output.denseScores()
+                    ? "baseQuality"
+                    : undefined;
+                const columns = gather(block, facet, order, optional);
                 output.finish(columns);
                 return { length: order.length, columns, file: block.file };
             });
@@ -290,5 +290,10 @@ function createMismatchColumns() {
             columns.baseQuality = scores;
         } else columns.baseQuality = scores.slice(0, length);
     }
-    return { emit, finish, order: () => order.subarray(0, length) };
+    return {
+        emit,
+        finish,
+        order: () => order.subarray(0, length),
+        denseScores: () => !Array.isArray(scores),
+    };
 }

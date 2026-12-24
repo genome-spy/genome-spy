@@ -1,3 +1,4 @@
+import { getSpecErrorLocation } from "../utils/specError.js";
 import { afterEach, expect, test, vi } from "vitest";
 import { createTestEmbed } from "../view/embedTestUtils.js";
 import { workerFixture } from "./columnar/tests/sourceFixtures.js";
@@ -211,6 +212,22 @@ test.each([true, false])(
     }
 );
 
+test("missing mismatch quality keeps inherited fields in diagnostics", async () => {
+    const values = [{ start: 1, cigar: "1M", seq: "T", md: "0A0", mapq: 12 }];
+    const contextOptions = { ...encodedContext("main"), reportError: vi.fn() };
+    await expect(
+        createTestEmbed(
+            {
+                data: { values },
+                transform: [{ type: "alignmentMismatches" }],
+                mark: "point",
+                encoding: { x: { field: "baseQuality", type: "quantitative" } },
+            },
+            { contextOptions }
+        )
+    ).rejects.toThrow(/Invalid field "baseQuality".*mapq.*mismatchStart/);
+});
+
 test("regexFold discovers samples from unused measures before projecting", async () => {
     const { context, views } = await createTestEmbed({
         data: { values: [{ a_x: 1, b_y: 2, locus: "chr1:7", extra: 42 }] },
@@ -251,3 +268,134 @@ test("regexFold discovers samples from unused measures before projecting", async
     });
     expect(detail.data.read(all).rows[0]).toEqual({ sample: "a", x: 1 });
 });
+
+/** @param {"main" | "worker"} execution */
+function encodedContext(execution) {
+    return {
+        publicFieldPolicy: /** @type {const} */ ("encoded"),
+        dataflowWorkerFactory:
+            execution === "worker" ? workerFixture().factory : undefined,
+    };
+}
+
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "encoded sequence readers retain formula, locus and private mark inputs (%s)",
+    async (execution) => {
+        const { root, context, views } = await createTestEmbed(
+            {
+                execution,
+                data,
+                transform: [
+                    {
+                        type: "flattenSequence",
+                        field: "seq",
+                        as: ["i", "base"],
+                    },
+                    {
+                        type: "formula",
+                        expr: "datum.start + datum.i",
+                        as: "start",
+                    },
+                ],
+                mark: "point",
+                encoding: {
+                    x: {
+                        type: "locus",
+                        chrom: "chrom",
+                        pos: "start",
+                        axis: null,
+                    },
+                    y: {
+                        type: "quantitative",
+                        expr: "datum.weight + datum.i",
+                        axis: null,
+                    },
+                    retain: { field: "tags.id" },
+                },
+            },
+            { contextOptions: encodedContext(execution) }
+        );
+        expect(
+            Array.from(root.getScaleResolution("y").getDataDomain())
+        ).toEqual([2, 7]);
+        const rows = views.root().data.read(all).rows;
+        expect(rows[0]).toMatchObject({ tags: { id: 5 } });
+        expect(rows[0]).not.toHaveProperty("weight");
+        expect(Object.values(rows[5])).toContain(6);
+        if (execution === "main") {
+            const columns = expanded(context, "flattenSequence");
+            expect(columns).not.toHaveProperty("seq");
+            expect(columns).not.toHaveProperty("mapq");
+        }
+    }
+);
+
+test("a later encoded sibling widens a shared sequence expansion", async () => {
+    const { context, views } = await createTestEmbed(
+        {
+            data,
+            transform: [{ type: "flattenSequence", field: "seq" }],
+            layer: [
+                {
+                    name: "first",
+                    mark: "point",
+                    encoding: { key: { field: "rank" } },
+                },
+            ],
+        },
+        { contextOptions: { publicFieldPolicy: "encoded" } }
+    );
+    expect(expanded(context, "flattenSequence")).not.toHaveProperty("seq");
+    const detail = await views.insert(views.root(), {
+        mark: "point",
+        encoding: { retain: "*" },
+    });
+    expect(detail.data.read(all).rows[0]).toMatchObject(read);
+    expect(
+        views.get({ scope: [], view: "first" }).data.read(all).rows[0]
+    ).toEqual({ rank: 1 });
+});
+
+test.each(/** @type {const} */ (["baseline", "main", "worker"]))(
+    "missing mark fields keep row-specific alternatives and location (%s)",
+    async (mode) => {
+        const execution = mode === "baseline" ? "main" : mode;
+        const x = /** @type {const} */ ({
+            field: "score",
+            type: "quantitative",
+        });
+        const reportError = vi.fn();
+        const values = [
+            { seq: "A", score: 1, first: 1 },
+            { seq: "T", second: 2 },
+        ];
+        const embed = createTestEmbed(
+            {
+                execution,
+                data: { values },
+                transform: [{ type: "flattenSequence", field: "seq" }],
+                mark: "point",
+                encoding: { x },
+            },
+            {
+                contextOptions: {
+                    ...(mode === "baseline" ? {} : encodedContext(execution)),
+                    reportError,
+                    getSpecOrigin: (fragment) =>
+                        fragment === x ? "x" : undefined,
+                },
+            }
+        );
+        // Initial worker failures are reported through the host.
+        if (execution === "worker") await embed;
+        else await expect(embed).rejects.toThrow();
+        const [[error]] = reportError.mock.calls;
+        expect(error.message).toContain(
+            'Invalid field "score". Available fields or properties: seq, second, pos, sequence'
+        );
+        expect(getSpecErrorLocation(error)).toEqual({
+            origin: "x",
+            path: ["field"],
+        });
+    }
+);

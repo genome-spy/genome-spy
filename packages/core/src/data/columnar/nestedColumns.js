@@ -404,10 +404,11 @@ export function projectFields(fields, projection, optional) {
 
 /** @param {Columns} columns @param {ArrayLike<number>} order @param {ReadonlySet<string>} [projection] @returns {Columns} */
 export function gatherFields(columns, order, projection) {
+    const names = Object.keys(columns);
+    const selected = projection
+        ? names.filter((name) => projection.has(name))
+        : names;
     return Object.fromEntries(
-        projectFields(Object.keys(columns), projection).map((name) => [
-            name,
-            gatherColumn(columns[name], order),
-        ])
+        selected.map((name) => [name, gatherColumn(columns[name], order)])
     );
 }

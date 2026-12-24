@@ -1,6 +1,7 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import {
     bindField,
+    completeProjection,
     fieldPath,
     findColumnPath,
     markDenseColumn,
@@ -165,7 +166,7 @@ export function createFlatten(
                 const inherited = gatherFields(
                     block.columns,
                     parentRows,
-                    projection
+                    completeProjection(block, projection)
                 );
                 return {
                     length: parentRows.length,
