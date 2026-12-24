@@ -61,7 +61,9 @@ export function scanFieldDomain(table, { field, type, finite }, maxLevels) {
 
             const column =
                 categorical && !finite && getDictionaryColumn(block, field);
-            if (column) {
+            // Avoid a dictionary-sized bitmap for each small facet. Worker
+            // summaries already bound the dictionary size with maxLevels.
+            if (column && (maxLevels || column.dictionary.length <= length)) {
                 if (maxLevels && column.dictionary.length > maxLevels) return;
                 domain.extendAll(usedDictionaryValues(column, block.selection));
                 if (maxLevels && domain.length > maxLevels) return;

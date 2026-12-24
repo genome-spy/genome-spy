@@ -1,16 +1,34 @@
+import { isValidCode } from "../dictionaryColumn.js";
+
 /**
- * Resolve a previously unseen code to its insertion-ordered logical group.
+ * Resolve codes on first use so aliases and nulls share a logical group.
+ * Batches can reuse slots only when they share the dictionary.
  * @template Group
- * @param {import("../dictionaryColumn.js").Dictionary} dictionary
- * @param {number} code
- * @param {{get: (label: import("../dictionaryColumn.js").DictionaryValue) => Group | undefined, set: (label: import("../dictionaryColumn.js").DictionaryValue, group: Group) => unknown}} groups
- * @param {() => Group} createGroup
+ * @param {import("../dictionaryColumn.js").DictionaryColumn} column
+ * @param {Map<unknown, Group>} groups
+ * @param {() => Group} create
+ * @param {Map<import("../dictionaryColumn.js").Dictionary, Group[]>} [cache]
  */
-export function getDictionaryGroup(dictionary, code, groups, createGroup) {
-    const label = code === -1 ? null : dictionary[code];
-    let group = groups.get(label);
-    if (group === undefined) groups.set(label, (group = createGroup()));
-    return group;
+export function bindDictionaryGroup(column, groups, create, cache) {
+    const { codes, dictionary, validity } = column;
+    const slots = cache?.get(dictionary) ?? [];
+    cache?.set(dictionary, slots);
+
+    /** @param {import("../dictionaryColumn.js").DictionaryValue} label */
+    function resolve(label) {
+        let group = groups.get(label);
+        if (group === undefined) groups.set(label, (group = create()));
+        return group;
+    }
+
+    /** @type {Group} */
+    let nullGroup;
+    return (/** @type {number} */ row) => {
+        if (validity && !isValidCode(validity, row))
+            return (nullGroup ??= resolve(null));
+        const code = codes[row];
+        return (slots[code] ??= resolve(dictionary[code]));
+    };
 }
 
 /**

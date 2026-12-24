@@ -60,8 +60,16 @@ export function isDictionaryColumn(column) {
 }
 
 /**
- * Publications use small byte dictionaries. For transfer, allow wider codes
- * when they cost less than sending the repeated strings.
+ * Require eight rows per label on average and at most 16 bits per code.
+ * @param {number} length
+ */
+export function dictionaryLevelLimit(length) {
+    return Math.min(65_536, Math.floor(length / 8));
+}
+
+/**
+ * Bound total label text for publications. For transfer, compare the cost
+ * of the codes with the repeated strings they replace.
  * A prefix buffer avoids allocating a full code lane for early rejections.
  * @param {ArrayLike<unknown>} values
  * @param {DictionaryBudget & {transfer?: boolean}} budget
@@ -78,7 +86,7 @@ export function encodeStringColumn(values, budget) {
     }
     const { transfer } = budget;
     const maxText = transfer ? Infinity : length;
-    const maxLevels = Math.min(transfer ? 65_536 : 256, Math.floor(length / 8));
+    const maxLevels = dictionaryLevelLimit(length);
     // Let an all-unique column hit the level cap before allocating full codes.
     const prefixLength = Math.min(length, Math.max(512, maxLevels));
     let codes = allocateDictionaryCodes(prefixLength, 0);

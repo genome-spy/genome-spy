@@ -544,8 +544,8 @@ export default class ColumnarViewBinding {
         }
 
         /**
-         * Keep local operators until placement. Locus specs also describe
-         * rewritten fields to downstream encoders.
+         * Keep local operators for worker placement, locus field rewrites
+         * and dictionary hints from generated facet grouping.
          * @param {Transform} spec
          * @param {import("./columnar/graph.js").Operator} operator
          * @param {GeneratedStep} [generated]
@@ -555,7 +555,11 @@ export default class ColumnarViewBinding {
                 owner,
                 this.#graph.transform(relation, operator)
             );
-            if (owner.worker || spec.type === "linearizeGenomicCoordinate")
+            if (
+                owner.worker ||
+                spec.type === "linearizeGenomicCoordinate" ||
+                operator.dictionaryKey !== undefined
+            )
                 this.#transformOrigins.set(relation, { spec, generated });
         };
 

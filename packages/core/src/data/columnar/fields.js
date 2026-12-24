@@ -1,7 +1,10 @@
 import { splitAccessPath } from "vega-util";
 import { missingFieldError, withReadError } from "../../utils/specError.js";
 import { physicalIndex, rowCount } from "./block.js";
-import { isDictionaryColumn } from "./dictionaryColumn.js";
+import {
+    dictionaryLevelLimit,
+    isDictionaryColumn,
+} from "./dictionaryColumn.js";
 import { decodedStringValues, isLazyStringColumn } from "./lazyStringColumn.js";
 import {
     bindCellReader,
@@ -95,6 +98,21 @@ export function getDictionaryColumn(block, name) {
     return isDictionaryColumn(column) && column.length === block.length
         ? column
         : undefined;
+}
+
+/**
+ * Small lookup tables are cheap. For wider ones, check that enough rows
+ * still share each label after filtering to justify per-label work.
+ * @param {Block} block
+ * @param {string} name
+ */
+export function getRepeatedDictionaryColumn(block, name) {
+    const column = getDictionaryColumn(block, name);
+    if (!column) return;
+    const levels = column.dictionary.length;
+    const count = rowCount(block);
+    const limit = levels <= 256 ? count : dictionaryLevelLimit(count);
+    if (levels <= limit) return column;
 }
 
 /** @param {import("./block.js").Column} column @param {number} length */

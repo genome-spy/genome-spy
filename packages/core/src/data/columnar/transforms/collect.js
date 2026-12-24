@@ -6,10 +6,10 @@ import {
     getColumn,
     getDenseFlatColumn,
     getDictionaryColumn,
+    getRepeatedDictionaryColumn,
 } from "../fields.js";
-import { isValidCode } from "../dictionaryColumn.js";
 import partitionRows, {
-    getDictionaryGroup,
+    bindDictionaryGroup,
     internDates,
 } from "../kernels/partitionRows.js";
 import {
@@ -99,34 +99,20 @@ function indexRows(blocks, includeOrdinals = true) {
 }
 
 /**
- * Group a small dictionary over one physical block. Resolve labels when a code
- * is first used so duplicate labels and nulls still share a logical group.
+ * Group and sort physical row indices directly when all rows share a block.
  * @param {Block} block
  * @param {import("../dictionaryColumn.js").DictionaryColumn} column
- * @param {(rows: number[]) => void} [sortGroup]
+ * @param {ReturnType<typeof compileSort>} [order]
  */
-function collectDictionaryGroups(
-    block,
-    { codes, dictionary, validity },
-    sortGroup
-) {
-    /** @type {number[][]} */
-    const slots = new Array(dictionary.length);
-    /** @type {Map<import("../dictionaryColumn.js").DictionaryValue, number[]>} */
+function collectDictionaryGroups(block, column, order) {
+    const sortGroup = order && bindGroupSort(order, (reader) => reader(block));
+    /** @type {Map<unknown, number[]>} */
     const groups = new Map();
-    const selection = block.selection;
+    const groupAt = bindDictionaryGroup(column, groups, Array);
+
     for (let i = 0, length = rowCount(block); i < length; i++) {
-        const row = selection ? selection[i] : i;
-        const code = !validity || isValidCode(validity, row) ? codes[row] : -1;
-        let rows = slots[code];
-        if (!rows)
-            slots[code] = rows = getDictionaryGroup(
-                dictionary,
-                code,
-                groups,
-                () => /** @type {number[]} */ ([])
-            );
-        rows.push(row);
+        const row = physicalIndex(block, i);
+        groupAt(row).push(row);
     }
     return Array.from(groups, ([label, rows]) => {
         sortGroup?.(rows);
@@ -381,6 +367,7 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
 
     return {
         name: "collect",
+        dictionaryKey,
         fieldOrigin: () => "input",
         inputFields(demand) {
             if (demand === "*") return "*";
@@ -390,20 +377,13 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
         run(table) {
             if (groupReaders.length) {
                 const blocks = table.flatMap(({ blocks }) => blocks);
-                if (dictionaryKey !== undefined && blocks.length === 1) {
-                    const block = blocks[0];
-                    const column = getDictionaryColumn(block, dictionaryKey);
-                    if (column && column.dictionary.length <= 256) {
-                        const sortGroup =
-                            order &&
-                            bindGroupSort(order, (reader) => reader(block));
-                        return collectDictionaryGroups(
-                            block,
-                            column,
-                            sortGroup
-                        );
-                    }
-                }
+                const column =
+                    blocks.length === 1 &&
+                    dictionaryKey !== undefined &&
+                    getRepeatedDictionaryColumn(blocks[0], dictionaryKey);
+                if (column)
+                    return collectDictionaryGroups(blocks[0], column, order);
+
                 const input = indexRows(blocks);
                 const groupKeys = internDates(groupReaders.map(input.bind));
                 const sortGroup = order && bindGroupSort(order, input.bind);

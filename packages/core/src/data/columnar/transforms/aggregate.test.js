@@ -119,11 +119,12 @@ test("Pearson matrices reject invalid vectors", () => {
     );
 });
 
-test("counts dictionary and ordinary keys together in first-use order", () => {
+test("reduces dictionary and ordinary keys together in first-use order", () => {
     const first = {
         length: 5,
         selection: Uint32Array.of(2, 1, 0, 2, 3),
         columns: {
+            x: [1, 2, 3, 4, 5],
             sample: dictionaryColumn(
                 Uint8Array.of(1, 0, 2, 0, 3),
                 ["a", "b", "b", "unused"],
@@ -134,6 +135,7 @@ test("counts dictionary and ordinary keys together in first-use order", () => {
     const second = {
         length: 4,
         columns: {
+            x: [6, 7, 8, 9],
             sample: dictionaryColumn(Uint8Array.of(1, 0, 2, 1), [
                 "a",
                 "c",
@@ -141,28 +143,37 @@ test("counts dictionary and ordinary keys together in first-use order", () => {
             ]),
         },
     };
-    const aggregate = createAggregate({ groupby: ["sample"] });
-    const result = aggregate.run(
-        [
-            {
-                key: null,
-                blocks: [
-                    first,
-                    packRows([{ sample: "plain" }, { sample: "a" }]),
-                    second,
-                ],
-            },
-        ],
+    const aggregate = createAggregate({
+        groupby: ["sample"],
+        fields: ["x", "x", "x"],
+        ops: ["count", "mean", "values"],
+        as: ["count", "mean", "values"],
+    });
+    const plain = packRows([
+        { sample: "plain", x: 10 },
+        { sample: "a", x: 12 },
+    ]);
+    /** @type {import("../block.js").Table} */
+    const table = [{ key: null, blocks: [first, plain, second] }];
+    const [result] = aggregate.run(table, {}, {});
+    const rows = Array.from(materializeRows(result.blocks));
+    expect(rows).toEqual([
+        { sample: "b", count: 3, mean: 7 / 3, values: [3, 1, 3] },
+        { sample: "a", count: 3, mean: 7, values: [2, 12, 7] },
+        { sample: null, count: 2, mean: 6, values: [4, 8] },
+        { sample: "plain", count: 1, mean: 10, values: [10] },
+        { sample: "c", count: 2, mean: 7.5, values: [6, 9] },
+    ]);
+
+    // The count-only loop must merge the same groups in the same order.
+    const [counts] = createAggregate({ groupby: ["sample"] }).run(
+        table,
         {},
         {}
     );
-    expect(Array.from(materializeRows(result[0].blocks))).toEqual([
-        { sample: "b", count: 3 },
-        { sample: "a", count: 3 },
-        { sample: null, count: 2 },
-        { sample: "plain", count: 1 },
-        { sample: "c", count: 2 },
-    ]);
+    expect(Array.from(materializeRows(counts.blocks))).toEqual(
+        rows.map(({ sample, count }) => ({ sample, count }))
+    );
 });
 
 test("a missing minimum is a present cell in a dense aggregate column", () => {
@@ -337,14 +348,19 @@ test("counts aliased outer keys with shared codes in nested first-use order", ()
 
 test("groups across files, interns keys, and preserves nested first-seen order within a facet", () => {
     const date = new Date("2000-01-01");
-    const first = packRows(
-        [
-            { group: "A", key: date, amount: 2 },
-            { group: "B", key: 1, amount: 10 },
-            { group: "A", key: 2, amount: null },
-        ],
-        "file1"
-    );
+    // Code 256 in the first batch and the plain "A" in the second must merge.
+    const first = {
+        length: 3,
+        file: "file1",
+        columns: {
+            group: dictionaryColumn(
+                Uint16Array.of(256, 0, 256),
+                new Array(256).fill("B").concat("A")
+            ),
+            key: [date, 1, 2],
+            amount: [2, 10, null],
+        },
+    };
     const second = packRows(
         [{ group: "A", key: new Date(+date), amount: 6 }],
         "file2"
@@ -637,7 +653,11 @@ test("continues typed sums in visit order through a coercible suffix", () => {
     const first = {
         length: 5,
         columns: {
-            group: ["A", "B", "B", "C", "C"],
+            group: dictionaryColumn(Uint8Array.of(0, 1, 1, 2, 2), [
+                "A",
+                "B",
+                "C",
+            ]),
             amount: Float64Array.of(1e16, Infinity, -Infinity, -0, NaN),
         },
         file: "numeric prefix",

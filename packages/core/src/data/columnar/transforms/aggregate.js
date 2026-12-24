@@ -9,11 +9,10 @@ import {
     sum,
     variance,
 } from "d3-array";
-import { physicalIndex, rowCount } from "../block.js";
+import { rowCount } from "../block.js";
 import { countCompactKeys } from "../kernels/compactCounts.js";
 import { pearsonMatrix } from "../kernels/pearsonMatrix.js";
-import { getDictionaryGroup } from "../kernels/partitionRows.js";
-import { isValidCode } from "../dictionaryColumn.js";
+import { bindDictionaryGroup } from "../kernels/partitionRows.js";
 import {
     bindField,
     closedSchema,
@@ -49,7 +48,6 @@ const reducers = {
 /** @typedef {import("../block.js").Column} Column */
 /** @typedef {import("../block.js").Facet} Facet */
 /** @typedef {import("../dictionaryColumn.js").Dictionary} Dictionary */
-/** @typedef {import("../dictionaryColumn.js").DictionaryColumn} DictionaryColumn */
 /** @typedef {import("../fields.js").FieldPath} FieldPath */
 /** @typedef {{ends: Uint32Array, columns: unknown[][]}} OrderedRuns */
 /** @typedef {{width: number, runs: OrderedRuns | undefined}} FixedRuns */
@@ -163,37 +161,6 @@ function newGroup(hasChildren = false) {
 }
 
 /**
- * @param {Block} block
- * @param {DictionaryColumn} encoded
- * @param {number} width
- * @param {Map<unknown, Group>} groups
- * @param {Map<Dictionary, Group[]>} codeGroups
- */
-function countDictionaryBlock(
-    block,
-    { codes, dictionary, validity },
-    width,
-    groups,
-    codeGroups
-) {
-    let slots = codeGroups.get(dictionary);
-    if (!slots) codeGroups.set(dictionary, (slots = []));
-
-    const { selection } = block;
-    for (let i = 0, count = rowCount(block); i < count; i += width) {
-        const row = selection ? selection[i] : i;
-        const code = validity && !isValidCode(validity, row) ? -1 : codes[row];
-        const group = (slots[code] ??= getDictionaryGroup(
-            dictionary,
-            code,
-            groups,
-            newGroup
-        ));
-        group.count += width;
-    }
-}
-
-/**
  * @param {{groupby?: readonly string[], fields?: readonly string[], ops?: readonly AggregateOp[], as?: readonly string[]}} spec
  * @param {(property: "groupby" | "fields", index: number) => import("../../../types/embedApi.js").SpecLocation} [location]
  * @returns {import("../graph.js").Operator}
@@ -238,8 +205,13 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         };
     });
     const flatCount = !paths.length && keys.every((key) => key.length === 1);
-    const countKey = flatCount && keys.length === 1 ? keys[0][0] : undefined;
     const compactCount = flatCount && names.length === 1 && keys.length <= 2;
+
+    // A code identifies the outer group. Inner groups also depend on their parent.
+    const dictionaryKey = keys[0]?.length === 1 ? keys[0][0] : undefined;
+    const innerKeys = keys.slice(1);
+    const newOuterGroup = () => newGroup(innerKeys.length > 0);
+
     const fieldNames = [...groupby, ...names];
     /** @type {WeakMap<Column, WeakMap<Column, FixedRuns>> | undefined} */
     let fixedRuns;
@@ -344,26 +316,35 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         for (const block of facet.blocks) {
             const width = commonPrimitiveRunWidth(block, keys);
             const encoded =
-                countKey !== undefined && getDictionaryColumn(block, countKey);
-            if (encoded) {
-                codeGroups ??= new Map();
-                countDictionaryBlock(
-                    block,
+                dictionaryKey !== undefined &&
+                getDictionaryColumn(block, dictionaryKey);
+            const groupAt =
+                encoded &&
+                bindDictionaryGroup(
                     encoded,
-                    width,
                     root.children,
-                    codeGroups
+                    newOuterGroup,
+                    (codeGroups ??= new Map())
                 );
+            const count = rowCount(block);
+            const { selection } = block;
+
+            // Keep counts on mixed or nullable dictionaries in a tight loop.
+            if (groupAt && !innerKeys.length && !paths.length) {
+                for (let i = 0; i < count; i += width)
+                    groupAt(selection ? selection[i] : i).count += width;
                 continue;
             }
 
-            const groupReaders = keys.map((path) => bindField(block, path));
+            const groupReaders = (groupAt ? innerKeys : keys).map((path) =>
+                bindField(block, path)
+            );
             const valueReaders = paths.map((path) => bindField(block, path));
             const numericColumns = getNumericColumns(block);
 
-            for (let i = 0, count = rowCount(block); i < count; i += width) {
-                const row = physicalIndex(block, i);
-                let group = root;
+            for (let i = 0; i < count; i += width) {
+                const row = selection ? selection[i] : i;
+                let group = groupAt ? groupAt(row) : root;
                 for (let k = 0; k < groupReaders.length; k++) {
                     const value = groupReaders[k](row);
                     if (
@@ -435,7 +416,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         name: "aggregate",
         inputFields: () => new Set([...keys, ...paths].map((p) => p[0])),
         fieldOrigin: closedSchema(fieldNames),
-        dictionaryKey: countKey,
+        dictionaryKey,
         run: (table) => table.map(aggregateFacet),
     };
 }
