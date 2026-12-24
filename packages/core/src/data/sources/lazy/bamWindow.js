@@ -242,6 +242,11 @@ function packReadQualities(reads) {
     return listColumn(offsets, values, { presence });
 }
 
+/** @param {unknown} value @returns {value is string | null | undefined} */
+function isOptionalString(value) {
+    return value == null || typeof value === "string";
+}
+
 /**
  * @param {ReadChunk[]} chunks
  * @param {[string, string][]} tagFields
@@ -281,13 +286,20 @@ function packBamReads(
             output[field] = columns[field] = new Array(length);
         }
     }
-    const tags = tagFields
-        .filter(([field]) => shouldLoadField(field))
-        .map(([field, tag]) => {
+    /** @type {[unknown[], string][]} */
+    const tags = [];
+    for (const [field, tag] of tagFields) {
+        if (!shouldLoadField(field)) continue;
+        if (tag === "MD") {
+            // Either spelling may be projected out independently.
+            columns.md ??= new Array(length);
+            output[field] = columns.md;
+        } else {
             const values = new Array(length);
             output[field] = values;
-            return /** @type {const} */ ([values, tag]);
-        });
+            tags.push([values, tag]);
+        }
+    }
     const { name, cigar, seq, qual: qualities, md } = columns;
 
     let lastMatchLength = -1;
@@ -340,6 +352,20 @@ function packBamReads(
             for (const [column, tag] of tags) column[row] = record.getTag(tag);
             row++;
         }
+    }
+
+    // Expanded rows must share the original strings across worker replies.
+    if (columnar && cigar) {
+        output.cigar = lazyStringColumn(
+            length,
+            /** @type {string[]} */ (cigar)
+        );
+    }
+    // MD is an auxiliary tag, so preserve unexpected non-string values as-is.
+    if (columnar && md?.every(isOptionalString)) {
+        const strings = lazyStringColumn(length, md);
+        if (output.md) output.md = strings;
+        if (output.tag_MD) output.tag_MD = strings;
     }
 
     // The reader exposes borrowed views. Copy them before publishing the block.

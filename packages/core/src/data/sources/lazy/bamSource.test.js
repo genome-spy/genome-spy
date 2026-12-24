@@ -788,6 +788,14 @@ describe("BamSource", () => {
                 },
             },
             {
+                name: "requested MD tag without the built-in md field",
+                transform: [
+                    { type: "project", fields: ["chrom", "start", "tag_MD"] },
+                ],
+                decoded: ["md"],
+                output: { tag_MD: "0A1" },
+            },
+            {
                 name: "nested quality projection",
                 transform: [
                     { type: "project", exclude: ["seq"] },
@@ -865,7 +873,11 @@ describe("BamSource", () => {
             const { view } = await createHeadlessEngine({
                 assembly: "hg38",
                 data: {
-                    lazy: { type: "bam", url: "reads.bam", tags: ["HP", "XX"] },
+                    lazy: {
+                        type: "bam",
+                        url: "reads.bam",
+                        tags: ["HP", "XX", "MD"],
+                    },
                 },
                 transform,
                 mark: "point",
@@ -981,6 +993,88 @@ describe("BamSource", () => {
         view.paramRuntime.flushNow();
         await vi.waitFor(() => expect(readout.getItemCount()).toBe(0));
         expect(requestedIntervals).toHaveLength(1);
+    });
+
+    test("shares BAM strings across filtered and reordered CIGAR rows in worker replies", async () => {
+        useBamRecord();
+        // Keep enough operations after filtering to exercise worker packing.
+        const cigars = ["1M1I".repeat(512), "2M", "3M"];
+        const tags = ["0A".repeat(512) + "0", undefined, null];
+        records = cigars.map((CIGAR, i) =>
+            Object.assign({}, records[0], {
+                CIGAR,
+                mq: i,
+                getTag: () => tags[i],
+            })
+        );
+        const { factory, replies } = workerFixture();
+
+        /** @param {"main" | "worker"} execution */
+        async function expand(execution) {
+            const { view } = await createHeadlessEngine(
+                {
+                    assembly: "hg38",
+                    execution,
+                    data: {
+                        lazy: { type: "bam", url: "reads.bam", tags: ["MD"] },
+                    },
+                    transform: [
+                        {
+                            type: "flattenCigar",
+                            copyFields: [
+                                "chrom",
+                                "mapq",
+                                "cigar",
+                                "md",
+                                "tag_MD",
+                            ],
+                        },
+                        { type: "filter", expr: "datum.cigarOp === 'M'" },
+                        {
+                            type: "collect",
+                            sort: { field: "mapq", order: "descending" },
+                        },
+                    ],
+                    mark: "point",
+                    encoding: {
+                        x: {
+                            type: "locus",
+                            chrom: "chrom",
+                            pos: "cigarStart",
+                            scale: { domain: [90, 150] },
+                        },
+                    },
+                },
+                { contextOptions: { dataflowWorkerFactory: factory } }
+            );
+            onTestFinished(() => view.disposeSubtree());
+            const source = /** @type {BamSource} */ (view.getDataSource());
+            const readout = view.getDataReadout();
+            await source.requestWindow([90, 150]);
+            await vi.waitFor(() =>
+                expect(readout.isPublicationReady()).toBe(true)
+            );
+            return Array.from(readout.getData(), ({ cigar, md }) => [
+                cigar,
+                md,
+            ]);
+        }
+
+        const local = await expand("main");
+        const remote = await expand("worker");
+        expect(local).toHaveLength(514);
+        expect(local.slice(0, 3)).toStrictEqual([
+            ["3M", null],
+            ["2M", undefined],
+            [cigars[0], tags[0]],
+        ]);
+        expect(remote).toStrictEqual(local);
+
+        const reply = replies.find((r) => Array.isArray(r.outcome));
+        const { columns } = reply.outcome[0].table[0].blocks[0];
+        expect(columns.cigar.backing.data).toStrictEqual(cigars);
+        expect(columns.md.backing.data).toStrictEqual(tags);
+        expect(columns.tag_MD.backing).toBe(columns.md.backing);
     });
 
     test("keeps shared BAM rows ready when a new view requests quality", async () => {

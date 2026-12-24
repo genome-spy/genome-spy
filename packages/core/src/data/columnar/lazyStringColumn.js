@@ -1,15 +1,15 @@
-/** @typedef {readonly (string | null)[]} StringValues */
+/** @typedef {readonly (string | null | undefined)[]} StringValues */
 /** @typedef {{read: (row: number) => string | null, decodeAll: () => StringValues}} StringDecoder */
 /** @typedef {{data: StringDecoder | StringValues}} StringBacking */
 /** @typedef {ArrayLike<unknown> & Readonly<{kind: "lazyString", length: number, backing: StringBacking, selection?: ArrayLike<number>}>} LazyStringColumn */
 
 /**
  * @param {number} length
- * @param {StringDecoder} decoder
+ * @param {StringDecoder | StringValues} data
  * @returns {LazyStringColumn}
  */
-export function lazyStringColumn(length, decoder) {
-    return { kind: "lazyString", length, backing: { data: decoder } };
+export function lazyStringColumn(length, data) {
+    return { kind: "lazyString", length, backing: { data } };
 }
 
 /** @param {import("./block.js").Column | undefined} column @returns {column is LazyStringColumn} */
