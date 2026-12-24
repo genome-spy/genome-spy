@@ -15,6 +15,8 @@ headers give the field names you can use in encodings and transforms.
 In a [composed view](../composition/index.md), children inherit the parent's
 data, including the results of its [transforms](../transform/index.md). A
 child can apply more transforms or supply its own `data` to replace that input.
+See [Dataflow](../dataflow.md) for how views share data and how GenomeSpy
+decides which fields to load.
 
 ## Choose a source
 

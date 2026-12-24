@@ -42,8 +42,8 @@
 
   <rect class="child" x="42" y="247" width="230" height="150" rx="3"/>
   <rect class="child" x="290" y="247" width="230" height="150" rx="3"/>
-  <text class="label blue" x="55" y="270">Child view</text>
-  <text class="label blue" x="303" y="270">Child view</text>
+  <text class="label blue" x="55" y="270">Points layer</text>
+  <text class="label blue" x="303" y="270">Labels layer</text>
 
   <path class="edge neutral-stroke" d="M158 124V145" marker-end="url(#arrow-neutral)"/>
   <path class="edge blue-stroke" d="M158 179V290" marker-end="url(#arrow-blue)"/>
@@ -52,20 +52,20 @@
   <path class="edge blue-stroke" d="M158 322V350" marker-end="url(#arrow-blue)"/>
   <path class="edge blue-stroke" d="M405 322V350" marker-end="url(#arrow-blue)"/>
 
-  <path class="edge amber-stroke" d="M234 162H274V133H326" marker-end="url(#arrow-amber)"/>
+  <path class="edge amber-stroke" d="M248 162H274V133H326" marker-end="url(#arrow-amber)"/>
   <path class="edge amber-stroke" d="M401 148V168" marker-end="url(#arrow-amber)"/>
   <path class="edge amber-stroke" d="M476 186H496V306H474" marker-end="url(#arrow-amber)"/>
 
-  <rect class="step neutral-stroke" x="82" y="90" width="152" height="34" rx="3"/>
-  <text class="slot" x="158" y="112">data</text>
-  <rect class="step neutral-stroke" x="82" y="145" width="152" height="34" rx="3"/>
-  <text class="slot" x="158" y="167">formula</text>
+  <rect class="step neutral-stroke" x="68" y="90" width="180" height="34" rx="3"/>
+  <text class="slot" x="158" y="112">intervals</text>
+  <rect class="step neutral-stroke" x="68" y="145" width="180" height="34" rx="3"/>
+  <text class="slot" x="158" y="167">formula: length</text>
 
   <rect class="step amber-stroke" x="326" y="118" width="150" height="30" rx="3"/>
   <text class="slot amber" x="401" y="138">aggregate</text>
   <rect class="step amber-stroke" x="326" y="168" width="150" height="36" rx="3"/>
   <text class="slot amber" x="401" y="184">publish</text>
-  <text class="hint amber" x="401" y="198">summary</text>
+  <text class="hint amber" x="401" y="198">group means</text>
 
   <rect class="step blue-stroke" x="93" y="290" width="130" height="32" rx="3"/>
   <text class="slot blue" x="158" y="311">filter</text>
