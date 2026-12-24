@@ -151,6 +151,7 @@ export function awaitSubtreeLazyReady(
                 "subtreeDataReady",
                 broadcastListener
             );
+            context.removeBroadcastListener("framePresented", checkReady);
             if (signal) {
                 signal.removeEventListener("abort", abortHandler);
             }
@@ -207,6 +208,9 @@ export function awaitSubtreeLazyReady(
         };
 
         context.addBroadcastListener("subtreeDataReady", broadcastListener);
+
+        // A timed fade can hide a pending layer without another data event.
+        context.addBroadcastListener("framePresented", checkReady);
 
         if (signal) {
             if (signal.aborted) {
