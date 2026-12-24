@@ -163,22 +163,21 @@ function newGroup(hasChildren = false) {
 }
 
 /**
+ * Keep the count-only loop tight for nullable or mixed dictionaries that
+ * cannot share a histogram. Other reductions use the same per-code slots.
  * @param {Block} block
  * @param {DictionaryColumn} encoded
  * @param {number} width
  * @param {Map<unknown, Group>} groups
- * @param {Map<Dictionary, Group[]>} codeGroups
+ * @param {Group[]} slots
  */
 function countDictionaryBlock(
     block,
     { codes, dictionary, validity },
     width,
     groups,
-    codeGroups
+    slots
 ) {
-    let slots = codeGroups.get(dictionary);
-    if (!slots) codeGroups.set(dictionary, (slots = []));
-
     const { selection } = block;
     for (let i = 0, count = rowCount(block); i < count; i += width) {
         const row = selection ? selection[i] : i;
@@ -238,8 +237,13 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         };
     });
     const flatCount = !paths.length && keys.every((key) => key.length === 1);
-    const countKey = flatCount && keys.length === 1 ? keys[0][0] : undefined;
     const compactCount = flatCount && names.length === 1 && keys.length <= 2;
+
+    // A code identifies the outer group. Inner groups also depend on their parent.
+    const dictionaryKey = keys[0]?.length === 1 ? keys[0][0] : undefined;
+    const innerKeys = keys.slice(1);
+    const newOuterGroup = () => newGroup(innerKeys.length > 0);
+
     const fieldNames = [...groupby, ...names];
     /** @type {WeakMap<Column, WeakMap<Column, FixedRuns>> | undefined} */
     let fixedRuns;
@@ -344,26 +348,50 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         for (const block of facet.blocks) {
             const width = commonPrimitiveRunWidth(block, keys);
             const encoded =
-                countKey !== undefined && getDictionaryColumn(block, countKey);
+                dictionaryKey !== undefined &&
+                getDictionaryColumn(block, dictionaryKey);
+
+            /** @type {Group[]} */
+            let slots;
             if (encoded) {
                 codeGroups ??= new Map();
-                countDictionaryBlock(
-                    block,
-                    encoded,
-                    width,
-                    root.children,
-                    codeGroups
-                );
-                continue;
+                slots = codeGroups.get(encoded.dictionary);
+                if (!slots) codeGroups.set(encoded.dictionary, (slots = []));
+
+                if (!innerKeys.length && !paths.length) {
+                    countDictionaryBlock(
+                        block,
+                        encoded,
+                        width,
+                        root.children,
+                        slots
+                    );
+                    continue;
+                }
             }
 
-            const groupReaders = keys.map((path) => bindField(block, path));
+            const groupReaders = (encoded ? innerKeys : keys).map((path) =>
+                bindField(block, path)
+            );
             const valueReaders = paths.map((path) => bindField(block, path));
             const numericColumns = getNumericColumns(block);
 
             for (let i = 0, count = rowCount(block); i < count; i += width) {
                 const row = physicalIndex(block, i);
                 let group = root;
+                if (encoded) {
+                    const { codes, dictionary, validity } = encoded;
+                    const code =
+                        validity && !isValidCode(validity, row)
+                            ? -1
+                            : codes[row];
+                    group = slots[code] ??= getDictionaryGroup(
+                        dictionary,
+                        code,
+                        root.children,
+                        newOuterGroup
+                    );
+                }
                 for (let k = 0; k < groupReaders.length; k++) {
                     const value = groupReaders[k](row);
                     if (
@@ -435,7 +463,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         name: "aggregate",
         inputFields: () => new Set([...keys, ...paths].map((p) => p[0])),
         fieldOrigin: closedSchema(fieldNames),
-        dictionaryKey: countKey,
+        dictionaryKey,
         run: (table) => table.map(aggregateFacet),
     };
 }

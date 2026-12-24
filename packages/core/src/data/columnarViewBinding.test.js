@@ -146,7 +146,7 @@ test("retain requires an own leaf on at least one row", async () => {
     );
 });
 
-test("shares a category domain across encoded aliases and plain fields while encoding a count key", async () => {
+test("shares a category domain across encoded aliases and plain fields while encoding an aggregate key", async () => {
     const rows = Array.from({ length: 256 }, (_, i) =>
         [i, i % 2 ? "b" : "a", i % 2 ? "case" : "control", "unused"].join("\t")
     );
@@ -184,8 +184,16 @@ test("shares a category domain across encoded aliases and plain fields while enc
                 encoding: { color: { field: "category", type: "nominal" } },
             },
             {
-                name: "counts",
-                transform: [{ type: "aggregate", groupby: ["group"] }],
+                name: "summary",
+                transform: [
+                    {
+                        type: "aggregate",
+                        groupby: ["group"],
+                        fields: ["position", "position"],
+                        ops: ["count", "mean"],
+                        as: ["count", "mean"],
+                    },
+                ],
                 mark: "point",
                 encoding: { x: { field: "count", type: "quantitative" } },
             },
@@ -229,12 +237,12 @@ test("shares a category domain across encoded aliases and plain fields while enc
     expect([
         ...view
             .getDescendants()
-            .find((child) => child.name === "counts")
+            .find((child) => child.name === "summary")
             .getDataReadout()
             .getData(),
     ]).toMatchObject([
-        { group: "control", count: 128 },
-        { group: "case", count: 128 },
+        { group: "control", count: 128, mean: 127 },
+        { group: "case", count: 128, mean: 128 },
     ]);
 });
 
