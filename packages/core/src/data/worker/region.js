@@ -62,7 +62,7 @@ export function workerRecipe(
  * @param {(operation:WorkerSpec, slots:Record<string,number>, facetBindings?:FacetBindings)=>Operator} create
  */
 export function buildRunner(
-    { steps, outputs, parameterCount, sideCount },
+    { steps, outputs, parameterCount, sideCount, requests },
     create
 ) {
     const graph = new Graph();
@@ -90,7 +90,14 @@ export function buildRunner(
             )
         );
     }
-    graph.planProjections(outputs.map((slot) => relations[slot]));
+    // Only encoded terminal requests opt into replay. Otherwise reserve
+    // every possible export up front, including dormant intermediates.
+    const fields = requests?.map(({ projection }) =>
+        projection && !projection.named ? () => projection.fields : undefined
+    );
+    const activeOnly = fields?.some(Boolean);
+    if (!activeOnly)
+        graph.planProjections(outputs.map((slot) => relations[slot]));
     /** @type {symbol[]} */
     const collectors = [];
 
@@ -99,10 +106,14 @@ export function buildRunner(
     return (table, values, sideUpdates, indices) => {
         // Subscriptions are append-only for the lifetime of this runner.
         // A newly attached collector can reuse the retained graph's caches.
+        const previous = collectors.length;
         while (collectors.length < indices.length) {
-            const slot = outputs[indices[collectors.length]];
-            collectors.push(graph.collect(relations[slot], "export"));
+            const index = indices[collectors.length];
+            const relation = relations[outputs[index]];
+            collectors.push(graph.collect(relation, "export", fields?.[index]));
         }
+        if (activeOnly && collectors.length > previous) graph.planProjections();
+
         /** @type {Map<symbol,import("../columnar/graph.js").SourceUpdate>} */
         const sources = new Map();
         if (table) sources.set(source, { status: "ready", table });

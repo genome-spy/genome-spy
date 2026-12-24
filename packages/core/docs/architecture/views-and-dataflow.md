@@ -174,7 +174,10 @@ and export. Guides and encoding rewrites stay local.
 Worker replies include all columns by default. In tests, the
 [packer](../../src/data/worker/packTable.js) can narrow terminal outputs when
 [all readers and their required fields](../../src/data/worker/fieldRequirements.js)
-are known. The worker keeps the full table. Each unit independently controls
+are known. With encoded terminal requests the worker plans expansions for
+active outputs. When a reader activates a reserved intermediate output,
+the graph widens from retained input and may recompute siblings. Other
+recipes reserve all exports up front. Each unit independently controls
 which fields it exposes.
 
 During initial scale binding, `domainInputs.js` identifies flat fields that can
