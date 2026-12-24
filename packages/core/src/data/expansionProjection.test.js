@@ -399,3 +399,112 @@ test.each(/** @type {const} */ (["baseline", "main", "worker"]))(
         });
     }
 );
+
+/** @returns {import("../spec/transform.js").LookupParams} */
+function prices() {
+    return {
+        type: "lookup",
+        from: { values: [{ sku: 1, cost: 8 }] },
+        key: "sku",
+        fields: "product.id",
+        values: ["cost"],
+        as: ["price"],
+    };
+}
+
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "window reads and lookup keys survive expansion (%s)",
+    async (execution) => {
+        const shared = { product: { id: 1 }, group: "a", spare: 42 };
+        const values = [
+            { ...shared, sort: 2, amount: 7, items: [1] },
+            { ...shared, sort: 1, amount: 3, items: [2] },
+            // A conflicting value on a filtered row must not fail the lookup.
+            { ...shared, sort: 3, amount: 0, items: [0], price: 42 },
+        ];
+        const { context, views } = await createTestEmbed(
+            {
+                execution,
+                data: { values },
+                transform: [
+                    { type: "flatten", fields: ["items"] },
+                    { type: "filter", expr: "datum.items > 0" },
+                    {
+                        type: "window",
+                        groupby: ["group"],
+                        sort: { field: "sort" },
+                        ops: ["lag"],
+                        fields: ["amount"],
+                        as: ["amount"],
+                    },
+                    prices(),
+                ],
+                mark: "point",
+                encoding: { retain: [{ field: "price" }, { field: "amount" }] },
+            },
+            { contextOptions: encodedContext(execution) }
+        );
+        expect(views.root().data.read(all).rows).toEqual([
+            { price: 8, amount: 3 },
+            { price: 8, amount: null },
+        ]);
+        if (execution === "main")
+            expect(expanded(context, "flatten")).not.toHaveProperty("spare");
+    }
+);
+
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "an unused lookup output still detects a collision after a filter (%s)",
+    async (execution) => {
+        const values = [
+            { product: { id: 1 }, items: [0] },
+            { product: { id: 1 }, items: [1], price: 42 },
+        ];
+        const reportError = vi.fn();
+        const embed = createTestEmbed(
+            {
+                execution,
+                data: { values },
+                transform: [
+                    { type: "flatten", fields: ["items"] },
+                    { type: "filter", expr: "datum.items > 0" },
+                    prices(),
+                ],
+                mark: "point",
+                encoding: { retain: { field: "items" } },
+            },
+            { contextOptions: { ...encodedContext(execution), reportError } }
+        );
+        if (execution === "worker") await embed;
+        else await expect(embed).rejects.toThrow();
+        expect(reportError.mock.calls[0][0].message).toContain(
+            'Lookup output field "price" already exists'
+        );
+    }
+);
+
+test("a later reader can require a field previously checked only for collisions", async () => {
+    const values = [{ product: { id: 1 }, items: [2], spare: 42 }];
+    const { context, views } = await createTestEmbed(
+        {
+            data: { values },
+            transform: [{ type: "flatten", fields: ["items"] }],
+            layer: [
+                {
+                    transform: [prices()],
+                    mark: "point",
+                    encoding: { retain: { field: "price" } },
+                },
+            ],
+        },
+        { contextOptions: { ...encodedContext("main"), reportError: vi.fn() } }
+    );
+    expect(expanded(context, "flatten")).not.toHaveProperty("spare");
+    // The retained names are unchanged, but price is now a required input.
+    await expect(
+        views.insert(views.root(), {
+            mark: "point",
+            encoding: { retain: { field: "price" } },
+        })
+    ).rejects.toThrow(/Invalid field "price".*spare/);
+});

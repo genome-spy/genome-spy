@@ -86,7 +86,7 @@ export function expansionFields(generatedFields, paths, copyFields) {
  * The first emitted parent determines the inherited fields for a fixed-shape
  * file. Reuse that choice across blocks within the same facet and run.
  * @param {readonly string[]} [copyFields]
- * @param {ReadonlySet<string>} [projection]
+ * @param {import("../graph.js").ColumnProjection} [projection]
  */
 export function createFieldGatherer(copyFields, projection) {
     /** @type {WeakMap<import("../block.js").Facet, Map<unknown, string[]>>} */

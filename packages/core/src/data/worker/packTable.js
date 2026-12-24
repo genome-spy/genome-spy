@@ -1,7 +1,7 @@
 import { mapBlocks, rowCount } from "../columnar/block.js";
 import { encodeStringColumn } from "../columnar/dictionaryColumn.js";
 import { isLazyStringColumn } from "../columnar/lazyStringColumn.js";
-import { completeProjection } from "../columnar/fields.js";
+import { hasCompleteFields } from "../columnar/fields.js";
 import { gatherColumn } from "../columnar/nestedColumns.js";
 import { buildColumnarBins } from "../columnarXIndex.js";
 import { scanFieldDomain } from "../fieldDomain.js";
@@ -84,7 +84,7 @@ export function createTablePacker() {
         const { columns, length } = block;
         // Shared copies must cover every selection of this backing.
         const input = order ? block : { columns, length };
-        if (projection && !completeProjection(input, projection.fields))
+        if (projection && !hasCompleteFields(input, projection.fields))
             projection = undefined;
 
         let cache = packed.get(order);

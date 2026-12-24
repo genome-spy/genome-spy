@@ -390,15 +390,15 @@ function gatherArray(column, order, missingAsUndefined) {
 /**
  * Keep the original shape for diagnostics if a requested field is missing.
  * @param {string[]} fields
- * @param {ReadonlySet<string>} [projection]
+ * @param {import("./graph.js").ColumnProjection} [projection]
  * @param {string} [optional] A generated field that can inherit missing cells.
  */
 export function projectFields(fields, projection, optional) {
     if (!projection) return fields;
     const available = new Set(fields);
     if (optional !== undefined) available.add(optional);
-    return projection.isSubsetOf(available)
-        ? fields.filter((name) => projection.has(name))
+    return projection.required.isSubsetOf(available)
+        ? fields.filter((name) => projection.retained.has(name))
         : fields;
 }
 

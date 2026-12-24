@@ -123,6 +123,12 @@ Choose the simplest way to publish the result that fits the algorithm.
 - When a layout can drop rows, use [`orderedOutput`](blockRows.js) to publish
   the surviving rows, as in [axisLabelLayout](transforms/axisLabelLayout.js).
 
+An expansion can receive a column projection from the graph. Gather the
+`retained` roots that exist. Only `required` roots need the full set of
+alternatives for missing-field diagnostics. For example, an explicit lookup
+must detect an existing output name on the primary row, but a missing name
+is valid. Its side table stays complete.
+
 Start with ordinary field readers. Specialize for a storage type when profiling
 shows that field access matters, and keep the general path for other inputs.
 

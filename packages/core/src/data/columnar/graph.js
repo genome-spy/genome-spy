@@ -5,6 +5,8 @@ import { snapshot } from "./collector.js";
 /** @typedef {import("./collector.js").Snapshot} Snapshot */
 /** @typedef {symbol} Handle */
 /** @typedef {ReadonlySet<string> | "*"} FieldDemand */
+/** @typedef {{required: ReadonlySet<string>, retained: ReadonlySet<string>}} ColumnProjection */
+/** @typedef {ColumnProjection | "*"} Demand */
 /** @typedef {Readonly<Record<string, Handle>>} Bindings */
 /** @typedef {Readonly<Record<string, unknown>>} Values */
 /** @typedef {{initial: unknown, read: (table: Table) => unknown, equals: (previous: any, next: any) => boolean}} ValueOutput */
@@ -18,8 +20,10 @@ import { snapshot } from "./collector.js";
  * entire input is required. Operators opt into projection by declaring the
  * fields they always generate. Other requested fields, including optional
  * outputs, reach run as a projection. A missing projection means full width.
- * @typedef {{inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection
- * @typedef {Projection & {name: string, collectorProjection?: Projection, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ReadonlySet<string>) => Table}} Operator
+ * preserveFields adds names whose presence matters even when absent values
+ * are valid. Only required roots participate in missing-field diagnostics.
+ * @typedef {{preserveFields?: ReadonlySet<string>, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection
+ * @typedef {Projection & {name: string, collectorProjection?: Projection, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ColumnProjection) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
@@ -37,19 +41,47 @@ import { snapshot } from "./collector.js";
 /** @typedef {{kind: "source", result: Result | Resident, boundary?: DeferredWork}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
-/** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, projection?: FieldDemand, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
+/** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, projection?: Demand, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
 /** @typedef {{progress?: Set<Handle>, work?: Map<Handle, WorkChange>, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 /**
- * Retain the previous set by identity when every requested field is covered.
- * @param {FieldDemand | undefined} previous
- * @param {FieldDemand} next
- * @returns {FieldDemand}
+ * A late reader can require a previously optional name. Check both sets
+ * before reusing a cached expansion, even when the retained names match.
+ * @param {Demand | undefined} previous
+ * @param {FieldDemand} required
+ * @param {FieldDemand} [retained]
+ * @returns {Demand}
  */
-function widen(previous, next) {
-    if (previous === "*" || next === "*") return "*";
-    if (!previous) return next;
-    return next.isSubsetOf(previous) ? previous : previous.union(next);
+function widen(previous, required, retained = required) {
+    if (previous === "*" || required === "*" || retained === "*") return "*";
+    if (!previous) return { required, retained };
+    if (
+        required.isSubsetOf(previous.required) &&
+        retained.isSubsetOf(previous.retained)
+    )
+        return previous;
+    const combined = previous.required.union(required);
+    const allRequired =
+        previous.required === previous.retained && required === retained;
+    return {
+        required: combined,
+        retained: allRequired ? combined : previous.retained.union(retained),
+    };
+}
+
+/**
+ * @param {ColumnProjection | undefined} previous
+ * @param {Demand} demand
+ * @param {ReadonlySet<string>} generated
+ */
+function inheritedProjection(previous, demand, generated) {
+    if (demand === "*") return "*";
+    const required = demand.required.difference(generated);
+    const retained =
+        demand.retained === demand.required
+            ? required
+            : demand.retained.difference(generated);
+    return widen(previous, required, retained);
 }
 
 /**
@@ -285,7 +317,7 @@ export class Graph {
     planProjections(exports = []) {
         if (!this.#hasProjections) return;
 
-        /** @type {Map<Handle, FieldDemand>} */
+        /** @type {Map<Handle, Demand>} */
         const needs = new Map();
         for (const handle of exports) needs.set(handle, "*");
         let projectCollectors = false;
@@ -301,19 +333,24 @@ export class Graph {
             const { operator, primary, sides } = node;
             for (const [, side] of sides) needs.set(side, "*");
             const demand = needs.get(handle);
-            if (node.boundary || sides.length || operator.output) {
+            const rule =
+                (projectCollectors && operator.collectorProjection) || operator;
+            if (
+                node.boundary ||
+                (sides.length && !rule.inputFields) ||
+                operator.output
+            ) {
                 needs.set(primary, "*");
                 continue;
             }
             if (!demand) continue;
-            // Collector-only rules never narrow fixed source requests.
-            const rule =
-                (projectCollectors && operator.collectorProjection) || operator;
             const generated = rule.generatedFields;
             if (generated && node.projection !== "*") {
-                const inherited =
-                    demand === "*" ? "*" : demand.difference(generated);
-                const projection = widen(node.projection, inherited);
+                const projection = inheritedProjection(
+                    node.projection,
+                    demand,
+                    generated
+                );
                 // Ordinary settlement propagates the new publication to descendants.
                 if (projection !== node.projection) {
                     node.projection = projection;
@@ -321,8 +358,16 @@ export class Graph {
                 }
             }
 
-            const fields = rule.inputFields?.(demand) ?? "*";
-            needs.set(primary, widen(needs.get(primary), fields));
+            const required =
+                rule.inputFields?.(demand === "*" ? "*" : demand.required) ??
+                "*";
+            let retained =
+                demand !== "*" && demand.retained !== demand.required
+                    ? (rule.inputFields?.(demand.retained) ?? "*")
+                    : required;
+            if (retained !== "*" && rule.preserveFields)
+                retained = retained.union(rule.preserveFields);
+            needs.set(primary, widen(needs.get(primary), required, retained));
         }
     }
 
