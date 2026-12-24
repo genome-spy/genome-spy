@@ -9,11 +9,10 @@ import {
     sum,
     variance,
 } from "d3-array";
-import { physicalIndex, rowCount } from "../block.js";
+import { rowCount } from "../block.js";
 import { countCompactKeys } from "../kernels/compactCounts.js";
 import { pearsonMatrix } from "../kernels/pearsonMatrix.js";
-import { getDictionaryGroup } from "../kernels/partitionRows.js";
-import { isValidCode } from "../dictionaryColumn.js";
+import { bindDictionaryGroup } from "../kernels/partitionRows.js";
 import {
     bindField,
     closedSchema,
@@ -49,7 +48,6 @@ const reducers = {
 /** @typedef {import("../block.js").Column} Column */
 /** @typedef {import("../block.js").Facet} Facet */
 /** @typedef {import("../dictionaryColumn.js").Dictionary} Dictionary */
-/** @typedef {import("../dictionaryColumn.js").DictionaryColumn} DictionaryColumn */
 /** @typedef {import("../fields.js").FieldPath} FieldPath */
 /** @typedef {{ends: Uint32Array, columns: unknown[][]}} OrderedRuns */
 /** @typedef {{width: number, runs: OrderedRuns | undefined}} FixedRuns */
@@ -160,36 +158,6 @@ function newGroup(hasChildren = false) {
         values: undefined,
         totals: undefined,
     };
-}
-
-/**
- * Keep the count-only loop tight for nullable or mixed dictionaries that
- * cannot share a histogram. Other reductions use the same per-code slots.
- * @param {Block} block
- * @param {DictionaryColumn} encoded
- * @param {number} width
- * @param {Map<unknown, Group>} groups
- * @param {Group[]} slots
- */
-function countDictionaryBlock(
-    block,
-    { codes, dictionary, validity },
-    width,
-    groups,
-    slots
-) {
-    const { selection } = block;
-    for (let i = 0, count = rowCount(block); i < count; i += width) {
-        const row = selection ? selection[i] : i;
-        const code = validity && !isValidCode(validity, row) ? -1 : codes[row];
-        const group = (slots[code] ??= getDictionaryGroup(
-            dictionary,
-            code,
-            groups,
-            newGroup
-        ));
-        group.count += width;
-    }
 }
 
 /**
@@ -350,48 +318,33 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
             const encoded =
                 dictionaryKey !== undefined &&
                 getDictionaryColumn(block, dictionaryKey);
+            const groupAt =
+                encoded &&
+                bindDictionaryGroup(
+                    encoded,
+                    root.children,
+                    newOuterGroup,
+                    (codeGroups ??= new Map())
+                );
+            const count = rowCount(block);
+            const { selection } = block;
 
-            /** @type {Group[]} */
-            let slots;
-            if (encoded) {
-                codeGroups ??= new Map();
-                slots = codeGroups.get(encoded.dictionary);
-                if (!slots) codeGroups.set(encoded.dictionary, (slots = []));
-
-                if (!innerKeys.length && !paths.length) {
-                    countDictionaryBlock(
-                        block,
-                        encoded,
-                        width,
-                        root.children,
-                        slots
-                    );
-                    continue;
-                }
+            // Keep counts on mixed or nullable dictionaries in a tight loop.
+            if (groupAt && !innerKeys.length && !paths.length) {
+                for (let i = 0; i < count; i += width)
+                    groupAt(selection ? selection[i] : i).count += width;
+                continue;
             }
 
-            const groupReaders = (encoded ? innerKeys : keys).map((path) =>
+            const groupReaders = (groupAt ? innerKeys : keys).map((path) =>
                 bindField(block, path)
             );
             const valueReaders = paths.map((path) => bindField(block, path));
             const numericColumns = getNumericColumns(block);
 
-            for (let i = 0, count = rowCount(block); i < count; i += width) {
-                const row = physicalIndex(block, i);
-                let group = root;
-                if (encoded) {
-                    const { codes, dictionary, validity } = encoded;
-                    const code =
-                        validity && !isValidCode(validity, row)
-                            ? -1
-                            : codes[row];
-                    group = slots[code] ??= getDictionaryGroup(
-                        dictionary,
-                        code,
-                        root.children,
-                        newOuterGroup
-                    );
-                }
+            for (let i = 0; i < count; i += width) {
+                const row = selection ? selection[i] : i;
+                let group = groupAt ? groupAt(row) : root;
                 for (let k = 0; k < groupReaders.length; k++) {
                     const value = groupReaders[k](row);
                     if (
