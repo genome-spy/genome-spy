@@ -8,7 +8,7 @@ import { getMarkDatumRoots } from "../../marks/markDatumRoots.js";
  * The set is independent of the public tree, which can be narrower.
  *
  * @param {import("../../view/unitView.js").default} unit
- * @param {import("./region.js").OutputRequest} request
+ * @param {import("./region.js").OutputRequest} [request]
  * @param {Set<string>} [fields] Shared by all readers of one output in this binding.
  * @returns {"*" | import("./region.js").Projection}
  */
@@ -37,8 +37,8 @@ export function unitFieldRequirements(unit, request, fields = new Set()) {
     for (const field of unit.getFacetFields() ?? []) add(field);
 
     // Domain requests already carry literal roots. Index requests carry paths.
-    for (const domain of request.domains) fields.add(domain.field);
-    if (request.index) {
+    for (const domain of request?.domains ?? []) fields.add(domain.field);
+    if (request?.index) {
         add(request.index.x);
         add(request.index.x2);
     }

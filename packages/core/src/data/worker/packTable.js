@@ -1,6 +1,7 @@
 import { mapBlocks, rowCount } from "../columnar/block.js";
 import { encodeStringColumn } from "../columnar/dictionaryColumn.js";
 import { isLazyStringColumn } from "../columnar/lazyStringColumn.js";
+import { completeProjection } from "../columnar/fields.js";
 import { gatherColumn } from "../columnar/nestedColumns.js";
 import { buildColumnarBins } from "../columnarXIndex.js";
 import { scanFieldDomain } from "../fieldDomain.js";
@@ -75,11 +76,17 @@ export function createTablePacker() {
     }
 
     /**
-     * @param {Columns} columns
+     * @param {Block} block
      * @param {Uint32Array | undefined} order
      * @param {import("./region.js").Projection | undefined} projection
      */
-    function packColumns(columns, order, projection) {
+    function packColumns(block, order, projection) {
+        const { columns, length } = block;
+        // Shared copies must cover every selection of this backing.
+        const input = order ? block : { columns, length };
+        if (projection && !completeProjection(input, projection.fields))
+            projection = undefined;
+
         let cache = packed.get(order);
         if (!cache) {
             cache = new Map();
@@ -141,16 +148,13 @@ export function createTablePacker() {
             )
                 return {
                     ...block,
-                    ...packColumns(columns, selection, projection),
+                    ...packColumns(block, selection, projection),
                     length: selection.length,
                     selection: undefined,
                 };
 
             if (!shared.has(columns))
-                shared.set(
-                    columns,
-                    packColumns(columns, undefined, projection)
-                );
+                shared.set(columns, packColumns(block, undefined, projection));
             return { ...block, ...shared.get(columns) };
         }
 

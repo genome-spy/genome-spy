@@ -225,6 +225,21 @@ export function firstMissingCell(block, column) {
 }
 
 /**
+ * Keep every alternative for row-specific diagnostics when a requested
+ * root is absent or sparse.
+ * @param {Block} block
+ * @param {ReadonlySet<string>} [fields]
+ */
+export function completeProjection(block, fields) {
+    if (!fields) return;
+    for (const name of fields) {
+        const column = getColumn(block, name);
+        if (!column || firstMissingCell(block, column) !== undefined) return;
+    }
+    return fields;
+}
+
+/**
  * Borrow a complete column or materialize the selected rows. Missing top-level
  * fields are errors, while nested reads follow member-access semantics.
  * @param {Block} block

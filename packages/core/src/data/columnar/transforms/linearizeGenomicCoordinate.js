@@ -83,6 +83,15 @@ export function createLinearizeGenomicCoordinate(
     );
     return {
         name: "linearizeGenomicCoordinate",
+        collectorProjection: {
+            inputFields(demand) {
+                if (demand === "*") return "*";
+                const fields = demand.difference(new Set(names));
+                for (const path of [chromPath, ...positions])
+                    fields.add(path[0]);
+                return fields;
+            },
+        },
         fieldOrigin: (field) => (names.includes(field) ? "output" : "input"),
         parameters: typeof assembly === "string" ? [assembly] : [],
         run(table, values) {

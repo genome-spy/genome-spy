@@ -1,5 +1,5 @@
 import { bindField, fieldPath } from "../fields.js";
-import { expandBlock } from "./expandBlock.js";
+import { expandBlock, expansionFields } from "./expandBlock.js";
 
 /** @param {{field?: string, as?: [string, string]}} [spec] @param {import("../fields.js").LocateField} [locate] */
 export function createFlattenSequence(
@@ -7,7 +7,7 @@ export function createFlattenSequence(
     locate = fieldPath
 ) {
     const path = locate(field, "field");
-    return expandBlock("flattenSequence", as, (block) => {
+    const operator = expandBlock("flattenSequence", as, (block) => {
         const read = bindField(block, path);
         return (row, emit) => {
             const sequence = read(row);
@@ -15,4 +15,6 @@ export function createFlattenSequence(
                 emit(i, sequence.charAt(i));
         };
     });
+    operator.collectorProjection = expansionFields(new Set(as), [path]);
+    return operator;
 }
