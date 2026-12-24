@@ -48,9 +48,13 @@ function windowRows(blocks) {
 
 /** @param {Spec} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
 export function createWindow(spec, locate = fieldPath) {
-    const prepared = prepareWindow(spec, (name, i) =>
-        locate(name, "fields", i)
-    );
+    /** @type {Set<string>} */
+    const roots = new Set();
+    const prepared = prepareWindow(spec, (name, i) => {
+        const path = locate(name, "fields", i);
+        roots.add(path[0]);
+        return path;
+    });
     const groupPaths = (spec.groupby ?? []).map((name, i) =>
         locate(name, "groupby", i)
     );
@@ -59,6 +63,8 @@ export function createWindow(spec, locate = fieldPath) {
     const sortPaths =
         sort &&
         [sort.field].flat().map((name, i) => locate(name, "field", i, sort));
+
+    for (const path of groupPaths.concat(sortPaths ?? [])) roots.add(path[0]);
 
     /**
      * @param {import("../block.js").Facet} facet
@@ -128,6 +134,14 @@ export function createWindow(spec, locate = fieldPath) {
 
     return {
         name: spec.type,
+        collectorProjection: {
+            inputFields(demand) {
+                if (demand === "*") return "*";
+                return demand
+                    .difference(new Set(prepared.outputFields))
+                    .union(roots);
+            },
+        },
         run(table) {
             const output = table.map((facet) => ({
                 ...facet,

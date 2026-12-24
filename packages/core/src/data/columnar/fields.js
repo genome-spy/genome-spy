@@ -228,15 +228,21 @@ export function firstMissingCell(block, column) {
  * Keep every alternative for row-specific diagnostics when a requested
  * root is absent or sparse.
  * @param {Block} block
- * @param {ReadonlySet<string>} [fields]
+ * @param {ReadonlySet<string>} fields
  */
-export function completeProjection(block, fields) {
-    if (!fields) return;
+export function hasCompleteFields(block, fields) {
     for (const name of fields) {
         const column = getColumn(block, name);
-        if (!column || firstMissingCell(block, column) !== undefined) return;
+        if (!column || firstMissingCell(block, column) !== undefined)
+            return false;
     }
-    return fields;
+    return true;
+}
+
+/** @param {Block} block @param {import("./graph.js").ColumnProjection} [projection] */
+export function completeProjection(block, projection) {
+    if (projection && hasCompleteFields(block, projection.required))
+        return projection.retained;
 }
 
 /**

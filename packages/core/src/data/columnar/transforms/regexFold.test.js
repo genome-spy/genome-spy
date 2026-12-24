@@ -232,8 +232,9 @@ describe("RegexFold", () => {
         });
         /** @type {import("../block.js").Table} */
         const input = [{ key: null, blocks: [packRows([{ sample1_a: 1 }])] }];
-        expect(() => fold.run(input, {}, {}, new Set(["a"]))).toThrow(
-            /No columns matching/
-        );
+        const fields = new Set(["a"]);
+        expect(() =>
+            fold.run(input, {}, {}, { required: fields, retained: fields })
+        ).toThrow(/No columns matching/);
     });
 });

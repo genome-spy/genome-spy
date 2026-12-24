@@ -209,8 +209,22 @@ export function createLookup(
 
     /** @type {WeakMap<Table, ReturnType<typeof prepare>>} */
     const indices = new WeakMap();
+    // Only explicit foreign outputs have a fixed shape. Preserve any
+    // conflicting primary values for the row-level check in extend().
+    const outputs = !self && values && new Set(as ?? values);
     return {
         name: "lookup",
+        collectorProjection: outputs
+            ? {
+                  preserveFields: outputs,
+                  inputFields(demand) {
+                      if (demand === "*") return "*";
+                      const fields = demand.difference(outputs);
+                      for (const path of primaryPaths) fields.add(path[0]);
+                      return fields;
+                  },
+              }
+            : undefined,
         run(table, _parameters, sides) {
             if (self) {
                 return table.map((facet) => ({
