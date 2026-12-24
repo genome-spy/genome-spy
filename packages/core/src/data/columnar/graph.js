@@ -278,8 +278,8 @@ export class Graph {
     }
 
     /**
-     * Run after binding new readers, before settlement. Every possible worker
-     * export is observable, including outputs with no active collector yet.
+     * Run after binding new readers, before settlement. Exports reserved
+     * outside the active collectors require the entire relation.
      * @param {Iterable<Handle>} [exports]
      */
     planProjections(exports = []) {
@@ -306,7 +306,7 @@ export class Graph {
                 continue;
             }
             if (!demand) continue;
-            // Collector-only rules must not narrow fixed source or worker requests.
+            // Collector-only rules never narrow fixed source requests.
             const rule =
                 (projectCollectors && operator.collectorProjection) || operator;
             const generated = rule.generatedFields;

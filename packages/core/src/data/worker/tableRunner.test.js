@@ -65,9 +65,11 @@ test("batch ID requests, isolate exhaustion and resume only waiting outputs", ()
     ]);
 });
 
-test("CIGAR planning includes exports that subscribe after the summary", () => {
-    for (const expose of [false, true]) {
-        // A count needs no inherited column. Observe whether it gathers seq.
+test.each(["summary only", "reserved", "encoded"])(
+    "CIGAR planning with %s outputs",
+    (mode) => {
+        const expose = mode !== "summary only";
+        // Put the active summary second in the recipe to distinguish slots from subscription order.
         const read = vi.fn(() => "GT");
         const seq = Object.defineProperty([""], 0, { get: read });
         const columns = { start: [1], cigar: ["1M1I"], seq };
@@ -77,12 +79,25 @@ test("CIGAR planning includes exports that subscribe after the summary", () => {
         const job = { parameterUpdates: new Map(), sides: [], accepted: [] };
         const initial = compute({
             ...job,
-            outputIndices: [0],
+            outputIndices: [expose ? 1 : 0],
             table: [{ key: null, blocks: [{ length: 1, columns }] }],
             recipe: {
                 parameterCount: 0,
                 sideCount: 0,
-                outputs: expose ? [2, 1] : [2],
+                outputs: expose ? [1, 2] : [2],
+                requests:
+                    mode === "encoded"
+                        ? [
+                              { domains: [] },
+                              {
+                                  domains: [],
+                                  projection: {
+                                      named: false,
+                                      fields: new Set(["count"]),
+                                  },
+                              },
+                          ]
+                        : undefined,
                 steps: [
                     {
                         parent: 0,
@@ -100,17 +115,14 @@ test("CIGAR planning includes exports that subscribe after the summary", () => {
         expect(initial).toMatchObject({
             outcome: [{ table: [{ blocks: [{ columns: { count: [2] } }] }] }],
         });
-        if (!expose) expect(read).not.toHaveBeenCalled();
-        else
-            expect(compute({ ...job, outputIndices: [0, 1] })).toMatchObject({
-                outcome: [
-                    expect.anything(),
-                    {
-                        table: [
-                            { blocks: [{ columns: { seq: ["GT", "GT"] } }] },
-                        ],
-                    },
-                ],
-            });
+        if (mode === "reserved") expect(read).toHaveBeenCalled();
+        else expect(read).not.toHaveBeenCalled();
+        if (!expose) return;
+        expect(compute({ ...job, outputIndices: [1, 0] })).toMatchObject({
+            outcome: [
+                expect.anything(),
+                { table: [{ blocks: [{ columns: { seq: ["GT", "GT"] } }] }] },
+            ],
+        });
     }
-});
+);

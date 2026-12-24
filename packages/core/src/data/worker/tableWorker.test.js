@@ -904,6 +904,57 @@ test("a live view can install and remove a worker but cannot extend its fixed re
     expect(sent).toHaveLength(2);
 });
 
+test("a late worker reader waits for widening on the current input", async () => {
+    const { view, sent, reply, readout, tableCounts } = await setup(
+        {
+            execution: "worker",
+            datasets: { reads: [{ seq: "AC" }] },
+            data: { name: "reads" },
+            transform: [
+                {
+                    type: "flattenSequence",
+                    field: "seq",
+                    as: ["offset", "base"],
+                },
+            ],
+            layer: [
+                {
+                    name: "bases",
+                    mark: "point",
+                    encoding: { retain: { field: "base" } },
+                },
+            ],
+        },
+        "encoded"
+    );
+    const api = createViewMutationApi({ viewRoot: view });
+    const bases = readout("bases");
+    const first = firstRow(bases);
+    expect(first.base).toBe("A");
+    const pending = api.insert(api.root(), {
+        name: "detail",
+        execution: "main",
+        mark: "point",
+        encoding: { retain: { field: "seq" } },
+    });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1].table).toBeUndefined();
+    // The widened expansion also invalidates the pickable sibling.
+    expect(tableCounts).toEqual([1, 2]);
+    api.root().datasets.set("reads", [{ seq: "GT" }]);
+    reply(); // The full AC rows are already stale.
+    expect(readout("detail").completed).toBe(false);
+    reply();
+    const detail = await pending;
+    expect(detail.data.read({ scope: "all", limit: 2 }).rows).toEqual([
+        { seq: "GT" },
+        { seq: "GT" },
+    ]);
+    const current = firstRow(bases);
+    expect(current.base).toBe("G");
+    expect(bases.findDatumByUniqueId(current.__uniqueId)).toEqual(current);
+});
+
 test("detaching a generated leaf keeps its sibling and late local reads usable", async () => {
     const { view, readout, sent, reply, terminate } = await setup({
         execution: "worker",

@@ -43,6 +43,7 @@ function workerIdentifier(requests, slot, preserveExisting) {
     const operator = createIdentifier(undefined, preserveExisting);
     return {
         name: operator.name,
+        collectorProjection: operator.collectorProjection,
         parameters: ["blocks"],
         ready({ blocks }, sides, input) {
             const count = operator.missingBlocks(input);
