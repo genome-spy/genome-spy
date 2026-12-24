@@ -16,10 +16,10 @@ import { snapshot } from "./collector.js";
  * the execution inputs are unchanged.
  * fieldOrigin distinguishes an unchanged input, a declared output (including
  * aliases) and a removed field even on empty tables. Omit it for unknown schemas.
- * inputFields maps downstream demand to required roots. Without a rule the
- * entire input is required. Operators opt into projection by declaring the
- * fields they always generate. Other requested fields, including optional
- * outputs, reach run as a projection. A missing projection means full width.
+ * Projection is optional. Without inputFields the entire input is required.
+ * collectorProjection overrides the rule during collector-aware planning.
+ * Only expansions that honor the fourth run argument set generatedFields.
+ * A missing projection means full width. See the operator guide in README.md.
  * preserveFields adds names whose presence matters even when absent values
  * are valid. Only required roots participate in missing-field diagnostics.
  * @typedef {{preserveFields?: ReadonlySet<string>, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection
@@ -70,17 +70,21 @@ function widen(previous, required, retained = required) {
 }
 
 /**
- * @param {ColumnProjection | undefined} previous
+ * Map both sets through the same rule, once when every field is required.
+ * A closed transform can narrow even a wildcard demand.
+ * @param {Demand | undefined} previous
  * @param {Demand} demand
- * @param {ReadonlySet<string>} generated
+ * @param {Projection} rule
  */
-function inheritedProjection(previous, demand, generated) {
-    if (demand === "*") return "*";
-    const required = demand.required.difference(generated);
-    const retained =
-        demand.retained === demand.required
-            ? required
-            : demand.retained.difference(generated);
+function propagate(previous, demand, { inputFields: map, preserveFields }) {
+    if (!map || previous === "*") return "*";
+    const required = map(demand === "*" ? "*" : demand.required);
+    let retained =
+        demand !== "*" && demand.retained !== demand.required
+            ? map(demand.retained)
+            : required;
+    if (retained !== "*" && preserveFields)
+        retained = retained.union(preserveFields);
     return widen(previous, required, retained);
 }
 
@@ -346,11 +350,10 @@ export class Graph {
             if (!demand) continue;
             const generated = rule.generatedFields;
             if (generated && node.projection !== "*") {
-                const projection = inheritedProjection(
-                    node.projection,
-                    demand,
-                    generated
-                );
+                const projection = propagate(node.projection, demand, {
+                    inputFields: (fields) =>
+                        fields === "*" ? "*" : fields.difference(generated),
+                });
                 // Ordinary settlement propagates the new publication to descendants.
                 if (projection !== node.projection) {
                     node.projection = projection;
@@ -358,16 +361,7 @@ export class Graph {
                 }
             }
 
-            const required =
-                rule.inputFields?.(demand === "*" ? "*" : demand.required) ??
-                "*";
-            let retained =
-                demand !== "*" && demand.retained !== demand.required
-                    ? (rule.inputFields?.(demand.retained) ?? "*")
-                    : required;
-            if (retained !== "*" && rule.preserveFields)
-                retained = retained.union(rule.preserveFields);
-            needs.set(primary, widen(needs.get(primary), required, retained));
+            needs.set(primary, propagate(needs.get(primary), demand, rule));
         }
     }
 

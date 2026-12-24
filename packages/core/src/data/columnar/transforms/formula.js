@@ -1,3 +1,4 @@
+import derivedFields from "../derivedFields.js";
 import { mapBlocks, rowCount, separateRepeatedRows } from "../block.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { markDenseColumn } from "../fields.js";
@@ -19,14 +20,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
     const changes = { writtenFields: [as] };
     return {
         name: "formula",
-        collectorProjection: {
-            inputFields(demand) {
-                if (demand === "*" || !expression.datumRoots) return "*";
-                return demand
-                    .difference(new Set([as]))
-                    .union(expression.datumRoots);
-            },
-        },
+        collectorProjection: derivedFields([as], expression.datumRoots),
         fieldOrigin: (field) => (field === as ? "output" : "input"),
         parameters: expression.parameters,
         indexedExpressionFields: expression.indexedFields,

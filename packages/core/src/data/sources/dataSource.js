@@ -12,7 +12,11 @@ export default class DataSource {
      */
     acceptColumnBlock;
 
-    /** @type {readonly string[] | undefined} Top-level fields requested from the reader. */
+    /**
+     * Optional top-level fields to decode. Undefined requests all fields.
+     * Readers may ignore this hint. Always preserve row counts and metadata.
+     * @type {readonly string[] | undefined}
+     */
     requestedFields;
 
     /** @type {((publication: SourcePublication) => void) | undefined} */

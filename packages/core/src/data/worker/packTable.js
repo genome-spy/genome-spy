@@ -76,17 +76,11 @@ export function createTablePacker() {
     }
 
     /**
-     * @param {Block} block
+     * @param {Columns} source
      * @param {Uint32Array | undefined} order
      * @param {import("./region.js").Projection | undefined} projection
      */
-    function packColumns(block, order, projection) {
-        const { columns, length } = block;
-        // Shared copies must cover every selection of this backing.
-        const input = order ? block : { columns, length };
-        if (projection && !hasCompleteFields(input, projection.fields))
-            projection = undefined;
-
+    function packColumns(source, order, projection) {
         let cache = packed.get(order);
         if (!cache) {
             cache = new Map();
@@ -95,28 +89,26 @@ export function createTablePacker() {
 
         // Filter before gathering or encoding. Only retained lazy backings
         // should reach prepareTable, even for small blocks.
-        let entries = Object.entries(columns);
-        if (projection)
-            entries = entries.filter(
-                ([name]) =>
-                    projection.fields.has(name) ||
-                    (projection.named && !name.startsWith("_"))
-            );
-
-        const packedColumns = Object.fromEntries(
-            entries.map(([name, column]) => {
-                if (!cache.has(column))
-                    cache.set(column, packColumn(column, order));
-                return [name, cache.get(column)];
-            })
-        );
+        /** @type {Record<string, Column>} */
+        const columns = Object.create(null);
+        for (const [name, column] of Object.entries(source)) {
+            if (
+                projection &&
+                !projection.fields.has(name) &&
+                (!projection.named || name.startsWith("_"))
+            )
+                continue;
+            if (!cache.has(column))
+                cache.set(column, packColumn(column, order));
+            columns[name] = cache.get(column);
+        }
         // Preserve logical names for retain diagnostics, without the values.
         return projection
             ? {
-                  columns: packedColumns,
-                  unprojectedFields: Object.keys(columns),
+                  columns,
+                  unprojectedFields: Object.keys(source),
               }
-            : { columns: packedColumns };
+            : { columns };
     }
 
     /** @param {Table} table @param {import("./region.js").OutputRequest} [request] */
@@ -136,11 +128,18 @@ export function createTablePacker() {
 
         /** @type {Map<Columns, ReturnType<typeof packColumns>>} */
         const shared = new Map();
+        /** @type {typeof shared} */
+        const full = new Map();
         /** @param {Block} block @returns {Block} */
         function packBlock(block) {
             if (block.root || (!projection && block.length < MIN_ROWS))
                 return block;
             const { selection, columns } = block;
+            // Runs sharing storage may differ in which fields have gaps.
+            const fields =
+                projection && hasCompleteFields(block, projection.fields)
+                    ? projection
+                    : undefined;
             if (
                 selection &&
                 block.length >= MIN_ROWS &&
@@ -148,14 +147,15 @@ export function createTablePacker() {
             )
                 return {
                     ...block,
-                    ...packColumns(block, selection, projection),
+                    ...packColumns(columns, selection, fields),
                     length: selection.length,
                     selection: undefined,
                 };
 
-            if (!shared.has(columns))
-                shared.set(columns, packColumns(block, undefined, projection));
-            return { ...block, ...shared.get(columns) };
+            const cache = fields ? shared : full;
+            if (!cache.has(columns))
+                cache.set(columns, packColumns(columns, undefined, fields));
+            return { ...block, ...cache.get(columns) };
         }
 
         const result = prepareTable(mapBlocks(table, packBlock));

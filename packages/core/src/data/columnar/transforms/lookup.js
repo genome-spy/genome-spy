@@ -1,3 +1,4 @@
+import derivedFields from "../derivedFields.js";
 import { hasCell } from "../nestedColumns.js";
 import { preserveOrdering } from "../ordering.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
@@ -217,12 +218,10 @@ export function createLookup(
         collectorProjection: outputs
             ? {
                   preserveFields: outputs,
-                  inputFields(demand) {
-                      if (demand === "*") return "*";
-                      const fields = demand.difference(outputs);
-                      for (const path of primaryPaths) fields.add(path[0]);
-                      return fields;
-                  },
+                  ...derivedFields(
+                      outputs,
+                      primaryPaths.map((path) => path[0])
+                  ),
               }
             : undefined,
         run(table, _parameters, sides) {

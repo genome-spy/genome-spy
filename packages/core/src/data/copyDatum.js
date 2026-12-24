@@ -8,17 +8,22 @@ import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 
 /** @type {WeakMap<View, PublicFields>} */
 const policies = new WeakMap();
+/** @type {typeof policies} */
+const tooltipPolicies = new WeakMap();
 
 /**
  * Read the effective encoding after locus rewriting. A selection can keep
  * the resulting field tree after the originating view has been removed.
  * @param {View} view
+ * @param {boolean} [tooltip] Omit fields retained solely for programmatic access.
  * @returns {PublicFields | undefined} Undefined preserves the shipped API.
  */
-export function getPublicFields(view) {
+export function getPublicFields(view, tooltip = false) {
     const mode = view.context?.publicFieldPolicy;
     if (!mode) return;
-    const cached = policies.get(view);
+    const encoding = view.getEncoding();
+    const cache = tooltip && encoding.retain ? tooltipPolicies : policies;
+    const cached = cache.get(view);
     if (cached) return cached;
 
     /** @type {FieldTree} */
@@ -57,13 +62,12 @@ export function getPublicFields(view) {
         node.whole = true;
     }
 
-    const encoding = view.getEncoding();
-    if (encoding.retain === "*") root.whole = true;
+    if (!tooltip && encoding.retain === "*") root.whole = true;
     else
         for (const [channel, def] of Object.entries(encoding))
-            collect(def, channel);
+            if (!tooltip || channel !== "retain") collect(def, channel);
     const policy = { root, named: mode === "named" };
-    policies.set(view, policy);
+    cache.set(view, policy);
     return policy;
 }
 
@@ -98,15 +102,16 @@ function project(value, node, named = false) {
 }
 
 /**
- * Select fields before detaching the result. Unrequested branches can be
- * large, and a shared physical table can contain another unit's fields.
+ * Project a record before cloning, or narrow an already detached record
+ * for tooltip rows without copying the same subtrees twice.
  * @param {Datum} datum
  * @param {PublicFields} [policy]
  * @param {object} [cellFields] Tile arrays flattened to scalars on a raster cell.
  * @returns {Datum}
  */
-export function copyDatum(datum, policy, cellFields) {
-    if (cellFields && policy && !policy.root.whole) {
+export function projectDatum(datum, policy, cellFields) {
+    if (!policy || policy.root.whole) return datum;
+    if (cellFields) {
         const children = new Map(policy.root.children);
         const fields = children.get("fields");
         for (const key of Object.keys(cellFields)) {
@@ -116,11 +121,12 @@ export function copyDatum(datum, policy, cellFields) {
         }
         policy = { root: { children }, named: policy.named };
     }
-    const row = /** @type {Datum} */ (
-        structuredClone(
-            policy ? project(datum, policy.root, policy.named) : datum
-        )
-    );
+    return /** @type {Datum} */ (project(datum, policy.root, policy.named));
+}
+
+/** @param {Datum} datum @param {PublicFields} [policy] @param {object} [cellFields] */
+export function copyDatum(datum, policy, cellFields) {
+    const row = structuredClone(projectDatum(datum, policy, cellFields));
     delete row[UNIQUE_ID_KEY];
     return row;
 }

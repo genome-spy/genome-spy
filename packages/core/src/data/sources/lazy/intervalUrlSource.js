@@ -100,7 +100,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     }
 
     /**
-     * Keep all fields for diagnostics if an inferred root is unknown.
+     * Keep all fields for diagnostics if a requested root is unknown.
      * @param {ReadonlySet<string>} fields
      */
     requestKnownFields(fields) {

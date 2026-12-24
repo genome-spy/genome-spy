@@ -109,6 +109,7 @@ export function createFilter(
         interval || acceptsAllRows ? undefined : expression.datumRoots;
     return {
         name: "filter",
+        fieldOrigin: () => "input",
         inputFields: (demand) =>
             !roots || demand === "*" ? "*" : demand.union(roots),
         parameters: expression.parameters,
@@ -168,6 +169,7 @@ export function createCategoryFilter(param, field, empty) {
     const dictionaryKey = field.length === 1 ? field[0] : undefined;
     return {
         name: "filter",
+        fieldOrigin: () => "input",
         parameters: [param],
         dictionaryKey,
         run(input, values) {

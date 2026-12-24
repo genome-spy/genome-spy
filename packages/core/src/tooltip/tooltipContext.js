@@ -5,7 +5,7 @@
  * @typedef {import("./tooltipHandler.js").TooltipHandlerParams} TooltipHandlerParams
  */
 
-import { copyDatum, getPublicFields } from "../data/copyDatum.js";
+import { copyDatum, getPublicFields, projectDatum } from "../data/copyDatum.js";
 import { isColorChannel } from "../encoder/channels.js";
 import { asArray } from "../utils/arrayUtils.js";
 import { getEncoderDataAccessor } from "../encoder/encoder.js";
@@ -129,9 +129,14 @@ export function createPickedTooltip(
     const visible = policy
         ? copyDatum(internal, policy, cell && datum.fields)
         : internal;
+    const tooltipPolicy = getPublicFields(mark.unitView, true);
+    const rows =
+        tooltipPolicy === policy
+            ? visible
+            : projectDatum(visible, tooltipPolicy, cell && datum.fields);
     const context = cell
-        ? createCellTooltipContext(cell, mark, params, facetId, visible)
-        : createTooltipContext(internal, mark, params, facetId, visible);
+        ? createCellTooltipContext(cell, mark, params, facetId, rows)
+        : createTooltipContext(internal, mark, params, facetId, rows);
 
     if (policy) {
         // A selection predicate may need the private picking ID. Keep the

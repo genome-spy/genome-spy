@@ -1,3 +1,4 @@
+import derivedFields from "../derivedFields.js";
 import { getColumn } from "../fields.js";
 import {
     compactSparseBlock,
@@ -24,16 +25,11 @@ export function createIdentifier(pool, preserveExisting = false) {
 
     return {
         name: "identifier",
-        collectorProjection: {
-            /** @param {import("../graph.js").FieldDemand} demand */
-            inputFields(demand) {
-                if (demand === "*") return "*";
-                const id = new Set([UNIQUE_ID_KEY]);
-                return preserveExisting
-                    ? demand.union(id)
-                    : demand.difference(id);
-            },
-        },
+        fieldOrigin: () => /** @type {const} */ ("input"),
+        collectorProjection: derivedFields(
+            [UNIQUE_ID_KEY],
+            preserveExisting ? [UNIQUE_ID_KEY] : []
+        ),
 
         /** @param {import("../block.js").Table} table */
         missingBlocks(table) {

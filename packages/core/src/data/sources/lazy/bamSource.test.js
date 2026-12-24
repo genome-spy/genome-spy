@@ -810,6 +810,14 @@ describe("BamSource", () => {
                 decoded: allFields,
             },
             {
+                name: "leading projection with an unknown field",
+                transform: [
+                    { type: "project", fields: ["chrom", "start", "mapqq"] },
+                ],
+                decoded: allFields,
+                error: /Invalid field "mapqq".*cigar.*tag_HP/,
+            },
+            {
                 name: "filter with an unknown field",
                 transform: [
                     { type: "filter", expr: "datum.mapqq > 0" },

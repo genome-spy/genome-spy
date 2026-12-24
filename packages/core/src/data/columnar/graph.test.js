@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { packRows } from "./fromRows.js";
 import { createRegion } from "./deferredRegion.js";
 import { Graph } from "./graph.js";
+import { createFlattenSequence } from "./transforms/flattenSequence.js";
 import { createValues } from "./transforms/values.js";
 
 /** @param {number} value @returns {Extract<import("./graph.js").SourceUpdate, { status: "ready" }>} */
@@ -11,6 +12,25 @@ function input(value) {
         table: [{ key: null, blocks: [packRows([{ value }])] }],
     };
 }
+
+test("an operator without field metadata sees all inherited fields", () => {
+    const graph = new Graph();
+    const source = graph.source("reads");
+    const bases = graph.transform(source, createFlattenSequence());
+    const custom = graph.transform(bases, {
+        name: "custom",
+        run: (table) => table,
+    });
+    const output = graph.collect(custom, "bases", () => new Set(["pos"]));
+    graph.planProjections();
+    const block = packRows([{ sequence: "AC", label: "read" }]);
+    /** @type {import("./block.js").Table} */
+    const table = [{ key: null, blocks: [block] }];
+    graph.settle({ sources: new Map([[source, { status: "ready", table }]]) });
+    const result = graph.read(output);
+    if (result.status !== "ready") throw new Error("Missing bases");
+    expect(result.snapshot.readRow(1)).toMatchObject({ pos: 1, label: "read" });
+});
 
 test("finds unique sources through side relations and produced values", () => {
     const graph = new Graph();

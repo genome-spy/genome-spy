@@ -2,7 +2,7 @@ import { physicalIndex, rowCount } from "./block.js";
 import { bindField, getColumn } from "./fields.js";
 import { UNIQUE_ID_KEY } from "./kernels/identifierAllocator.js";
 import { hasCell } from "./nestedColumns.js";
-import { missingFieldError } from "../../utils/specError.js";
+import { missingFieldError, withReadError } from "../../utils/specError.js";
 
 /** @typedef {import("./block.js").Block} Block */
 /** @typedef {import("./fields.js").FieldPath} FieldPath */
@@ -27,6 +27,8 @@ function checkField(snapshot, path, origin) {
     if (origin === "output" && path.length === 1) return true;
 
     let found = false;
+    /** @type {Record<string, unknown> | undefined} */
+    let parent;
     let declared = false;
     for (const { blocks } of snapshot.facets) {
         for (const block of blocks) {
@@ -37,20 +39,34 @@ function checkField(snapshot, path, origin) {
                 if (!names && !snapshot.rowCount) return true;
                 if (names) {
                     declared = true;
-                    found ||= names.includes(path[0]);
+                    found ||=
+                        (path.length === 1 || !snapshot.rowCount) &&
+                        names.includes(path[0]);
                 }
                 continue;
             }
 
             if (path.length === 1) return true;
-            found = true;
-            const read = bindField(block, path);
+            const read = bindField(block, path.slice(0, -1), path.diagnostic);
+            const hasLeaf = withReadError(
+                /** @param {object} value */ (value) =>
+                    Object.hasOwn(value, path.at(-1)),
+                path.diagnostic
+            );
             for (let i = 0, count = rowCount(block); i < count; i++) {
                 const row = physicalIndex(block, i);
-                if (hasCell(column, row)) read(row);
+                if (!hasCell(column, row)) continue;
+                parent = read(row);
+                if (hasLeaf(parent)) found = true;
             }
         }
     }
+    if (!found && parent !== undefined)
+        throw missingFieldError(
+            path.join("."),
+            Object.keys(parent),
+            path.diagnostic
+        );
     return found || (!snapshot.rowCount && !declared);
 }
 
