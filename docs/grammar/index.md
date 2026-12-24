@@ -18,6 +18,7 @@ The grammar combines [data sources](data/index.md),
 filter, derive, or summarize rows before encodings map fields, values, and
 expressions to visual channels. Scales translate data values into visual values,
 marks render the results, and axes and legends describe the scales.
+[Dataflow](dataflow.md) explains how these steps fit together across views.
 
 !!! note "A grammar based on Vega-Lite"
 

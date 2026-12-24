@@ -36,6 +36,7 @@ nav = [
             ] },
             "grammar/data/multi-url.md",
         ] },
+        "grammar/dataflow.md",
         { "Transform" = [
             "grammar/transform/index.md",
             "grammar/transform/aggregate.md",

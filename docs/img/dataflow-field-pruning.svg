@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="330" viewBox="0 0 560 330" role="img" aria-labelledby="title" aria-describedby="description">
+  <title id="title">Data and field requirements</title>
+  <desc id="description">Rows flow down to both layers. Tracing each project’s required fields upward shows that the shared input must provide start, end and name.</desc>
+  <style>
+    text { font-family: system-ui, sans-serif; font-size: 16px; fill: #334155; text-anchor: middle; }
+    .heading { font-size: 20px; font-weight: 600; text-anchor: start; }
+    .label { font-size: 14px; font-weight: 600; text-anchor: start; }
+    .slot { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 16px; }
+    .hint { font-size: 13px; }
+    .blue { fill: #2d6aaa; }
+    .amber { fill: #956018; }
+    rect { stroke-width: 1.5; }
+    .parent { fill: #e9edf2; fill-opacity: 0.45; stroke: #64748b; }
+    .child { fill: #e8f1fc; stroke: #2d6aaa; }
+    .step { fill: white; }
+    .neutral-stroke { stroke: #64748b; }
+    .blue-stroke { stroke: #2d6aaa; }
+    .amber-stroke { stroke: #b37a26; }
+    .edge { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+  </style>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#2d6aaa"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#b37a26"/>
+    </marker>
+  </defs>
+
+  <rect width="560" height="330" fill="white" stroke="none"/>
+  <text class="heading" x="20" y="28">Data and field requirements</text>
+
+  <rect class="parent" x="20" y="48" width="520" height="96" rx="3"/>
+  <text class="label" x="35" y="73">Shared input</text>
+  <rect class="step neutral-stroke" x="42" y="86" width="476" height="40" rx="3"/>
+  <text class="slot" x="280" y="112">start, end, name</text>
+
+  <rect class="child" x="20" y="212" width="250" height="100" rx="3"/>
+  <rect class="child" x="290" y="212" width="250" height="100" rx="3"/>
+  <text class="label blue" x="35" y="238">Rectangles</text>
+  <text class="label blue" x="305" y="238">Labels</text>
+
+  <path class="edge blue-stroke" d="M66 144V212" marker-end="url(#arrow-blue)"/>
+  <path class="edge blue-stroke" d="M336 144V212" marker-end="url(#arrow-blue)"/>
+  <text class="hint blue" x="98" y="182">Rows</text>
+  <text class="hint blue" x="368" y="182">Rows</text>
+  <path class="edge amber-stroke" d="M224 212V144" marker-end="url(#arrow-amber)"/>
+  <path class="edge amber-stroke" d="M494 212V144" marker-end="url(#arrow-amber)"/>
+  <text class="hint amber" x="168" y="182">Fields needed</text>
+  <text class="hint amber" x="438" y="182">Fields needed</text>
+
+  <rect class="step blue-stroke" x="35" y="253" width="220" height="40" rx="3"/>
+  <rect class="step blue-stroke" x="305" y="253" width="220" height="40" rx="3"/>
+  <text class="slot blue" x="145" y="279">project: start, end</text>
+  <text class="slot blue" x="415" y="279">project: start, name</text>
+</svg>
