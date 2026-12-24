@@ -139,6 +139,21 @@ test("projection skips lazy decoding and preserves sparse rows and summary keys"
     expect(x.length).toBe(length);
 });
 
+test("only runs with missing logical cells need diagnostic columns", () => {
+    const columns = { label: ["a", "b"], extra: [1, 2, 3] };
+    const blocks = [[0, 1], [2]].map((rows) => ({
+        length: 3,
+        columns,
+        selection: new Uint32Array(rows),
+    }));
+    const [facet] = createTablePacker().pack([{ key: null, blocks }], {
+        domains: [],
+        projection: { named: false, fields: new Set(["label"]) },
+    });
+    expect(facet.blocks[0].columns).not.toHaveProperty("extra");
+    expect(facet.blocks[1].columns).toHaveProperty("extra");
+});
+
 test("sorting interleaved files shares packed columns across runs", () => {
     const length = 1024;
     const blocks = [0, 1].map((file) => ({

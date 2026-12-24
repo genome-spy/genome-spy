@@ -76,17 +76,11 @@ export function createTablePacker() {
     }
 
     /**
-     * @param {Block} block
+     * @param {Columns} columns
      * @param {Uint32Array | undefined} order
      * @param {import("./region.js").Projection | undefined} projection
      */
-    function packColumns(block, order, projection) {
-        const { columns, length } = block;
-        // Shared copies must cover every selection of this backing.
-        const input = order ? block : { columns, length };
-        if (projection && !hasCompleteFields(input, projection.fields))
-            projection = undefined;
-
+    function packColumns(columns, order, projection) {
         let cache = packed.get(order);
         if (!cache) {
             cache = new Map();
@@ -136,11 +130,18 @@ export function createTablePacker() {
 
         /** @type {Map<Columns, ReturnType<typeof packColumns>>} */
         const shared = new Map();
+        /** @type {typeof shared} */
+        const full = new Map();
         /** @param {Block} block @returns {Block} */
         function packBlock(block) {
             if (block.root || (!projection && block.length < MIN_ROWS))
                 return block;
             const { selection, columns } = block;
+            // Runs sharing storage may differ in which fields have gaps.
+            const fields =
+                projection && hasCompleteFields(block, projection.fields)
+                    ? projection
+                    : undefined;
             if (
                 selection &&
                 block.length >= MIN_ROWS &&
@@ -148,14 +149,15 @@ export function createTablePacker() {
             )
                 return {
                     ...block,
-                    ...packColumns(block, selection, projection),
+                    ...packColumns(columns, selection, fields),
                     length: selection.length,
                     selection: undefined,
                 };
 
-            if (!shared.has(columns))
-                shared.set(columns, packColumns(block, undefined, projection));
-            return { ...block, ...shared.get(columns) };
+            const cache = fields ? shared : full;
+            if (!cache.has(columns))
+                cache.set(columns, packColumns(columns, undefined, fields));
+            return { ...block, ...cache.get(columns) };
         }
 
         const result = prepareTable(mapBlocks(table, packBlock));

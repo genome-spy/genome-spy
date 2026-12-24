@@ -727,8 +727,12 @@ export default class ColumnarViewBinding {
                   )
                 : createDataSource(data, view);
         if (source instanceof UrlSource) source.setFieldProjection(projection);
-        else if (source instanceof IntervalUrlSource && source.shareKey == null)
-            source.requestedFields = projection;
+        else if (
+            projection &&
+            source instanceof IntervalUrlSource &&
+            source.shareKey == null
+        )
+            source.requestKnownFields(new Set(projection));
 
         // TODO: Consider sharing identical URL loads across workers via table
         // exports. The producer must outlive all consumers. Lazy sources also

@@ -224,16 +224,11 @@ test.each([false, true])(
                 { key: "Coordinate", value: "chr1:101" },
             ]);
             expect(Object.values(visible)).toContain(100);
-            expect(context.hiddenRowKeys).toEqual(
-                unit.name === "both" ? ["chrom", "_pos"] : []
-            );
-            if (unit.name === "chromOnly") {
+            expect(context.flattenDatumRows()).toEqual([]);
+            if (unit.name !== "neither") expect(visible.chrom).toBe("chr1");
+            if (unit.name === "both") expect(visible._pos).toBe(101);
+            if (unit.name === "chromOnly")
                 expect(datum._pos).toBe(worker ? undefined : 101);
-                expect(context.flattenDatumRows()).toEqual([
-                    { key: "chrom", value: "chr1" },
-                ]);
-            } else if (unit.name === "neither")
-                expect(context.flattenDatumRows()).toEqual([]);
         }
     }
 );

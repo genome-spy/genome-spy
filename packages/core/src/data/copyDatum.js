@@ -8,17 +8,22 @@ import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 
 /** @type {WeakMap<View, PublicFields>} */
 const policies = new WeakMap();
+/** @type {typeof policies} */
+const tooltipPolicies = new WeakMap();
 
 /**
  * Read the effective encoding after locus rewriting. A selection can keep
  * the resulting field tree after the originating view has been removed.
  * @param {View} view
+ * @param {boolean} [tooltip] Omit fields retained solely for programmatic access.
  * @returns {PublicFields | undefined} Undefined preserves the shipped API.
  */
-export function getPublicFields(view) {
+export function getPublicFields(view, tooltip = false) {
     const mode = view.context?.publicFieldPolicy;
     if (!mode) return;
-    const cached = policies.get(view);
+    const encoding = view.getEncoding();
+    const cache = tooltip && encoding.retain ? tooltipPolicies : policies;
+    const cached = cache.get(view);
     if (cached) return cached;
 
     /** @type {FieldTree} */
@@ -57,13 +62,12 @@ export function getPublicFields(view) {
         node.whole = true;
     }
 
-    const encoding = view.getEncoding();
-    if (encoding.retain === "*") root.whole = true;
+    if (!tooltip && encoding.retain === "*") root.whole = true;
     else
         for (const [channel, def] of Object.entries(encoding))
-            collect(def, channel);
+            if (!tooltip || channel !== "retain") collect(def, channel);
     const policy = { root, named: mode === "named" };
-    policies.set(view, policy);
+    cache.set(view, policy);
     return policy;
 }
 

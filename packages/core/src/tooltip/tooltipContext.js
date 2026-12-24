@@ -129,9 +129,14 @@ export function createPickedTooltip(
     const visible = policy
         ? copyDatum(internal, policy, cell && datum.fields)
         : internal;
+    const tooltipPolicy = getPublicFields(mark.unitView, true);
+    const rows =
+        tooltipPolicy === policy
+            ? visible
+            : copyDatum(internal, tooltipPolicy, cell && datum.fields);
     const context = cell
-        ? createCellTooltipContext(cell, mark, params, facetId, visible)
-        : createTooltipContext(internal, mark, params, facetId, visible);
+        ? createCellTooltipContext(cell, mark, params, facetId, rows)
+        : createTooltipContext(internal, mark, params, facetId, rows);
 
     if (policy) {
         // A selection predicate may need the private picking ID. Keep the

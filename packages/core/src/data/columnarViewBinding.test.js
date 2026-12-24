@@ -110,6 +110,22 @@ test("retained paths honor literal dots and nested access errors", async () => {
     );
 });
 
+test("retain requires an own leaf on at least one row", async () => {
+    /** @param {string} field */
+    const load = (field) =>
+        createHeadlessEngine({
+            data: {
+                values: [{ details: {} }, { details: { name: undefined } }],
+            },
+            mark: "point",
+            encoding: { retain: { field } },
+        });
+    await load("details.name");
+    await expect(load("details.nam")).rejects.toThrow(
+        /encoding channel "retain".*Invalid field "details.nam".*name/
+    );
+});
+
 test("shares a category domain across encoded aliases and plain fields while encoding a count key", async () => {
     const rows = Array.from({ length: 256 }, (_, i) =>
         [i, i % 2 ? "b" : "a", i % 2 ? "case" : "control", "unused"].join("\t")
