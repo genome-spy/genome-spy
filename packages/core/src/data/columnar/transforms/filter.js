@@ -197,10 +197,9 @@ export function createCategoryFilter(param, field, empty) {
                     const { codes, dictionary, validity } = encoded;
                     let mask = masks.get(dictionary);
                     if (!mask) {
-                        mask = Uint8Array.from(
-                            dictionary,
-                            (value) => +selected.has(value)
-                        );
+                        mask = new Uint8Array(dictionary.length);
+                        for (let i = 0; i < dictionary.length; i++)
+                            mask[i] = +selected.has(dictionary[i]);
                         masks.set(dictionary, mask);
                     }
                     for (let i = 0; i < count; i++) {

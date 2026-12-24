@@ -10,7 +10,7 @@ import {
     findColumnPath,
     firstMissingCell,
     getColumn,
-    getDictionaryColumn,
+    getRepeatedDictionaryColumn,
 } from "../fields.js";
 import { decodedStringValues } from "../lazyStringColumn.js";
 import { hasCell } from "../nestedColumns.js";
@@ -331,20 +331,19 @@ export function compileColumnExpression(
         const encoded =
             useBlockLoop &&
             dictionaryRead &&
-            getDictionaryColumn(block, dictionaryRead.path[0]);
-        if (
-            encoded &&
-            encoded.dictionary.length <= Math.min(256, rowCount(block))
-        ) {
+            getRepeatedDictionaryColumn(block, dictionaryRead.path[0]);
+        if (encoded) {
             const { codes, dictionary, validity } = encoded;
             const labels = validity ? [...dictionary, null] : dictionary;
             globals[dictionaryRead.slot] = labels;
             const evaluate = evaluator.createEvaluator(globals);
             const results = dictionaryFilter
-                ? Uint8Array.from(labels, (_, i) =>
-                      Number(Boolean(evaluate(i)))
-                  )
-                : labels.map((_, i) => evaluate(i));
+                ? new Uint8Array(labels.length)
+                : new Array(labels.length);
+            for (let i = 0; i < labels.length; i++) {
+                const value = evaluate(i);
+                results[i] = dictionaryFilter ? Number(Boolean(value)) : value;
+            }
             if (dictionaryFilter && !validity) {
                 const { selection } = block;
                 const count = rowCount(block);

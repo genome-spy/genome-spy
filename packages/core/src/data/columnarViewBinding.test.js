@@ -238,6 +238,42 @@ test("shares a category domain across encoded aliases and plain fields while enc
     ]);
 });
 
+test("groups, filters and sorts hundreds of samples using shared 16-bit codes", async () => {
+    // Sample grouping is the only hint. Interleave samples in reverse position order.
+    const samples = 768;
+    const values = Array.from({ length: samples * 16 }, (_, i) => ({
+        sample: "s" + (i % samples),
+        pos: 15 - Math.floor(i / samples),
+    }));
+    const { view } = await createHeadlessEngine({
+        data: { values },
+        transform: [
+            { type: "formula", expr: "upper(datum.sample)", as: "label" },
+            { type: "filter", expr: "datum.sample !== 's256'" },
+        ],
+        mark: "point",
+        encoding: {
+            sample: { field: "sample" },
+            x: { field: "pos", type: "quantitative", scale: { zoom: true } },
+        },
+    });
+    onTestFinished(() => view.disposeSubtree());
+    const readout = view.getDataReadout();
+    assert(readout instanceof ColumnarReadout);
+    const { facets } = readout.snapshot;
+    const { sample, label } = facets[0].blocks[0].columns;
+    assert(isDictionaryColumn(sample) && isDictionaryColumn(label));
+    expect(sample.codes).toBeInstanceOf(Uint16Array);
+    expect(label.codes).toBe(sample.codes);
+    expect(facets).toHaveLength(samples - 1);
+    expect(facets[256].key).toEqual(["s257"]);
+    expect(readout.snapshot.readRow(256 * 16)).toMatchObject({
+        sample: "s257",
+        label: "S257",
+        pos: 0,
+    });
+});
+
 test("applies live view hints on the next named publication and drops detached demand", async () => {
     const rows = Array.from({ length: 256 }, (_, position) => ({
         position,

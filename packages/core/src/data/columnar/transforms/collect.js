@@ -6,6 +6,7 @@ import {
     getColumn,
     getDenseFlatColumn,
     getDictionaryColumn,
+    getRepeatedDictionaryColumn,
 } from "../fields.js";
 import { isValidCode } from "../dictionaryColumn.js";
 import partitionRows, {
@@ -99,7 +100,7 @@ function indexRows(blocks, includeOrdinals = true) {
 }
 
 /**
- * Group a small dictionary over one physical block. Resolve labels when a code
+ * Group a dictionary over one physical block. Resolve labels when a code
  * is first used so duplicate labels and nulls still share a logical group.
  * @param {Block} block
  * @param {import("../dictionaryColumn.js").DictionaryColumn} column
@@ -381,6 +382,7 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
 
     return {
         name: "collect",
+        dictionaryKey,
         fieldOrigin: () => "input",
         inputFields(demand) {
             if (demand === "*") return "*";
@@ -392,8 +394,11 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                 const blocks = table.flatMap(({ blocks }) => blocks);
                 if (dictionaryKey !== undefined && blocks.length === 1) {
                     const block = blocks[0];
-                    const column = getDictionaryColumn(block, dictionaryKey);
-                    if (column && column.dictionary.length <= 256) {
+                    const column = getRepeatedDictionaryColumn(
+                        block,
+                        dictionaryKey
+                    );
+                    if (column) {
                         const sortGroup =
                             order &&
                             bindGroupSort(order, (reader) => reader(block));
