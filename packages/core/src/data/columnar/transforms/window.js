@@ -1,5 +1,5 @@
 import derivedFields from "../derivedFields.js";
-import { accessor, compare } from "vega-util";
+import { compare } from "../kernels/compare.js";
 import { rowCount, prepareRowOutputs } from "../block.js";
 import { iterateFilePartitions } from "../blockRows.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
@@ -52,10 +52,7 @@ export function createWindow(spec, locate = fieldPath) {
         const plan = prepared.bind(read);
         const groupKeys = groupPaths.map(read);
         const compareRows = sortPaths
-            ? compare(
-                  sortPaths.map((path) => accessor(read(path))),
-                  sort.order
-              )
+            ? compare(sortPaths.map(read), sort.order)
             : undefined;
         // Group ends are relative to the complete facet.
         const contiguous =
