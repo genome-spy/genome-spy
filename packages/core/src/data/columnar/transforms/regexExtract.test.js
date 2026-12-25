@@ -32,28 +32,17 @@ describe("RegexExtractTransform", () => {
         ]);
     });
 
-    test("Invalid config", () => {
-        /** @type {RegexExtractParams} */
-        const config2 = {
-            type: "regexExtract",
-            regex: "^(\\d+)-(\\d+)$",
-            field: "a",
-            as: ["b", "c", "d"],
-        };
-
-        expect(() => transform(config2, rows)).toThrow();
+    test("rejects a capture count mismatch even when skipping invalid input", () => {
+        expect(() =>
+            transform({ ...params, as: "only", skipInvalidInput: true }, rows)
+        ).toThrow(/number of RegEx groups/);
     });
 
-    test("Invalid data", () => {
-        const rows2 = [{ a: "12--34" }];
-
-        expect(() => transform(params, rows2)).toThrow();
-    });
-
-    test("Invalid, non-string data", () => {
-        const rows2 = [{ a: 123 }];
-
-        expect(() => transform(params, rows2)).toThrow();
+    test("rejects malformed or non-string input by default", () => {
+        expect(() => transform(params, [{ a: "12--34" }])).toThrow(
+            /does not match/
+        );
+        expect(() => transform(params, [{ a: 123 }])).toThrow(/string field/);
     });
 
     test("writes undefined for every skipped capture, including overwritten fields", () => {

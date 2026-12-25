@@ -26,15 +26,13 @@ export function createRegexExtract(
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
                     const value = read(row);
-                    if (typeof value !== "string" && !skipInvalidInput)
-                        throw new Error(
-                            "Regex extract requires a string field."
-                        );
                     const match =
                         typeof value === "string" ? pattern.exec(value) : null;
                     if (!match && !skipInvalidInput)
                         throw new Error(
-                            `"${value}" does not match ${pattern}.`
+                            typeof value === "string"
+                                ? `"${value}" does not match ${pattern}.`
+                                : "Regex extract requires a string field."
                         );
                     if (match && match.length !== names.length + 1)
                         throw new Error(
@@ -43,17 +41,16 @@ export function createRegexExtract(
                     for (let j = 0; j < outputs.length; j++)
                         outputs[j][row] = match?.[j + 1];
                 }
-                for (const output of outputs)
-                    markDenseColumn(output, block.selection);
-                return {
-                    ...block,
-                    columns: {
-                        ...block.columns,
-                        ...Object.fromEntries(
-                            names.map((name, i) => [name, outputs[i]])
-                        ),
-                    },
-                };
+
+                const columns = Object.assign(
+                    Object.create(null),
+                    block.columns
+                );
+                for (let i = 0; i < names.length; i++) {
+                    markDenseColumn(outputs[i], block.selection);
+                    columns[names[i]] = outputs[i];
+                }
+                return { ...block, columns };
             });
         },
     };
