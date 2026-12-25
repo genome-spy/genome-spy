@@ -19,7 +19,9 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const origin = process.env.FIGWIG_APP_ORIGIN ?? "http://127.0.0.1:8080";
 const recipe =
     "private/genomespy-dataset-recipes/recipes/encode-mouse-fetal-development-mm10";
-const output = path.join(root, "output/playwright");
+const output =
+    process.env.FIGWIG_OUTPUT ?? path.join(root, "output/playwright");
+const indexUrl = process.env.FIGWIG_INDEX_URL;
 const wholeGenome = process.env.FIGWIG_WHOLE_GENOME === "1";
 const genomeSize = getContigs("mm10").reduce(
     (sum, contig) => sum + contig.size,
@@ -46,6 +48,14 @@ try {
             viewport: { width: 1440, height: 1000 },
         });
         const page = await context.newPage();
+        if (format === "figwig" && indexUrl) {
+            await page.route("**/h3k27ac-signal-figwig.json", async (route) => {
+                const response = await route.fetch();
+                const signal = await response.json();
+                signal.data.lazy.indexUrl = indexUrl;
+                await route.fulfill({ response, json: signal });
+            });
+        }
         if (wholeGenome) {
             await page.route(
                 (url) => url.pathname === `/${recipe}/specs/${spec}`,
@@ -75,7 +85,7 @@ try {
             if (message.type() === "error") errors.push(message.text());
         });
         cdp.on("Network.requestWillBeSent", (event) => {
-            if (/\.(fw|bigWig)(\?|$)/.test(event.request.url)) {
+            if (/\.(fw|fwi|bigWig)(\?|$)/.test(event.request.url)) {
                 const request = {
                     url: event.request.url,
                     range: event.request.headers.Range,
@@ -97,50 +107,53 @@ try {
             const request = byId.get(event.requestId);
             if (request) request.bytes += event.encodedDataLength;
         });
-        // Instrument the actual source boundary without changing the product API.
+        // Instrument the local reader before its file is hidden behind a handle ID.
+        await page.addInitScript(() => {
+            const experiment = {
+                readers: new Set(),
+                publications: [],
+                queryTimes: [],
+                binQueries: [],
+            };
+            window.experiment = experiment;
+            window.observeFigWig = (reader) => {
+                experiment.readers.add(reader);
+                const read = reader.getBinsMulti.bind(reader);
+                reader.getBinsMulti = async (regions, options) => {
+                    const start = performance.now();
+                    const result = await read(regions, options);
+                    experiment.queryTimes.push(performance.now() - start);
+                    experiment.binQueries.push({
+                        regions,
+                        binSize: options.binSize,
+                        missing: options.missing,
+                        sources: result.map((batch) => batch.source),
+                    });
+                    return result;
+                };
+            };
+        });
+        await page.route("**/figWigWindow.js*", async (route) => {
+            const response = await route.fetch();
+            const body = (await response.text()).replace(
+                "await reader.getHeader()",
+                "(window.observeFigWig(reader), await reader.getHeader())"
+            );
+            await route.fulfill({ response, body });
+        });
         await page.route("**/singlePageApp.js*", async (route) => {
             const response = await route.fetch();
             const prefix = `
-import FigWigExperimentSource from ${JSON.stringify("/@fs" + path.join(root, "packages/core/src/data/sources/lazy/figWigSource.js"))};
 import ExperimentLazySource from ${JSON.stringify("/@fs" + path.join(root, "packages/core/src/data/sources/lazy/singleAxisLazySource.js"))};
-window.experiment = {readers:new Set(), publications:[], headerCalls:0, queryTimes:[], binQueries:[]};
-const originalLoadWindow = FigWigExperimentSource.prototype.loadWindow;
-FigWigExperimentSource.prototype.loadWindow = async function(domain, handles, signal) {
-    for (const handle of handles) {
-        const reader = handle.reader;
-        if (!window.experiment.readers.has(reader)) {
-            window.experiment.readers.add(reader);
-            const getHeader = reader.getHeader;
-            reader.getHeader = function(...args) {
-                window.experiment.headerCalls++;
-                return getHeader.apply(this,args);
-            };
-            const getBinsMulti = reader.getBinsMulti;
-            reader.getBinsMulti = async function(regions, options) {
-                const result = await getBinsMulti.call(this, regions, options);
-                window.experiment.binQueries.push({
-                    regions, binSize:options.binSize, missing:options.missing,
-                    useSummaries:options.useSummaries,
-                    sources:result.map(batch=>batch.source),
-                });
-                return result;
-            };
-        }
-    }
-    const start = performance.now();
-    try { return await originalLoadWindow.call(this,domain,handles,signal); }
-    finally {window.experiment.queryTimes.push(performance.now()-start);}
-};
 const originalPublish = ExperimentLazySource.prototype.publishData;
-ExperimentLazySource.prototype.publishData = function(chunks,domain) {
-    const result = originalPublish.call(this,chunks,domain);
+ExperimentLazySource.prototype.publishData = function(...args) {
+    const result = originalPublish.apply(this, args);
     if (["figWigSource","bigWigSource"].includes(this.label)) {
-        window.experiment.publications.push({time:performance.now(),rows:chunks.reduce((n,c)=>n+c.length,0)});
+        window.experiment.publications.push({time:performance.now(),rows:args[0].length});
     }
     return result;
 };
 `;
-            console.log("Instrumenting App entry", route.request().url());
             await route.fulfill({
                 response,
                 body: prefix + (await response.text()),
@@ -161,7 +174,7 @@ ExperimentLazySource.prototype.publishData = function(chunks,domain) {
                     ["figWigSource", "bigWigSource"].includes(s.label)
                 );
                 const view = source.view;
-                const rows = Array.from(view.getCollector().getData());
+                const rows = Array.from(view.getDataReadout().getData());
                 const sampleIds = sv.getSamples().map((sample) => sample.id);
                 let derived;
                 try {
@@ -206,8 +219,6 @@ ExperimentLazySource.prototype.publishData = function(chunks,domain) {
                             spec: result.plot?.spec,
                         })),
                     readers: window.experiment.readers.size,
-                    headerCallsAfterInitialization:
-                        window.experiment.headerCalls,
                     queryTimes: window.experiment.queryTimes.slice(),
                     binQueries: window.experiment.binQueries.slice(),
                     diagnostics,
@@ -261,10 +272,11 @@ ExperimentLazySource.prototype.publishData = function(chunks,domain) {
                     "whole-genome fast views must never decode raw chunks"
                 );
                 assert(
-                    state.binQueries.every(
-                        (q) =>
-                            q.useSummaries &&
-                            q.sources.every((source) => source === "summary")
+                    state.binQueries.every((q) =>
+                        q.sources.every(
+                            (source) =>
+                                source === (indexUrl ? "view" : "summary")
+                        )
                     )
                 );
             }

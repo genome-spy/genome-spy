@@ -14,7 +14,7 @@ import FigWigBinCache, { runFigWigBackgroundTask } from "./figWigBinCache.js";
  * @typedef {object} WindowRequest
  * @prop {FigWigChromosomeRead[]} plan
  * @prop {number} binSize
- * @prop {boolean} useSummaries
+ * @prop {import("@genome-spy/figwig").BinsResult["source"]} source
  * @prop {boolean} cache
  * @prop {string[]} [selection]
  * @prop {import("../urlDescriptor.js").UrlDescriptor["fields"]} [fields]
@@ -22,7 +22,7 @@ import FigWigBinCache, { runFigWigBackgroundTask } from "./figWigBinCache.js";
  */
 
 /** @typedef {import("../urlDescriptor.js").UrlDescriptor} Descriptor */
-/** @typedef {{tileSize:number, chromosomeLengths:Map<string,number>, fields: Descriptor["fields"]}} FigWigHeader */
+/** @typedef {{finest:number, summarySource:"view"|"summary", chromosomeLengths:Map<string,number>, fields: Descriptor["fields"]}} FigWigHeader */
 /** @typedef {FigWigHeader & {id:number}} FigWigHandle */
 /** @typedef {import("./windowReader.js").WindowContext} WindowContext */
 /** @typedef {{block:import("./singleAxisLazySource.js").WindowBlock, trackCount:number}} WindowResult */
@@ -33,19 +33,25 @@ export function createFigWigReader() {
     /** @type {import("@genome-spy/figwig").FigWig} */
     let active;
     return createWindowReader("figwig", {
-        async open({ url, fields }) {
+        async open({ url, indexUrl, fields }) {
             const [{ FigWig }, { RemoteFile }] = await Promise.all([
                 import("@genome-spy/figwig"),
                 import("generic-filehandle2"),
             ]);
-            const reader = new FigWig({ filehandle: new RemoteFile(url) });
+            const reader = new FigWig({
+                filehandle: new RemoteFile(url),
+                fwiUrl: indexUrl,
+            });
             try {
                 const header = await reader.getHeader();
+                // Every multiple of the finest width is supported across all tracks.
+                const levels = indexUrl ? await reader.getViewLevels() : [];
                 return {
                     file: reader,
                     header: {
                         fields,
-                        tileSize: header.tileSize,
+                        finest: levels[0]?.binSize ?? header.tileSize,
+                        summarySource: levels.length ? "view" : "summary",
                         chromosomeLengths: new Map(
                             header.chromosomes.map((c) => [c.name, c.length])
                         ),
@@ -86,15 +92,15 @@ async function readFigWigWindow(
     request,
     { signal, onProgress, beginProcessing, isCurrent }
 ) {
-    const { plan, binSize, useSummaries, selection, fields, prefetchOrder } =
-        request;
+    const { plan, binSize, source, selection, fields, prefetchOrder } = request;
     const regions = plan.flatMap(({ regions }) => regions);
     /** @type {import("@genome-spy/figwig").BinOptions & {signal:AbortSignal}} */
     const options = {
         binSize,
         aggregation: "mean",
-        missing: useSummaries ? "zero" : "omit",
-        requireSummaries: useSummaries,
+        missing: source === "summary" ? "zero" : "omit",
+        summarySource: source === "view" ? "view" : undefined,
+        requireSummaries: source !== "values",
         signal,
         onProgress,
     };

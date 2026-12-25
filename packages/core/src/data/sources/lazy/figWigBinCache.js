@@ -127,9 +127,12 @@ export default class FigWigBinCache {
 }
 
 /** @param {Region} region @param {BinOptions} options */
-function blockKey({ refName, start, end }, { binSize, requireSummaries }) {
-    // FigWigSource requests means with a fixed missing policy for each mode.
-    return JSON.stringify([refName, start, end, binSize, requireSummaries]);
+function blockKey(
+    { refName, start, end },
+    { binSize, requireSummaries, summarySource }
+) {
+    const source = summarySource ?? (requireSummaries ? "summary" : "values");
+    return JSON.stringify([refName, start, end, binSize, source]);
 }
 
 /** @param {string} key @param {number} scoreBytes */

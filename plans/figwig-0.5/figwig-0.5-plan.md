@@ -1,4 +1,4 @@
-# Migrate GenomeSpy to FigWig JS 0.5
+# Migrate GenomeSpy to FigWig JS 0.5 and 0.6
 
 Ship the reader upgrade independently of optional view indexes. Existing specs
 should produce the same rows, metadata, brush results and network requests for
@@ -47,9 +47,11 @@ break a query or make different chromosomes share a cache key.
   attributes. No spec migration is needed. Assess the dependency update for
   release notes separately from the new option.
 
-Tentative commit `chore: migrate Core and App to FigWig JS 0.5`.
+Completed in `36e43ed93`.
 
 ## 2. Add optional fixed-resolution view summaries
+
+Implemented with FigWig JS 0.6.0 in both workspaces.
 
 Follow the
 [released bin API](https://github.com/genome-spy/figwig-js/blob/v0.6.0/README.md#fixed-resolution-view-bins).
@@ -65,11 +67,12 @@ only needs the main file. Removing the option should leave milestone 1 intact.
   supplied. Never guess a filename. Changing either URL replaces the handle and
   invalidates published and prefetched data.
 - Discover `getViewLevels()` once per configured handle alongside the header,
-  independent of visible tracks. Return plain native widths to the source. Close
-  on failed open and on disposal. An empty level list retains existing planning.
-  Surface explicit sidecar I/O or corruption errors. Eager discovery means even
-  an initially exact view with an index configured needs its header.
-- **Preferred policy:** preserve the existing grid and let the reader aggregate
+  independent of visible tracks. Return the finest width and summary source to
+  the planner. Close on failed open and on disposal. An empty level list retains
+  existing planning. Surface explicit sidecar I/O or corruption errors. Eager
+  discovery means even an initially exact view with an index configured needs
+  its header.
+- **Resolution policy:** preserve the existing grid and let the reader aggregate
   native bins as proposed in
   [figwig-js #13](https://github.com/genome-spy/figwig-js/issues/13). In fast
   mode with a usable index, request view summaries at compatible widths and use
@@ -123,12 +126,10 @@ use existing test doubles and small redistributable fixtures.
   `output/chromatin.fw` (4.9 GiB). Use `specs/spec-figwig.json` and
   `specs/spec-figwig-exact.json` for realistic selection and metadata tests. The
   embedded regional summary index is distinct from an external .fwi.
-- No .fwi files were found. All four inspected headers use position order and
-  16,384-base tiles. For milestone 2, use Python Figwig 0.4.0's
-  `figwig view-index` on a scratch copy of the subset first. Confirm the
-  generated pair opens and reports levels before indexing larger files. Keep
-  accepted recipe outputs intact. The older writer's compatibility with sidecar
-  generation still needs verification.
+- Python Figwig 0.4.0 generated matching indexes from scratch copies of the
+  subset, H3K27ac and full chromatin files. Use `figwig view-index file.fw` to
+  reproduce. The older writer is compatible. The finest view widths were 4,096
+  bp for the development recipe and 1,024 bp for chromatin.
 
 Run from the repository root before and after the dependency change.
 
@@ -137,26 +138,39 @@ d=private/genomespy-dataset-recipes/recipes/encode-mouse-fetal-development-mm10/
 node scripts/validateFigwigExperiment.mjs "$d/h3k27ac.fw" "$d/numeric-reference.json"
 ```
 
-The installed 0.4.0 reader passed 81 cases across four chromosomes and 24 tracks
-with 57,720 finite values (7,276 zeros), 4,992 missing values and zero maximum
-absolute error. Require the same exact-mode results on 0.5.0. Test approximate
-view means separately against valid-base-weighted reference values, including
-partial coverage, all NaNs, unwritten zeros and a short tail.
+Versions 0.4.0, 0.5.0 and 0.6.0 all passed 81 raw cases across four chromosomes
+and 24 tracks with 57,720 finite values (7,276 zeros), 4,992 missing values and
+zero maximum absolute error.
 
-## Integration acceptance
+## Integration results
 
-- Exercise a local and worker-backed source across native and non-native widths,
-  the early summary threshold, and an exact-mode switch. Verify actual bin
-  widths, summary flags, track order and clipped rows. Required view queries
-  must fail without raw fallback. Check absent, stale and broken sidecars.
-- In the App, filter and restore visible samples, pan across blocks and back,
-  then replace the index during prefetch. Verify reuse for unchanged tracks, no
-  stale publication and correct brush results. Check both filehandles close.
-- Compare cold load, repeated pan and zoom with and without the sidecar using
-  the same viewport and tracks. First update `scripts/benchmarkFigwigApp.mjs` to
-  use `getDataReadout()` and the current window reader boundary. Its
-  instrumentation assumes a collector and a reader on each handle. Count .fwi
-  requests as well as .fw and distinguish returned sources. Record bytes,
-  requests, latency and row counts. Separate changes in numeric meaning from
-  timing comparisons. Use the existing embedded summaries as the baseline and
-  report which zooms actually benefit.
+- Source tests cover worker reads, fixed intermediate widths, cache reuse, exact
+  mode, the early summary threshold, index replacement during prefetch and
+  failed opens. Real filehandle checks confirmed that a mismatched index
+  returned no levels, a missing index failed and both handles closed.
+  Unsupported required widths rejected without fetching raw chunks.
+- Compared raw and indexed means around the development recipe's retained edge
+  and at the chromosome tail from 4,096 to 65,536 bp across all tracks. Missing
+  bins agreed and maximum absolute error was 0.00145 or less. Five selected
+  chromatin tracks around chr1 162 Mb and the tail also agreed on missingness
+  from 1,024 through 16,384 bp, with error below 0.020. These are observations
+  on these regions, not precision guarantees.
+- Chromium loaded 180,224 valid rows from 256 chromatin tracks. Filtering to 32
+  and restoring all tracks kept signal IDs in sync without further index
+  requests. Both development runs passed the cold and warm bookmark tour,
+  including the 24-sample brush check and a pan after filtering.
+
+Run `node scripts/benchmarkFigwigApp.mjs figwig` against the App dev server. Set
+`FIGWIG_INDEX_URL` to an absolute HTTP URL for the indexed run and
+`FIGWIG_OUTPUT` to separate report directories. One local comparison on the
+24-track overview at 16,384 bp per bin gave the following results.
+
+| Source     | Requests | Signal bytes | Initial rows | Time to first publication |
+| ---------- | -------: | -----------: | -----------: | ------------------------: |
+| Embedded   |       28 |      156,762 |       16,920 |                  4,775 ms |
+| View index |       13 |      237,471 |       14,664 |                  4,698 ms |
+
+Neither overview decoded raw chunks. The index reduced requests but increased
+bytes. Row counts include padding and depend on missingness and prefetch timing.
+At the 256 bp detail bookmark both readers queried raw data. One localhost run
+per configuration cannot establish a latency improvement.

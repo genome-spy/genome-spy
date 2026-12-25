@@ -41,6 +41,7 @@ vi.mock("@genome-spy/figwig", () => ({
         /** @param {any} options */
         constructor(options) {
             this.url = options.filehandle.url;
+            this.indexUrl = options.fwiUrl;
             readers.push(this);
         }
 
@@ -55,6 +56,11 @@ vi.mock("@genome-spy/figwig", () => ({
                 ],
             };
         });
+
+        async getViewLevels() {
+            if (this.indexUrl === "broken.fwi") throw new Error("Broken index");
+            return this.indexUrl === "signals.fw.fwi" ? [{ binSize: 16 }] : [];
+        }
 
         close = vi.fn(async () => {});
 
@@ -1083,6 +1089,114 @@ describe("FigWigSource", () => {
         expect(source.isDataReadyForDomain({ x: domain })).toBe(true);
         expect(source.getLoadedDomain()).toEqual(loaded);
         expect(readers).toHaveLength(1);
+        source.dispose();
+    });
+
+    it("uses view summaries at intermediate widths and keeps exact bins separate", async () => {
+        const { create, setAxisLength, setMode, setTracks, setDomain, view } =
+            createFixture();
+        setAxisLength(32);
+        setDomain([0, 1024]);
+        setMode("fast");
+        const { source, rows } = create({
+            url: {
+                template: "{condition}.fw",
+                field: "condition",
+                values: ["signals"],
+            },
+            indexUrl: { template: "{condition}.fw.fwi" },
+            mode: { expr: "signalMode" },
+            tracks: { expr: "visibleSamples" },
+            metadataParam: "stats",
+            pixelsPerBin: 1,
+        });
+        useWorker(source);
+        await source.requestWindow([0, 1024]);
+        expect(queries[0].options).toMatchObject({
+            binSize: 32,
+            summarySource: "view",
+            requireSummaries: true,
+            missing: "omit",
+        });
+        expect(view.setSourceMetadata).toHaveBeenLastCalledWith(
+            expect.objectContaining({ binSize: 32, useSummaries: true })
+        );
+
+        setTracks(["B"]);
+        await vi.runAllTimersAsync();
+        expect(queries).toHaveLength(1);
+        expect(rows()[0]).toMatchObject({
+            sampleId: "B",
+            condition: "signals",
+        });
+
+        setMode("exact");
+        await vi.runAllTimersAsync();
+        expect(queries).toHaveLength(2);
+        expect(queries[1].options).toMatchObject({
+            binSize: 32,
+            requireSummaries: false,
+            missing: "omit",
+        });
+        expect(queries[1].options.summarySource).toBeUndefined();
+        source.dispose();
+    });
+
+    it("changes the finest summary with the index and falls back for a stale index", async () => {
+        const { create, setUrl, setDomain, setVisible } = createFixture();
+        setDomain([0, 400]);
+        setVisible(true);
+        setUrl("signals.fw.fwi");
+        const { source, publish } = create({
+            indexUrl: { expr: "signalUrl" },
+            pixelsPerBin: 1,
+        });
+        // At four bases per pixel only the 16-base view level fits.
+        await source.requestWindow([0, 400]);
+        expect(queries[0].options).toMatchObject({
+            binSize: 16,
+            summarySource: "view",
+        });
+
+        // Replacing the index while the margin loads must discard the old fill.
+        const gate = Promise.withResolvers();
+        delayQuery = async (result) => {
+            await gate.promise;
+            return result;
+        };
+        await vi.waitFor(() => expect(queries).toHaveLength(2));
+        const prefetch = queries[1].options;
+        expect(prefetch.summarySource).toBe("view");
+        setVisible(false);
+        setUrl("stale.fwi");
+        gate.resolve(undefined);
+        await vi.runAllTimersAsync();
+        expect(prefetch.signal.aborted).toBe(true);
+        expect(publish).toHaveBeenCalledTimes(2);
+        expect(queries.at(-1).options).toMatchObject({
+            binSize: 4,
+            requireSummaries: false,
+        });
+        await source.requestWindow([0, 4000]);
+        expect(queries.at(-1).options).toMatchObject({
+            binSize: 128,
+            missing: "zero",
+            requireSummaries: true,
+        });
+        source.dispose();
+    });
+
+    it("closes a reader whose explicit view index fails to open", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const { create, statuses } = createFixture();
+        const { source } = create({ indexUrl: "broken.fwi" });
+        await source.requestWindow([0, 100]);
+        expect(statuses.at(-1)).toMatchObject({
+            status: "error",
+            detail: "Broken index",
+        });
+        expect(readers[0].close).toHaveBeenCalledOnce();
+        expect(queries).toHaveLength(0);
         source.dispose();
     });
 

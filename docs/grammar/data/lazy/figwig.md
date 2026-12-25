@@ -1,8 +1,8 @@
 # FigWig
 
 The `"figwig"` source reads multiple signal tracks from one
-[Figwig](https://github.com/jmschrei/figwig) file. Select tracks by their
-stored names or omit `tracks` to read all of them.
+[Figwig](https://github.com/jmschrei/figwig) file. Select tracks by their stored
+names or omit `tracks` to read all of them.
 
 ```json
 {
@@ -12,22 +12,49 @@ stored names or omit `tracks` to read all of them.
 }
 ```
 
-Each row represents a bin in one track. Its `sampleId` is the stored track
-name. The `chrom`, `start` and `end` fields locate the bin, and `score` gives
-its mean signal.
+Each row represents a bin in one track. Its `sampleId` is the stored track name.
+The `chrom`, `start` and `end` fields locate the bin, and `score` gives its mean
+signal.
+
+## View indexes
+
+An optional FigWig view index lets fast mode omit missing values when zoomed
+out. Generate it with `figwig view-index signals.fw` and provide the matching
+file explicitly.
+
+```json
+{
+  "data": {
+    "lazy": {
+      "type": "figwig",
+      "url": "signals.fw",
+      "indexUrl": "signals.fw.fwi"
+    }
+  }
+}
+```
+
+GenomeSpy only requests an index when you supply `indexUrl`. A stale header or
+unsupported index version leaves the original file's summaries in use. A failed
+index request or corrupt index causes a loading error.
 
 ## Missing values and resolution
 
-Consider a 100-base bin with ten bases scoring 10 and 90 missing values
-encoded as NaN. A fast summary counts those missing values as zero, giving
-a mean of **1**. A wholly missing summary bin appears as zero.
-With `"mode": "exact"`, GenomeSpy reads raw values and omits NaNs, giving
-a mean of **10**. Unwritten bases in a Figwig file count as zeros in both
-modes.
+Consider a bin where 10% of bases score 10 and the rest are NaNs.
 
-At broad zoom levels, summaries can hide narrow peaks and exact queries can
-read substantial amounts of data. At close zoom levels both modes use the
-same raw queries. Statistics over a brush still depend on bin boundaries.
+| Query                            | Mean     | Bin containing only NaNs |
+| -------------------------------- | -------- | ------------------------ |
+| Fast, embedded summary           | 1        | Zero                     |
+| Fast, view index                 | About 10 | Omitted                  |
+| Raw values, including exact mode | 10       | Omitted                  |
+
+View summaries combine rounded sums and exact counts of valid bases, so regions
+with less coverage contribute proportionally less to the mean. Unwritten bases
+count as zeros in all modes.
+
+At broad zoom levels, summaries can hide narrow peaks and exact queries can read
+substantial amounts of data. At close zoom levels both modes use the same raw
+queries. Statistics over a brush still depend on bin boundaries.
 
 ## Parameters
 
@@ -35,9 +62,10 @@ SCHEMA FigWigData
 
 ## Example
 
-In a GenomeSpy App [sample collection](../../../sample-collections/visualizing.md),
-`visibleSamples` limits the query to tracks whose names match the visible
-sample IDs. The App can also read embedded track attributes as
+In a GenomeSpy App
+[sample collection](../../../sample-collections/visualizing.md),
+`visibleSamples` limits the query to tracks whose names match the visible sample
+IDs. The App can also read embedded track attributes as
 [sample metadata](../../../sample-collections/metadata-sources.md#figwig-backend).
 
 ```json
