@@ -327,3 +327,45 @@ two animation frames it went from 59.0 to 61.3 ms. For the control with
 median per-run mean including frames was 54.7 ms in both versions. The
 measurements show a gain in synchronous work for the bin filter, with no
 demonstrated improvement in time to display.
+
+## Final comparison with master
+
+Keep consumer preferences in the field planner. The
+[producer-local experiment](../dictionary-encoding/dictionary-encoding-plan.md)
+removed more code and performed similarly on the original MCCA example. Its
+drawback was that unrelated fields could consume the entire scan budget before
+the sample key. The shared planner avoids those scans and follows each alias
+through transforms that preserve its input. We dropped the separate tracing
+pass, weighted ranking and producer callbacks. We kept the scan limits and the
+plain preference for parameterized expressions that still need row reads.
+
+The table compares `193a4cf74` (master) with `a85edc0c5` (final implementation)
+in Chrome 159, headless WebGL. Use the same App and dependencies, substituting
+the changed Core modules from master for the baseline. Discard one warmup pair
+and alternate order across four measured pairs with fresh pages. All times are
+medians in ms, with master first. For interactions take the median within
+each page before taking the median across runs. The last column includes the
+synchronous work and a wait for two animation frames.
+
+| SampleView workload | Startup | Synchronous update | Through two frames |
+| --- | ---: | ---: | ---: |
+| Original MCCA | 458.3 → 455.0 | 1.45 → 1.55 | 33.25 → 33.10 |
+| Sample equality with validity and numeric checks | 295.85 → 257.40 | 11.33 → 10.00 | 58.35 → 57.30 |
+| Sample equality with numeric bin | 314.45 → 263.75 | 10.63 → 9.28 | 57.08 → 60.48 |
+
+MCCA used the original Parquet tracks and the five actions in section 2.
+Both versions kept the sample IDs plain. The two synthetic views used
+1,499,904 inline rows with 768 interleaved sample IDs, a point layer and a
+filtered sibling. Alternate between two IDs 16 times. Use
+`isValid(datum.sample) && datum.sample === keep && datum.x >= 0` or bin
+`x` over [0, 2000] in steps of 100 and apply
+`datum.sample === keep && datum.bin0 >= 0`. Master kept sample IDs plain.
+The branch encoded all 768 labels. Mark counts matched in every workload.
+Each synthetic update selected 1,953 rows and final row order matched.
+
+The clearest gain was synthetic startup, faster in every pair. The two-frame
+timings do not establish an improvement in display latency. The isolated
+results above compare different intermediate versions and cannot be added
+together. The planning changes through `64ff57502` removed 34 raw lines of
+Core production JavaScript. The complete branch added 214 and removed 202
+production lines, excluding blank lines, comments and tests.
