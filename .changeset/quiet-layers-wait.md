@@ -4,4 +4,5 @@
 
 <!-- category: fix -->
 
-`awaitVisibleLazyData()` now stops waiting for a layer once it fades out, so chart capture can proceed when the remaining visible data is ready.
+`awaitVisibleLazyData()` now stops waiting for layers that fade out and resolves
+when data for layers that fade in becomes ready.

@@ -112,6 +112,15 @@ function createLazySubtree(options = {}) {
     };
 }
 
+/** @param {ReturnType<typeof createLazySubtree>[]} layers */
+function combineLayers(...layers) {
+    return /** @type {import("./view.js").default} */ ({
+        visit(visitor) {
+            for (const layer of layers) layer.subtreeRoot.visit(visitor);
+        },
+    });
+}
+
 function createContextStub() {
     /** @type {Set<(message: any) => void>} */
     const listeners = new Set();
@@ -230,12 +239,7 @@ describe("dataReadiness", () => {
         const outgoing = createLazySubtree({ ready: false });
         const visible = createLazySubtree({ ready: false });
         const context = createContextStub();
-        const root = /** @type {any} */ ({
-            visit: (/** @type {any} */ visitor) => {
-                outgoing.subtreeRoot.visit(visitor);
-                visible.subtreeRoot.visit(visitor);
-            },
-        });
+        const root = combineLayers(outgoing, visible);
         const done = vi.fn();
         const wait = awaitSubtreeLazyReady(/** @type {any} */ (context), root, {
             x: [0, 10],
@@ -253,6 +257,33 @@ describe("dataReadiness", () => {
 
         visible.opacity.value = 0;
         context.present();
+        await Promise.resolve();
+        expect(done).toHaveBeenCalledOnce();
+        await wait;
+        expect(context.getListenerCount()).toBe(0);
+    });
+
+    it("resolves when a layer that faded in finishes after the last frame", async () => {
+        const outgoing = createLazySubtree({ ready: false });
+        const incoming = createLazySubtree({ opacity: 0 });
+        incoming.collector.provisional = true;
+        const context = createContextStub();
+        const done = vi.fn();
+        const wait = awaitSubtreeLazyReady(
+            /** @type {any} */ (context),
+            combineLayers(outgoing, incoming),
+            undefined
+        ).then(done);
+
+        outgoing.opacity.value = 0;
+        incoming.opacity.value = 1;
+        context.present();
+        await Promise.resolve();
+        expect(done).not.toHaveBeenCalled();
+
+        // A worker can confirm the displayed snapshot without publishing a new one.
+        incoming.collector.provisional = false;
+        incoming.collector.notifyOutcome();
         await Promise.resolve();
         expect(done).toHaveBeenCalledOnce();
         await wait;
