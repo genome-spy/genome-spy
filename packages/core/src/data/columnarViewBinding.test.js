@@ -10,6 +10,38 @@ import { intervalSelection } from "../selection/index.js";
 import { createCategorySelection } from "../selection/categorySelection.js";
 import UnitView from "../view/unitView.js";
 
+test("shared layers install one new snapshot before observers run", async () => {
+    const { view } = await createHeadlessEngine({
+        data: { values: [{ x: 1 }, { x: 2 }] },
+        params: [{ name: "cutoff", value: 1 }],
+        transform: [{ type: "filter", expr: "datum.x >= cutoff" }],
+        // Disable picking so both layers observe the filter directly.
+        layer: [
+            { mark: { type: "point", tooltip: null } },
+            { mark: { type: "point", tooltip: null } },
+        ],
+    });
+    onTestFinished(() => view.disposeSubtree());
+    const [left, right] = view
+        .getDescendants()
+        .filter((child) => child instanceof UnitView)
+        .map((child) => child.getDataReadout());
+    assert(left instanceof ColumnarReadout && right instanceof ColumnarReadout);
+    expect(left).not.toBe(right);
+    const before = left.snapshot;
+    const observe = vi.fn(() => right.snapshot);
+    left.observe(observe);
+
+    view.paramRuntime.setValue("cutoff", 2);
+    await view.paramRuntime.whenPropagated();
+
+    expect(observe).toHaveBeenCalledOnce();
+    expect(observe.mock.results[0].value).toBe(left.snapshot);
+    expect(left.dataRevision).toBeGreaterThan(before.revision);
+    expect(left.snapshot.readRow(0)).toEqual({ x: 2 });
+    expect(before.readRow(0)).toEqual({ x: 1 });
+});
+
 test("retain inherits, replaces and cancels per unit without narrowing or grouping sparse rows", async () => {
     const rows = [{ x: 1 }, { x: 2, _id: "a", extra: 3 }];
     const { view } = await createHeadlessEngine({

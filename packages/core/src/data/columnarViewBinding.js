@@ -151,6 +151,8 @@ export default class ColumnarViewBinding {
     #views = new Map();
     /** @type {Map<unknown, SourceBinding>} */
     #sources = new Map();
+    /** @type {Map<Handle, SourceBinding>} */
+    #sourcesByHandle = new Map();
     /** @type {Map<import("./namedDataScope.js").DerivedDatasetBinding, Handle>} */
     #tables = new Map();
     /** @type {Map<ParamRef, FlowOutput>} */
@@ -203,25 +205,18 @@ export default class ColumnarViewBinding {
     *debugNodes() {
         /** @type {Map<Handle, View>} */
         const owners = new Map();
-        /** @type {Map<Handle, DataSource>} */
-        const sources = new Map();
         for (const { view, handles } of this.#views.values()) {
             for (const handle of handles) owners.set(handle, view);
         }
-        for (const {
-            handle,
-            source,
-            owners: views,
-        } of this.#sources.values()) {
-            owners.set(handle, views.values().next().value);
-            sources.set(handle, source);
-        }
         for (const node of this.#graph.debugNodes()) {
-            const source = sources.get(node.handle);
+            const binding = this.#sourcesByHandle.get(node.handle);
+            const source = binding?.source;
             yield {
                 ...node,
                 requestedFields: source?.requestedFields,
-                view: owners.get(node.handle),
+                view: binding
+                    ? binding.owners.values().next().value
+                    : owners.get(node.handle),
                 params:
                     this.#transformOrigins.get(node.handle)?.spec ??
                     (source && "params" in source ? source.params : undefined),
@@ -748,6 +743,7 @@ export default class ColumnarViewBinding {
                 );
             connection = { handle, source, owners: new Set() };
             this.#sources.set(key, connection);
+            this.#sourcesByHandle.set(handle, connection);
             source.connectPublication((publication) => {
                 this.#pendingSources.set(handle, publication);
                 this.#requestSettlement();
@@ -1247,9 +1243,7 @@ export default class ColumnarViewBinding {
 
     /** @param {Handle} handle */
     #sourceForHandle(handle) {
-        return this.#sources
-            .values()
-            .find((binding) => binding.handle === handle)?.source;
+        return this.#sourcesByHandle.get(handle)?.source;
     }
 
     /** @param {boolean} [project] */
@@ -1328,6 +1322,7 @@ export default class ColumnarViewBinding {
             if (handles.has(source.handle)) {
                 this.root.context.dataFlow.removeDataSource(source.source);
                 this.#sources.delete(key);
+                this.#sourcesByHandle.delete(source.handle);
             }
         }
         for (const handle of handles) {

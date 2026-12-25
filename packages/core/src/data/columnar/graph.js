@@ -540,6 +540,10 @@ export class Graph {
 
         /** @type {Map<Handle, CollectorState>} */
         const changed = new Map();
+        // A later attachment to the same input can have different loader context.
+        // Share the immutable row index only within this settlement.
+        /** @type {Map<Publication, CollectorState>} */
+        const published = new Map();
         /** @type {Map<Handle, boolean> | undefined} */
         let progress;
         for (const [handle, endpoint] of this.#collectors) {
@@ -555,15 +559,19 @@ export class Graph {
             }
             if (result === endpoint.result) continue;
 
-            changed.set(
-                handle,
-                result.status === "ready"
-                    ? Object.freeze({
-                          status: "ready",
-                          snapshot: snapshot(result.table, result.revision),
-                      })
-                    : result
-            );
+            if (result.status !== "ready") {
+                changed.set(handle, result);
+                continue;
+            }
+            let state = published.get(result);
+            if (!state) {
+                state = Object.freeze({
+                    status: "ready",
+                    snapshot: snapshot(result.table, result.revision),
+                });
+                published.set(result, state);
+            }
+            changed.set(handle, state);
         }
         /** @type {Map<Handle, ValueState>} */
         const values = new Map();
