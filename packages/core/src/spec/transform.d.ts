@@ -748,7 +748,7 @@ export interface FlattenSequenceParams extends TransformParamsBase {
     field?: Field;
 
     /**
-     * Field containing the zero-based start position of each sequence.
+     * Numeric field containing the zero-based start position of each sequence.
      * Without this field, positions start at zero for each sequence.
      */
     start?: Field;

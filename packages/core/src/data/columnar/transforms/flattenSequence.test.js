@@ -64,3 +64,20 @@ test("preserves characters beyond a one-byte dictionary", () => {
     const rows = transform({ type: "flattenSequence" }, [{ sequence }]);
     expect(rows.map((row) => row.sequence).join("")).toBe(sequence);
 });
+
+test("rejects a non-string sequence before it corrupts the block length", () => {
+    expect(() =>
+        transform({ type: "flattenSequence" }, [
+            { sequence: 202 },
+            { sequence: "AA" },
+        ])
+    ).toThrow('Expected a string in field "sequence"');
+});
+
+test("rejects a string start instead of concatenating offsets", () => {
+    expect(() =>
+        transform({ type: "flattenSequence", start: "start" }, [
+            { start: "100", sequence: "aCG" },
+        ])
+    ).toThrow("Invalid sequence start coordinate");
+});

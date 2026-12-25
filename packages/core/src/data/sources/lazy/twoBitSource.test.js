@@ -51,10 +51,9 @@ it("loads 2bit ranges across contigs and exposes coordinates and masked bases", 
         transform: [
             {
                 type: "flattenSequence",
-                field: "sequence",
-                as: ["offset", "base"],
+                start: "start",
+                as: ["pos", "base"],
             },
-            { type: "formula", expr: "datum.start + datum.offset", as: "pos" },
         ],
         mark: "text",
         encoding: {

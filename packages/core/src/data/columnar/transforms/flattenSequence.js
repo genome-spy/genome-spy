@@ -34,6 +34,10 @@ export function createFlattenSequence(
                 let length = 0;
                 for (let i = 0; i < count; i++) {
                     sequences[i] = read(physicalIndex(block, i));
+                    if (typeof sequences[i] !== "string")
+                        throw new Error(
+                            `Expected a string in field "${field}".`
+                        );
                     length += sequences[i].length;
                 }
 
@@ -48,6 +52,10 @@ export function createFlattenSequence(
                     const row = physicalIndex(block, i);
                     const sequence = sequences[i];
                     const first = readStart ? readStart(row) : 0;
+                    if (!Number.isFinite(first))
+                        throw new Error(
+                            `Invalid sequence start coordinate: ${first}`
+                        );
                     order.fill(row, index, index + sequence.length);
                     for (let j = 0; j < sequence.length; j++) {
                         const base = sequence.charAt(j);
