@@ -1,5 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
-import { readoutForSource } from "../columnar/tests/sourceFixtures.js";
+import {
+    captureSource,
+    readoutForSource,
+} from "../columnar/tests/sourceFixtures.js";
 import { readDataSourceRows } from "../flowInit.js";
 import SequenceSource from "./sequenceSource.js";
 import { makeParamRuntimeProvider } from "../flowTestUtils.js";
@@ -28,6 +31,32 @@ describe("SequenceSource", () => {
             { x: 0 },
             { x: 2 },
             { x: 4 },
+        ]);
+    });
+
+    test("accepts only the current worker result when a read is superseded", async () => {
+        const source = createSource({ start: 0, stop: 3 });
+        const publications = captureSource(source);
+        const stale =
+            /** @type {PromiseWithResolvers<Awaited<ReturnType<typeof source.workerLoad>>>} */ (
+                Promise.withResolvers()
+            );
+        source.workerLoad = vi
+            .fn()
+            .mockReturnValueOnce(stale.promise)
+            .mockResolvedValueOnce({ block: { length: 3, accept: () => 2 } });
+
+        const superseded = source.load();
+        await source.load();
+        const accept = vi.fn(() => 1);
+        stale.resolve({ block: { length: 3, accept } });
+        await superseded;
+
+        expect(accept).not.toHaveBeenCalled();
+        expect(publications).toEqual([
+            { status: "pending" },
+            { status: "pending" },
+            { status: "resident", id: 2 },
         ]);
     });
 

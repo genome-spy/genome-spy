@@ -126,9 +126,8 @@ export default class UrlSource extends DataSource {
 
         /** @type {(Error & { errorPhase?: import("../../types/embedApi.js").DataLoadingEntry["errorPhase"] }) | undefined} */
         let error;
-        /** @type {number|undefined} */
-        let residentId;
-        let encodeCategories = false;
+        /** @type {import("./sourcePublication.js").SourceCompletion | undefined} */
+        let outcome;
         try {
             const url = withoutExprRef(this.params.url);
 
@@ -148,9 +147,6 @@ export default class UrlSource extends DataSource {
             if (firstUrl) {
                 const format = getFormat(this.params, firstUrl);
                 const builtIn = isBuiltInReader(format.type);
-                encodeCategories =
-                    builtIn &&
-                    (isCsvDataFormat(format) || format.type === "json");
                 const columnar =
                     !!this.acceptColumnBlock &&
                     descriptors.every((entry) => !entry.fields);
@@ -187,7 +183,7 @@ export default class UrlSource extends DataSource {
                         report
                     );
                     if (!isCurrent()) return;
-                    residentId = block.accept();
+                    outcome = { status: "resident", id: block.accept() };
                 } else {
                     const files = await readUrlFiles(request, signal, {
                         report,
@@ -200,6 +196,12 @@ export default class UrlSource extends DataSource {
                         },
                     });
                     if (!isCurrent()) return;
+                    outcome = {
+                        status: "ready",
+                        encodeCategories:
+                            builtIn &&
+                            (isCsvDataFormat(format) || format.type === "json"),
+                    };
                     for (const batch of files) {
                         if ("block" in batch)
                             this.publishBlock(batch.file, batch.block);
@@ -208,19 +210,16 @@ export default class UrlSource extends DataSource {
                 }
             }
         } catch (cause) {
-            if (!(cause instanceof UrlLimitExceededError)) error = cause;
+            if (!(cause instanceof UrlLimitExceededError)) {
+                error = cause;
+                outcome = { status: "failed", error };
+            }
         }
         if (!isCurrent()) return;
 
         // Finish failed/empty streams too, but never retry completion if it throws.
         try {
-            this.complete(
-                !error,
-                error,
-                encodeCategories,
-                undefined,
-                residentId
-            );
+            this.complete(outcome ?? { status: "ready" });
         } catch (cause) {
             error ??= cause;
         }

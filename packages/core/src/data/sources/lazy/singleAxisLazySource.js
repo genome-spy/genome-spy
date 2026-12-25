@@ -156,9 +156,8 @@ export default class SingleAxisLazySource extends DataSource {
     }
 
     async load() {
-        // Dummy initialization cycle. TODO: Figure out why this is needed.
+        // Stay pending until the first viewport has been read.
         this.reset();
-        this.complete(false);
     }
 
     /**
@@ -168,7 +167,6 @@ export default class SingleAxisLazySource extends DataSource {
     invalidateData() {
         this._lastLoadedDomain = undefined;
         this.reset();
-        this.complete(false);
     }
 
     /**
@@ -201,16 +199,14 @@ export default class SingleAxisLazySource extends DataSource {
         if (Array.isArray(data)) {
             this.publishFileRows(file, data);
         } else if ("accept" in data) {
-            this.completeWindow(
-                metadata,
-                data.accept(file, this._lastLoadedDomain)
-            );
+            const id = data.accept(file, this._lastLoadedDomain);
+            this.complete({ status: "resident", id, loadedDomain, metadata });
             return;
         } else {
             this.publishBlock(file, data);
         }
 
-        this.completeWindow(metadata);
+        this.complete({ status: "ready", loadedDomain, metadata });
     }
 
     /**
