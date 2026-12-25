@@ -217,6 +217,11 @@ function labels(label) {
     };
 }
 
+// The fast reader returns symbols and the BED parser returns numbers.
+// Use the same strand values for arrow directions and strand colors.
+export const bedStrand =
+    "datum.strand == '+' || datum.strand == 1 ? 1 : datum.strand == '-' || datum.strand == -1 ? -1 : 0";
+
 /** @param {string} field @returns {import("@genome-spy/core/spec/channel.js").DirectionDef} */
 export function bedDirection(field) {
     return {

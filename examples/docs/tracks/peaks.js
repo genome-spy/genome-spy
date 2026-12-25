@@ -1,4 +1,4 @@
-import { genes, intervals, signal } from "@genome-spy/tracks";
+import { bedIntervals, genes, signal } from "@genome-spy/tracks";
 import { gencode } from "./genes.js";
 
 // Pooled K562 CTCF ChIP-seq from ENCODE experiment ENCSR000EGM.
@@ -12,7 +12,7 @@ export const ctcfSignal = {
         "2020/09/25/694603d6-5903-45ed-b72b-8ac7d6657423/ENCFF682MFJ.bigWig",
 };
 
-/** @satisfies {import("@genome-spy/tracks").IntervalsOptions} */
+/** @satisfies {import("@genome-spy/tracks").BedIntervalsOptions} */
 export const ctcfPeaks = {
     title: "CTCF peaks",
     url:
@@ -58,7 +58,7 @@ const example = {
         },
     },
     resolve: { scale: { x: "shared" }, axis: { x: "shared" } },
-    vconcat: [signal(ctcfSignal), intervals(ctcfPeaks), genes(gencode)],
+    vconcat: [signal(ctcfSignal), bedIntervals(ctcfPeaks), genes(gencode)],
 };
 
 export default example;

@@ -1,7 +1,7 @@
 # Genomic tracks
 
 The experimental `@genome-spy/tracks` workspace generates GenomeSpy views
-from genomic files. Use `genes()` for transcripts, `intervals()` for other
+from genomic files. Use `genes()` for transcripts, `bedIntervals()` for other
 BigBed features and `signal()` for BigWig scores. Inspect reference bases with
 `sequence()` and all six reading frames with `translation()`. Each function
 returns an ordinary specification synchronously. Supply the assembly when embedding
@@ -51,8 +51,9 @@ SNIPPET tracks/genes-options.md.inc
 
 ## Inspect regulatory elements
 
-The only columns `intervals({ url })` needs are `chrom`, `chromStart` and
-`chromEnd`. Each record draws one block. Set `strand: true` to draw arrows
+`bedIntervals({ url })` reads a BigBed file. It requires only the three BED
+coordinate fields `chrom`, `chromStart` and `chromEnd`. Each record draws
+one block. Set `strand: true` to draw arrows
 when the file includes strand information.
 
 Choose a layout based on how much the intervals overlap.
@@ -69,9 +70,9 @@ with the H3K27ac signal in blood. Look for red promoter-like signatures
 (**PLS**) and orange or yellow enhancer-like signatures (**pELS** and
 **dELS**). Hover over a block for the accession, class and score.
 
-SNIPPET tracks/intervals.js
+SNIPPET tracks/bedIntervals.js
 
-GENERATED_EXAMPLE examples/docs/tracks/intervals.json height=auto spechidden
+GENERATED_EXAMPLE examples/docs/tracks/bedIntervals.json height=auto spechidden
 
 GenomeSpy mirrors the [ENCODE BigBed file from UCSC](https://hgdownload.soe.ucsc.edu/gbdb/hg38/encode3/ccre/encodeCcreCombined.bb).
 The nominal color scale maps `encodeLabel` to the five ENCODE colors.
@@ -85,16 +86,16 @@ To hide track legend titles, set `config.legendTrack.title` to `null`.
 To use the file's RGB triples directly without a legend, set
 `color: { expr: "bedColor(datum.reserved)", scale: null }`.
 
-Both `intervals()` and `signal()` accept a CSS color or a reactive value
+Both `bedIntervals()` and `signal()` accept a CSS color or a reactive value
 such as `color: { expr: "trackColor" }` for a parameter named `trackColor`.
-For a per-record expression, give `intervals()` a color encoding with a
+For a per-record expression, give `bedIntervals()` a color encoding with a
 data type or use `scale: null` for direct colors.
 
 To shade elements by their BED score from 0 to 1000, replace the `color`
 option in the example above.
 
 ```js
-intervals({
+bedIntervals({
     ...ccres,
     color: {
         field: "score",
@@ -105,7 +106,7 @@ intervals({
 });
 ```
 
-SNIPPET tracks/intervals-options.md.inc
+SNIPPET tracks/bedIntervals-options.md.inc
 
 ## Compare peak calls with signal
 
@@ -261,7 +262,7 @@ const api = await embed(container, {
     config: { style: { "track-label": { size: { expr: "labelSize" } } } },
     vconcat: [
         genes(gencode),
-        intervals({ ...ccres, layout: "pack", label: "encodeLabel" }),
+        bedIntervals({ ...ccres, layout: "pack", label: "encodeLabel" }),
     ],
 });
 
@@ -292,6 +293,58 @@ the genomic distance at the current zoom level.
 **Generated JSON** includes the current locus, track order, visibility and
 styles. Paste it into Playground to edit the layers directly. The data files
 are still loaded from their original URLs.
+
+### Add tracks from a UCSC hub
+
+Open **UCSC track hub** in the editor and choose **Load hg38 tracks** to
+browse the [refTSS hub](https://hgdownload.soe.ucsc.edu/hubs/reftss/hub.txt).
+Add **refTSS4.1** at the β-globin locus to see transcription start sites
+colored by strand. Or choose [VISION footprints](https://hgdownload.soe.ucsc.edu/hubs/vision/VISION_stamTracks/hub.txt),
+search for `K562` and select a threshold to narrow the results. The editor
+adds only the tracks you choose, even when a hub marks others as visible.
+
+Several tracks can share a label. Expand **Source & JavaScript** to copy
+a lookup using the exact UCSC track ID for that hub and assembly.
+
+The optional reader fetches hub metadata separately from data files. For
+example, to use the same track outside the editor, pass its preset to
+`bedIntervals()`.
+
+```js
+import { loadHub, getTrack } from "@genome-spy/tracks/ucsc";
+import { bedIntervals } from "@genome-spy/tracks";
+
+const url = "https://hgdownload.soe.ucsc.edu/hubs/reftss/hub.txt";
+const hub = await loadHub(url, "hg38");
+const track = getTrack(hub, "refTSS4.1");
+if ("preset" in track && track.preset.kind === "bedIntervals") {
+    const view = bedIntervals(track.preset);
+}
+```
+
+The reader supports multi-file hubs and `useOneFile on`. It selects the
+requested assembly, follows nested `trackDb` includes, and resolves paths
+relative to the file that declares them. Use `hub.tracks` to browse the catalogue.
+Each entry keeps its source, ancestor groups, subgroup assignments and
+visibility. For example, `track.subgroups.cell` in a hub with a `cell`
+subgroup gives the raw `value`, its display `label` and the subgroup `title`.
+`getTrack(hub, id)` throws for an unknown ID. A known but unsupported
+track has a `reason` instead of a preset.
+
+| UCSC type | Generator | Display |
+| --- | --- | --- |
+| `bigWig` | `signal()` | RGB `color` and `altColor`. Fixed `viewLimits` must include zero. Automatic limits apply to each track separately. |
+| `bigBed` | `bedIntervals()` | Dense, pack or squish. A declared BED4 or wider record enables name labels in pack mode. BED6 or wider can use `colorByStrand`. |
+| `bigNarrowPeak` | `bedIntervals()` | Summit ticks use the `peak` offset. |
+| `bigGenePred` | `genes()` | Transcript models use `chromStarts` and the host's gene colors. Dense maps to squish. |
+
+The editor uses pack for full annotation tracks. It reports some display
+differences in `warnings`, including ignored `itemRgb` and signal transformations.
+It does not reproduce UCSC filters or combined multiWig plots. Hub metadata
+and track files must allow cross-origin requests from the embedding site.
+An entry can be listed even if its data server blocks range requests.
+
+### Run locally
 
 The package is private to the repository while its API evolves. To experiment
 locally, run the following from the GenomeSpy checkout with dependencies installed.

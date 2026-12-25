@@ -147,6 +147,148 @@ input[type="number"] {
 input[type="url"] {
     flex: 1;
 }
+.hub {
+    margin-top: 12px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.hub .toolbar {
+    margin: 12px 0;
+}
+.hub-examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: baseline;
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 13px;
+}
+.hub-examples button,
+.facet button {
+    border: 0;
+    background: transparent;
+    padding: 2px 0;
+}
+.hub-examples button,
+.facet .more {
+    color: var(--accent);
+}
+.hub input[type="search"] {
+    flex: 1;
+    min-width: min(230px, 100%);
+}
+.hub .filters button,
+.hub .format {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 9%, var(--paper));
+    border: 0;
+}
+.hub .format {
+    padding: 2px 6px;
+    margin-left: 4px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+.hub-browser {
+    display: flex;
+    border-block: 1px solid var(--rule);
+}
+.hub aside,
+.hub-results {
+    max-height: 420px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    min-width: 0;
+}
+.hub aside {
+    width: 23%;
+    padding: 0 12px 10px 0;
+    border-right: 1px solid var(--rule);
+}
+.facet h3 {
+    font-size: 13px;
+    margin: 12px 0 4px;
+}
+.facet h3::first-letter {
+    text-transform: uppercase;
+}
+.facet button,
+.hub-item {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+.facet button {
+    width: 100%;
+    text-align: left;
+    font-weight: normal;
+    font-variant-numeric: tabular-nums;
+}
+.facet button:hover,
+.hub-examples button:hover {
+    text-decoration: underline;
+}
+.hub-results {
+    flex: 1;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.hub li {
+    padding: 10px 14px;
+}
+.hub li + li {
+    border-top: 1px solid var(--rule);
+}
+.hub-item > div {
+    min-width: 0;
+}
+.hub small,
+.hub li summary {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+}
+.hub .filename {
+    display: inline;
+    margin-left: 4px;
+    font-family: ui-monospace, monospace;
+}
+.hub-item button,
+.facet small {
+    flex: none;
+    white-space: nowrap;
+}
+.hub li summary {
+    display: list-item;
+    color: var(--accent);
+    margin-top: 3px;
+}
+.hub pre {
+    white-space: pre-wrap;
+    font-size: 12px;
+    margin: 8px 0;
+}
+@media (max-width: 650px) {
+    .hub-browser {
+        display: block;
+    }
+    .hub aside {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+        gap: 12px;
+        max-height: 160px;
+        width: auto;
+        padding-right: 0;
+        border-right: none;
+        border-bottom: 1px solid var(--rule);
+    }
+    .hub li {
+        padding-inline: 0;
+    }
+}
 .track {
     display: grid;
     grid-template-columns: 58px 1fr 118px 135px 240px auto;

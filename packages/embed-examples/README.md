@@ -13,7 +13,10 @@ The browser combines hand-authored scale bar and cytoband views with presets fro
 `examples/docs/tracks/`. Edit the generators in `packages/tracks/src/` while
 the dev server runs. The demo reads remote hg38 data and keeps saved tracks
 in memory. Choose **HBB bases** to try adding and removing two independent
-views of the same indexed FASTA source.
+views of the same indexed FASTA source. Expand **UCSC track hub** to browse
+refTSS, VISION footprints, MethBase or another public hg38 hub. Try
+searching MethBase for `K562` and filtering by data type. Hub discovery
+starts when you request the catalogue.
 
 The `cooperativeWheel/` example demonstrates page scrolling, scrollable Core
 viewports, and App overview/closeup behavior with inline data. Its host page

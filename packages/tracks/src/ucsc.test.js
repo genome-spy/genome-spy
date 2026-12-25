@@ -1,0 +1,213 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { bedIntervals, genes, signal } from "./index.js";
+import { getTrack, loadHub } from "./ucsc.js";
+
+const hubUrl = "https://example.org/hub.txt";
+
+// Only the metadata is available. Any unexpected request, including reading
+// the track files before selection, fails the test.
+/** @param {Record<string, string>} files */
+function serve(files) {
+    vi.stubGlobal("fetch", async (/** @type {string} */ url) => {
+        const path = new URL(url).pathname;
+        if (!Object.hasOwn(files, path))
+            throw new Error("Unexpected request " + url);
+        return new Response(files[path]);
+    });
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("resolves nested trackDb files before inheriting settings across them", async () => {
+    serve({
+        "/hub.txt": `hub test
+shortLabel Test
+longLabel Example hub
+genomesFile meta/genomes.txt
+email test@example.org`,
+        "/meta/genomes.txt": `genome hg19
+trackDb old.txt
+
+genome hg38
+trackDb ../hg38/db.txt`,
+        "/hg38/db.txt": `track collection
+shortLabel Samples
+superTrack on show
+
+track assays
+compositeTrack on
+parent collection
+type bigWig
+color 255,0,0
+autoScale off
+viewLimits -3:5
+subGroup1 cell Cell_line K562=K562_cells
+
+include views/dna.txt
+include more.txt`,
+        "/hg38/views/dna.txt": `track reads
+parent assays
+view signal
+color 0,128,64
+
+include ../files/reads.txt`,
+        "/hg38/files/reads.txt": `track k562
+shortLabel Signal
+parent reads off
+view signal
+subGroups cell=K562 assay=RNA_seq
+altColor 128,0,0
+bigDataUrl ../../data/reads.bw`,
+        "/hg38/more.txt": `track variants
+superTrack collection dense
+type vcfTabix
+bigDataUrl variants.vcf.gz
+bigDataIndex indexes/variants.tbi`,
+    });
+    const hub = await loadHub(hubUrl, "hg38");
+    const [reads, variants] = JSON.parse(JSON.stringify(hub.tracks));
+    expect(hub.tracks).toHaveLength(2);
+    expect(reads.groups.map((g) => g.id)).toEqual([
+        "collection",
+        "assays",
+        "reads",
+    ]);
+    expect(reads.subgroups).toEqual({
+        cell: { title: "Cell line", value: "K562", label: "K562 cells" },
+        assay: { title: "assay", value: "RNA_seq", label: "RNA seq" },
+    });
+    expect(signal(reads.preset)).toEqual(
+        signal({
+            title: "Signal",
+            url: "https://example.org/data/reads.bw",
+            color: "#008040",
+            negativeColor: "#800000",
+            domain: [-3, 5],
+        })
+    );
+    expect(variants.reason).toContain("vcfTabix");
+    expect(variants.indexUrl).toBe(
+        "https://example.org/hg38/indexes/variants.tbi"
+    );
+    expect(variants.groups[0].title).toBe("Samples");
+});
+
+const header = `hub example
+shortLabel Example
+longLabel Example tracks
+email test@example.org
+useOneFile on
+
+genome hg38
+
+`;
+
+test("resolves repeated labels and composite-local codes after serialization", async () => {
+    serve({
+        "/hub.txt":
+            header +
+            ["Blood", "Liver"]
+                .map(
+                    (tissue) => `track ${tissue}
+compositeTrack on
+subGroup1 tissue Tissue t=${tissue}
+
+track ${tissue}Reads
+parent ${tissue}
+shortLabel Reads
+type bigWig
+subGroups tissue=t
+bigDataUrl ${tissue}.bw`
+                )
+                .join("\n\n"),
+    });
+    const hub = JSON.parse(JSON.stringify(await loadHub(hubUrl, "hg38")));
+    expect(getTrack(hub, "LiverReads").subgroups.tissue.label).toBe("Liver");
+    expect(getTrack(hub, "BloodReads").subgroups.tissue.label).toBe("Blood");
+    expect(() => getTrack(hub, "Reads")).toThrow("Reads");
+});
+
+test("selects generators by declared schema and keeps unusable siblings in the catalogue", async () => {
+    serve({
+        "/hub.txt": header + "include tracks.txt",
+        // The ENCODE DNA hub includes a bare assembly line before the tracks.
+        "/tracks.txt": `GRCh38
+
+track regions
+type bigBed
+visibility pack
+bigDataUrl regions.bb
+
+track calls
+type bigNarrowPeak
+visibility dense
+bigDataUrl peaks.bb
+
+track transcripts
+type bigGenePred
+bigDataUrl genes.bb
+
+track invalid
+type bigWig
+bigDataUrl file:///local.bw
+
+track limits
+type bigWig
+autoScale off
+viewLimits 10:20
+bigDataUrl limits.bw
+
+track starts
+type bigBed 6
+colorByStrand 255,0,0 0,0,255
+bigDataUrl starts.bb`,
+    });
+    const { tracks } = await loadHub(hubUrl, "hg38");
+    const [regions, calls, transcripts, invalid, limits, starts] = tracks;
+    expect(regions.preset).not.toHaveProperty("label");
+    expect(calls.preset.kind).toBe("bedIntervals");
+    expect(bedIntervals(calls.preset)).toEqual(
+        bedIntervals({
+            title: "calls",
+            url: "https://example.org/peaks.bb",
+            layout: "dense",
+            summitOffset: "peak",
+        })
+    );
+    expect(genes(transcripts.preset)).toEqual(
+        genes({
+            title: "transcripts",
+            url: "https://example.org/genes.bb",
+            offsets: "chromStarts",
+        })
+    );
+    expect(invalid.reason).toContain("HTTP");
+    expect(limits.warnings.join(" ")).toContain("viewLimits");
+    expect(limits.preset.domain).toBeUndefined();
+    expect(starts.preset.color.scale.range.slice(0, 2)).toEqual([
+        "#ff0000",
+        "#0000ff",
+    ]);
+});
+
+test("rejects assembly mismatches before following includes and detects cycles", async () => {
+    serve({
+        "/hub.txt": header + "include a.txt",
+        "/a.txt": "include hub.txt",
+    });
+    await expect(loadHub(hubUrl, "mm10")).rejects.toThrow("mm10");
+    await expect(loadHub(hubUrl, "hg38")).rejects.toThrow(
+        "Repeated trackDb include"
+    );
+    serve({
+        "/hub.txt":
+            header +
+            `track loop
+parent loop
+type bigBed
+bigDataUrl loop.bb`,
+    });
+    await expect(loadHub(hubUrl, "hg38")).rejects.toThrow(
+        "Cyclic track parent"
+    );
+});

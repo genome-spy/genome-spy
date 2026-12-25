@@ -1,7 +1,7 @@
-import { intervals, signal } from "@genome-spy/tracks";
+import { bedIntervals, signal } from "@genome-spy/tracks";
 
 // Fix the class order and colors so the legend stays the same as you pan.
-/** @type {import("@genome-spy/tracks").IntervalsOptions} */
+/** @type {import("@genome-spy/tracks").BedIntervalsOptions} */
 export const ccres = {
     title: "ENCODE cCREs",
     url: "https://data.genomespy.app/sample-data/encodeCcreCombined.hg38.bb",
@@ -37,7 +37,7 @@ const example = {
     },
     resolve: { scale: { x: "shared" }, axis: { x: "shared" } },
     vconcat: [
-        intervals(ccres),
+        bedIntervals(ccres),
         signal({
             title: "H3K27ac (blood)",
             url: "https://hgdownload.soe.ucsc.edu/gbdb/hg38/encode4/regulation/organAve/bloodH3K27ac.bw",

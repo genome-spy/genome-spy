@@ -2,11 +2,16 @@
 /** @import { ExprRef } from "@genome-spy/core/spec/parameter.js" */
 /** @import { LayerSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
 
-import { bedDirection, bigBedTrack, packedBigBed } from "./bigBed.js";
+import {
+    bedDirection,
+    bedStrand,
+    bigBedTrack,
+    packedBigBed,
+} from "./bigBed.js";
 import { formula } from "./shared.js";
 
 /**
- * @typedef {object} IntervalsOptions
+ * @typedef {object} BedIntervalsOptions
  * @property {string} url BigBed file with at least the three BED coordinate columns.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
  * @property {"pack" | "squish" | "dense"} [layout="pack"] Pack overlapping intervals into lanes, squish into shorter unlabeled lanes, or draw one dense row.
@@ -21,10 +26,10 @@ import { formula } from "./shared.js";
 /**
  * Draw one feature per BigBed record. BED3 supplies positions only, so
  * reading additional columns always requires an explicit option.
- * @param {IntervalsOptions} options
+ * @param {BedIntervalsOptions} options
  * @returns {LayerSpec}
  */
-export function intervals(options) {
+export function bedIntervals(options) {
     const { layout = "pack", tooltip, summitOffset } = options;
     const body = features(options);
     /** @type {UnitSpec[]} */
@@ -98,7 +103,7 @@ function summits(field) {
 
 /**
  * Keep feature colors local so labels retain the theme's text color.
- * @param {IntervalsOptions} options
+ * @param {BedIntervalsOptions} options
  * @returns {UnitSpec}
  */
 function features({ layout, strand, color }) {
@@ -143,14 +148,7 @@ function features({ layout, strand, color }) {
                 : color;
     }
     if (strand) {
-        // BigBed's fast reader returns symbols and the BED parser returns
-        // numeric strands. Unknown strands get a flat-ended stem.
-        view.transform = [
-            formula(
-                "_strand",
-                "datum.strand == '+' || datum.strand == 1 ? 1 : datum.strand == '-' || datum.strand == -1 ? -1 : 0"
-            ),
-        ];
+        view.transform = [formula("_strand", bedStrand)];
         view.encoding.direction = bedDirection("_strand");
     }
     return view;

@@ -4,20 +4,21 @@
 import { embed } from "@genome-spy/core";
 import { formatCoordinates } from "@genome-spy/core/coordinates";
 import {
+    bedIntervals,
     genes,
-    intervals,
     sequence,
     signal,
     translation,
 } from "@genome-spy/tracks";
 import { html, render } from "lit";
 import { live } from "lit/directives/live.js";
+import hubPicker from "./hubPicker.js";
 import cytobands from "../../../../examples/docs/examples/genomic-data/cytobands.json" with { type: "json" };
 import scaleBar from "../../../../examples/docs/grammar/scale/scale-bar.json" with { type: "json" };
 import geneExample, {
     gencode,
 } from "../../../../examples/docs/tracks/genes.js";
-import { ccres } from "../../../../examples/docs/tracks/intervals.js";
+import { ccres } from "../../../../examples/docs/tracks/bedIntervals.js";
 import peakExample, {
     ctcfPeaks,
     ctcfSignal,
@@ -30,8 +31,8 @@ import signalExample, {
 /**
  * @typedef {{kind:"signal", url:string, title:string, color:string, negativeColor?:string,
  * height:number, domain?:[number,number], visible:boolean}} SignalSettings
- * @typedef {(({kind:"genes", layout:"pack"|"squish"} & typeof gencode)
- * | ({kind:"intervals"} & typeof ccres)) & {visible:boolean}} AnnotationSettings
+ * @typedef {(({kind:"genes"} & import("@genome-spy/tracks").GenesOptions)
+ * | ({kind:"bedIntervals"} & import("@genome-spy/tracks").BedIntervalsOptions)) & {visible:boolean}} AnnotationSettings
  * @typedef {{kind:"view", title:string, visible:boolean,
  * view:LayerSpec | MultiscaleSpec}} ViewSettings
  * @typedef {SignalSettings | AnnotationSettings | ViewSettings} Settings
@@ -112,7 +113,7 @@ const labelSize = api.params.get("labelSize");
 const tracks = [];
 let nextId = 0;
 
-/** @param {typeof signals[number]} preset
+/** @param {Pick<SignalSettings, "url"|"title"> & Partial<Pick<SignalSettings,"color"|"negativeColor"|"domain">>} preset
  * @returns {SignalSettings} */
 function defaults(preset) {
     return {
@@ -163,9 +164,9 @@ const presets = [
     titledView("Reference", sequence()),
     titledView("Six frames", translation()),
     { ...gencode, kind: "genes", layout: "pack", visible: true },
-    { ...ccres, kind: "intervals", label: "encodeLabel", visible: true },
+    { ...ccres, kind: "bedIntervals", label: "encodeLabel", visible: true },
     defaults({ ...ctcfSignal, color: "#23877e" }),
-    { ...ctcfPeaks, kind: "intervals", layout: "dense", visible: true },
+    { ...ctcfPeaks, kind: "bedIntervals", layout: "dense", visible: true },
     ...signals.map(defaults),
 ];
 let saved = {
@@ -181,8 +182,8 @@ function trackSpec(settings, editable = false) {
             return settings.view;
         case "genes":
             return genes(settings);
-        case "intervals":
-            return intervals(settings);
+        case "bedIntervals":
+            return bedIntervals(settings);
         case "signal":
             return editable ? editableSignal(settings) : signal(settings);
         default:
@@ -392,7 +393,7 @@ function annotationControls(settings, index) {
         const updated = { ...settings };
         if (value === "pack" || value === "squish") {
             updated.layout = value;
-        } else if (value === "dense" && updated.kind === "intervals") {
+        } else if (value === "dense" && updated.kind === "bedIntervals") {
             updated.layout = value;
         } else {
             throw new Error("Unknown annotation layout.");
@@ -412,7 +413,7 @@ function annotationControls(settings, index) {
                     Squish
                 </option>
                 ${
-                    settings.kind === "intervals"
+                    settings.kind === "bedIntervals"
                         ? html`<option
                               value="dense"
                               .selected=${settings.layout === "dense"}
@@ -497,6 +498,19 @@ function geneColorInput(part) {
     </label>`;
 }
 
+// Explicitly choosing a hub track makes it visible even if UCSC hides it by default.
+const picker = hubPicker(browser.assembly, (preset) =>
+    edit(async () => {
+        await insert(
+            preset.kind === "signal"
+                ? defaults(preset)
+                : { ...preset, visible: true }
+        );
+        message.textContent =
+            "Added " + preset.title + " to the bottom of the stack.";
+    })
+);
+
 function update() {
     empty.hidden = tracks.some((t) => t.settings.visible);
     render(
@@ -533,7 +547,7 @@ function update() {
                 </button>
                 <button @click=${() => edit(restore)}>Restore stack</button>
             </div>
-            ${tracks.map(row)}
+            ${picker} ${tracks.map(row)}
             <div class="add">
                 ${presets.map((preset) => html`<button @click=${() => edit(() => insert(structuredClone(preset)))}>+ ${preset.title}</button>`)}
                 <details>

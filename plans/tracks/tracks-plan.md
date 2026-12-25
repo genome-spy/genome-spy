@@ -18,23 +18,51 @@ while still accepting hand-authored GenomeSpy views.
 The [private workspace](../../packages/tracks/package.json) exports
 [`signal()`](../../packages/tracks/src/signal.js),
 [`genes()`](../../packages/tracks/src/genes.js),
-[`intervals()`](../../packages/tracks/src/intervals.js), and
+[`bedIntervals()`](../../packages/tracks/src/bedIntervals.js), and
 [`sequence()` and `translation()`](../../packages/tracks/src/sequence.js). The API and visual
 defaults are still experimental. The status below describes the tracks branch.
 
 | Milestone | Status | What remains |
 | --- | --- | --- |
 | 1. BigWig and the authoring workflow | Working | Keep the editor and docs usable as the library grows. |
-| 2. Genes, intervals and peaks | Working | Try interval and peak settings from an unfamiliar hub. |
+| 2. Genes, intervals and peaks | Working for selected schemas | [Resolve BED fields, colors and blocks](intervals-bigbed-plan.md) across the three presentations. |
 | 3. JSON authoring | Expanded JSON works | Decide whether to support compact generator imports. |
-| 4. UCSC hubs | Proposed | Load an unfamiliar hub without per-URL code. |
-| 5. More track families | Reference tracks in the editor | Review source lifetime before adding more shared readers. |
+| 4. UCSC hubs | Working prototype | Translate more BigBed settings and report differences that affect interpretation. |
+| 5. More track families | Reference tracks in the editor | Try interaction arcs and shared signal displays after the interval work. |
 
 To try it, run `npm -w @genome-spy/embed-examples run dev` and open
 `/signalTracks/`. At the hg38 beta-globin locus, switch ENCODE to **Pack**,
 change **Label size**, add a second GENCODE track and inspect **Generated JSON**.
 The [Tracks page](../../docs/tracks/index.md) pairs each runnable example with
 its generated view and a Playground link.
+
+## Proposed first release
+
+Ship a useful set of typed generators, runnable examples and editable JSON.
+Keep the hub adapter experimental and document its supported subset. The
+milestones below describe areas of work that can ship independently.
+
+- Keep the existing five generators usable from a direct URL, in the mixed
+  editor and after JSON export. Verify that editing, inserting and removing
+  one track preserves its siblings and locus.
+- Prioritize the [first two interval milestones](intervals-bigbed-plan.md#delivery)
+  for reliable field selection, item colors and discontinuous features.
+  Require the supported cases to agree with the documented examples. If a
+  hub setting would change which records appear or hide a real gap, surface
+  the limitation before insertion.
+- Publish a small compatibility table with the examples. Distinguish exact
+  mappings, approximations and unsupported cases. Recheck the public API,
+  dependency boundaries and packaging before publishing the private workspace.
+
+The [hg38 survey](journal.md#public-hg38-hub-survey) found just 37 entries
+outside the four currently recognized types, yet 29 hubs requested per-item
+colors. Improving BigBed displays helps more of this sample than adding
+another file type. Private files and other assemblies will have a different mix.
+
+Full UCSC compatibility is a longer-term goal. Compact JSON imports, a GSB
+product, local file management, density summaries and additional track families
+can ship independently. The selector stays in the embed example. It exercises
+the headless API and does not commit GSB to a UI or a persistence format.
 
 ## Prototype the typed JavaScript API first
 
@@ -75,8 +103,8 @@ const handle = await api.views.insert(tracks, gc, { scope: "gc-content" });
   callers select the appropriate interpretation. Take inspiration from
   [igv.js track options](https://igv.org/doc/igvjs/tracks/Tracks/). Require
   explicit knowledge of the schema before assigning biological meaning or units.
-- **Keep hub support optional.** The proposed UCSC adapter would discover tracks
-  asynchronously, resolve URLs and translate supported settings into generator
+- **Keep hub support optional.** The [UCSC adapter](../../packages/tracks/src/ucsc.js) discovers tracks
+  asynchronously, resolves URLs and translates supported settings into generator
   options. Preserve grouping and provenance for hosts, following the example of
   [JBrowse hub connections](https://jbrowse.org/jb2/docs/config/ucsctrackhubconnection/).
   Direct URLs must work without the adapter. Keep browser controls, session
@@ -277,9 +305,13 @@ is a UCSC identifier. The options keep this knowledge out of the generator.
 
 #### Intervals
 
+The [intervals and BigBed plan](intervals-bigbed-plan.md) covers the next
+iteration and the UCSC compatibility target. This section records today's
+behavior.
+
 BED3 coordinates suffice. Labels, strand arrows, color and
-tooltips are opt-in. The [ENCODE example](../../examples/docs/tracks/intervals.js)
-uses ordinary `intervals()` with a nominal scale on `encodeLabel`. The
+tooltips are opt-in. The [ENCODE example](../../examples/docs/tracks/bedIntervals.js)
+uses ordinary `bedIntervals()` with a nominal scale on `encodeLabel`. The
 explicit domain keeps all five classes visible in the legend while panning.
 Keep the channel title so collected legends identify their tracks. This
 example needs no cCRE-specific generator.
@@ -352,7 +384,7 @@ examples and an exported six-track stack validated against Core's schema.
 
 The [K562 CTCF example](../../examples/docs/tracks/peaks.js) aligns indexed
 narrowPeak calls with their fold-change signal and GENCODE annotations.
-`intervals({ url, summitOffset: "peak" })` adds a marker layer. The example
+`bedIntervals({ url, summitOffset: "peak" })` adds a marker layer. The example
 supplies field-specific tooltips. A dedicated generator would duplicate the
 existing window, layout and color options.
 
@@ -378,28 +410,65 @@ Tentative commit if adopted
 
 ### 4. Load an unfamiliar UCSC hub
 
-Use the [earlier catalogue experiment](https://github.com/genome-spy/genome-spy/tree/95f6e96ec39701d22b2608f4aeee838f6e9a9eae/packages/tracks)
-as a source of examples and field interpretations. Recheck them against the
-files in the hub before investing in more presets.
+Expose an optional `@genome-spy/tracks/ucsc` entry point. The host supplies
+a hub URL and assembly, and receives a serializable catalogue with provenance,
+group paths, subgroups and either typed generator options or a reason a track
+cannot be added. Preserve the [earlier catalogue experiment](https://github.com/genome-spy/genome-spy/tree/95f6e96ec39701d22b2608f4aeee838f6e9a9eae/packages/tracks)'s
+distinction between source metadata and display. Avoid URL-specific profiles.
+No Core changes, implicit track activation or hub dependencies in generators.
 
-Evaluate [@gmod/ucsc-hub](https://github.com/GMOD/ucsc-hub-js) for parsing.
-Handle assembly selection, includes, relative data and index URLs, inherited
-settings, labels, visibility, colors and signal limits. Preserve composite and
-supertrack membership. Document the supported
-[trackDb settings](https://genome.ucsc.edu/goldenPath/help/trackDb/trackDbHub.html)
-and report unsupported types or settings without silently misrepresenting them.
+Use the MIT-licensed [@gmod/ucsc-hub](https://github.com/GMOD/ucsc-hub-js)
+parser for hub, genome and track stanzas. Resolve includes before the parser
+discards them. Resolve relative URLs against the declaring response, retain
+only HTTP(S) resources and bound recursive includes. Keep inheritance across
+files, including composite, view and supertrack ancestry. Report missing
+assemblies and invalid hierarchies. Show unsupported leaf types alongside
+supported ones. Remote metadata is untrusted text, never an expression or HTML.
 
-Test a small local hub with inherited settings and nested paths. Demonstrate
-selecting and rendering supported tracks from an independent public hub with no
-per-URL code. Compare the same file loaded directly and through the hub.
+Start with bigWig, bigBed, bigGenePred and bigNarrowPeak. Map a documented
+subset of [trackDb settings](https://genome.ucsc.edu/goldenPath/help/trackDb/trackDbHub.html)
+including labels, visibility, colors and compatible signal limits. Report
+lossy settings. The existing hg38 editor owns filtering, track choice and
+insertion into the shared scale. Export expanded views so the result can run
+without the hub reader. Document CORS requirements and unsupported settings.
+
+Keep the catalogue plain data. Resolve a track by its exact UCSC identifier
+within one hub and assembly, even when labels repeat. Preserve the raw subgroup
+assignments and resolve display labels from each composite's definitions. The
+[example picker](../../packages/embed-examples/src/signalTracks/hubPicker.js)
+tries [JBrowse-style metadata filters](https://github.com/GMOD/jbrowse-components/blob/main/website/docs/user_guides/basic_usage.md#filtering-tracks)
+and offers copyable JavaScript for a selected entry. A future browser owns
+selection UI and search behavior. The optional reader stays headless.
+
+The [offline tests](../../packages/tracks/src/ucsc.test.js) cover nested
+includes, inheritance and exact lookup after serialization. The editor loads
+refTSS, VISION footprints and MethBase through the same reader. See the
+[journal](journal.md#ucsc-track-hubs) for the direct comparison, ENCODE
+observations and remaining limits.
 
 Tentative commit `feat(tracks): import common UCSC hub tracks`
 
 ### 5. Extend coverage where real examples justify it
 
-Prioritize reference sequence and cytobands, VCF sites, BAM reads and coverage,
-then interactions and triangular Hi-C maps. Deliver each family with its own
-example and documented limits. Compare a composed browser view with the
+After item colors and BED blocks, use this order for experiments. Revisit
+it as private datasets and other assemblies expose different needs. Each
+experiment should end in a runnable example and documented limits.
+
+| Order | Experiment | Reuse and decision |
+| --- | --- | --- |
+| 1 | [bigInteract](https://genome.ucsc.edu/goldenPath/help/interact.html) | Try two anchors and a Core link mark with GeneHancer or RefSeqFE. Verify offscreen endpoints, interchromosomal records and picking. |
+| 2 | [multiWig](https://genome.ucsc.edu/goldenPath/help/trackDb/trackDbHub.html#multiWig) | Compose signal layers with one y domain. Compare observed and expected VISION signals. Preserve individual leaves and investigate stacking separately. |
+| 3 | VCF sites | Use the [indexed VCF source](../../docs/grammar/data/lazy/vcf.md). Check one-based positions, indels, multiallelic records and explicit indexes before tackling sample matrices. |
+| 4 | BAM reads and coverage | Start from the [alignment example](../../examples/docs/examples/genomic-data/bam-read-alignments.json). Test CIGAR gaps and bound work at high depth. |
+| 5 | Hi-C | Adapt the [triangle example](../../examples/docs/grammar/data/lazy/hic-triangle-track.json). Check shared navigation, resolution and normalization. |
+| 6 | [bigBarChart](https://genome.ucsc.edu/goldenPath/help/barChart.html) | Pair score arrays with category metadata. Compare grouped bars and a heatmap with a consistent category order. |
+
+Keep VCF and BAM on the roadmap for local research data even though the
+survey found no VCF tracks and only ten BAM entries. Pursue bigLolly,
+bigRmsk and comparative alignments as separate displays when an example
+justifies the work. Share the BigBed reader where the file format allows it.
+
+Compare a composed browser view with the
 [existing example](../../docs/examples/genomic-data/genome-browser.md),
 including a custom authored view alongside the generated tracks. Verify
 alignment, hover targets and zoom transitions in a browser and inspect
@@ -450,9 +519,9 @@ and restoring translation reclaimed the space without another FASTA request.
 
 ## Decisions to revisit
 
-- Do explicit options and hub declarations cover our first examples? Add a
-  header inspection API only for a demonstrated need. Check the cost of
-  duplicate header reads before deciding where to cache metadata.
+- Measure selected-file inspection on a bare BigBed and a BED9+ file with
+  custom field names. Decide whether header reuse needs a Core change using
+  the [schema resolution experiment](intervals-bigbed-plan.md#resolve-fields-before-generation).
 - For broad views, evaluate exposing
   [BigWig summary extrema](../../packages/core/src/data/sources/lazy/bigWigWindow.js)
   and reading BigBed density summaries. A mean can hide peaks. Downloading all

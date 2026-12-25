@@ -5,12 +5,18 @@
   "version": "0.1.0",
   "license": "MIT",
   "type": "module",
-  "exports": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./ucsc": "./src/ucsc.js"
+  },
   "scripts": {
     "test": "vitest run",
     "test:tsc": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
     "@genome-spy/core": "*"
+  },
+  "dependencies": {
+    "@gmod/ucsc-hub": "^2.2.0"
   }
 }

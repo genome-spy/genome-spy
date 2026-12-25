@@ -4,7 +4,7 @@ import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js"
 import { expect, test } from "vitest";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
-import { genes, intervals } from "./index.js";
+import { bedIntervals, genes } from "./index.js";
 
 const coding = {
     chrom: "chr1",
@@ -197,7 +197,7 @@ test("zoom hint replaces detail beyond the inclusive BigBed window", async () =>
 });
 
 test("BED3 needs only coordinates to separate overlaps and reuse lanes", async () => {
-    const svg = await renderTrack(intervals({ url: "regions.bb" }), [
+    const svg = await renderTrack(bedIntervals({ url: "regions.bb" }), [
         { chrom: "chr1", chromStart: 15, chromEnd: 30 },
         { chrom: "chr1", chromStart: 10, chromEnd: 20 },
         { chrom: "chr1", chromStart: 31, chromEnd: 32 },
@@ -214,7 +214,7 @@ test("BED3 needs only coordinates to separate overlaps and reuse lanes", async (
 });
 
 test("the shared label size determines which intervals fit on one lane", async () => {
-    const track = intervals({ url: "regions.bb", label: "name" });
+    const track = bedIntervals({ url: "regions.bb", label: "name" });
     // The 40 px gap has room for three small M's plus the two margins.
     const values = [
         { chrom: "chr1", chromStart: 10, chromEnd: 20, name: "MMM" },
@@ -237,7 +237,7 @@ test("the shared label size determines which intervals fit on one lane", async (
 test.each(["pack", "squish", "dense"])(
     "%s draws summits at base centers without removing peaks or crossing lanes",
     async (layout) => {
-        const track = intervals({
+        const track = bedIntervals({
             url: "peaks.bb",
             layout,
             summitOffset: "peak",
@@ -273,7 +273,7 @@ test.each(["pack", "squish", "dense"])(
 );
 
 test("dense intervals share one row and keep the full legend", async () => {
-    const track = intervals({
+    const track = bedIntervals({
         url: "regions.bb",
         layout: "dense",
         label: "name",
@@ -324,7 +324,7 @@ test("dense intervals share one row and keep the full legend", async () => {
 });
 
 test("a bare color expression sets the interval color without a scale", async () => {
-    const track = intervals({ url: "regions.bb", color: { expr: "tint" } });
+    const track = bedIntervals({ url: "regions.bb", color: { expr: "tint" } });
     track.params.push({ name: "tint", value: "#cc3333" });
     const svg = await renderTrack(track, [
         { chrom: "chr1", chromStart: 10, chromEnd: 20 },
@@ -334,7 +334,7 @@ test("a bare color expression sets the interval color without a scale", async ()
 });
 
 test("BED item colors apply to intervals independently of their labels", async () => {
-    const track = intervals({
+    const track = bedIntervals({
         url: "regions.bb",
         label: "encodeLabel",
         color: { expr: "bedColor(datum.reserved)", scale: null },
@@ -356,7 +356,7 @@ test("BED item colors apply to intervals independently of their labels", async (
 });
 
 test("strand arrows accept both BigBed readers and carry score colors", async () => {
-    const track = intervals({
+    const track = bedIntervals({
         url: "regions.bb",
         strand: true,
         color: {
