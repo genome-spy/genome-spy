@@ -56,7 +56,7 @@ function createReadySubtree(options = {}) {
 function createLazySubtree(options = {}) {
     const ready = options.ready ?? true;
     const visible = options.visible ?? true;
-    const opacity = options.opacity ?? 1;
+    const opacity = { value: options.opacity ?? 1 };
     const readyState = { value: ready };
     /** @type {number[][]} */
     const requests = [];
@@ -65,7 +65,7 @@ function createLazySubtree(options = {}) {
         spec: { mark: "point" },
         context: {},
         isVisible: () => visible,
-        getEffectiveOpacity: () => opacity,
+        getEffectiveOpacity: () => opacity.value,
         getScaleResolution: () => ({ getDomain: () => [0, 10] }),
     });
     const dataSource = new (class extends SingleAxisLazySource {
@@ -104,6 +104,7 @@ function createLazySubtree(options = {}) {
                 visit: (visitor) => visitor(unitView),
             })
         ),
+        opacity,
         collector,
         dataSource,
         readyState,
@@ -111,11 +112,24 @@ function createLazySubtree(options = {}) {
     };
 }
 
+/** @param {ReturnType<typeof createLazySubtree>[]} layers */
+function combineLayers(...layers) {
+    return /** @type {import("./view.js").default} */ ({
+        visit(visitor) {
+            for (const layer of layers) layer.subtreeRoot.visit(visitor);
+        },
+    });
+}
+
 function createContextStub() {
     /** @type {Set<(message: any) => void>} */
     const listeners = new Set();
 
+    /** @type {Set<(message: any) => void>} */
+    const frames = new Set();
+
     return {
+        present: () => frames.forEach((fn) => fn({ type: "framePresented" })),
         /**
          * @param {string} type
          * @param {(message: any) => void} listener
@@ -123,6 +137,8 @@ function createContextStub() {
         addBroadcastListener: (type, listener) => {
             if (type === "subtreeDataReady") {
                 listeners.add(listener);
+            } else if (type === "framePresented") {
+                frames.add(listener);
             }
         },
         /**
@@ -132,9 +148,11 @@ function createContextStub() {
         removeBroadcastListener: (type, listener) => {
             if (type === "subtreeDataReady") {
                 listeners.delete(listener);
+            } else if (type === "framePresented") {
+                frames.delete(listener);
             }
         },
-        getListenerCount: () => listeners.size,
+        getListenerCount: () => listeners.size + frames.size,
         dataFlow: { loadingStatusRegistry: new LoadingStatusRegistry() },
     };
 }
@@ -215,6 +233,61 @@ describe("dataReadiness", () => {
         });
 
         expect(isSubtreeLazyReady(subtreeRoot, undefined)).toBe(true);
+    });
+
+    it("stops waiting for a faded layer but still waits for visible data", async () => {
+        const outgoing = createLazySubtree({ ready: false });
+        const visible = createLazySubtree({ ready: false });
+        const context = createContextStub();
+        const root = combineLayers(outgoing, visible);
+        const done = vi.fn();
+        const wait = awaitSubtreeLazyReady(/** @type {any} */ (context), root, {
+            x: [0, 10],
+        }).then(done);
+
+        outgoing.opacity.value = 0;
+        context.present();
+        await Promise.resolve();
+        expect(done).not.toHaveBeenCalled();
+
+        visible.opacity.value = 0.5;
+        context.present();
+        await Promise.resolve();
+        expect(done).not.toHaveBeenCalled();
+
+        visible.opacity.value = 0;
+        context.present();
+        await Promise.resolve();
+        expect(done).toHaveBeenCalledOnce();
+        await wait;
+        expect(context.getListenerCount()).toBe(0);
+    });
+
+    it("resolves when a layer that faded in finishes after the last frame", async () => {
+        const outgoing = createLazySubtree({ ready: false });
+        const incoming = createLazySubtree({ opacity: 0 });
+        incoming.collector.provisional = true;
+        const context = createContextStub();
+        const done = vi.fn();
+        const wait = awaitSubtreeLazyReady(
+            /** @type {any} */ (context),
+            combineLayers(outgoing, incoming),
+            undefined
+        ).then(done);
+
+        outgoing.opacity.value = 0;
+        incoming.opacity.value = 1;
+        context.present();
+        await Promise.resolve();
+        expect(done).not.toHaveBeenCalled();
+
+        // A worker can confirm the displayed snapshot without publishing a new one.
+        incoming.collector.provisional = false;
+        incoming.collector.notifyOutcome();
+        await Promise.resolve();
+        expect(done).toHaveBeenCalledOnce();
+        await wait;
+        expect(context.getListenerCount()).toBe(0);
     });
 
     it("awaits lazy readiness after collector completion", async () => {

@@ -136,21 +136,13 @@ export function awaitSubtreeLazyReady(
         /** @type {Set<DataReadout>} */
         const observedReadouts = new Set();
 
-        /** @type {(message: import("./view.js").BroadcastMessage) => void} */
-        const broadcastListener = () => {
-            attachReadouts();
-            checkReady();
-        };
-
         const cleanup = () => {
             for (const unregister of unregisters) {
                 unregister();
             }
             unregisters.clear();
-            context.removeBroadcastListener(
-                "subtreeDataReady",
-                broadcastListener
-            );
+            context.removeBroadcastListener("subtreeDataReady", checkReady);
+            context.removeBroadcastListener("framePresented", checkReady);
             if (signal) {
                 signal.removeEventListener("abort", abortHandler);
             }
@@ -162,6 +154,14 @@ export function awaitSubtreeLazyReady(
                 const branches = Array.from(
                     iterateLazyBranches(subtreeRoot, shouldConsiderView)
                 );
+
+                // A layer can fade in and finish processing after the last frame.
+                for (const { readout } of branches) {
+                    if (observedReadouts.has(readout)) continue;
+                    observedReadouts.add(readout);
+                    unregisters.add(readout.observeOutcome(checkReady));
+                }
+
                 if (!areSubtreeSourcesSettled(context, branches)) return false;
                 for (const { readout } of branches) {
                     if (readout instanceof ColumnarReadout && readout.failure)
@@ -185,28 +185,16 @@ export function awaitSubtreeLazyReady(
             return true;
         };
 
-        const attachReadouts = () => {
-            /** @param {DataReadout} readout */
-            const observe = (readout) => {
-                if (observedReadouts.has(readout)) return;
-                observedReadouts.add(readout);
-                unregisters.add(readout.observeOutcome(checkReady));
-            };
-            for (const { readout } of iterateLazyBranches(
-                subtreeRoot,
-                shouldConsiderView
-            )) {
-                observe(readout);
-            }
-        };
-
         const abortHandler = () => {
             settled = true;
             cleanup();
             reject(new Error("Lazy subtree readiness was aborted."));
         };
 
-        context.addBroadcastListener("subtreeDataReady", broadcastListener);
+        context.addBroadcastListener("subtreeDataReady", checkReady);
+
+        // A timed fade can hide a pending layer without another data event.
+        context.addBroadcastListener("framePresented", checkReady);
 
         if (signal) {
             if (signal.aborted) {
@@ -217,7 +205,6 @@ export function awaitSubtreeLazyReady(
         }
 
         try {
-            attachReadouts();
             unregisters.add(
                 context.dataFlow.loadingStatusRegistry.subscribe(checkReady, {
                     outcomesOnly: true,

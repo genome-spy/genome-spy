@@ -62,6 +62,9 @@ import {
 
 /** @typedef {import("./genomeSpy.js").BroadcastEventType} BroadcastEventType */
 
+/** @type {import("./view/view.js").BroadcastMessage} */
+const framePresented = { type: "framePresented" };
+
 export default class GenomeSpy {
     /** @type {() => string | undefined} */
     #getCanvasBackground = () => undefined;
@@ -1057,6 +1060,7 @@ export default class GenomeSpy {
         this.#renderCoordinator.renderAll();
         this.#layoutMotion.painted(this.#settledLayout);
         this.#renderedPublicationRevision = revision;
+        this.#extraBroadcastListeners.emit("framePresented", framePresented);
         if (moving) {
             this.#extraBroadcastListeners.emit("layoutPresented", {
                 type: "layoutPresented",
