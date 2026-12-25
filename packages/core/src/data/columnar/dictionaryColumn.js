@@ -1,7 +1,7 @@
-/** @typedef {Int8Array | Uint8Array | Int16Array | Uint16Array | Int32Array | Uint32Array} DictionaryCodes */
-/** @typedef {string | number | null} DictionaryValue */
-/** @typedef {readonly DictionaryValue[]} Dictionary */
-/** @typedef {Readonly<{kind: "dictionary", length: number, codes: DictionaryCodes, dictionary: Dictionary, validity?: Uint8Array}>} DictionaryColumn */
+/** @typedef {import("./table.js").DictionaryCodes} DictionaryCodes */
+/** @typedef {import("./table.js").DictionaryValue} DictionaryValue */
+/** @typedef {import("./table.js").Dictionary} Dictionary */
+/** @typedef {import("./table.js").DictionaryColumn} DictionaryColumn */
 /** @typedef {{ remaining: number }} DictionaryBudget */
 
 /** @type {WeakMap<DictionaryColumn, Dictionary>} */

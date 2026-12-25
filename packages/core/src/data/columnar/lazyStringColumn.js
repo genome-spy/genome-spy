@@ -1,7 +1,7 @@
-/** @typedef {readonly (string | null | undefined)[]} StringValues */
-/** @typedef {{read: (row: number) => string | null, decodeAll: () => StringValues}} StringDecoder */
-/** @typedef {{data: StringDecoder | StringValues}} StringBacking */
-/** @typedef {Readonly<{kind: "lazyString", length: number, backing: StringBacking, selection?: ArrayLike<number>}>} LazyStringColumn */
+/** @typedef {import("./table.js").StringValues} StringValues */
+/** @typedef {import("./table.js").StringDecoder} StringDecoder */
+/** @typedef {import("./table.js").StringBacking} StringBacking */
+/** @typedef {import("./table.js").LazyStringColumn} LazyStringColumn */
 
 /**
  * @param {number} length

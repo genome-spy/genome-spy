@@ -1,15 +1,14 @@
 import { gatherColumn, gatherFields, readFields } from "./nestedColumns.js";
 
-/** @typedef {import("./nestedColumns.js").List} List */
-/** @typedef {ArrayBufferView & {readonly length: number, [row: number]: unknown}} TypedColumn */
-// Arrow also returns iterable array-like objects. Columns must be valid WeakMap keys.
-/** @typedef {object & ArrayLike<unknown> & Iterable<unknown>} ArrayColumn */
-/** @typedef {(ArrayColumn | TypedColumn) & {readonly kind?: never}} FlatColumn */
-/** @typedef {FlatColumn | import("./dictionaryColumn.js").DictionaryColumn | import("./lazyStringColumn.js").LazyStringColumn | import("./nestedColumns.js").Indexed | import("./nestedColumns.js").Struct | List} Column */
-/** @typedef {Readonly<Record<string, Column>>} Columns */
-/** @typedef {Readonly<{length: number, columns: Columns, unprojectedFields?: readonly string[], selection?: Uint32Array, file?: unknown, root?: List}>} Block */
-/** @typedef {Readonly<{key: readonly unknown[] | null, blocks: readonly Block[], metadata?: Readonly<Record<string, unknown>>}>} Facet */
-/** @typedef {readonly Facet[]} Table */
+/** @typedef {import("./table.js").List} List */
+/** @typedef {import("./table.js").TypedColumn} TypedColumn */
+/** @typedef {import("./table.js").ArrayColumn} ArrayColumn */
+/** @typedef {import("./table.js").FlatColumn} FlatColumn */
+/** @typedef {import("./table.js").Column} Column */
+/** @typedef {import("./table.js").Columns} Columns */
+/** @typedef {import("./table.js").Block} Block */
+/** @typedef {import("./table.js").Facet} Facet */
+/** @typedef {import("./table.js").Table} Table */
 
 // Selection buffers are immutable after publication and can be shared by blocks.
 /** @type {WeakSet<Uint32Array>} */
