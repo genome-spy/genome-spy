@@ -96,8 +96,12 @@ are local to their dictionary. Compare logical labels across different
 dictionaries, and derive inferred scale domains from the values used in logical
 row order.
 
-The [view binding](../columnarViewBinding.js) traces demand from categorical
-scales and eligible grouping operators.
+The [view binding](../columnarViewBinding.js) nominates categorical scale
+fields. The [graph](graph.js) combines these preferences with grouping keys
+and indexed expression inputs during field planning. An expression that
+prefers plain values takes precedence over sibling requests. Preferences
+never require a field or invalidate a cached result. They also apply when
+readers need entire rows.
 [Source publication](../sources/sourcePublication.js) can encode nominated flat
 string columns when they fit the encoding budget. Ordinary field reads through
 `bindField` still return logical values. For a code-based fast path, use
@@ -165,7 +169,7 @@ everything. Neither needs a change to the planner or worker transport.
 
 ### Transforms
 
-Keep field information on the operator. Two independent questions matter.
+Keep field information on the operator. Three independent questions matter.
 
 - **Which fields exist?** For a row filter or sort, use
   `fieldOrigin: () => "input"`. For a fixed output schema, use
@@ -176,6 +180,11 @@ Keep field information on the operator. Two independent questions matter.
   Pass top-level names from located paths (`path[0]`). Include every read,
   even an input overwritten under the same name. Unknown dependencies need
   the full row. See [Formula](transforms/formula.js).
+- **Which input supplies an output unchanged?** For aliases, use `inputField`
+  to map one output back to its input. Returning `undefined` stops dictionary
+  preferences at a replacement or unknown mapping. `derivedFields` already
+  does this for the names it writes. Without a mapper, preferences follow
+  only fields that `fieldOrigin` identifies as inherited.
 
 Use `collectorProjection` for rules that depend on the current viewers.
 A top-level `inputFields` rule can also limit source decoding for the lifetime

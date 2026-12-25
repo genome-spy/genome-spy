@@ -4,16 +4,16 @@ export async function installTsvControls(override, phase, arm) {
     const resultKey = 'Symbol.for("genome-spy.tsv-benchmark-result")';
 
     await override("/data/columnarViewBinding.js", (source) => {
-        const anchor = "        this.#refreshDictionaryHints();";
-        assert(source.includes(anchor), "Missing TSV hint timing hook.");
+        const anchor = "        this.#planFields();";
+        assert(source.includes(anchor), "Missing field planning hook.");
         return source.replace(
             anchor,
             arm === "baseline"
-                ? "        /* Disable production hint discovery. */"
+                ? "        this.#graph.planFields();"
                 : `        {
                     const start = performance.now();
-                    this.#refreshDictionaryHints();
-                    ${phase('"tsv.hints"')}
+                    this.#planFields();
+                    ${phase('"tsv.planning"')}
                 }`
         );
     });
@@ -32,11 +32,11 @@ export async function installTsvControls(override, phase, arm) {
         );
     });
 
-    await override("/data/sources/urlSource.js", (source) => {
-        const anchor = "readDelimitedColumns(\n";
+    await override("/data/sources/urlFiles.js", (source) => {
+        const anchor = "readDelimitedColumns(content,";
         assert(source.includes(anchor), "Missing TSV reader hook.");
         return (
-            source.replace(anchor, "readBenchmarkTsv(\n") +
+            source.replace(anchor, "readBenchmarkTsv(content,") +
             `
             function readBenchmarkTsv(content, format) {
                 const start = performance.now();

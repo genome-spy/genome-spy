@@ -97,7 +97,7 @@ export function buildRunner(
     );
     const activeOnly = fields?.some(Boolean);
     if (!activeOnly)
-        graph.planProjections(outputs.map((slot) => relations[slot]));
+        graph.planFields({ exports: outputs.map((slot) => relations[slot]) });
     /** @type {symbol[]} */
     const collectors = [];
 
@@ -112,7 +112,7 @@ export function buildRunner(
             const relation = relations[outputs[index]];
             collectors.push(graph.collect(relation, "export", fields?.[index]));
         }
-        if (activeOnly && collectors.length > previous) graph.planProjections();
+        if (activeOnly && collectors.length > previous) graph.planFields();
 
         /** @type {Map<symbol,import("../columnar/graph.js").SourceUpdate>} */
         const sources = new Map();

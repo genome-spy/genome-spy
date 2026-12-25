@@ -22,7 +22,7 @@ test("an operator without field metadata sees all inherited fields", () => {
         run: (table) => table,
     });
     const output = graph.collect(custom, "bases", () => new Set(["pos"]));
-    graph.planProjections();
+    graph.planFields();
     const block = packRows([{ sequence: "AC", label: "read" }]);
     /** @type {import("./block.js").Table} */
     const table = [{ key: null, blocks: [block] }];

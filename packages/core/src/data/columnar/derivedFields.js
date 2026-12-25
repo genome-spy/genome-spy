@@ -8,6 +8,7 @@
 export default function derivedFields(outputs, inputs) {
     const written = new Set(outputs);
     return {
+        inputField: (field) => (written.has(field) ? undefined : field),
         inputFields(demand) {
             if (demand === "*" || !inputs) return "*";
             const fields = demand.difference(written);

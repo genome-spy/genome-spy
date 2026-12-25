@@ -22,8 +22,10 @@ import { snapshot } from "./collector.js";
  * A missing projection means full width. See the operator guide in README.md.
  * preserveFields adds names whose presence matters even when absent values
  * are valid. Only required roots participate in missing-field diagnostics.
- * @typedef {{preserveFields?: ReadonlySet<string>, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection
- * @typedef {Projection & {name: string, collectorProjection?: Projection, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], traceDictionaryInput?: (field: string) => string | undefined, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ColumnProjection) => Table}} Operator
+ * inputField maps a single output to the unchanged input that supplies it.
+ * A missing mapping stops preferences even when inputFields requests all fields.
+ * @typedef {{inputField?: (field: string) => string | undefined, preserveFields?: ReadonlySet<string>, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection
+ * @typedef {Projection & {name: string, collectorProjection?: Projection, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ColumnProjection) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
@@ -316,24 +318,31 @@ export class Graph {
     /**
      * Run after binding new readers, before settlement. Exports reserved
      * outside the active collectors require the entire relation.
-     * @param {Iterable<Handle>} [exports]
+     * On removal, refresh only preferences. Existing widths stay valid.
+     * @param {{exports?: Iterable<Handle>, hints?: import("./dictionaryHints.js").default, project?: boolean}} [options]
      */
-    planProjections(exports = []) {
-        if (!this.#hasProjections) return;
+    planFields({ exports = [], hints, project = true } = {}) {
+        const planWidth = project && this.#hasProjections;
+        if (!planWidth && !hints) return;
 
         /** @type {Map<Handle, Demand>} */
         const needs = new Map();
-        for (const handle of exports) needs.set(handle, "*");
         let projectCollectors = false;
-        for (const { input, fields } of this.#collectors.values()) {
-            projectCollectors ||= !!fields;
-            needs.set(input, widen(needs.get(input), fields?.() ?? "*"));
+        if (planWidth) {
+            for (const handle of exports) needs.set(handle, "*");
+            for (const { input, fields } of this.#collectors.values()) {
+                projectCollectors ||= !!fields;
+                needs.set(input, widen(needs.get(input), fields?.() ?? "*"));
+            }
         }
 
         // Relations attach only to existing inputs, so all children contribute
         // before their parent. Cross-boundary inputs and side tables stay wide.
         for (const [handle, node] of Array.from(this.#relations).reverse()) {
             if (node.kind === "source") continue;
+            hints?.propagate(handle, node);
+            if (!planWidth) continue;
+
             const { operator, primary, sides } = node;
             for (const [, side] of sides) needs.set(side, "*");
             const demand = needs.get(handle);
