@@ -10,6 +10,7 @@ import {
     composeColumns,
     gatherColumn,
     gatherFields,
+    hasCell,
     isIndexed,
     isList,
     isStruct,
@@ -74,6 +75,7 @@ function expansion(block, path) {
     const read = bindField(block, path);
     /** @type {unknown[]} */
     const values = [];
+    let dense = true;
     /** @type {number[]} */
     const order = [];
     /** @type {number[]} */
@@ -90,12 +92,20 @@ function expansion(block, path) {
                 for (let i = 0; i < limit; i++)
                     order.push(i < size ? listIndex(source, parent, i) : -1);
             } else {
-                const array = read(row);
+                // A missing list in a known column is empty. Unknown paths
+                // still go through the field reader for diagnostics.
+                const array =
+                    column && !hasCell(column, row) ? undefined : read(row);
                 const size = array?.length ?? 0;
                 limit ??= size;
                 for (let i = 0; i < limit; i++) {
                     if (indexed) order.push(values.length);
-                    values.push(i < size ? array[i] : null);
+                    if (i >= size) values.push(null);
+                    else if (Object.hasOwn(array, i)) values.push(array[i]);
+                    else {
+                        values.length++;
+                        dense = false;
+                    }
                 }
             }
             if (indexed) for (let i = 0; i < limit; i++) slots.push(slot);
@@ -109,7 +119,7 @@ function expansion(block, path) {
                 return composeColumns(children, slots, order);
             }
             if (isList(column)) return gatherColumn(column.values, order);
-            markDenseColumn(values);
+            if (dense) markDenseColumn(values);
             return values;
         },
     };

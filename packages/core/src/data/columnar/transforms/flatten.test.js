@@ -10,7 +10,7 @@ import {
     rootListBlock,
     structColumn,
 } from "../nestedColumns.js";
-import { readRows as rows } from "../tests/fixtures.js";
+import { readRows as rows, runRows } from "../tests/fixtures.js";
 import { createCollect } from "./collect.js";
 import { createDisplace1D } from "./displace1d.js";
 import { createFlatten } from "./flatten.js";
@@ -20,7 +20,7 @@ test("rejects mismatched field and output names", () => {
     expect(() => createFlatten({ fields: ["a", "b"], as: ["x"] })).toThrow();
 });
 
-test("flatten after sorting skips absent lists and preserves repeated parents", () => {
+test("flatten after sorting preserves holes in both ordinary and packed lists", () => {
     const file = {};
     const presence = new Array(2);
     presence[0] = true;
@@ -33,7 +33,9 @@ test("flatten after sorting skips absent lists and preserves repeated parents", 
                 presence,
             }),
             meta: structColumn(2, {
-                labels: listColumn(Uint32Array.of(0, 2, 2), new Array(2)),
+                labels: offset
+                    ? [new Array(2), []]
+                    : listColumn(Uint32Array.of(0, 2, 2), new Array(2)),
             }),
         },
     }));
@@ -52,12 +54,16 @@ test("flatten after sorting skips absent lists and preserves repeated parents", 
         { x: 1, items: [1, 3], meta: { labels: new Array(2) }, item: 1 },
         { x: 1, items: [1, 3], meta: { labels: new Array(2) }, item: 3 },
     ]);
+    const project = createProject({ fields: ["label"] });
+    expect(() => project.run(result, {}, {})).toThrow('Invalid field "label"');
 });
 
 test("expands packed lists and ordinary arrays in selected parent order with null padding", () => {
+    const presence = new Array(3);
+    presence[0] = presence[2] = true;
     const raw = packRows([
         { id: "A", items: [{ name: "a" }], labels: ["first", "ignored"] },
-        { id: "B", items: [], labels: [] },
+        { id: "B", labels: [] },
         { id: "C", items: [{ name: "c" }, { name: "d" }], labels: ["second"] },
     ]);
     const packed = {
@@ -66,7 +72,8 @@ test("expands packed lists and ordinary arrays in selected parent order with nul
             id: raw.columns.id,
             items: listColumn(
                 Uint32Array.of(0, 1, 1, 3),
-                structColumn(3, { name: ["a", "c", "d"] })
+                structColumn(3, { name: ["a", "c", "d"] }),
+                { presence }
             ),
             labels: listColumn(Uint32Array.of(0, 2, 2, 3), [
                 "first",
@@ -91,7 +98,9 @@ test("expands packed lists and ordinary arrays in selected parent order with nul
                 blocks: [{ ...block, selection: Uint32Array.of(2, 1, 0) }],
             },
         ];
-        expect(rows(project.run(flatten.run(input, {}, {}), {}, {}))).toEqual([
+        expect(
+            rows(project.run(flatten.run(input, {}, {}), {}, {}))
+        ).toStrictEqual([
             { id: "C", item: "c", label: "second", index: 0 },
             { id: "C", item: "d", label: null, index: 1 },
             { id: "A", item: "a", label: "first", index: 0 },
@@ -101,6 +110,13 @@ test("expands packed lists and ordinary arrays in selected parent order with nul
             { name: "d" },
         ]);
     }
+});
+
+test("reports a missing list column", () => {
+    const flatten = createFlatten({ fields: "itmes" });
+    expect(() => runRows(flatten, [{ items: [1] }])).toThrow(
+        /Invalid field "itmes".*items/
+    );
 });
 
 test("root lists follow sparse and repeated rows through layout", () => {
