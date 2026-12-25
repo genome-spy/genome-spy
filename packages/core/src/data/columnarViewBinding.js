@@ -259,7 +259,7 @@ export default class ColumnarViewBinding {
                 if (root.isDisposed) return;
                 this.#workers ??= new WorkerBindings(
                     this.#graph,
-                    (handle) => this.#sourceForHandle(handle),
+                    this.#sourceForHandle,
                     (output, reply) => {
                         if (!this.#workers.callbacks.has(output)) return;
                         (this.#completions ??= new Map()).set(output, reply);
@@ -1237,14 +1237,12 @@ export default class ColumnarViewBinding {
         return this.#graph
             .sourceDependencies(endpoint, "lineage")
             .filter((handle) => loads.get(handle)?.aborted === false)
-            .map((handle) => this.#sourceForHandle(handle))
+            .map(this.#sourceForHandle)
             .find((source) => source instanceof UrlSource);
     }
 
     /** @param {Handle} handle */
-    #sourceForHandle(handle) {
-        return this.#sourcesByHandle.get(handle)?.source;
-    }
+    #sourceForHandle = (handle) => this.#sourcesByHandle.get(handle)?.source;
 
     /** @param {boolean} [project] */
     #planFields(project = true) {
