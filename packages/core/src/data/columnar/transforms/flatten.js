@@ -56,64 +56,87 @@ function flattenRoot(block, index) {
 }
 
 /**
- * Gather child positions for packed lists. For ordinary array fields, collect
- * the values themselves. A mixed column can address both kinds of children.
  * @param {Block} block
  * @param {import("../fields.js").FieldPath} path
  */
-function expansion(block, path) {
+function bindLists(block, path) {
     const column = findColumnPath(block, path);
-    const indexed = isIndexed(column) ? column : undefined;
     // Missing lists in a known column are empty. Resolve other paths with
     // the field reader to keep nested access and unknown-field diagnostics.
     const read = column ? bindCellReader(column) : bindField(block, path);
-    /** @type {unknown[]} */
-    const values = [];
-    let dense = true;
-    /** @type {number[]} */
-    const order = [];
-    /** @type {number[]} */
-    const slots = [];
+    const indexed = isIndexed(column) ? column : undefined;
     return {
-        /** @param {number} row @param {number} [limit] */
-        expand(row, limit) {
-            const slot = indexed ? indexed.slots[row] : 0;
-            const source = indexed ? indexed.sources[slot] : column;
-            if (isList(source)) {
-                const parent = indexed ? indexed.rows[row] : row;
-                const size = listSize(source, parent);
-                limit ??= size;
-                for (let i = 0; i < limit; i++)
-                    order.push(i < size ? listIndex(source, parent, i) : -1);
-            } else {
-                const array = read(row);
-                const size = array?.length ?? 0;
-                limit ??= size;
-                for (let i = 0; i < limit; i++) {
-                    if (indexed) order.push(values.length);
-                    if (i >= size) values.push(null);
-                    else if (Object.hasOwn(array, i)) values.push(array[i]);
-                    else {
-                        values.length++;
-                        dense = false;
-                    }
-                }
-            }
-            if (indexed) for (let i = 0; i < limit; i++) slots.push(slot);
-            return limit;
-        },
-        finish() {
-            if (indexed) {
-                const children = indexed.sources.map((source) =>
-                    isList(source) ? source.values : values
-                );
-                return composeColumns(children, slots, order);
-            }
-            if (isList(column)) return gatherColumn(column.values, order);
-            if (dense) markDenseColumn(values);
-            return values;
+        column,
+        indexed,
+        read,
+        /** @param {number} row */
+        size(row) {
+            const source = indexed
+                ? indexed.sources[indexed.slots[row]]
+                : column;
+            return isList(source)
+                ? listSize(source, indexed ? indexed.rows[row] : row)
+                : (read(row)?.length ?? 0);
         },
     };
+}
+
+/**
+ * Gather packed children by position and copy ordinary arrays into their
+ * final slots. Mixed sources can address both kinds of children.
+ * @param {Block} block
+ * @param {ReturnType<typeof bindLists>} input
+ * @param {Uint32Array} sizes
+ * @param {number} length
+ */
+function expand(block, { column, indexed, read }, sizes, length) {
+    // Preallocate ordinary lists so holes can stay unwritten. Mixed columns
+    // store only the ordinary children alongside references to packed ones.
+    /** @type {unknown[]} */
+    const values = indexed || isList(column) ? [] : new Array(length);
+    let next = 0;
+    let dense = true;
+    const order = indexed || isList(column) ? new Array(length) : undefined;
+    const slots = indexed ? new Uint32Array(length) : undefined;
+    for (let j = 0, out = 0; j < sizes.length; j++) {
+        const row = physicalIndex(block, j);
+        const slot = indexed ? indexed.slots[row] : 0;
+        const source = indexed ? indexed.sources[slot] : column;
+        const limit = sizes[j];
+        if (isList(source)) {
+            const parent = indexed ? indexed.rows[row] : row;
+            const size = listSize(source, parent);
+            for (let i = 0; i < limit; i++) {
+                if (indexed) slots[out + i] = slot;
+                order[out + i] = i < size ? listIndex(source, parent, i) : -1;
+            }
+        } else {
+            const array = read(row);
+            const size = array?.length ?? 0;
+            for (let i = 0; i < limit; i++) {
+                if (indexed) {
+                    slots[out + i] = slot;
+                    order[out + i] = next;
+                }
+                if (i >= size) values[next] = null;
+                else if (Object.hasOwn(array, i)) values[next] = array[i];
+                else dense = false;
+                next++;
+            }
+        }
+
+        out += limit;
+    }
+    if (indexed) {
+        values.length = next;
+        const children = indexed.sources.map((source) =>
+            isList(source) ? source.values : values
+        );
+        return composeColumns(children, slots, order);
+    }
+    if (isList(column)) return gatherColumn(column.values, order);
+    if (dense) markDenseColumn(values);
+    return values;
 }
 
 /**
@@ -147,22 +170,31 @@ export function createFlatten(
         ...expansionFields(generatedFields, paths),
         run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
-                const inputs = paths.map((path) => expansion(block, path));
-                const parentRows = [];
-                /** @type {number[] | undefined} */
-                const childIndices = index ? [] : undefined;
-                for (let i = 0, count = rowCount(block); i < count; i++) {
+                const inputs = paths.map((path) => bindLists(block, path));
+                const count = rowCount(block);
+                const sizes = new Uint32Array(count);
+                let length = 0;
+                for (let i = 0; i < count; i++) {
+                    sizes[i] = inputs[0].size(physicalIndex(block, i));
+                    length += sizes[i];
+                }
+
+                const parentRows = new Uint32Array(length);
+                const childIndices = index
+                    ? new Uint32Array(length)
+                    : undefined;
+                for (let i = 0, out = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
-                    const size = inputs[0].expand(row);
-                    for (let field = 1; field < inputs.length; field++)
-                        inputs[field].expand(row, size);
-                    for (let child = 0; child < size; child++) {
-                        parentRows.push(row);
-                        childIndices?.push(child);
+                    for (let child = 0; child < sizes[i]; child++, out++) {
+                        parentRows[out] = row;
+                        if (childIndices) childIndices[out] = child;
                     }
                 }
                 const additions = Object.fromEntries(
-                    names.map((name, i) => [name, inputs[i].finish()])
+                    names.map((name, i) => [
+                        name,
+                        expand(block, inputs[i], sizes, length),
+                    ])
                 );
                 const inherited = gatherFields(
                     block.columns,
@@ -170,7 +202,7 @@ export function createFlatten(
                     completeProjection(block, projection)
                 );
                 return {
-                    length: parentRows.length,
+                    length,
                     file: block.file,
                     columns: {
                         ...inherited,
