@@ -5,26 +5,15 @@ import { createTestViewContext } from "../../../view/testUtils.js";
 import { snapshot } from "../collector.js";
 import { bindField } from "../fields.js";
 import { packRows } from "../fromRows.js";
+import { readRows, runRows } from "../tests/fixtures.js";
 import { createWindow } from "./window.js";
-
-/** @param {import("../graph.js").Table} table */
-function readRows(table) {
-    const result = snapshot(table, 1);
-    return Array.from({ length: result.rowCount }, (_, i) => result.readRow(i));
-}
 
 /**
  * @param {import("../../../spec/transform.js").WindowParams | import("../../../spec/transform.js").JoinAggregateParams} params
  * @param {Record<string, unknown>[]} data
  */
 function transform(params, data) {
-    return readRows(
-        createWindow(params).run(
-            [{ key: null, blocks: [packRows(data)] }],
-            {},
-            {}
-        )
-    );
+    return runRows(createWindow(params), data);
 }
 
 test.each([
