@@ -319,20 +319,32 @@ describe("expression helpers", () => {
         expect(expression({ itemRgb: "255,16,1" })).toBe("#ff1001");
         expect(expression({ itemRgb: "0,0,0" })).toBe("#000000");
         expect(expression({ itemRgb: 0 })).toBe("#000000");
+        expect(expression({ itemRgb: 1 })).toBe("#000001");
+        expect(expression({ itemRgb: "16646144" })).toBe("#fe0000");
+        expect(expression({ itemRgb: 0xffffff })).toBe("#ffffff");
         expect(createFunction("bedColor(undefined)")()).toBeNull();
     });
 
-    test.each(["", "1,2", "1,2,3,4", "1.5,2,3", "256,2,3", "-1,2,3", 1])(
-        "rejects malformed BED color %j even with a fallback",
-        (itemRgb) => {
-            const expression = createFunction(
-                "bedColor(datum.itemRgb, 'steelblue')"
-            );
-            expect(() => expression({ itemRgb })).toThrow(
-                `bedColor() expected 0 or three comma-separated integers from 0 to 255, got ${JSON.stringify(itemRgb)}.`
-            );
-        }
-    );
+    test.each([
+        "",
+        "1,2",
+        "1,2,3,4",
+        "1.5,2,3",
+        "256,2,3",
+        "-1,2,3",
+        -1,
+        1.5,
+        0x1000000,
+        "0xff",
+        "1e2",
+    ])("rejects malformed BED color %j even with a fallback", (itemRgb) => {
+        const expression = createFunction(
+            "bedColor(datum.itemRgb, 'steelblue')"
+        );
+        expect(() => expression({ itemRgb })).toThrow(
+            "bedColor() expected a 24-bit RGB integer"
+        );
+    });
 
     test("rejects an invalid CSS fallback when used", () => {
         expect(() => createFunction("bedColor(null, '1,2,3')")()).toThrow(

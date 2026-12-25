@@ -17,9 +17,9 @@ GenomeSpy reads empty values and `.` as `NaN` in numeric columns such as
 `score` and as `null` in `name`. Use [`isValid(datum.score)`](../../expressions.md)
 to filter out missing scores. A BED3 file has no `name` or `score` column.
 
-Some files store RGB triples in column 9 even when AutoSQL declares
-`reserved` or `itemRgb` as an integer. GenomeSpy preserves the comma-separated
-text and uses `null` for missing colors. To use these colors, pass the field to
+Column 9 can contain RGB triples or packed RGB integers. GenomeSpy preserves
+comma-separated triples even when AutoSQL declares `reserved` or `itemRgb`
+as an integer. Missing colors become `null`. To use either format, pass the field to
 [`bedColor()`](../../expressions.md#bedColor) with `scale: null`.
 
 ```json
