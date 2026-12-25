@@ -5,17 +5,15 @@
  */
 export default async function readSequenceWindow(genome, interval, read) {
     const intervals = genome.continuousToDiscreteChromosomeIntervals(interval);
-    const features = await Promise.all(
-        intervals.map(async ({ chrom, startPos, endPos }) => {
-            const sequence = await read(chrom, startPos, endPos);
-            if (sequence !== undefined) {
-                return { chrom, start: startPos, sequence };
-            }
+    const rows = await Promise.all(
+        intervals.map(async ({ chrom, startPos: start, endPos: end }) => {
+            const sequence = await read(chrom, start, end);
+            if (sequence !== undefined) return { chrom, start, sequence };
         })
     );
 
     return {
         interval,
-        data: [features.filter((feature) => feature !== undefined)],
+        data: [rows.filter((row) => row !== undefined)],
     };
 }
