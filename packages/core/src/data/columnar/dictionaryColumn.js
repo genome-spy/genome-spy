@@ -25,6 +25,17 @@ export function allocateDictionaryCodes(length, levels) {
     return new Codes(length);
 }
 
+/**
+ * Fold keys repeat once per input row. Keep short outputs and rarely reused
+ * labels plain, as in the string encoder.
+ * @param {number} length
+ * @param {number} levels
+ */
+export function allocateRepeatedCodes(length, levels) {
+    if (length >= 128 && length >= 8 * levels)
+        return allocateDictionaryCodes(length, levels);
+}
+
 /** @param {number} length @param {Dictionary} dictionary */
 export function allocateDictionaryColumn(length, dictionary) {
     return dictionaryColumn(

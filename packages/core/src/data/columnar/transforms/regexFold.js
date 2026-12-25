@@ -1,6 +1,6 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import {
-    allocateDictionaryCodes,
+    allocateRepeatedCodes,
     dictionaryColumn,
 } from "../dictionaryColumn.js";
 import { getColumn, markDenseColumn } from "../fields.js";
@@ -102,9 +102,8 @@ export function createRegexFold({
                 // The captured labels are already ordered by the file layout.
                 // Emit their indices directly when each label will be reused.
                 const codes =
-                    keyFields && length >= 128 && count >= 8
-                        ? allocateDictionaryCodes(length, layout.samples.size)
-                        : undefined;
+                    keyFields &&
+                    allocateRepeatedCodes(length, layout.samples.size);
                 const columns = fields.map((_, i) =>
                     i === sampleIndex && codes ? undefined : new Array(length)
                 );

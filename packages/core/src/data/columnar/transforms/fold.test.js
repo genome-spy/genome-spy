@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { getDenseFlatColumn, requireColumn } from "../fields.js";
+import {
+    getDenseFlatColumn,
+    getDictionaryColumn,
+    requireColumn,
+} from "../fields.js";
+import { snapshot } from "../collector.js";
 import { runRows } from "../tests/fixtures.js";
 import { createFold } from "./fold.js";
 
@@ -76,4 +81,25 @@ test("fold keeps compatible typed values without coercing other inputs", () => {
     );
     expect(values(Float32Array.of(-0.5, 1.5))).toEqual([42, 1.5, 7, -0.5]);
     expect(values(Uint16Array.of(3))).toStrictEqual([42, undefined, 7, 3]);
+});
+
+test("fold keys retain field order beyond one-byte dictionary codes", () => {
+    const fields = Array.from({ length: 257 }, (_, i) => "sample" + i);
+    const block = {
+        length: 10,
+        columns: { sample256: new Float32Array(10).fill(42) },
+    };
+    const output = createFold({ fields }).run(
+        [{ key: null, blocks: [block] }],
+        {},
+        {}
+    );
+    const rows = snapshot(output, 1);
+
+    expect(getDictionaryColumn(output[0].blocks[0], "key")).toBeDefined();
+    expect(rows.readRow(256)).toMatchObject({ key: "sample256", value: 42 });
+    expect(rows.readRow(257)).toMatchObject({
+        key: "sample0",
+        value: undefined,
+    });
 });

@@ -165,16 +165,34 @@ local measurements exclude rendering and I/O.
 
 ## Fold storage
 
-Measure three changes independently on the same inputs. Use Uint32 parent
-indices for fixed-size expansion, retain matching complete typed inputs in the
-value column, then encode repeated keys using the regexFold thresholds. Keep
-optional, mixed and sparse inputs on the ordinary reader path. Check selected
-physical rows, aliases, grouping, and worker transport. Compare 100,000-base
-updates and folding 25,000 rows of 32 Float32 columns followed by a sum per key.
-Verify logical results outside the timed sections.
+The value column reuses the native allocator from `combineColumns` when all
+inputs have the same typed constructor and cover the block. The loop knows the
+source index, so it avoids materializing a separate slot array. Short, missing
+or mixed inputs use an ordinary value array. Fold and regexFold now share the
+decision to encode keys for at least 128 output rows with at least eight uses
+per key. The ordered field list supplies a single dictionary across blocks.
 
 Changing just the parent buffer in the shared emitter slowed the numeric fold
 from 17.1 to 26.7 ms. The fixed-size loop now lives in fold, where it writes the
 parent index and both outputs together. Other expansions keep their
 variable-size emitter. The dedicated loop with Uint32 parents took 10.0 ms. This
 measures the loop and storage change together.
+
+Each row below includes the preceding changes. The numeric case folds 25,000
+rows of 32 Float32 columns into 800,000 rows, retaining a Uint32 row ID, then
+sums the values by key. Each measurement is the median of 30 runs after eight
+warmups. The combined time is measured directly. The translation case uses the
+100,000-base protocol above, with the original template as a control.
+
+| Stage                         | Numeric fold | Grouped sum | Combined | Translation fold | Translation update |
+| ----------------------------- | -----------: | ----------: | -------: | ---------------: | -----------------: |
+| Baseline (aee17992e)          |     17.07 ms |    23.30 ms | 39.59 ms |          6.02 ms |           52.50 ms |
+| Fixed loop and Uint32 parents |     10.03 ms |    23.31 ms | 32.60 ms |          4.63 ms |           52.48 ms |
+| Typed values                  |      5.65 ms |    19.35 ms | 24.74 ms |          4.50 ms |           52.92 ms |
+| Dictionary keys               |      5.27 ms |    12.44 ms | 17.73 ms |          4.34 ms |           50.65 ms |
+
+All numeric rows and grouped sums matched the inputs. The translation checksum
+matched across stages. The template control ranged from 47.4 to 49.3 ms, so the
+change in full translation time is comparable to run-to-run variation. The
+numeric result used Float32 values and Uint8 key codes. A worker check also
+verified all 10,000 rows after folding and projecting two columns.

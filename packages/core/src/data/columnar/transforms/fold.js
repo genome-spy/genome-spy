@@ -1,4 +1,8 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import {
+    allocateRepeatedCodes,
+    dictionaryColumn,
+} from "../dictionaryColumn.js";
 import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import {
@@ -27,8 +31,9 @@ function columnNames(names, property) {
  * @param {Pick<import("../../../spec/transform.js").FoldParams, "fields" | "as">} spec
  * @returns {import("../graph.js").Operator}
  */
-export function createFold({ fields, as = ["key", "value"] }) {
-    const preserveFields = columnNames(fields, "fields");
+export function createFold({ fields: inputFields, as = ["key", "value"] }) {
+    const preserveFields = columnNames(inputFields, "fields");
+    const fields = Object.freeze(Array.from(preserveFields));
     const generatedFields = columnNames(as, "as");
     if (as.length !== 2 || !generatedFields.isDisjointFrom(reservedOutputs)) {
         throw new Error('Fold "as" requires two non-reserved column names.');
@@ -51,7 +56,8 @@ export function createFold({ fields, as = ["key", "value"] }) {
                 const count = rowCount(block);
                 const length = count * fields.length;
                 const parents = new Uint32Array(length);
-                const keys = new Array(length);
+                const codes = allocateRepeatedCodes(length, fields.length);
+                const keys = codes ?? new Array(length);
                 const sources = fields.map((name) => getColumn(block, name));
                 const readers = sources.map(bindCellReader);
 
@@ -72,21 +78,21 @@ export function createFold({ fields, as = ["key", "value"] }) {
                     const row = physicalIndex(block, i);
                     for (let j = 0; j < fields.length; j++) {
                         parents[out] = row;
-                        keys[out] = fields[j];
+                        keys[out] = codes ? j : fields[j];
                         values[out] = readers[j](row);
                         out++;
                     }
                 }
 
                 const retained = completeProjection(block, projection);
-                markDenseColumn(keys);
+                if (!codes) markDenseColumn(keys);
                 markDenseColumn(values);
                 return {
                     length,
                     file: block.file,
                     columns: {
                         ...gatherFields(block.columns, parents, retained),
-                        [as[0]]: keys,
+                        [as[0]]: codes ? dictionaryColumn(codes, fields) : keys,
                         [as[1]]: values,
                     },
                 };
