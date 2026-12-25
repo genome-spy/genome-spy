@@ -12,14 +12,13 @@ import {
     readLazyString,
 } from "./lazyStringColumn.js";
 
-/** @typedef {import("./block.js").Column} Column */
-/** @typedef {import("./block.js").TypedColumn} TypedColumn */
-/** @typedef {import("./block.js").Columns} Columns */
-/** @typedef {ReadonlyArray<true | null | undefined>} Presence */
-/** @typedef {Readonly<{kind: "struct", length: number, fields: Columns, presence?: Presence}>} Struct */
-/** @typedef {Readonly<{kind: "list", length: number, offsets: Uint32Array, values: Column, indices?: Uint32Array, selection?: Uint32Array, presence?: Presence}>} List */
-
-/** @typedef {Readonly<{kind: "indexed", length: number, sources: readonly Column[], slots: Uint32Array, rows: Uint32Array}>} Indexed */
+/** @typedef {import("./table.js").Column} Column */
+/** @typedef {import("./table.js").TypedColumn} TypedColumn */
+/** @typedef {import("./table.js").Columns} Columns */
+/** @typedef {import("./table.js").Presence} Presence */
+/** @typedef {import("./table.js").Struct} Struct */
+/** @typedef {import("./table.js").List} List */
+/** @typedef {import("./table.js").Indexed} Indexed */
 
 // Published columns and selections are immutable. Only true covers every physical row.
 /** @type {WeakMap<Column, true | Uint32Array>} */

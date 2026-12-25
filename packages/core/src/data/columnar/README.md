@@ -28,11 +28,11 @@ static import cycles in Core and App.
 
 ## Choosing a helper
 
-A [table](block.js) contains ordered facets. Each facet contains ordered blocks.
-A block describes physical storage for one file or batch. Its `length` is the
-number of physical rows. Its optional `selection` lists the physical indices to
-visit, in logical order. Indices can repeat. Published columns and selections
-are immutable.
+A [table](table.d.ts) contains ordered facets. Each facet contains ordered
+blocks. A block describes physical storage for one file or batch. Its `length`
+is the number of physical rows. Its optional `selection` lists the physical
+indices to visit, in logical order. Indices can repeat. Published columns and
+selections are immutable.
 
 | What do you need to do?                                  | Start here                                                                                                                                                                           |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
