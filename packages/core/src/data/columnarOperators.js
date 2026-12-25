@@ -49,7 +49,8 @@ import {
     selectionFilterOptions,
 } from "../selection/selection.js";
 import { getScoredLabelChannel } from "./columnar/kernels/scoredLabelSelection.js";
-import { locatedFieldPath } from "./columnar/fields.js";
+import { fieldPath, locatedFieldPath } from "./columnar/fields.js";
+import { getSpecLocation } from "../utils/specOrigin.js";
 
 /** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
 /** @typedef {import("./columnar/graph.js").Values} Values */
@@ -134,20 +135,7 @@ export function bindColumnarOperator(
         };
     };
 
-    /** @type {import("./columnar/fields.js").LocateField} */
-    const locate = (field, property, index, declaration = spec) => {
-        const value = /** @type {Record<string, unknown>} */ (declaration)[
-            property
-        ];
-        /** @type {(string | number)[]} */
-        const path = value == null ? [] : [property];
-        if (Array.isArray(value) && index !== undefined) path.push(index);
-        return locatedFieldPath(
-            field,
-            view.paramRuntime.getSpecLocation(declaration, path)
-        );
-    };
-
+    const locate = locateTransformFields(spec, view.context.getSpecOrigin);
     const operator =
         spec.type === "coordinateLookup"
             ? bindCoordinateLookup(spec, view, sideSource, refs, locate)
@@ -175,7 +163,29 @@ export function bindColumnarOperator(
             `The debounce for ${spec.type} must be a non-negative finite number.`
         );
     }
-    return { operator, refs, debounce };
+    return { operator, refs, debounce, locate };
+}
+
+/**
+ * A worker can report a field after its declaring view detaches. Capture
+ * the authored declaration and origin resolver without retaining the view.
+ * @param {import("../spec/transform.js").TransformParams} spec
+ * @param {import("../view/view.js").default["context"]["getSpecOrigin"]} getOrigin
+ * @returns {import("./columnar/fields.js").LocateField}
+ */
+function locateTransformFields(spec, getOrigin) {
+    if (!getOrigin) return fieldPath;
+    return (field, property, index, nested) => {
+        const declaration = nested ? Reflect.get(spec, nested) : spec;
+        const value = Reflect.get(declaration, property);
+        /** @type {(string | number)[]} */
+        const path = value == null ? [] : [property];
+        if (Array.isArray(value) && index !== undefined) path.push(index);
+        return locatedFieldPath(
+            field,
+            getSpecLocation(declaration, getOrigin, path)
+        );
+    };
 }
 
 /**
@@ -259,9 +269,7 @@ function createOperator(
         case "sample":
             return createSample(spec, compile);
         case "aggregate":
-            return createAggregate(spec, (property, index) =>
-                view.paramRuntime.getSpecLocation(spec, [property, index])
-            );
+            return createAggregate(spec, locate);
         case "bin":
             return createBin(spec, compile, locate);
         case "project":

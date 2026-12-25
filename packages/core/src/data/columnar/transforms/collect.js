@@ -293,7 +293,7 @@ function bindSortField(path, bulk) {
  */
 function compileSort(sort, locate, wholeFacet) {
     const fields = Array.isArray(sort.field) ? sort.field : [sort.field];
-    const paths = fields.map((field, i) => locate(field, "field", i, sort));
+    const paths = fields.map((field, i) => locate(field, "field", i, "sort"));
     const readers = paths.map((path, i) =>
         bindSortField(path, wholeFacet && i === 0 && path.length === 1)
     );

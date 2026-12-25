@@ -17,12 +17,19 @@ import UnitView from "../../view/unitView.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
-/** @param {import("../../spec/root.js").RootSpec} spec */
-async function launch(spec) {
+/**
+ * @param {import("../../spec/root.js").RootSpec} spec
+ * @param {(fragment: object) => string | undefined} [getSpecOrigin]
+ */
+async function launch(spec, getSpecOrigin) {
     const worker = workerFixture();
     const reportError = vi.fn();
     const { view } = await createHeadlessEngine(spec, {
-        contextOptions: { dataflowWorkerFactory: worker.factory, reportError },
+        contextOptions: {
+            dataflowWorkerFactory: worker.factory,
+            reportError,
+            getSpecOrigin,
+        },
     });
     onTestFinished(() => view.disposeSubtree());
     return {
@@ -33,16 +40,65 @@ async function launch(spec) {
     };
 }
 
+test.each(
+    /** @type {import("../../spec/transform.js").TransformParams[]} */ ([
+        { type: "project", fields: ["value", "missing"] },
+        {
+            type: "aggregate",
+            fields: ["value", "missing"],
+            ops: ["sum", "sum"],
+        },
+        { type: "collect", sort: { field: ["value", "missing"] } },
+    ])
+)(
+    "locates the same $type field on the main thread and in a worker",
+    async (transform) => {
+        const sort = transform.type === "collect" && transform.sort;
+        const declaration = sort || transform;
+        const origin = sort ? "/transform/1/sort" : "/transform/1";
+
+        /** @param {object} fragment */
+        const getSpecOrigin = (fragment) =>
+            fragment === declaration ? origin : undefined;
+
+        /** @type {import("../../spec/root.js").RootSpec} */
+        const spec = {
+            data: { values: [{ value: 1 }, { value: 1 }] },
+            transform: [{ type: "project", fields: ["value"] }, transform],
+            mark: "point",
+        };
+
+        /** @param {Error} error */
+        function checkError(error) {
+            expect(error.message).toBe(
+                'Invalid field "missing". Available fields or properties: value'
+            );
+            expect(getSpecErrorLocation(error)).toEqual({
+                origin,
+                path: [sort ? "field" : "fields", 1],
+            });
+            return true;
+        }
+
+        await expect(
+            createHeadlessEngine(spec, { contextOptions: { getSpecOrigin } })
+        ).rejects.toSatisfy(checkError);
+        const { reportError } = await launch(
+            { ...spec, execution: "worker" },
+            getSpecOrigin
+        );
+        checkError(reportError.mock.calls[0][0]);
+    }
+);
+
 test("a worker sort failure points to the inherited encoding field", async () => {
-    const worker = workerFixture();
-    const reportError = vi.fn();
     const x = {
         field: "missing",
         type: /** @type {const} */ ("index"),
         buildIndex: true,
         scale: { domain: [0, 10] },
     };
-    const { view } = await createHeadlessEngine(
+    const { reportError } = await launch(
         {
             execution: "worker",
             data: { values: [{ v: 1 }, { v: 2 }] },
@@ -50,17 +106,13 @@ test("a worker sort failure points to the inherited encoding field", async () =>
             encoding: { x },
             layer: [{ name: "reads", mark: "point" }],
         },
-        {
-            contextOptions: {
-                dataflowWorkerFactory: worker.factory,
-                reportError,
-                getSpecOrigin: (spec) => (spec === x ? "inherited" : undefined),
-            },
-        }
+        (spec) => (spec === x ? "inherited" : undefined)
     );
-    onTestFinished(() => view.disposeSubtree());
     const [[error]] = reportError.mock.calls;
     expect(error.message).toContain('encoding channel "x"');
+    expect(error.cause.message).toContain(
+        'Invalid field "missing". Available fields or properties: v'
+    );
     expect(getSpecErrorLocation(error)).toEqual({
         origin: "inherited",
         path: ["field"],

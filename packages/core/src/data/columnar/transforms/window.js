@@ -33,7 +33,7 @@ export function createWindow(spec, locate = fieldPath) {
     const sort = spec.type === "window" ? spec.sort : undefined;
     const sortPaths =
         sort &&
-        [sort.field].flat().map((name, i) => locate(name, "field", i, sort));
+        [sort.field].flat().map((name, i) => locate(name, "field", i, "sort"));
 
     for (const path of groupPaths.concat(sortPaths ?? [])) roots.add(path[0]);
 

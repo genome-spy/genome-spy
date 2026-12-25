@@ -16,10 +16,10 @@ import {
     bindField,
     closedSchema,
     commonPrimitiveRunWidth,
+    fieldPath,
     getColumn,
     getDenseFlatColumn,
     getDictionaryColumn,
-    locatedFieldPath,
     markDenseColumn,
 } from "../fields.js";
 import { getContiguousGroups } from "../ordering.js";
@@ -161,10 +161,13 @@ function newGroup(hasChildren = false) {
 
 /**
  * @param {{groupby?: readonly string[], fields?: readonly string[], ops?: readonly AggregateOp[], as?: readonly string[]}} spec
- * @param {(property: "groupby" | "fields", index: number) => import("../../../types/embedApi.js").SpecLocation} [location]
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
-export function createAggregate({ groupby = [], fields, ops, as }, location) {
+export function createAggregate(
+    { groupby = [], fields, ops, as },
+    locate = fieldPath
+) {
     if (fields && fields.length !== ops?.length) {
         throw new Error("Fields and ops must have the same length.");
     }
@@ -172,9 +175,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         throw new Error("Fields and as must have the same length.");
     }
 
-    const keys = groupby.map((field, i) =>
-        locatedFieldPath(field, location?.("groupby", i))
-    );
+    const keys = groupby.map((field, i) => locate(field, "groupby", i));
     const operations = fields ? ops : /** @type {const} */ (["count"]);
     const sumOnly =
         operations.length > 0 && operations.every((op) => op === "sum");
@@ -194,7 +195,7 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
         if (slot === undefined) {
             slot = paths.length;
             inputs.set(field, slot);
-            paths.push(locatedFieldPath(field, location?.("fields", i)));
+            paths.push(locate(field, "fields", i));
         }
         return (/** @type {Group} */ group) => {
             const values = group.values?.[slot] ?? emptyValues;
