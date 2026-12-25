@@ -44,7 +44,7 @@ const reducers = {
 /** @typedef {{children: Map<unknown, Group> | undefined, dates?: Map<number, Date>, count: number, values?: unknown[][], totals?: number[]}} Group */
 /** @typedef {Float64Array | Int32Array | Uint32Array} NumericColumn */
 /** @typedef {import("../block.js").Block} Block */
-/** @typedef {import("../block.js").Column} Column */
+/** @typedef {import("../block.js").FlatColumn} FlatColumn */
 /** @typedef {import("../block.js").Facet} Facet */
 /** @typedef {import("../dictionaryColumn.js").Dictionary} Dictionary */
 /** @typedef {import("../fields.js").FieldPath} FieldPath */
@@ -113,8 +113,8 @@ function readCertifiedRuns(block, keys, ends) {
 /**
  * Strict lexicographic order guarantees that runs are distinct and already
  * in the nested map's emission order.
- * @param {Column} outer
- * @param {Column} inner
+ * @param {FlatColumn} outer
+ * @param {FlatColumn} inner
  * @param {number} width
  * @returns {OrderedRuns | undefined}
  */
@@ -213,7 +213,7 @@ export function createAggregate(
     const newOuterGroup = () => newGroup(innerKeys.length > 0);
 
     const fieldNames = [...groupby, ...names];
-    /** @type {WeakMap<Column, WeakMap<Column, FixedRuns>> | undefined} */
+    /** @type {WeakMap<FlatColumn, WeakMap<FlatColumn, FixedRuns>> | undefined} */
     let fixedRuns;
 
     /**
@@ -222,8 +222,9 @@ export function createAggregate(
      * @param {number} width
      */
     function getFixedRuns(block, width) {
-        const outer = getColumn(block, keys[0][0]);
-        const inner = getColumn(block, keys[1][0]);
+        const outer = getDenseFlatColumn(block, keys[0][0]);
+        const inner = getDenseFlatColumn(block, keys[1][0]);
+        if (!outer || !inner) return;
         fixedRuns ??= new WeakMap();
         let byInner = fixedRuns.get(outer);
         if (!byInner) fixedRuns.set(outer, (byInner = new WeakMap()));

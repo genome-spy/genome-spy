@@ -26,7 +26,7 @@ test("replaces one column without changing the input and preserves numeric preci
         value: 16777217.25,
         untouched: true,
     });
-    expect(block.columns.value[0]).toBe(16777217);
+    expect(block.columns.value).toEqual([16777217]);
 });
 
 test("remaps a full string dictionary and writes only the selected cells of a slice", () => {

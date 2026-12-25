@@ -1,7 +1,9 @@
 import { gatherColumn, gatherFields, readFields } from "./nestedColumns.js";
 
 /** @typedef {import("./nestedColumns.js").List} List */
-/** @typedef {ArrayLike<unknown>} Column */
+/** @typedef {ArrayBufferView & {readonly length: number, [row: number]: unknown}} TypedColumn */
+/** @typedef {(ArrayLike<unknown> & Iterable<unknown> | TypedColumn) & {readonly kind?: never}} FlatColumn */
+/** @typedef {FlatColumn | import("./dictionaryColumn.js").DictionaryColumn | import("./lazyStringColumn.js").LazyStringColumn | import("./nestedColumns.js").Indexed | import("./nestedColumns.js").Struct | List} Column */
 /** @typedef {Readonly<Record<string, Column>>} Columns */
 /** @typedef {Readonly<{length: number, columns: Columns, unprojectedFields?: readonly string[], selection?: Uint32Array, file?: unknown, root?: List}>} Block */
 /** @typedef {Readonly<{key: readonly unknown[] | null, blocks: readonly Block[], metadata?: Readonly<Record<string, unknown>>}>} Facet */

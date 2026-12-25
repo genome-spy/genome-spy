@@ -84,7 +84,7 @@ test("keeps a wide bin grid in ordinary columns", () => {
     const rows = Array.from({ length: 300 }, (_, value) => ({ value }));
     const [facet] = bin.run([{ key: null, blocks: [packRows(rows)] }], {}, {});
     expect(Array.isArray(facet.blocks[0].columns.bin0)).toBe(true);
-    expect(facet.blocks[0].columns.bin1[299]).toBe(300);
+    expect(snapshot([facet], 1).readRow(299).bin1).toBe(300);
 });
 
 test("re-bins published rows when the grid parameters change", async () => {

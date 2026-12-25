@@ -238,9 +238,9 @@ describe("FlattenCigar transform", () => {
         const [ordinary, reference, query, fractional] = facet.blocks;
         expect(ordinary.columns.cigarStart).toBeInstanceOf(Uint32Array);
         expect(ordinary.columns.readEnd).toStrictEqual(Uint32Array.of(2, 3));
-        expect(reference.columns.cigarEnd[0]).toBe(2 ** 32);
-        expect(query.columns.readEnd[1]).toBe(2 ** 32);
-        expect(fractional.columns.cigarStart[0]).toBe(-0.5);
+        expect(getDenseFlatColumn(reference, "cigarEnd")[0]).toBe(2 ** 32);
+        expect(getDenseFlatColumn(query, "readEnd")[1]).toBe(2 ** 32);
+        expect(getDenseFlatColumn(fractional, "cigarStart")[0]).toBe(-0.5);
     });
 
     test("copies only configured source fields to emitted rows", () => {

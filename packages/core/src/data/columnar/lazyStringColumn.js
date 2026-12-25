@@ -1,7 +1,7 @@
 /** @typedef {readonly (string | null | undefined)[]} StringValues */
 /** @typedef {{read: (row: number) => string | null, decodeAll: () => StringValues}} StringDecoder */
 /** @typedef {{data: StringDecoder | StringValues}} StringBacking */
-/** @typedef {ArrayLike<unknown> & Readonly<{kind: "lazyString", length: number, backing: StringBacking, selection?: ArrayLike<number>}>} LazyStringColumn */
+/** @typedef {Readonly<{kind: "lazyString", length: number, backing: StringBacking, selection?: ArrayLike<number>}>} LazyStringColumn */
 
 /**
  * @param {number} length

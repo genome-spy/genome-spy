@@ -44,7 +44,7 @@ test("excludes literal column names and preserves selected rows and buffers", ()
         id: 2,
         sample: { af: 0.3 },
     });
-    expect(block.columns["sample.af"][1]).toBe(7);
+    expect(snapshot(input, 1).readRow(0)["sample.af"]).toBe(7);
 });
 
 test("rejects mixing exclusion with selection or renaming", () => {
