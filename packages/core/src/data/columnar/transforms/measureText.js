@@ -1,10 +1,6 @@
-import {
-    compactSparseBlock,
-    mapBlocks,
-    physicalIndex,
-    rowCount,
-} from "../block.js";
-import { bindField, fieldPath } from "../fields.js";
+import { physicalIndex, rowCount } from "../block.js";
+import { fieldPath } from "../fields.js";
+import { mapBlockField } from "../mapBlockField.js";
 import { bindScalar } from "../expressions/scalar.js";
 
 /** @typedef {(text: string, fontSize?: number) => number} TextMeasure */
@@ -22,19 +18,14 @@ export function createMeasureText(
         parameters: size.parameters,
         run(table, values) {
             const font = size.read(values);
-            return mapBlocks(table, (input) => {
-                const block = compactSparseBlock(input, 1);
-                const text = bindField(block, path);
+            return mapBlockField(table, path, as, (block, text) => {
                 const lengths = new Float64Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
                     const value = text(row);
                     lengths[row] = value == null ? 0 : measure(value, font);
                 }
-                return {
-                    ...block,
-                    columns: { ...block.columns, [as]: lengths },
-                };
+                return lengths;
             });
         },
     };

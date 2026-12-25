@@ -50,6 +50,12 @@ are immutable.
 
 ### Writing a column safely
 
+To derive one column from one field, [`mapBlockField`](mapBlockField.js) binds
+the located field and installs the column returned by your callback. Write every
+selected row as in [MeasureText](transforms/measureText.js). Set
+`perOccurrence: true` if repeated visits to a row can produce different values.
+The helper preserves ordering guarantees on untouched fields.
+
 `mapBlocks` preserves the table structure. The callback decides how to handle
 the selection. For a transform that allocates its own output columns, prepare
 the block **before** binding readers or allocating buffers.
