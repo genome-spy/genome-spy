@@ -467,6 +467,28 @@ describe("BigWigSource", () => {
         fresh.dispose();
     });
 
+    it("keeps the accepted resolution when a finer read is superseded", async () => {
+        const { view } = createViewStub();
+        const source = new BigWigSource(
+            { type: "bigwig", url: "signals/A.bw" },
+            /** @type {any} */ (view)
+        );
+        await source.requestWindow([0, 2000]);
+
+        const gate = Promise.withResolvers();
+        waitForFeatures.mockImplementationOnce(() => gate.promise);
+        const zoom = source.requestWindow([0, 100]);
+        await vi.waitFor(() =>
+            expect(waitForFeatures).toHaveBeenCalledTimes(2)
+        );
+
+        await source.requestWindow([0, 2000]);
+        gate.resolve();
+        await zoom;
+        expect(waitForFeatures).toHaveBeenCalledTimes(2);
+        source.dispose();
+    });
+
     it("reloads when layout changes the effective window size", async () => {
         const { view, setAxisLength } = createViewStub(["A"]);
         const source = new BigWigSource(
