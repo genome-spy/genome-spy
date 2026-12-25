@@ -21,7 +21,7 @@ export type Block = Readonly<{
      * Without a selection, visit every physical row once in order.
      */
     selection?: Uint32Array;
-    /** Preserve this identity when sharing rows across file partitions. */
+    /** File identity groups contiguous blocks into partitions on unfaceted data. */
     file?: unknown;
     /** Flatten a list-valued root before reading record rows. */
     root?: List;
@@ -33,7 +33,7 @@ export type Columns = Readonly<Record<string, Column>>;
 export type Column =
     FlatColumn | DictionaryColumn | LazyStringColumn | Indexed | Struct | List;
 
-/** Flat columns can have holes. Use getDenseFlatColumn to check coverage of every physical row. */
+/** May have holes. Use getDenseFlatColumn to check coverage of every physical row. */
 export type FlatColumn = (ArrayColumn | TypedColumn) & {
     readonly kind?: never;
 };
@@ -46,8 +46,8 @@ export type TypedColumn = ArrayBufferView & {
 };
 
 /**
- * Omit for all present. True selects a child value. A hole means absent,
- * distinct from an explicit null or undefined.
+ * Omit when all entries are present. A hole means absent. Explicit null and
+ * undefined retain their values. A true entry selects the child value.
  */
 export type Presence = ReadonlyArray<true | null | undefined>;
 
@@ -97,7 +97,7 @@ export type DictionaryColumn = Readonly<{
     /** Codes index this dictionary and may differ between blocks. */
     codes: DictionaryCodes;
     dictionary: Dictionary;
-    /** Least-significant bit first. A cleared bit means null. Omit when all codes are valid. */
+    /** Least-significant bit first. A cleared bit means null. Omit for all valid codes. */
     validity?: Uint8Array;
 }>;
 
