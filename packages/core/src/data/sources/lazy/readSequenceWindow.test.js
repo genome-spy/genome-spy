@@ -1,19 +1,22 @@
 import { expect, test } from "vitest";
+import Genome from "../../../genome/genome.js";
 import readSequenceWindow from "./readSequenceWindow.js";
 
 test("skips missing sequences while retaining the covered window and chromosome offsets", async () => {
-    const intervals = ["A", "B", "C"].map((chrom, i) => ({
-        chrom,
-        startPos: i === 0 ? 2 : 0,
-        endPos: 4,
-    }));
-    const genome = { continuousToDiscreteChromosomeIntervals: () => intervals };
+    const genome = new Genome({
+        name: "test",
+        contigs: ["A", "B", "C"].map((name) => ({ name, size: 4 })),
+    });
+    const sequences = new Map([
+        ["A", "GTAC"],
+        ["C", "TTGA"],
+    ]);
     const result = await readSequenceWindow(
-        /** @type {any} */ (genome),
+        genome,
         [2, 12],
-        async (chrom) =>
-            chrom === "B" ? undefined : chrom === "A" ? "AC" : "TTGA"
+        async (chrom, start, end) => sequences.get(chrom)?.slice(start, end)
     );
+
     expect(result).toEqual({
         interval: [2, 12],
         data: [
