@@ -4,9 +4,8 @@ import {
     activateExprRefProps,
     withoutExprRef,
 } from "../../../paramRuntime/exprRef.js";
-import createTileScheduler from "./tileScheduler.js";
+import createTileScheduler, { tileScales } from "./tileScheduler.js";
 import { resolveUrl } from "../../../utils/url.js";
-import { getResolvedTriangleDirection } from "../../../view/triangleProjection.js";
 import {
     getTileWindow,
     mirrorDiagonal,
@@ -65,12 +64,10 @@ export default class HiGlassTileSource extends DataSource {
         }
         this.baseUrl = new URL(resolveUrl(view.getBaseUrl(), params.url));
         if (!this.baseUrl.pathname.endsWith("/")) this.baseUrl.pathname += "/";
-        this.scales = [view.getScaleResolution("x")];
-        if (!getResolvedTriangleDirection(view))
-            this.scales.push(view.getScaleResolution("y"));
-        if (this.scales.some((scale) => scale?.type !== "locus")) {
-            throw new Error("HiGlass needs a locus scale on each matrix axis.");
-        }
+        this.scales = tileScales(
+            view,
+            "HiGlass needs a locus scale on each matrix axis."
+        );
         this.registerDisposer(() => {
             this.#metadataRequest.abort();
             this.#pending?.controller.abort();

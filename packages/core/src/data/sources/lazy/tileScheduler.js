@@ -1,4 +1,14 @@
 import { debounce } from "../../../utils/debounce.js";
+import { getResolvedTriangleDirection } from "../../../view/triangleProjection.js";
+
+/** @param {import("../../../view/view.js").default} view @param {string} error */
+export function tileScales(view, error) {
+    const scales = [view.getScaleResolution("x")];
+    if (!getResolvedTriangleDirection(view))
+        scales.push(view.getScaleResolution("y"));
+    if (scales.some((scale) => scale?.type !== "locus")) throw new Error(error);
+    return scales;
+}
 
 /**
  * Recompute the window on the next frame, then let the source decide
@@ -25,16 +35,14 @@ export default function createTileScheduler(source, refresh, delay) {
             if (listening) return;
             listening = true;
             const update = () => source.ensureViewportData();
-            for (const scale of scales) {
+            for (const scale of scales)
                 scale.addEventListener("domain", update);
-                source.registerDisposer(() =>
-                    scale.removeEventListener("domain", update)
-                );
-            }
             context.addBroadcastListener("layoutComputed", update);
-            source.registerDisposer(() =>
-                context.removeBroadcastListener("layoutComputed", update)
-            );
+            source.registerDisposer(() => {
+                for (const scale of scales)
+                    scale.removeEventListener("domain", update);
+                context.removeBroadcastListener("layoutComputed", update);
+            });
         },
         requestFrame() {
             if (source.disposed) return;

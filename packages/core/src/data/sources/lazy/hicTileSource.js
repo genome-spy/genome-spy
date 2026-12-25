@@ -3,9 +3,8 @@ import {
     activateExprRefProps,
     withoutExprRef,
 } from "../../../paramRuntime/exprRef.js";
-import createTileScheduler from "./tileScheduler.js";
+import createTileScheduler, { tileScales } from "./tileScheduler.js";
 import { resolveUrl } from "../../../utils/url.js";
-import { getResolvedTriangleDirection } from "../../../view/triangleProjection.js";
 import DataSource from "../dataSource.js";
 import { matchHicContigs, planHicWindow } from "./hicTiles.js";
 
@@ -52,15 +51,10 @@ export default class HicTileSource extends DataSource {
      */
     constructor(params, view) {
         super(view);
-        const x = view.getScaleResolution("x");
-        const triangle = getResolvedTriangleDirection(view);
-        const y = triangle ? undefined : view.getScaleResolution("y");
-        this.scales = y ? [x, y] : [x];
-        if (x?.type !== "locus" || (!triangle && y?.type !== "locus")) {
-            throw new Error(
-                "A .hic source requires locus scales for the contact map."
-            );
-        }
+        this.scales = tileScales(
+            view,
+            "A .hic source requires locus scales for the contact map."
+        );
 
         this.params = activateExprRefProps(
             this.paramRuntime,
