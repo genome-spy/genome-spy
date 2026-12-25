@@ -1690,7 +1690,7 @@ test("falls back automatically, picks data, updates live state, and exports", as
         height: 40,
         padding: 0,
         params: [{ name: "showDetail", value: false }],
-        datasets: { values: [{ x: 0.2, x2: 0.4 }] },
+        datasets: { values: [{ x: 0.2, x2: 0.4, _private: true }] },
         layer: [
             {
                 name: "dynamic",
@@ -1797,7 +1797,7 @@ test("falls back automatically, picks data, updates live state, and exports", as
         expect.objectContaining({
             type: "click",
             viewPath: expect.arrayContaining(["dynamic"]),
-            datum: expect.objectContaining({ x: 0.2, x2: 0.4 }),
+            datum: { x: 0.2, x2: 0.4 },
         })
     );
     expect(contextTypes.filter((type) => type == "2d")).toHaveLength(2);

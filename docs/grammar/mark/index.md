@@ -262,7 +262,8 @@ field order is significant.
 [search behavior](../../sample-collections/app-features.md#search).
 
 `retain`
-: Declares fields your code needs after transforms. For example, a custom
+: Makes [private fields](../dataflow.md#fields-used-by-application-code)
+available to application code after transforms. For example, a custom
 tooltip that reads `datum._batch` can declare `"retain": { "field": "_batch" }`.
 GenomeSpy checks that the field exists. An array declares several fields,
 and `"*"` requests all transformed fields.

@@ -161,7 +161,8 @@ see the RefSeq gene track in
 [this notebook](https://observablehq.com/@tuner/annotation-tracks).
 Custom search terms can be provided through the `params` property.
 
-Handlers are functions that receive the hovered mark's underlying datum and
+Handlers receive the hovered mark's
+[public fields](../grammar/dataflow.md#fields-used-by-application-code) and
 return a promise that resolves to a string, HTMLElement, or lit-html
 [TemplateResult](https://lit.dev/docs/libraries/standalone-templates/).
 

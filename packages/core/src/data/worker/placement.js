@@ -233,7 +233,7 @@ export class WorkerBindings {
                     const request = { domains: [] };
                     outputs.set(handle, request);
                     const remaining = plan.terminal.get(handle);
-                    if (context.publicFieldPolicy && remaining)
+                    if (remaining)
                         terminal.set(request, { remaining, fields: new Set() });
                     return request;
                 });

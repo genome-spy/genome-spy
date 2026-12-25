@@ -21,7 +21,7 @@ const input = {
     "a.b": /** @type {null} */ (null),
 };
 
-for (const mode of /** @type {const} */ ([undefined, "named", "encoded"])) {
+for (const mode of /** @type {const} */ ([undefined, "encoded"])) {
     test.each([false, true])(
         "shared records (" + (mode ?? "default") + ", worker %s)",
         async (worker) => {
@@ -86,18 +86,17 @@ for (const mode of /** @type {const} */ ([undefined, "named", "encoded"])) {
             ].map((view) => views.get({ scope: [], view }));
             const { _batch, _score, ...named } = input;
             const base = { _id: 1, position: 1, gene: "TP53" };
-            const first = !mode
-                ? input
-                : mode === "named"
-                  ? named
-                  : {
-                        ...base,
-                        calls: Object.assign(new Array(2), { 1: { gt: "AG" } }),
-                        "a.b": /** @type {null} */ (null),
-                    };
-            const second = !mode
-                ? input
-                : { ...(mode === "named" ? named : base), _batch };
+            const first =
+                mode === "encoded"
+                    ? {
+                          ...base,
+                          calls: Object.assign(new Array(2), {
+                              1: { gt: "AG" },
+                          }),
+                          "a.b": /** @type {null} */ (null),
+                      }
+                    : named;
+            const second = { ...(mode === "encoded" ? base : named), _batch };
             const options = { scope: /** @type {const} */ ("all"), limit: 1 };
             expect(sample.data.read(options).rows).toStrictEqual([first]);
             expect(
@@ -122,7 +121,7 @@ for (const mode of /** @type {const} */ ([undefined, "named", "encoded"])) {
             const datum = Array.from(unit.getDataReadout().getData())[0];
             expect(datum._score).toBe(_score);
             const tooltip = createPickedTooltip({ datum, mark: unit.mark });
-            if (mode) expect(tooltip.datum).toStrictEqual(first);
+            expect(tooltip.datum).toStrictEqual(first);
             expect(tooltip.context.tooltipRows).toMatchObject([
                 { key: "Score", value: 8 },
             ]);
@@ -132,11 +131,11 @@ for (const mode of /** @type {const} */ ([undefined, "named", "encoded"])) {
             generic.subscribe(listener);
             getPointSelection(sample).setValue([[1]]);
             expect(selection.getValue().data).toEqual([first]);
-            if (mode) {
-                const [value] = listener.mock.lastCall;
-                expect(Array.from(value.data.values())).toEqual([first]);
-                expect(generic.getValue()).toEqual(value);
-            }
+            const [value] = listener.mock.lastCall;
+            expect(Array.from(value.data.values())).toEqual([first]);
+            expect(generic.getValue()).toEqual(value);
+            if (!mode)
+                expect(selection.getValue().data[0].calls).toBe(datum.calls);
             selection.setValue([[1]]);
             expect(getPointSelection(sample).getValue().data).toEqual([second]);
             selection.clear();
@@ -172,6 +171,62 @@ test("selection snapshots keep the removed source's policy and detach nested dat
         { _id: 1, calls: Object.assign(new Array(2), { 0: { gt: "AA" } }) },
     ]);
 });
+
+test.each([
+    [false, false],
+    [true, false],
+    [true, true],
+])(
+    "mixed locus pairs suppress duplicate tooltip rows (worker %s, explicit %s)",
+    async (worker, explicit) => {
+        const { root } = await createTestEmbed(
+            {
+                execution: worker ? "worker" : "main",
+                data: { values: [{ chrom: "chr1", _pos: 100, pos: 200 }] },
+                transform: [
+                    { type: "formula", expr: "datum.chrom", as: "_chrom" },
+                ],
+                mark: "point",
+                encoding: {
+                    x: {
+                        type: "locus",
+                        chrom: "chrom",
+                        pos: "_pos",
+                        axis: null,
+                    },
+                    y: {
+                        type: "locus",
+                        chrom: "_chrom",
+                        pos: "pos",
+                        axis: null,
+                    },
+                    tooltip: explicit ? { field: "pos" } : undefined,
+                },
+            },
+            {
+                contextOptions: {
+                    dataflowWorkerFactory: worker
+                        ? workerFixture().factory
+                        : undefined,
+                },
+            }
+        );
+        if (!(root instanceof UnitView)) throw new Error("Missing unit");
+        const [datum] = root.getDataReadout().getData();
+        const { datum: visible, context } = createPickedTooltip({
+            datum,
+            mark: root.mark,
+        });
+        expect(visible).toMatchObject({ chrom: "chr1", pos: 200 });
+        expect(visible).not.toHaveProperty("_pos");
+        expect(visible).not.toHaveProperty("_chrom");
+        expect(context.genomicRows.map((row) => row.value)).toEqual([
+            "chr1:101",
+            "chr1:201",
+        ]);
+        expect(context.hiddenRowKeys).toEqual(["chrom", "pos"]);
+    }
+);
 
 test.each([false, true])(
     "locus rows suppress only public pairs (worker %s)",

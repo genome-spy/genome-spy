@@ -4,7 +4,7 @@ import { VISIT_STOP } from "../view/visit.js";
 import Inertia, { makeEventTemplate } from "../utils/inertia.js";
 import Point from "../view/layout/point.js";
 import { isStillZooming, stopPanInertia } from "../view/zoom.js";
-import { copyDatum, getPublicFields } from "../data/copyDatum.js";
+import { copyInteractionDatum, getPublicFields } from "../data/copyDatum.js";
 import { createPickedTooltip } from "../tooltip/tooltipContext.js";
 import { FREEZE_INTERACTION_CLASS_NAME } from "../utils/ui/tooltip.js";
 import InteractionDispatcher from "./interactionDispatcher.js";
@@ -661,8 +661,6 @@ export default class InteractionController {
                 const dispatch = () => {
                     if (type === "click") {
                         const hover = this.#currentHover;
-                        const policy =
-                            hover && getPublicFields(hover.mark.unitView);
                         this.#emitEvent("click", {
                             type,
                             viewPath:
@@ -670,9 +668,12 @@ export default class InteractionController {
                                     .getLayoutAncestors()
                                     .map((view) => view.name)
                                     .reverse() ?? null,
-                            datum: policy
-                                ? copyDatum(hover.datum, policy)
-                                : (hover?.datum ?? null),
+                            datum: hover
+                                ? copyInteractionDatum(
+                                      hover.datum,
+                                      getPublicFields(hover.mark.unitView)
+                                  )
+                                : null,
                         });
                         if (clickWasDrag) return;
                     }

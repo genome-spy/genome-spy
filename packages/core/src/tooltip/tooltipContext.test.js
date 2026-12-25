@@ -49,7 +49,10 @@ function makeMark({ encoders, encoding = {}, parent }) {
         encoders,
         encoding,
         unitView: {
+            spec: { mark: "raster" },
+            getEncoding: () => encoding,
             context: {
+                publicFieldPolicy: "named",
                 columnarBinding: {
                     *linearizedCoordinates() {
                         for (let node = parent; node; node = node.parent) {

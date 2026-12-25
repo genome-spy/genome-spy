@@ -11,6 +11,11 @@ import {
     installPointerCapture,
 } from "../../testFixtures/pointerCanvas.js";
 
+const publicUnit = {
+    context: { publicFieldPolicy: "named" },
+    spec: {},
+    getEncoding: () => ({}),
+};
 const viewportBounds = Rectangle.create(0, 0, 100, 100);
 const readPickingId = vi.fn();
 const OriginalDocument = globalThis.document;
@@ -568,6 +573,7 @@ describe("InteractionController", () => {
             isPickingParticipant: () => true,
             properties: { tooltip: /** @type {null} */ (null) },
             unitView: {
+                ...publicUnit,
                 getLayoutAncestors: /** @returns {any[]} */ () => [],
             },
         };
@@ -1618,6 +1624,7 @@ describe("InteractionController", () => {
             isPickingParticipant: () => true,
             properties: { tooltip: /** @type {null} */ (null) },
             unitView: {
+                ...publicUnit,
                 getLayoutAncestors: () => [scope],
             },
         });
@@ -1815,6 +1822,7 @@ describe("InteractionController", () => {
             isPickingParticipant: () => true,
             properties: { tooltip: /** @type {null} */ (null) },
             unitView: {
+                ...publicUnit,
                 getLayoutAncestors: () => [scope],
             },
         });
