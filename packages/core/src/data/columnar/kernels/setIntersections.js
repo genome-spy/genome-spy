@@ -115,10 +115,8 @@ export default class SetIntersections {
             ? normalizeMembership(this.#membershipAccessor(input))
             : true;
         const memberships = this.#getMemberships(input);
-        if (
-            memberships.has(setIndex) &&
-            memberships.get(setIndex) !== membership
-        ) {
+        const previous = memberships.get(setIndex);
+        if (previous !== undefined && previous !== membership) {
             throw new Error(
                 "Conflicting membership values for the same element and set."
             );
