@@ -94,6 +94,7 @@ describe("SingleAxisLazySource", () => {
         await source.load();
 
         expect(source.isDataReadyForDomain({ x: [0, 10] })).toBe(true);
+        expect(source.isViewportReady({ x: [-5, 5] })).toBe(false);
     });
 
     test("clears coverage when backing data are invalidated", () => {

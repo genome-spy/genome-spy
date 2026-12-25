@@ -52,6 +52,11 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         return true;
     }
 
+    get coverageGenomeSize() {
+        const scale = this.scaleResolution.getScale();
+        return "genome" in scale ? scale.genome().totalSize : undefined;
+    }
+
     #abortController = new AbortController();
 
     /** @type {Map<string, Promise<H>>} */
@@ -328,9 +333,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         if (!domain) return true;
         if (this.#getWindowSizeForDomain(domain) === undefined) return false;
 
-        const start = Math.max(0, domain[0]);
-        const end = Math.min(this.genome.totalSize, domain[1]);
-        return start < end && start >= interval[0] && end <= interval[1];
+        return this.covers(domain, interval);
     }
 
     /**

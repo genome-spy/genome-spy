@@ -66,7 +66,7 @@ export default class FigWigSource extends IntervalUrlSource {
     /** @param {number[]} domain */
     canReuseWindow(domain) {
         const published = this.#published;
-        if (!published || !this.#covers(domain)) return false;
+        if (!published || !this.covers(domain)) return false;
 
         const { binSize, source } = this.#getResolution(
             domain[1] - domain[0],
@@ -76,14 +76,6 @@ export default class FigWigSource extends IntervalUrlSource {
             binSize === published.resolution.binSize &&
             source === published.resolution.source
         );
-    }
-
-    /** @param {number[]} domain @param {number[]} [coverage] */
-    #covers(domain, coverage = this._lastLoadedDomain) {
-        if (!coverage) return false;
-        const start = Math.max(0, domain[0]);
-        const end = Math.min(this.genome.totalSize, domain[1]);
-        return start < end && start >= coverage[0] && end <= coverage[1];
     }
 
     /**
@@ -225,7 +217,7 @@ export default class FigWigSource extends IntervalUrlSource {
         if (!window?.cache || !this.view.isVisible()) return;
 
         const span = domain[1] - domain[0];
-        if (this.#covers([domain[0] - span / 4, domain[1] + span / 4])) return;
+        if (this.covers([domain[0] - span / 4, domain[1] + span / 4])) return;
 
         void this.#prefetch(domain, window, signal).catch(() => {
             // The visible data is ready. A demand read can report any error
@@ -256,8 +248,7 @@ export default class FigWigSource extends IntervalUrlSource {
             }
             const viewport = this.scaleResolution.getDomain();
             return (
-                this.#covers(viewport, interval) &&
-                this.canReuseWindow(viewport)
+                this.covers(viewport, interval) && this.canReuseWindow(viewport)
             );
         };
 

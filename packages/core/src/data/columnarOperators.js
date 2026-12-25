@@ -484,7 +484,13 @@ function bindCoordinateLookup(spec, view, source, refs, locate) {
     }
     return createCoordinateLookup(
         spec,
-        { side: spec.type, coverageSide: "coverage", target, assembly },
+        {
+            side: spec.type,
+            coverageSide: "coverage",
+            target,
+            assembly,
+            genomeSize: source.coverageGenomeSize,
+        },
         locate
     );
 }
