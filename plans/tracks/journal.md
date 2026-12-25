@@ -23,8 +23,13 @@ on Core `22ffc71b5`. Rendered the documentation examples in Chromium at a
 
 ## Zoom thresholds
 
-The sequence example uses a spatial fade. With a timed transition a pending
-readiness check can outlive the fading layer. The same issue reproduced
-with the BigBed interval generator. Track the Core fix in [#927](https://github.com/genome-spy/genome-spy/issues/927).
-Keep the BigBed generator's inclusive threshold until [#944](https://github.com/genome-spy/genome-spy/issues/944)
-can express a domain span directly.
+The proposed [span metric](https://github.com/genome-spy/genome-spy/issues/944)
+would have duplicated a decision the BigBed layout already makes. Reuse
+`showDetail` for both layers and transition only their opacity. In Chromium,
+the cCRE example with a 30 kb limit showed detail at 30,000 bases and the
+hint at 30,001 bases in both wide and narrow containers.
+
+[PR #939](https://github.com/genome-spy/genome-spy/pull/939) fixed the
+readiness wait that could hang during a fade. After rebasing onto that fix,
+zooming from 17,001 to 61,001 bases resolved the first wait in about 320 ms
+without another interaction. The later wait returned immediately.

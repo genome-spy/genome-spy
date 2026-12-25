@@ -25,7 +25,7 @@ defaults are still experimental. The status below describes the tracks branch.
 | Milestone | Status | What remains |
 | --- | --- | --- |
 | 1. BigWig and the authoring workflow | Working | Keep the editor and docs usable as the library grows. |
-| 2. Genes, intervals and peaks | Working | Simplify the zoom threshold when Core supports domain span. |
+| 2. Genes, intervals and peaks | Working | Check packing and zoom behavior in a larger browser stack. |
 | 3. JSON authoring | Expanded JSON works | Decide whether to support compact generator imports. |
 | 4. UCSC hubs | Proposed | Load an unfamiliar hub without per-URL code. |
 | 5. More track families | Reference sequence draft | Test the two tracks in a larger browser stack. |
@@ -314,21 +314,16 @@ when the visible lanes fit. The scrolling viewport caps at 180 px. Beyond
 the BigBed window, a zoom hint distinguishes unavailable detail from a
 loaded region with no records.
 
-[Multiscale](../../packages/core/src/view/multiscale.js) works for the hint,
-with three limitations worth revisiting in Core if they recur.
+The BigBed tracks use two ordinary [layers](../../docs/grammar/composition/layer.md).
+The inclusive `showDetail` condition matches the reader's loading limit and
+controls the layout. A [transitioned parameter](../../docs/grammar/parameters.md#numeric-transitions)
+cross-fades the hint and features. Both content and viewport height collapse
+immediately above the limit so the hint stays in view even after scrolling.
 
-- Stops use units per pixel. The BigBed limit is a span in bases, inclusive,
-  whereas a transitioned detail stage uses a strict comparison. The generator
-  converts units and adjusts the stop on the detail side of the boundary.
-  A [span metric](https://github.com/genome-spy/genome-spy/issues/944) with
-  explicit boundary semantics would simplify the spec.
-- Stages share layout. The generator must collapse content and viewport
-  height together above the limit, or the hint can be outside the scrolled
-  viewport. Check whether other uses need independent stage sizing.
-- Stage opacity does not suspend dataflow. The source enforces its own
-  window limit and the generator caps the projected bases per pixel to avoid
-  repeated repacking when zooming farther out. Consider a general activity
-  signal if profiles show expensive work in inactive stages.
+Opacity alone does not suspend dataflow. Keep the source window limit and cap
+the projected bases per pixel to avoid repeated repacking when zooming farther
+out. Reserve [multiscale](../../docs/grammar/composition/multiscale.md) for
+resolution-dependent views such as sequence letters.
 
 #### Core fixes already on master
 

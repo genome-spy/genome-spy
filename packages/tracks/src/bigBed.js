@@ -1,4 +1,4 @@
-/** @import { LayerSpec, MultiscaleSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
+/** @import { LayerSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
 /** @import { LinearizeGenomicCoordinateParams, TransformParams } from "@genome-spy/core/spec/transform.js" */
 /** @import { TooltipDef } from "@genome-spy/core/spec/channel.js" */
 
@@ -15,8 +15,8 @@ import { checkUrl, trackTitle, zoomHint } from "./shared.js";
  * @param {"transcripts" | "intervals"} content.name
  * @param {string} content.description
  * @param {UnitSpec | LayerSpec} content.detail
- * @param {Pick<MultiscaleSpec, "height" | "viewportHeight" | "params">} content.size
- * @returns {MultiscaleSpec}
+ * @param {Pick<LayerSpec, "height" | "viewportHeight" | "params">} content.size
+ * @returns {LayerSpec}
  */
 export function bigBedTrack(
     { url, title, windowSize = 1000000 },
@@ -35,26 +35,25 @@ export function bigBedTrack(
             { name: "windowSize", value: windowSize },
             { name: "spanBp", expr: "abs(span(domain('x')))" },
             { name: "showDetail", expr: "spanBp <= windowSize" },
+            // Layout switches at the reader's exact limit. Only the paint fades.
+            {
+                name: "detailOpacity",
+                expr: "showDetail ? 1 : 0",
+                transition: { type: "lerp", halfLife: 50 },
+            },
             ...params,
         ],
         ...dimensions,
-        stops: {
-            channel: "x",
-            // Transitioned stops use a strict comparison. Include the last
-            // base without admitting fractional spans beyond the source limit.
-            values: [
-                {
-                    expr: "(showDetail ? windowSize + 1 : windowSize) / max(width, 1)",
-                },
-            ],
-            transition: { type: "lerp", halfLife: 50 },
-        },
-        multiscale: [
-            zoomHint({
-                expr: `'Zoom in to ' + formatUnit(windowSize, 'bp') + (width < 240 ? ' or closer.' : ' or closer to see ${name}.')`,
-            }),
+        layer: [
+            {
+                ...zoomHint({
+                    expr: `'Zoom in to ' + formatUnit(windowSize, 'bp') + (width < 240 ? ' or closer.' : ' or closer to see ${name}.')`,
+                }),
+                opacity: { expr: "1 - detailOpacity" },
+            },
             {
                 name,
+                opacity: { expr: "detailOpacity" },
                 data: {
                     lazy: {
                         type: "bigbed",
@@ -88,7 +87,7 @@ const gap = 5;
  * @param {string} [content.tieBreaker]
  * @param {TooltipDef} [content.tooltip]
  * @param {LayerSpec["layer"]} content.layer
- * @returns {MultiscaleSpec}
+ * @returns {LayerSpec}
  */
 export function packedBigBed(options, content) {
     const { layout = "pack" } = options;

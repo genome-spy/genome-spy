@@ -42,14 +42,14 @@ function renderGenes(values, span = 100, layout = "pack") {
 
 /**
  * Exercise the same JSON a reader can open in Playground.
- * @param {import("@genome-spy/core/spec/view.js").MultiscaleSpec} track
+ * @param {import("@genome-spy/core/spec/view.js").LayerSpec} track
  * @param {object[]} values
  * @param {number} [span]
  * @param {number} [labelSize]
  */
 async function renderTrack(track, values, span = 100, labelSize) {
     const spec = JSON.parse(JSON.stringify(track));
-    spec.multiscale[1].data = { values };
+    spec.layer[1].data = { values };
     const { view } = await createHeadlessEngine(
         {
             assembly: "hg38",
@@ -182,13 +182,17 @@ test("pack reserves space after the transcript while squish reuses the lane", as
 });
 
 test("zoom hint replaces detail beyond the inclusive BigBed window", async () => {
+    const atLimit = await renderGenes([coding], 10000);
+    expect(atLimit.querySelector('[data-name="zoomHint"] text')).toBeNull();
+
     const svg = await renderGenes([], 10001);
     const hint = svg.querySelector('[data-name="zoomHint"] text');
     expect(hint.textContent).toContain("Zoom in to 10 kb");
     expect(hint.closest("[fill-opacity]").getAttribute("fill-opacity")).toBe(
         "0.4"
     );
-    const cached = await renderGenes([coding], 10001);
+    // A fractional span over the limit is already outside the reader window.
+    const cached = await renderGenes([coding], 10000.5);
     expect(exonRects(cached)).toHaveLength(0);
 });
 

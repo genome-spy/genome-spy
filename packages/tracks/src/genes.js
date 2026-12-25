@@ -1,4 +1,4 @@
-/** @import { LayerSpec, MultiscaleSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
+/** @import { LayerSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
 
 import { bedDirection, packedBigBed } from "./bigBed.js";
 import { formula } from "./shared.js";
@@ -18,7 +18,7 @@ import { formula } from "./shared.js";
  * that assignment, even when two isoforms share most of their exons.
  *
  * @param {GenesOptions} options
- * @returns {MultiscaleSpec}
+ * @returns {LayerSpec}
  */
 export function genes({ label = "name", offsets = "blockStarts", ...options }) {
     return packedBigBed(

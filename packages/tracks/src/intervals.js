@@ -1,6 +1,6 @@
 /** @import { ColorDef, TooltipDef } from "@genome-spy/core/spec/channel.js" */
 /** @import { ExprRef } from "@genome-spy/core/spec/parameter.js" */
-/** @import { LayerSpec, MultiscaleSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
+/** @import { LayerSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
 
 import { bedDirection, bigBedTrack, packedBigBed } from "./bigBed.js";
 import { formula } from "./shared.js";
@@ -22,7 +22,7 @@ import { formula } from "./shared.js";
  * Draw one feature per BigBed record. BED3 supplies positions only, so
  * reading additional columns always requires an explicit option.
  * @param {IntervalsOptions} options
- * @returns {MultiscaleSpec}
+ * @returns {LayerSpec}
  */
 export function intervals(options) {
     const { layout = "pack", tooltip, summitOffset } = options;
