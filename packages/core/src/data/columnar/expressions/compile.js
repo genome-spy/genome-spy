@@ -36,12 +36,13 @@ import { hasCell } from "../nestedColumns.js";
 
 /**
  * Only lift boolean tests that are safe even for unused dictionary entries.
- * Strict equality never coerces parameters. Loose comparisons are restricted
- * to string literals against primitive dictionary values.
+ * Strict equality never coerces parameters. Record loose operands so we
+ * can check their types each time the filter runs.
  * @param {Node} node
+ * @param {Set<string>} looseParameters
  * @returns {MemberExpression | undefined}
  */
-function predicateInput(node) {
+function predicateInput(node, looseParameters) {
     if (
         node.type === "CallExpression" &&
         node.callee.type === "Identifier" &&
@@ -61,12 +62,22 @@ function predicateInput(node) {
         (other.type === "Literal" || other.type === "Identifier")
     )
         return field;
-    if (
-        (operator === "==" || operator === "!=") &&
-        other.type === "Literal" &&
-        typeof other.value === "string"
-    )
-        return field;
+    if (operator === "==" || operator === "!=") {
+        if (other.type === "Identifier") {
+            looseParameters.add(other.name);
+            return field;
+        }
+        if (other.type === "Literal" && typeof other.value === "string")
+            return field;
+    }
+}
+
+/** @param {unknown} value */
+function isPrimitive(value) {
+    return (
+        value === null ||
+        (typeof value !== "object" && typeof value !== "function")
+    );
 }
 
 /** @param {string} name @returns {Identifier} */
@@ -174,13 +185,15 @@ export function compileColumnExpression(
     const datumIdentifiers = [];
     /** @type {Map<MemberExpression, Node>} */
     const predicates = new Map();
+    /** @type {Set<string>} */
+    const looseParameters = new Set();
     const syntax = new WeakSet();
     const nestedReads = new WeakSet();
     const identifiers = new Set();
     const calls = new Set();
     tree.visit((node) => {
         if (kind === "filter") {
-            const field = predicateInput(node);
+            const field = predicateInput(node, looseParameters);
             if (field) predicates.set(field, node);
         }
         if (node.type === "Identifier") {
@@ -480,7 +493,11 @@ export function compileColumnExpression(
             if (dictionaries) {
                 if (
                     maskable &&
-                    (!evaluateMasked || maskedSlots.size === dictionaries)
+                    (!evaluateMasked || maskedSlots.size === dictionaries) &&
+                    // Coercing objects can throw or have side effects per row.
+                    looseParameters
+                        .values()
+                        .every((name) => isPrimitive(globals[name]))
                 ) {
                     run = evaluateMasked ??= compileMaskedLoop(globals);
                     for (const bind of bindMasks) bind(globals);

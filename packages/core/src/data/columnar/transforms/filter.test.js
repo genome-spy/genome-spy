@@ -118,6 +118,34 @@ test("rebinds compound filters across different dictionaries and plain columns",
     expect(run("b")).toEqual([oddOrY, oddOrY, oddOrY, even]);
 });
 
+test("rechecks loose comparison operands when a parameter changes type", () => {
+    const block = {
+        length: 5,
+        columns: {
+            label: dictionaryColumn(Uint8Array.of(0, 1, 2, 0, 0), [
+                "1",
+                "01",
+                "2",
+            ]),
+            active: [true, true, true, true, false],
+        },
+    };
+    const filter = createFilter(
+        { expr: "datum.active && target != datum.label" },
+        compileExpression
+    );
+    const run = (/** @type {unknown} */ target) =>
+        filter.run([{ key: null, blocks: [block] }], { target }, {})[0]
+            .blocks[0].selection;
+
+    expect(run(1)).toEqual(Uint32Array.of(2));
+    // Object coercion must run for each active row, including repeated labels.
+    const valueOf = vi.fn(() => 1);
+    expect(run({ valueOf })).toEqual(Uint32Array.of(2));
+    expect(valueOf).toHaveBeenCalledTimes(4);
+    expect(run("1")).toEqual(Uint32Array.of(1, 2));
+});
+
 test("short-circuits row expressions after a dictionary comparison", () => {
     const block = {
         length: 3,

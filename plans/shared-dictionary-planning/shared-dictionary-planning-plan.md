@@ -247,3 +247,17 @@ ms debounce. The worker used masks for six CIGAR expressions. Requests, transfer
 sizes, domains and mark counts matched. Median times to draw in ms were 703 →
 702 on load, 457 → 449 after panning 25 kb and 205 → 202 after setting minimum
 MAPQ to 30. All three paired 95% bootstrap intervals included zero.
+
+### Loose comparisons against parameters
+
+For `datum.sample == keep` and `!=`, check the operand at each binding.
+Primitive values use the same mask with the original operator. Objects and
+functions require row evaluation to preserve coercion order and side effects.
+They may incur decoding when another reader requested dictionary storage.
+
+The compiler matched plain evaluation in 2,640 comparisons, including 110
+expected errors. On 1,499,904 rows, median filter time across twelve paired
+runs was 1.85 ms plain, 6.40 ms decoding per row and 0.90 ms with masks.
+In four paired SampleView runs against `6c5614747`, median synchronous updates
+fell from 12.0 to 10.1 ms. Including two animation frames, medians were 63.2
+and 66.2 ms respectively. The runs show no improvement in frame latency.

@@ -301,7 +301,7 @@ test("routes nominations through aliases and inherited window fields on the next
                 transform: [
                     {
                         type: "filter",
-                        expr: "isValid(datum.label) && datum.label === target && datum.position < 200",
+                        expr: "isValid(datum.label) && datum.label == target && datum.position < 200",
                     },
                 ],
                 mark: "point",

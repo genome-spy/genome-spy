@@ -109,10 +109,13 @@ choice for `sample` to other readers. It can compare `keep` with each dictionary
 entry once and use the row's code to look up the boolean result. The
 [compiler](expressions/compile.js) recognizes direct `isValid` checks, strict
 equality and inequality against literals or parameters, and loose equality and
-inequality against string literals. Any other read of the same field still
-requests plain values on replay. The generic loop handles validity bitmaps,
-sparse selections with too few rows to justify scanning the dictionary, and
-changes to which fields are encoded.
+inequality against string literals or parameters. Loose comparisons keep
+JavaScript's coercion rules. If a parameter in a loose comparison holds an
+object or function, the filter evaluates rows in order so coercion happens
+only when the comparison is reached. Any other read of the same field still
+requests plain values on replay. The generic loop also handles validity
+bitmaps, sparse selections with too few rows to justify scanning the
+dictionary, and changes to which fields are encoded.
 
 [Source publication](../sources/sourcePublication.js) tries nominated flat
 string columns in first nomination order until the scan budget runs out.
