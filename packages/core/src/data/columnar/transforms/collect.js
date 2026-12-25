@@ -395,27 +395,14 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                 if (numeric && hasNumericOrder(facet, numeric)) return facet;
                 const keys =
                     numeric && radixKeys(facet.blocks, numeric.path[0]);
-                if (keys && keys.length >= 2) {
-                    if (orderedKeys(keys, numeric.descending)) return facet;
-                    const input = indexRows(facet.blocks, false);
-                    return {
-                        ...facet,
-                        blocks: select(
-                            input,
-                            radixSortIntoLookupArray(keys, numeric.descending)
-                        ),
-                    };
-                }
-                const input = indexRows(facet.blocks);
-                return input.rows.length < 2
-                    ? facet
-                    : {
-                          ...facet,
-                          blocks: select(
-                              input,
-                              input.rows.sort(order.compare(input.bind, skip))
-                          ),
-                      };
+                if (keys && orderedKeys(keys, numeric.descending)) return facet;
+
+                const input = indexRows(facet.blocks, !keys);
+                if (!keys && input.rows.length < 2) return facet;
+                const ordered = keys
+                    ? radixSortIntoLookupArray(keys, numeric.descending)
+                    : input.rows.sort(order.compare(input.bind, skip));
+                return { ...facet, blocks: select(input, ordered) };
             });
         },
     };
