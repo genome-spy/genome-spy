@@ -113,3 +113,51 @@ At PR preparation, reconcile #815 and track the 2.0 transition separately.
 Defer encoded-only defaults, the tooltip wildcard, integration migrations,
 removing the testing flag and reconsidering `copyFields` to that work.
 Archive this plan in branch history and retire it before merge.
+
+## Completion and measurements
+
+Implemented in `4dd6dd528` after independent plan and implementation reviews.
+The default now comes from the shared context factory. Encoded-only remains
+an internal test override. No example needed a retention change. The review
+caught mixed public/private genomic coordinate pairs, shallow interaction
+copies and unresolved single selections. Regression tests cover them.
+The final production change is +61/−51 non-comment Core JavaScript lines.
+
+All 6,413 tests passed, along with workspace TypeScript, lint, dependency
+checks, strict documentation build and release checks. The existing Core
+minor changeset explicitly flags the 1.x break and explains migration.
+Accepting the PR means accepting that narrow exception to the usual major
+version rule. No repository-wide versioning rules changed.
+
+### Production benchmark
+
+Compared `193a4cf74` and `4dd6dd528` with both ONT copy lists, using the
+same captured BAM ranges and index (20 requests, 64,197,227 bytes per trial).
+Headed Chrome for Testing 151.0.7922.34, Apple M5, Metal WebGL2, 1280 × 850
+at DPR 1. Set debounce to 25 ms and import Core before timing. Use a fresh
+document for each load, then pan 25 kb and change minMapq from 0 to 30.
+Measure to the first CPU draw with the new backbone revision. Exclude WAN
+latency and GPU presentation. After eight warmups, alternate the order of
+the two builds over 12 pairs.
+
+| Phase | Base median ms | Named median ms | Median paired reduction | Approx. 95% interval |
+| --- | ---: | ---: | ---: | ---: |
+| Load | 555.65 | 511.45 | 7.45% | 1.58–8.59% |
+| Pan | 269.05 | 253.40 | 6.77% | 1.02–10.57% |
+| Filter replay | 218.20 | 193.00 | 9.96% | 6.39–15.93% |
+
+Intervals resample paired percentage changes 5,000 times. Initial transfer
+buffers fell from 14.56 to 12.40 MB and first access to the reply from 20.95
+to 11.50 ms. Buffer counts exclude strings. Counts and x domains matched in
+every timed run. In separate checks the new default and encoded preview
+matched the baseline for six settled screenshots, sampled pick values,
+explicit tooltip rows and coordinates, and four track domains. The set of
+public fields intentionally differs.
+
+### Follow-up
+
+[Issue #940](https://github.com/genome-spy/genome-spy/issues/940) tracks
+the deferred 2.0 migration and the separate five-policy benchmark. Keep
+[#815](https://github.com/genome-spy/genome-spy/issues/815) as the tracker
+and link this archived plan there when opening the PR. No additional
+optimizer work or example edits belong in this change.
