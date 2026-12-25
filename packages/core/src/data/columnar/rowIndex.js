@@ -8,10 +8,10 @@ import { physicalIndex, rowCount } from "./block.js";
  * Each occurrence of a block or selected row has a distinct logical position.
  * Numeric sorts can supply their own ordinals and skip the ordinary array.
  * @param {readonly Block[]} blocks
- * @param {number} length
  * @param {boolean} [includeOrdinals]
  */
-export function indexBlockRows(blocks, length, includeOrdinals = true) {
+export function indexBlockRows(blocks, includeOrdinals = true) {
+    const length = blocks.reduce((sum, block) => sum + rowCount(block), 0);
     /** @type {number[]} */
     const rows = includeOrdinals ? new Array(length) : [];
     const blockIndices = new Uint32Array(length);

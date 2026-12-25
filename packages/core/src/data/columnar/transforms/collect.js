@@ -34,14 +34,12 @@ import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
  * @param {boolean} [includeOrdinals]
  */
 function indexRows(blocks, includeOrdinals = true) {
-    const length = blocks.reduce((sum, block) => sum + rowCount(block), 0);
-    if (blocks.length !== 1)
-        return indexBlockRows(blocks, length, includeOrdinals);
+    if (blocks.length !== 1) return indexBlockRows(blocks, includeOrdinals);
 
     const [block] = blocks;
     const { selection } = block;
     /** @type {number[]} */
-    const rows = includeOrdinals ? new Array(length) : [];
+    const rows = includeOrdinals ? new Array(rowCount(block)) : [];
     for (let i = 0; i < rows.length; i++) rows[i] = i;
     return {
         block,

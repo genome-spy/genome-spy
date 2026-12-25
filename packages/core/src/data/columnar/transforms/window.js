@@ -9,16 +9,10 @@ import {
     prepareWindow,
 } from "../kernels/windowPartition.js";
 import { getContiguousGroups, preserveOrdering } from "../ordering.js";
-import { indexBlockRows } from "../rowIndex.js";
+import { indexBlockRows as windowRows } from "../rowIndex.js";
 
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../../../spec/transform.js").WindowParams | import("../../../spec/transform.js").JoinAggregateParams} Spec */
-
-/** @param {readonly Block[]} blocks */
-function windowRows(blocks) {
-    const length = blocks.reduce((sum, block) => sum + rowCount(block), 0);
-    return indexBlockRows(blocks, length);
-}
 
 /** @param {Spec} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
 export function createWindow(spec, locate = fieldPath) {
@@ -78,7 +72,7 @@ export function createWindow(spec, locate = fieldPath) {
             const direct =
                 !plan.sharedFrame &&
                 !block.selection &&
-                group.length === block.length &&
+                group.length === rowCount(block) &&
                 group.every(
                     (row, i) =>
                         blockIndices[row] === first && physicalRows[row] === i
