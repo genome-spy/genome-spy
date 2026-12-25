@@ -1,5 +1,6 @@
 import { accessor, ascending, compare } from "vega-util";
 import { physicalIndex, rowCount } from "../block.js";
+import { bindDictionaryField } from "../dictionaryColumn.js";
 import { bindSharedField, orderedOutput } from "../blockRows.js";
 import {
     fieldPath,
@@ -157,13 +158,44 @@ function isConstantKey(blocks, path) {
 }
 
 /**
+ * Positions may restart at each chromosome. Check the complete order before
+ * spending a radix pass on positions that are already sorted within labels.
+ * @param {Block} block
+ * @param {import("../dictionaryColumn.js").DictionaryColumn} column
+ * @param {boolean} descending
+ * @param {Uint32Array} values
+ * @param {boolean} reverseValues
+ */
+function orderedPairs(block, column, descending, values, reverseValues) {
+    const label = bindDictionaryField(column);
+    let previous = physicalIndex(block, 0);
+    for (let i = 1, n = rowCount(block); i < n; i++) {
+        const row = physicalIndex(block, i);
+        const c = ascending(label(previous), label(row));
+        if (
+            c
+                ? descending
+                    ? c < 0
+                    : c > 0
+                : reverseValues
+                  ? values[previous] < values[row]
+                  : values[previous] > values[row]
+        )
+            return false;
+        previous = row;
+    }
+    return true;
+}
+
+/**
  * Count logical occurrences by label. Equal dictionary entries share a bucket,
  * as do explicit nulls and invalid codes. Visiting the selection in input order
  * keeps ties stable even when a physical row occurs more than once.
  * @param {import("../table.js").Facet} facet
  * @param {import("../ordering.js").NumericOrder} key
+ * @param {import("../ordering.js").NumericOrder} [secondary]
  */
-function sortDictionary(facet, { path, descending }) {
+function sortDictionary(facet, { path, descending }, secondary) {
     const [block] = facet.blocks;
     const column = getRepeatedDictionaryColumn(block, path[0]);
     // Numeric and string labels can compare equal despite occupying different buckets.
@@ -171,13 +203,39 @@ function sortDictionary(facet, { path, descending }) {
         return;
 
     const length = rowCount(block);
+    let permutation;
+    if (secondary) {
+        const name = secondary.path[0];
+        const values = getColumn(block, name);
+        if (!(values instanceof Uint32Array) || values.length !== block.length)
+            return;
+        if (
+            orderedPairs(
+                block,
+                column,
+                descending,
+                values,
+                secondary.descending
+            )
+        )
+            return facet;
+
+        // Sort the less significant field first. Stable counting by label then
+        // preserves position order within each label and input order on exact
+        // ties, without comparing strings per row or running radix per label.
+        permutation = radixSortIntoLookupArray(
+            radixKeys(facet.blocks, name),
+            secondary.descending
+        );
+    }
+
     /** @type {Map<string | null, {offset:number}>} */
     const buckets = new Map();
     const bucketAt = bindDictionaryGroup(column, buckets, () => ({
         offset: 0,
     }));
     for (let i = 0; i < length; i++) bucketAt(physicalIndex(block, i)).offset++;
-    if (buckets.size < 2) return facet;
+    if (!permutation && buckets.size < 2) return facet;
 
     const labels = Array.from(buckets.keys()).sort(ascending);
     if (descending) labels.reverse();
@@ -191,7 +249,7 @@ function sortDictionary(facet, { path, descending }) {
 
     const selection = new Uint32Array(length);
     for (let i = 0; i < length; i++) {
-        const row = physicalIndex(block, i);
+        const row = physicalIndex(block, permutation ? permutation[i] : i);
         selection[bucketAt(row).offset++] = row;
     }
     return { ...facet, blocks: [{ ...block, selection }] };
@@ -347,13 +405,26 @@ function compileSort(sort, locate, wholeFacet) {
             ? { path: paths[last], descending: orders[last] === "descending" }
             : undefined;
 
+    const primary =
+        numericKey && last > 0 && paths[last - 1].length === 1
+            ? {
+                  path: paths[last - 1],
+                  descending: orders[last - 1] === "descending",
+              }
+            : undefined;
+
     return {
         paths,
+        numericKey,
         /** @param {readonly Block[]} blocks */
         forFacet(blocks) {
             let skip = 0;
             while (skip < last && isConstantKey(blocks, paths[skip])) skip++;
-            return { skip, numeric: skip === last ? numericKey : undefined };
+            return {
+                skip,
+                numeric: skip === last ? numericKey : undefined,
+                dictionary: skip === last - 1 ? primary : undefined,
+            };
         },
         /** @param {Bind} bind @param {number} [skip] */
         bindSort(bind, skip = 0) {
@@ -417,14 +488,24 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
             }
             if (!order) return table;
             return table.map((facet) => {
-                const { skip, numeric } = order.forFacet(facet.blocks);
+                const { skip, numeric, dictionary } = order.forFacet(
+                    facet.blocks
+                );
                 if (numeric && hasNumericOrder(facet, numeric)) return facet;
                 const keys =
                     numeric && radixKeys(facet.blocks, numeric.path[0]);
                 if (keys && orderedKeys(keys, numeric.descending)) return facet;
 
-                if (!keys && numeric && facet.blocks.length === 1) {
-                    const sorted = sortDictionary(facet, numeric);
+                if (
+                    !keys &&
+                    (numeric || dictionary) &&
+                    facet.blocks.length === 1
+                ) {
+                    const sorted = sortDictionary(
+                        facet,
+                        numeric ?? dictionary,
+                        dictionary && order.numericKey
+                    );
                     if (sorted) return sorted;
                 }
 

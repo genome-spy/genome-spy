@@ -649,3 +649,34 @@ test("coalesces sorted selections within each physical block", () => {
     );
     expect(split.blocks.map((block) => block.file)).toEqual(["a", "b", "a"]);
 });
+
+test("sorts positions within dictionary labels, preserving ties across aliases and nulls", () => {
+    const chrom = dictionaryColumn(
+        Uint8Array.of(0, 1, 2, 255, 3, 0, 1),
+        ["B", "A", "B", null],
+        Uint8Array.of(0b1110111)
+    );
+    const pos = Uint32Array.of(2, 0, 2, 4, 1, 1, 0xffffffff);
+    const selection = Uint32Array.of(4, 2, 1, 3, 0, 5, 6, 2);
+    const block = { length: 7, columns: { chrom, pos }, selection };
+    const sort = createCollect({
+        sort: { field: ["chrom", "pos"], order: ["ascending", "descending"] },
+    });
+    const [result] = sort.run([{ key: null, blocks: [block] }], {}, {});
+    expect(result.blocks[0].selection).toEqual(
+        Uint32Array.of(3, 4, 6, 1, 2, 0, 2, 5)
+    );
+    expect(selection).toEqual(Uint32Array.of(4, 2, 1, 3, 0, 5, 6, 2));
+});
+
+test("sorts positions even when all selected dictionary codes share a label", () => {
+    const chrom = dictionaryColumn(Uint8Array.of(0, 1, 0), ["B", "B"]);
+    const block = {
+        length: 3,
+        columns: { chrom, pos: Uint32Array.of(3, 1, 2) },
+    };
+    const [result] = createCollect({
+        sort: { field: ["chrom", "pos"], order: "descending" },
+    }).run([{ key: null, blocks: [block] }], {}, {});
+    expect(result.blocks[0].selection).toEqual(Uint32Array.of(1, 2, 0));
+});
