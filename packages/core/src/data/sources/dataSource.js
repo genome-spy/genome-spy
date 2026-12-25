@@ -4,6 +4,7 @@ import { metadataSnapshot } from "./sourceMetadata.js";
 /** @typedef {import("../dataReadout.js").Datum} Datum */
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("./sourcePublication.js").SourcePublication} SourcePublication */
+/** @typedef {import("./sourcePublication.js").SourceCompletion} SourceCompletion */
 
 export default class DataSource {
     /**
@@ -219,70 +220,85 @@ export default class DataSource {
     }
 
     /**
-     * @protected
-     * @param {import("./sourceMetadata.js").SourceMetadata} [metadata]
-     * @param {number} [residentId] ID of the accepted input held by the worker.
+     * Finish the current load with staged files, a worker result or a failure.
+     * @overload
+     * @param {SourceCompletion} outcome
+     * @returns {void}
      */
-    completeWindow(metadata, residentId) {
-        this.complete(true, undefined, undefined, metadata, residentId);
-    }
-
     /**
-     * Publish the staged files or the loader failure.
+     * Publish staged files. The positional arguments support custom sources
+     * written for GenomeSpy 1.4.
+     * @overload
      * @param {boolean} [successful]
      * @param {unknown} [error]
-     * @param {boolean} [encodeCategories] Whether Core may encode hinted string columns.
-     * @param {import("./sourceMetadata.js").SourceMetadata} [metadata]
-     * @param {number} [residentId]
+     * @param {boolean} [encodeCategories]
+     * @returns {void}
      */
-    complete(
-        successful = true,
-        error,
-        encodeCategories = this.supportsDictionaryEncoding,
-        metadata,
-        residentId
-    ) {
+    /**
+     * @param {SourceCompletion | boolean} [outcome]
+     * @param {unknown} [error]
+     * @param {boolean} [encodeCategories]
+     */
+    complete(outcome = true, error, encodeCategories) {
         this.completed = true;
-        this.resultError = error;
-        if (!this.#submit) return;
+        this.resultError =
+            typeof outcome === "boolean"
+                ? error
+                : outcome.status === "failed"
+                  ? outcome.error
+                  : undefined;
+        const submit = this.#submit;
+        if (!submit) return;
 
         const files = this.#files;
         this.#files = [];
         this.#rows = undefined;
 
-        const coverage = this.publicationCoverage;
-        if (coverage === null) return;
-        const loadedDomain = coverage?.slice();
+        if (typeof outcome === "boolean") {
+            const loadedDomain = this.publicationCoverage;
+            if (loadedDomain === null) return;
+            outcome = outcome
+                ? { status: "ready", loadedDomain, encodeCategories }
+                : {
+                      status: "failed",
+                      error:
+                          error ??
+                          new Error('Data source "' + this.label + '" failed.'),
+                  };
+        }
 
         /** @type {SourcePublication} */
         let publication;
-        if (!successful) {
-            publication = {
-                status: "failed",
-                error:
-                    error ??
-                    new Error('Data source "' + this.label + '" failed.'),
-            };
-        } else if (residentId !== undefined) {
-            publication = { status: "resident", id: residentId };
+        /** @type {ReturnType<typeof metadataSnapshot> | undefined} */
+        let metadata;
+        if (outcome.status === "failed") {
+            publication = outcome;
         } else {
-            publication = {
-                status: "ready",
-                files,
-                loadedDomain,
-                ...(encodeCategories && { encodeCategories }),
-            };
+            const loadedDomain = outcome.loadedDomain?.slice();
+            if (outcome.metadata)
+                metadata = metadataSnapshot(outcome.metadata, loadedDomain);
+
+            if (outcome.status === "resident") {
+                publication = { status: "resident", id: outcome.id };
+            } else if (outcome.status === "ready") {
+                const encode =
+                    outcome.encodeCategories ?? this.supportsDictionaryEncoding;
+                publication = {
+                    status: "ready",
+                    files,
+                    loadedDomain,
+                    ...(encode && { encodeCategories: true }),
+                };
+            } else {
+                throw new Error("Unknown source completion.");
+            }
         }
-        const submit = this.#submit;
+
         const runtime = this.view?.paramRuntime;
         if (runtime) {
             runtime.runInTransaction(() => {
                 // Immediate derived parameters must settle before the first filter pass.
-                if (successful && metadata) {
-                    this.view.setSourceMetadata(
-                        metadataSnapshot(metadata, loadedDomain)
-                    );
-                }
+                if (metadata) this.view.setSourceMetadata(metadata);
                 submit(publication);
             });
         } else {

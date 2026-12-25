@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { captureSource } from "../../columnar/tests/sourceFixtures.js";
 import { loadDataSourceOnce } from "../../flowInit.js";
 import SingleAxisLazySource from "./singleAxisLazySource.js";
 
@@ -72,6 +73,7 @@ describe("SingleAxisLazySource", () => {
             createViewStub();
         const source = new TestLazySource(view);
 
+        const publications = captureSource(source);
         // Layout can be computed while view initialization is still waiting for
         // fonts. Lazy loading must not start before loadDataSourceOnce starts
         // the source-loading lifecycle.
@@ -81,6 +83,8 @@ describe("SingleAxisLazySource", () => {
 
         await loadDataSourceOnce(source);
         expect(source.calls).toEqual([]);
+        expect(publications).toEqual([{ status: "pending" }]);
+        expect(source.completed).toBe(false);
 
         broadcastListeners.get("layoutComputed")?.();
         expect(source.calls.map((call) => call.domain)).toEqual([domain]);
@@ -97,13 +101,22 @@ describe("SingleAxisLazySource", () => {
         expect(source.isViewportReady({ x: [-5, 5] })).toBe(false);
     });
 
-    test("clears coverage when backing data are invalidated", () => {
+    test("publishes an actual failure while waiting for replacement coverage", () => {
         const { view } = createViewStub();
         const source = new TestLazySource(view);
         source.setLoadedDomain([0, 10]);
 
+        const publications = captureSource(source);
         source.invalidateData();
 
         expect(source.isDataReadyForDomain({ x: [0, 10] })).toBe(false);
+        expect(source.completed).toBe(false);
+        const error = new Error("Could not load replacement");
+        source.complete({ status: "failed", error });
+        expect(publications).toEqual([
+            { status: "pending" },
+            { status: "failed", error },
+        ]);
+        expect(source.resultError).toBe(error);
     });
 });

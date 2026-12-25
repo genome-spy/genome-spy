@@ -11,7 +11,15 @@ import { getColumn } from "../columnar/fields.js";
 /** @typedef {import("../columnar/block.js").Block} Block */
 /** @typedef {{file: FileBatch, chunks: readonly (readonly Datum[])[]} | {file: FileBatch, block: Block}} SourceFile */
 /** @typedef {{length:number, accept:(file?:FileBatch,domain?:readonly number[])=>number}} ResidentBlock */
-/** @typedef {import("../columnar/graph.js").Resident | {status: "ready", files: readonly SourceFile[], loadedDomain?: readonly number[], encodeCategories?: boolean} | {status: "pending"} | {status: "failed", error: unknown}} SourcePublication */
+/** @typedef {import("../columnar/graph.js").Resident} Resident */
+/** @typedef {{status: "ready", files: readonly SourceFile[], loadedDomain?: readonly number[], encodeCategories?: boolean}} Ready */
+/** @typedef {{status: "failed", error: unknown}} Failed */
+/** @typedef {Resident | Ready | {status: "pending"} | Failed} SourcePublication */
+
+/**
+ * Core supplies staged files and updates source metadata in the same transaction.
+ * @typedef {Failed | ((Resident | Omit<Ready, "files">) & {loadedDomain?: readonly number[], metadata?: import("./sourceMetadata.js").SourceMetadata})} SourceCompletion
+ */
 
 /**
  * Convert an accepted publication, preserving order and physical file identity.

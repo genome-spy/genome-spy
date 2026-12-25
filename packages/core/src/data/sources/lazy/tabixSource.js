@@ -126,10 +126,18 @@ export default class TabixSource extends IntervalUrlSource {
         if ("files" in data) {
             for (const { file, chunks } of data.files)
                 this.publishFileRows(file, chunks);
+            this.complete({
+                status: "ready",
+                loadedDomain: interval,
+                metadata,
+            });
+        } else {
+            this.complete({
+                status: "resident",
+                id: data.block.accept(undefined, interval),
+                loadedDomain: interval,
+                metadata,
+            });
         }
-        this.completeWindow(
-            metadata,
-            "block" in data ? data.block.accept(undefined, interval) : undefined
-        );
     }
 }

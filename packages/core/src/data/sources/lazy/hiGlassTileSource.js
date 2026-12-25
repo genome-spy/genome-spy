@@ -258,7 +258,7 @@ export default class HiGlassTileSource extends DataSource {
                           tileCount: tiles.length,
                           cellCount: tiles.length * bins * bins,
                       };
-            this.completeWindow(metadata);
+            this.complete({ status: "ready", metadata });
             this.setLoadingStatus("complete");
         } catch (error) {
             if (

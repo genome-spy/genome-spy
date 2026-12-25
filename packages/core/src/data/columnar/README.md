@@ -172,11 +172,15 @@ Choose the path by what triggers a read.
   successful read with zero rows still covers its interval.
 - **Generated data** can extend [DataSource](../sources/dataSource.js).
   [SequenceSource](../sources/sequenceSource.js) shows a local block and a
-  worker result. For a local replacement, call `reset()`, stage files in order
-  with `publishFileRows(file, [rows])` or `publishBlock(file, block)`, then call
-  `complete()` once. Core packs rows at the
+  worker result. Call `reset()` to mark a replacement pending. Stage local files
+  in order with `publishFileRows(file, [rows])` or `publishBlock(file, block)`.
+  Call `complete({ status: "ready" })` even if there are no rows. For an
+  accepted worker result, use `complete({ status: "resident", id })`. Both
+  outcomes can include `loadedDomain` and `metadata`. Core publishes these
+  together with the data at the
   [publication boundary](../sources/sourcePublication.js). Use
-  `complete(false, error)` for a failed load.
+  `complete({ status: "failed", error })` for a failed load. A superseded
+  request must not publish.
 
 ## Testing the result
 
