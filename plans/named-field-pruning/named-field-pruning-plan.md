@@ -52,10 +52,12 @@ same PR. Suggested commit title is
    shared by browser and headless bootstraps. Preserve the internal
    `experimentalEncodedPublicFields: true` override in `genomeSpyBase.js`.
    Confirm omitted and false options agree. No new schema or embed option.
-2. Keep `data/copyDatum.js` responsible for per-unit public fields. Inspect
-   selection origins, detached records and the click and tooltip paths for
-   changes caused by switching from live or shallow records to structured
-   clones. Check supported nested values and raster cells. Avoid cloning
+2. Keep `data/copyDatum.js` responsible for per-unit public fields. Keep
+   the documented shallow copies for named mark hits and selection rows.
+   Verify nested identity, selection origins, clicks and raster cells.
+   When only one raw genomic coordinate is private, keep it internally
+   for duplicate suppression and verify against the internal row. Test both
+   orientations of a mixed pair on the main thread and in a worker. Avoid cloning
    entire datasets for a bounded read. Keep internal hover and expression
    data separate from returned snapshots.
 3. Reuse `data/worker/placement.js` and `data/worker/fieldRequirements.js`.
