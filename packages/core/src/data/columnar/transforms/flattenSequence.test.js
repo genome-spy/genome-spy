@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { materializeRows } from "../block.js";
 import { runRows } from "../tests/fixtures.js";
 import { createFlattenSequence } from "./flattenSequence.js";
 
@@ -31,4 +32,35 @@ test("expands each sequence in input order", () => {
         { identifier: "B", seq: "A", p: 1 },
         { identifier: "B", seq: "T", p: 2 },
     ]);
+});
+
+test("projects the chunk origin and emits typed positions and case-sensitive bases", () => {
+    const flatten = createFlattenSequence({
+        start: "begin",
+        as: ["pos", "base"],
+    });
+    expect(
+        flatten.collectorProjection.inputFields(new Set(["pos", "base"]))
+    ).toEqual(new Set(["sequence", "begin"]));
+
+    const block = {
+        length: 3,
+        columns: { begin: [4000000000, 12, 100], sequence: ["A", "", "aCG"] },
+        selection: new Uint32Array([2, 1, 0]),
+    };
+    const [facet] = flatten.run([{ key: null, blocks: [block] }], {}, {});
+    const { columns } = facet.blocks[0];
+    expect(columns.pos).toEqual(new Float64Array([100, 101, 102, 4000000000]));
+    expect(columns.base).toMatchObject({ codes: expect.any(Uint8Array) });
+    expect(
+        Array.from(materializeRows(facet.blocks), (row) => row.base)
+    ).toEqual(["a", "C", "G", "A"]);
+});
+
+test("preserves characters beyond a one-byte dictionary", () => {
+    const sequence = Array.from({ length: 257 }, (_, i) =>
+        String.fromCharCode(i)
+    ).join("");
+    const rows = transform({ type: "flattenSequence" }, [{ sequence }]);
+    expect(rows.map((row) => row.sequence).join("")).toBe(sequence);
 });
