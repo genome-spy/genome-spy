@@ -216,7 +216,8 @@ of a view. It must remain valid for future children. For example,
 [Project](transforms/project.js) knows all its inputs even when a child
 requests every output.
 
-For expansions, follow [FlattenSequence](transforms/flattenSequence.js).
+For expansions with typed output, follow [FlattenSequence](transforms/flattenSequence.js).
+For the generic expansion helper, see [FlattenDelimited](transforms/flattenDelimited.js).
 [`expandBlock`](transforms/expandBlock.js) gathers inherited columns and keeps
 alternatives for diagnostics when a required field is missing. Declare only
 unconditional outputs as generated. [Lookup](transforms/lookup.js) shows how

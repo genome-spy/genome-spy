@@ -25,9 +25,9 @@ SCHEMA IndexedFastaData
 
 ### Indexed FASTA example
 
-The [`flattenSequence`](../../transform/flatten-sequence.md) transform gives
-each base an offset within its chunk. Add `start` to get the position on the
-chromosome. Pan along the track to load adjacent bases. The
+The [`flattenSequence`](../../transform/flatten-sequence.md) transform uses
+`"start": "start"` to give each base its position on the chromosome. Pan along
+the track to load adjacent bases. The
 [Indexed FASTA Six-Frame Translation](../../../examples/genomic-data/indexed-fasta-six-frame-translation.md)
 example also displays translated reading frames.
 

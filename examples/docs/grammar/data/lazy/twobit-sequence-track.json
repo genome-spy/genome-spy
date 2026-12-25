@@ -16,10 +16,9 @@
   "transform": [
     {
       "type": "flattenSequence",
-      "field": "sequence",
-      "as": ["offset", "base"]
-    },
-    { "type": "formula", "expr": "datum.start + datum.offset", "as": "pos" }
+      "start": "start",
+      "as": ["pos", "base"]
+    }
   ],
 
   "scales": {

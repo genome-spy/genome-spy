@@ -748,8 +748,13 @@ export interface FlattenSequenceParams extends TransformParamsBase {
     field?: Field;
 
     /**
-     * Name of the fields where the zero-based index number and flattened
-     * sequence letter are written to.
+     * Numeric field containing the zero-based start position of each sequence.
+     * Without this field, positions start at zero for each sequence.
+     */
+    start?: Field;
+
+    /**
+     * Output field names for the position and the original character, in that order.
      *
      * **Default:** `["pos", "sequence"]`
      */
