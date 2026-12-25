@@ -33,3 +33,26 @@ hint at 30,001 bases in both wide and narrow containers.
 readiness wait that could hang during a fade. After rebasing onto that fix,
 zooming from 17,001 to 61,001 bases resolved the first wait in about 320 ms
 without another interaction. The later wait returned immediately.
+
+## Mixed genome browser stack
+
+The embed combines the existing scale bar and cytoband specs with all five
+generators on a single hg38 axis. The scale bar keeps its own inline datum
+and inherits the shared scale, so it needs no reference data. The chromosome
+shortcut shows the bands, and the two K562 summits line up with the signal
+at the CTCF bookmark.
+At HBB, the reverse-strand methionine aligns with the coding boundary.
+
+- In Chromium the two reference tracks shared one FASTA index request and one
+  range request. Giving each the same URL separately made both requests twice.
+  The shared reader belongs to the stack. Removing both views before jumping
+  to HBB still triggered a read. A Core-only reproduction showed the same
+  request with both consumers hidden or even with only an unrelated inline
+  view from the start. The domain listener checks the visible parent.
+  [#996](https://github.com/genome-spy/genome-spy/issues/996) tracks this.
+  Omit unused FASTA data from exports.
+- After removing every track, adding translation first and then bases restored
+  both at the same locus. Hiding translation removed only its SVG labels.
+  Saving, restoring and re-embedding a stack with a hidden reference copy
+  and two translations preserved 48 base labels and both sets of amino acids.
+  The exported JSON validated against the current Core schema.

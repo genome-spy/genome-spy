@@ -136,8 +136,9 @@ GENERATED_EXAMPLE examples/docs/tracks/peaks.json height=auto spechidden
 
 Turn off **Show six-frame translation** to keep just the reference bases.
 Lowercase letters preserve soft masking. Each arrow spans three bases and
-points in the reading direction. The lane number is the zero-based position
-of the leftmost base modulo three on either strand. It stays fixed as you pan.
+points in the reading direction. The sign identifies the strand. The number
+is the zero-based position of the leftmost base modulo three, so the lanes
+stay fixed as you pan.
 
 The translation uses the standard genetic code. Green marks ATG (`M`), red
 marks a stop (`*`) and `?` indicates an ambiguous triplet. These are all
@@ -273,12 +274,24 @@ room between rows.
 
 ## Try the editor
 
-[Open the track editor](/docs/api/embed-examples/signalTracks/) to compare
-dense, pack and squish layouts for the ENCODE track. Choose **Pack** and drag
-**Label size** to resize labels on both annotation tracks. Add a second GENCODE
-track to see it inherit the current size and colors. **Save stack** and
-**Restore stack** keep these settings for the session. **Generated JSON**
-includes the current values so you can reuse the view in Playground.
+[Open the genome browser example](/docs/api/embed-examples/signalTracks/).
+The [scale bar](../grammar/scale.md#responsive-genomic-scale-bars) and
+[cytobands](../examples/genomic-data/cytobands.md) are hand-authored views.
+They share the same locus scale as the generated tracks, so the bar shows
+the genomic distance at the current zoom level.
+
+- Choose **CTCF peaks** to compare the summit ticks with the K562 signal.
+- Choose **HBB bases** to see how the start codon on the reverse strand
+  lines up with the coding region. Hide **Six frames** to keep only the
+  reference bases above the transcripts.
+- Return to **β-globin** and choose **Pack** for ENCODE cCREs. Drag
+  **Label size** to resize labels on both annotation tracks. Add a second GENCODE
+  track to see it inherit the current size and colors.
+
+**Save stack** and **Restore stack** keep your track settings for the session.
+**Generated JSON** includes the current locus, track order, visibility and
+styles. Paste it into Playground to edit the layers directly. The data files
+are still loaded from their original URLs.
 
 The package is private to the repository while its API evolves. To experiment
 locally, run the following from the GenomeSpy checkout with dependencies installed.

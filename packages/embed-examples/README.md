@@ -9,10 +9,11 @@ example-specific styles. Open the package root in development to browse the
 examples by topic.
 
 Open `/signalTracks/` to try the experimental `@genome-spy/tracks` workspace.
-The page shares its presets with `examples/docs/tracks/`. Edit `genes.js`,
-`intervals.js` or `signal.js` in `packages/tracks/src/` while the dev server
-runs. The demo reads remote hg38 BigBed and BigWig files and keeps saved
-tracks in memory.
+The browser combines hand-authored scale bar and cytoband views with presets from
+`examples/docs/tracks/`. Edit the generators in `packages/tracks/src/` while
+the dev server runs. The demo reads remote hg38 data and keeps saved tracks
+in memory. Choose **HBB bases** to try adding and removing two independent
+views of the same indexed FASTA source.
 
 The `cooperativeWheel/` example demonstrates page scrolling, scrollable Core
 viewports, and App overview/closeup behavior with inline data. Its host page

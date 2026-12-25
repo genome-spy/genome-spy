@@ -102,7 +102,11 @@ export function translation(options) {
                 fields: ["chrom", "pos", "end", "strand", "aminoAcid"],
             },
             // Anchor both strands to the leftmost genomic base, independent of panning.
-            formula("lane", "datum.strand + ' ' + (datum.pos % 3)"),
+            // String signs keep the two phase-zero lanes distinct.
+            formula(
+                "lane",
+                "(datum.strand == 'forward' ? '+' : '−') + (datum.pos % 3)"
+            ),
         ],
         encoding: {
             x: { chrom: "chrom", pos: "pos", type: "locus", band: 0 },
@@ -111,14 +115,7 @@ export function translation(options) {
                 field: "lane",
                 type: "ordinal",
                 scale: {
-                    domain: [
-                        "forward 2",
-                        "forward 1",
-                        "forward 0",
-                        "reverse 0",
-                        "reverse 1",
-                        "reverse 2",
-                    ],
+                    domain: ["+2", "+1", "+0", "−0", "−1", "−2"],
                 },
                 axis: {
                     title: null,

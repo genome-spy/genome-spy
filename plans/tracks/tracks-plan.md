@@ -25,10 +25,10 @@ defaults are still experimental. The status below describes the tracks branch.
 | Milestone | Status | What remains |
 | --- | --- | --- |
 | 1. BigWig and the authoring workflow | Working | Keep the editor and docs usable as the library grows. |
-| 2. Genes, intervals and peaks | Working | Check packing and zoom behavior in a larger browser stack. |
+| 2. Genes, intervals and peaks | Working | Try interval and peak settings from an unfamiliar hub. |
 | 3. JSON authoring | Expanded JSON works | Decide whether to support compact generator imports. |
 | 4. UCSC hubs | Proposed | Load an unfamiliar hub without per-URL code. |
-| 5. More track families | Reference sequence draft | Test the two tracks in a larger browser stack. |
+| 5. More track families | Reference tracks in the editor | Review source lifetime before adding more shared readers. |
 
 To try it, run `npm -w @genome-spy/embed-examples run dev` and open
 `/signalTracks/`. At the hg38 beta-globin locus, switch ENCODE to **Pack**,
@@ -409,6 +409,22 @@ Before adding BAM or Tabix tracks, verify local range reads on a large file
 and check explicit data and index URLs under a nonempty `baseUrl`. Cover
 the URL resolution issue from the BigWig experiment in Core and test that
 relative remote paths still resolve correctly.
+
+#### Exercise the mixed stack in the embed editor
+
+Keep the existing editor as the host. Add the paired K562 signal and peak
+calls, the two reference tracks and hand-authored scale bar and cytoband views. Use
+chromosome, gene, peak and base shortcuts on the same hg38 scale. Reuse
+the docs examples and the existing view mutation API. Keep the picker,
+bookmarks and settings local to this example.
+
+The editor shares a single FASTA reader across independent reference tracks.
+Moving, hiding and removing one preserves the other. The exported JSON
+recreates hidden and repeated tracks at the current locus without the editor.
+The live reader can still fetch bases after both views are removed. See the
+[browser checks](journal.md#mixed-genome-browser-stack) for the tradeoff.
+
+Tentative commit `feat(embed-examples): explore a mixed genome browser stack`
 
 #### Reference sequence and translation
 

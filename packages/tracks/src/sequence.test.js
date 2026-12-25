@@ -36,14 +36,14 @@ test("shared chunks preserve case and translate complete codons in chromosome-lo
             (row) => [row.pos, row.lane, row.aminoAcid]
         );
         expect(readings).toEqual([
-            [248956418, "forward 2", "M"],
-            [248956418, "reverse 2", "H"],
-            [248956419, "forward 0", "*"],
-            [248956419, "reverse 0", "S"],
-            [0, "forward 0", "H"],
-            [0, "reverse 0", "M"],
-            [1, "forward 1", "?"],
-            [1, "reverse 1", "?"],
+            [248956418, "+2", "M"],
+            [248956418, "−2", "H"],
+            [248956419, "+0", "*"],
+            [248956419, "−0", "S"],
+            [0, "+0", "H"],
+            [0, "−0", "M"],
+            [1, "+1", "?"],
+            [1, "−1", "?"],
         ]);
     } finally {
         view.disposeSubtree();

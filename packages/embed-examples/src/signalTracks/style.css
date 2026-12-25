@@ -88,8 +88,13 @@ output {
         13px ui-monospace,
         monospace;
 }
-#chart {
+.viewport {
+    overflow-x: auto;
     margin-top: 12px;
+}
+#chart {
+    /* Keep the cCRE legend reachable on narrow screens. */
+    min-width: 550px;
 }
 #empty {
     text-align: center;

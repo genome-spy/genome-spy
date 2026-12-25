@@ -1,20 +1,40 @@
+/** @import { LayerSpec, MultiscaleSpec } from "@genome-spy/core/spec/view.js" */
+/** @import { ExprRef } from "@genome-spy/core/spec/parameter.js" */
+
 import { embed } from "@genome-spy/core";
 import { formatCoordinates } from "@genome-spy/core/coordinates";
-import { genes, intervals, signal } from "@genome-spy/tracks";
+import {
+    genes,
+    intervals,
+    sequence,
+    signal,
+    translation,
+} from "@genome-spy/tracks";
 import { html, render } from "lit";
 import { live } from "lit/directives/live.js";
+import cytobands from "../../../../examples/docs/examples/genomic-data/cytobands.json" with { type: "json" };
+import scaleBar from "../../../../examples/docs/grammar/scale/scale-bar.json" with { type: "json" };
 import geneExample, {
     gencode,
 } from "../../../../examples/docs/tracks/genes.js";
 import { ccres } from "../../../../examples/docs/tracks/intervals.js";
-import example, { signals } from "../../../../examples/docs/tracks/signal.js";
+import peakExample, {
+    ctcfPeaks,
+    ctcfSignal,
+} from "../../../../examples/docs/tracks/peaks.js";
+import referenceExample from "../../../../examples/docs/tracks/sequence.js";
+import signalExample, {
+    signals,
+} from "../../../../examples/docs/tracks/signal.js";
 
 /**
  * @typedef {{kind:"signal", url:string, title:string, color:string, negativeColor?:string,
  * height:number, domain?:[number,number], visible:boolean}} SignalSettings
  * @typedef {(({kind:"genes", layout:"pack"|"squish"} & typeof gencode)
  * | ({kind:"intervals"} & typeof ccres)) & {visible:boolean}} AnnotationSettings
- * @typedef {SignalSettings | AnnotationSettings} Settings
+ * @typedef {{kind:"view", title:string, visible:boolean,
+ * view:LayerSpec | MultiscaleSpec}} ViewSettings
+ * @typedef {SignalSettings | AnnotationSettings | ViewSettings} Settings
  * @typedef {{settings:Settings, scope:string,
  * handle:import("@genome-spy/core/types/embedApi.js").ViewHandle}} Track
  */
@@ -32,28 +52,54 @@ document.getElementById("theme").onchange = (event) => {
 };
 
 // Later insertions also inherit the root styles for labels and gene models.
-const styles = geneExample.config.style;
+const styles = {
+    ...peakExample.config.style,
+    ...geneExample.config.style,
+};
 const initialColors = {
     model: styles["gene-feature"].color,
     utr: styles["gene-utr"].color,
 };
 
-// Keep the coordinate system alive even when the last track is removed.
+/**
+ * Use expressions in the editor and concrete values in the exported spec.
+ * @param {number | ExprRef} size
+ * @param {string | ExprRef} model
+ * @param {string | ExprRef} utr
+ */
+function trackConfig(size, model, utr) {
+    return {
+        // Leave room for score ticks while a new viewport is loading.
+        axisY: { minExtent: 52 },
+        style: {
+            ...styles,
+            "track-label": { size },
+            "gene-feature": { color: model },
+            "gene-utr": { color: utr },
+        },
+    };
+}
+
+// The two reference views inherit one FASTA reader. The remaining views
+// supply their own data. Keep the coordinate system even with an empty stack.
+const browser = {
+    assembly: signalExample.assembly,
+    scales: signalExample.scales,
+    resolve: signalExample.resolve,
+};
 const api = await embed(document.getElementById("chart"), {
-    ...example,
+    ...browser,
     name: "tracks",
+    data: referenceExample.data,
     params: [
         { name: "geneColors", value: initialColors },
         { name: "labelSize", value: styles["track-label"].size },
     ],
-    config: {
-        style: {
-            ...styles,
-            "track-label": { size: { expr: "labelSize" } },
-            "gene-feature": { color: { expr: "geneColors.model" } },
-            "gene-utr": { color: { expr: "geneColors.utr" } },
-        },
-    },
+    config: trackConfig(
+        { expr: "labelSize" },
+        { expr: "geneColors.model" },
+        { expr: "geneColors.utr" }
+    ),
     vconcat: [],
 });
 const stack = api.views.get({ scope: [], view: "tracks" });
@@ -72,16 +118,54 @@ function defaults(preset) {
     return {
         kind: "signal",
         visible: true,
-        color: example.config.style["track-signal"].color,
+        color: signalExample.config.style["track-signal"].color,
         height: 76,
         ...preset,
     };
 }
 
+// Keep the standalone examples' marks and data. The stack owns the assembly,
+// locus scale and axis, so the distance label follows the same zoom as the tracks.
+const bar = /** @type {LayerSpec} */ ({
+    height: 28,
+    data: scaleBar.data,
+    params: scaleBar.params,
+    layer: scaleBar.layer,
+});
+const { height, data, transform, encoding, resolve, layer } = cytobands;
+const bands = /** @type {LayerSpec} */ ({
+    height,
+    data,
+    transform,
+    encoding,
+    resolve,
+    layer,
+});
+
+/**
+ * @param {string} title
+ * @param {ViewSettings["view"]} view
+ * @returns {ViewSettings}
+ */
+function titledView(title, view) {
+    return {
+        kind: "view",
+        title,
+        visible: true,
+        view: { ...view, title: { text: title, style: "track-title" } },
+    };
+}
+
 /** @type {Settings[]} */
 const presets = [
+    { kind: "view", title: "Scale bar", view: bar, visible: true },
+    titledView("Cytobands", bands),
+    titledView("Reference", sequence()),
+    titledView("Six frames", translation()),
     { ...gencode, kind: "genes", layout: "pack", visible: true },
     { ...ccres, kind: "intervals", label: "encodeLabel", visible: true },
+    defaults({ ...ctcfSignal, color: "#23877e" }),
+    { ...ctcfPeaks, kind: "intervals", layout: "dense", visible: true },
     ...signals.map(defaults),
 ];
 let saved = {
@@ -93,6 +177,8 @@ let saved = {
 /** @param {Settings} settings @param {boolean} [editable] */
 function trackSpec(settings, editable = false) {
     switch (settings.kind) {
+        case "view":
+            return settings.view;
         case "genes":
             return genes(settings);
         case "intervals":
@@ -343,12 +429,19 @@ function annotationControls(settings, index) {
 /** @param {Track} track @param {number} index */
 function row(track, index) {
     const { settings: s, handle } = track;
+    const controls =
+        s.kind === "signal"
+            ? signalControls(s, handle, index)
+            : s.kind === "view"
+              ? null
+              : annotationControls(s, index);
+
     return html`<div class="track">
         <button @click=${() => edit(() => toggle(track))}>
             ${s.visible ? "Hide" : "Show"}
         </button>
         <strong class=${s.visible ? "" : "muted"}>${s.title}</strong>
-        ${s.kind === "signal" ? signalControls(s, handle, index) : annotationControls(s, index)}
+        ${controls}
         <div class="actions">
             <button
                 aria-label="Move up"
@@ -472,18 +565,16 @@ function showSpec() {
     if (!details.open) return;
     copy.textContent = "Copy JSON";
     const { model, utr } = geneColors.getValue();
+    // Only the plain views without their own data inherit the reference.
+    const needsReference = tracks.some(
+        ({ settings }) => settings.kind === "view" && !settings.view.data
+    );
     const spec = {
-        ...example,
-        config: {
-            style: {
-                ...styles,
-                "track-label": { size: labelSize.getValue() },
-                "gene-feature": { color: model },
-                "gene-utr": { color: utr },
-            },
-        },
+        ...browser,
+        ...(needsReference && { data: referenceExample.data }),
+        config: trackConfig(labelSize.getValue(), model, utr),
         scales: {
-            x: { ...example.scales.x, domain: genome.getComplexDomain() },
+            x: { ...browser.scales.x, domain: genome.getComplexDomain() },
         },
         vconcat: tracks.map(({ settings }) => ({
             ...trackSpec(settings),
@@ -518,6 +609,22 @@ copy.onclick = async () => {
 };
 details.ontoggle = showSpec;
 genome.addEventListener("domain", updateLocus);
-document.getElementById("reset").onclick = () =>
-    genome.zoomTo(example.scales.x.domain);
+
+// The shared scale moves all tracks without rebuilding the stack.
+const bookmarks = {
+    "Chr 11": [{ chrom: "chr11" }, { chrom: "chr11" }],
+    "β-globin": browser.scales.x.domain,
+    "CTCF peaks": peakExample.scales.x.domain,
+    "HBB bases": [
+        { chrom: "chr11", pos: 5226978 },
+        { chrom: "chr11", pos: 5227025 },
+    ],
+};
+render(
+    Object.entries(bookmarks).map(
+        ([name, domain]) =>
+            html`<button @click=${() => genome.zoomTo(domain)}>${name}</button>`
+    ),
+    document.getElementById("bookmarks")
+);
 await edit(restore);
