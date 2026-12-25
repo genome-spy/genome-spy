@@ -1,6 +1,6 @@
 import type { Table } from "./block.js";
 
-/** Top-level field names. "*" requests all fields, an empty set requests no columns. */
+/** Top-level names. "*" requests all fields. An empty set requests none. */
 export type FieldDemand = ReadonlySet<string> | "*";
 
 export interface ColumnProjection {
@@ -43,16 +43,14 @@ export interface ValueOutput {
 
 type Sides = Readonly<Record<string, Table>>;
 
-/** A pure transform. See the columnar developer guide for examples and field planning. */
+/** A pure transform over immutable inputs. */
 export interface Operator extends Projection {
     /** Diagnostic name, which may include context such as a dataset name. */
     name: string;
 
     /**
-     * Compute a table from the primary input, parameters and named side tables.
-     * Share unchanged buffers and treat published data as immutable.
-     * Projection limits inherited fields only. Always emit generated fields.
-     * Without a projection, keep the full output.
+     * Share unchanged buffers. Keep all inherited fields unless a projection
+     * narrows them. Always emit generated fields.
      */
     run: (
         input: Table,
@@ -73,13 +71,13 @@ export interface Operator extends Projection {
     /** Publish a parameter alongside the table. */
     output?: ValueOutput;
 
-    /** Entire output schema, even on empty tables. Use closedSchema to set both schema and origin. */
+    /** Full schema, even on empty tables. Use closedSchema to set this and fieldOrigin. */
     closedFields?: readonly string[];
 
     /** Classify a field without reading rows. Omit for unknown schemas. Aliases count as outputs. */
     fieldOrigin?: (field: string) => "input" | "output" | "absent";
 
-    /** Override projection for current collectors. Top-level rules must also suit future readers. */
+    /** Override for current collectors. Top-level rules must also suit future readers. */
     collectorProjection?: Projection;
 
     /** Nominate an input field for dictionary encoding. */
