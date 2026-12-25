@@ -101,6 +101,9 @@ test("a worker sort failure points to the inherited encoding field", async () =>
     );
     const [[error]] = reportError.mock.calls;
     expect(error.message).toContain('encoding channel "x"');
+    expect(error.cause.message).toContain(
+        'Invalid field "missing". Available fields or properties: v'
+    );
     expect(getSpecErrorLocation(error)).toEqual({
         origin: "inherited",
         path: ["field"],

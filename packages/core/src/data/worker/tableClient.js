@@ -35,6 +35,8 @@ export function createTableClient(
 ) {
     const recipe = workerRecipe(plan, origins);
     recipe.requests = requests;
+    // Keep diagnostics in recipe order, independent of the live view bindings.
+    const locators = plan.steps.map(({ handle }) => origins.get(handle).locate);
     const reader =
         source &&
         createReaderClient(
@@ -144,8 +146,7 @@ export function createTableClient(
                             continue;
                         const { field, property, index, declaration, cause } =
                             result.error;
-                        const { handle } = plan.steps[result.step - 1];
-                        const { locate } = origins.get(handle);
+                        const locate = locators[result.step - 1];
                         result.error = annotateSpecError(
                             cause,
                             locate?.(field, property, index, declaration)
