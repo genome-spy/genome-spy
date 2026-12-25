@@ -23,20 +23,23 @@ export function ascending(a, b) {
 export function compare(reads, order) {
     if (!reads.length) return null;
     const orders = Array.isArray(order) ? order : [order];
-    const signs = reads.map((_, i) => (orders[i] === "descending" ? -1 : 1));
+    const primary = orders[0] === "descending" ? -1 : 1;
     const [first, second] = reads;
-    const [primary, secondary] = signs;
+
     if (reads.length === 1)
         return (a, b) => primary * ascending(first(a), first(b));
-    if (reads.length === 2)
+    if (reads.length === 2) {
+        const secondary = orders[1] === "descending" ? -1 : 1;
         return (a, b) =>
             primary * ascending(first(a), first(b)) ||
             secondary * ascending(second(a), second(b));
+    }
+
     return (a, b) => {
         for (let i = 0; i < reads.length; i++) {
             const read = reads[i];
             const c = ascending(read(a), read(b));
-            if (c) return signs[i] * c;
+            if (c) return orders[i] === "descending" ? -c : c;
         }
         return 0;
     };
