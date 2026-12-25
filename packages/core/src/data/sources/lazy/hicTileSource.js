@@ -3,9 +3,8 @@ import {
     activateExprRefProps,
     withoutExprRef,
 } from "../../../paramRuntime/exprRef.js";
-import { debounce } from "../../../utils/debounce.js";
+import createTileScheduler, { tileScales } from "./tileScheduler.js";
 import { resolveUrl } from "../../../utils/url.js";
-import { getResolvedTriangleDirection } from "../../../view/triangleProjection.js";
 import DataSource from "../dataSource.js";
 import { matchHicContigs, planHicWindow } from "./hicTiles.js";
 
@@ -40,14 +39,10 @@ export default class HicTileSource extends DataSource {
     /** @type {string | undefined} */
     #publishedKey;
 
-    #listening = false;
-    #refreshOnFrame = () => {
-        void this.#refresh(true);
-    };
-    #scheduleFetch = debounce(
-        () => this.#refresh(),
-        () => withoutExprRef(this.params.debounce),
-        false
+    #scheduler = createTileScheduler(
+        this,
+        (deferFetch) => this.#refresh(deferFetch),
+        () => withoutExprRef(this.params.debounce)
     );
 
     /**
@@ -56,15 +51,10 @@ export default class HicTileSource extends DataSource {
      */
     constructor(params, view) {
         super(view);
-        const x = view.getScaleResolution("x");
-        const triangle = getResolvedTriangleDirection(view);
-        const y = triangle ? undefined : view.getScaleResolution("y");
-        this.scales = y ? [x, y] : [x];
-        if (x?.type !== "locus" || (!triangle && y?.type !== "locus")) {
-            throw new Error(
-                "A .hic source requires locus scales for the contact map."
-            );
-        }
+        this.scales = tileScales(
+            view,
+            "A .hic source requires locus scales for the contact map."
+        );
 
         this.params = activateExprRefProps(
             this.paramRuntime,
@@ -76,7 +66,7 @@ export default class HicTileSource extends DataSource {
             (changed) => {
                 if (changed.has("normalization")) {
                     // Update readiness before callers await the new selection.
-                    this.#scheduleFetch.cancel();
+                    this.#scheduler.fetch.cancel();
                     void this.#refresh();
                 }
             },
@@ -90,8 +80,6 @@ export default class HicTileSource extends DataSource {
         }
         this.url = resolveUrl(view.getBaseUrl(), params.url);
         this.registerDisposer(() => {
-            view.context.animator.cancelTransition(this.#refreshOnFrame);
-            this.#scheduleFetch.cancel();
             this.#lifetime.abort();
             this.#pending?.controller.abort();
             if (this.#id !== undefined)
@@ -109,19 +97,7 @@ export default class HicTileSource extends DataSource {
     }
 
     activate() {
-        if (this.#listening) return;
-        this.#listening = true;
-        const refresh = () => this.ensureViewportData();
-        for (const scale of this.scales) {
-            scale.addEventListener("domain", refresh);
-            this.registerDisposer(() =>
-                scale.removeEventListener("domain", refresh)
-            );
-        }
-        this.view.context.addBroadcastListener("layoutComputed", refresh);
-        this.registerDisposer(() =>
-            this.view.context.removeBroadcastListener("layoutComputed", refresh)
-        );
+        this.#scheduler.activate(this.scales);
     }
 
     async load() {
@@ -207,10 +183,7 @@ export default class HicTileSource extends DataSource {
     }
 
     ensureViewportData() {
-        if (this.#metadata && !this.disposed) {
-            this.#scheduleFetch.cancel();
-            this.view.context.animator.requestTransition(this.#refreshOnFrame);
-        }
+        if (this.#metadata) this.#scheduler.requestFrame();
     }
 
     async #refresh(deferFetch = false) {
@@ -244,7 +217,7 @@ export default class HicTileSource extends DataSource {
             (i) => tiles[i] === undefined
         );
         if (deferFetch && misses.length) {
-            void this.#scheduleFetch();
+            void this.#scheduler.fetch();
             return;
         }
 

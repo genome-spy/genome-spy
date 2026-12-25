@@ -193,12 +193,12 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
     "publishes only the latest tile window after cancellation (projection %s)",
     async (projection) => {
         let domain = [0, 8];
-        const scale = {
+        const scale = Object.assign(new EventTarget(), {
             type: "locus",
             getAxisLength: () => 2,
             getDomain: () => domain,
             getAssembly: () => ({ contigs: [{ name: "chr1", size: 8 }] }),
-        };
+        });
         // Supply the view graph used by the embed API's lazy-data wait.
         const context = createBroadcastingTestViewContext();
         const view = Object.assign(Object.create(UnitView.prototype), {
@@ -214,6 +214,7 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
             isVisible: () => true,
             /** @param {(view: UnitView) => void} visitor */
             visit: (visitor) => visitor(view),
+            handleBroadcast() {},
         });
         const source = new HiGlassTileSource(
             {
@@ -332,21 +333,29 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
                 .mockImplementation((callback) => {
                     frameCallbacks.add(callback);
                 });
+            const cancelFrame = vi
+                .spyOn(context.animator, "cancelTransition")
+                .mockImplementation((callback) => {
+                    frameCallbacks.delete(callback);
+                });
             const runFrame = () => {
                 const callbacks = [...frameCallbacks];
                 frameCallbacks.clear();
                 for (const callback of callbacks) callback(0);
             };
             try {
+                source.activate();
+                source.activate();
                 domain = [0, 4];
-                source.ensureViewportData();
+                scale.dispatchEvent(new Event("domain"));
+                expect(requestFrame).toHaveBeenCalledTimes(1);
                 runFrame();
                 await vi.advanceTimersByTimeAsync(100);
                 expect(fetch).toHaveBeenCalledTimes(4);
 
                 domain = [0, 2];
-                source.ensureViewportData();
-                source.ensureViewportData();
+                context.emitBroadcast(view, "layoutComputed");
+                expect(requestFrame).toHaveBeenCalledTimes(2);
                 expect(collector.dataRevision).toBe(revision);
                 runFrame();
                 expect(source.isDataReadyForDomain({})).toBe(true);
@@ -355,8 +364,14 @@ test.each([undefined, /** @type {const} */ ("triangle")])(
                 });
                 await vi.runOnlyPendingTimersAsync();
                 expect(fetch).toHaveBeenCalledTimes(4);
+
+                scale.dispatchEvent(new Event("domain"));
+                expect(frameCallbacks.size).toBe(1);
+                source.dispose();
+                expect(frameCallbacks.size).toBe(0);
             } finally {
                 requestFrame.mockRestore();
+                cancelFrame.mockRestore();
                 vi.useRealTimers();
             }
         } finally {
@@ -444,6 +459,12 @@ test("debounces domain changes within one tile window and honors the cache budge
             "test.1.1.1",
         ]);
         expect(source.isViewportReady()).toBe(true);
+
+        domain = [0, 2];
+        source.ensureViewportData();
+        expect(vi.getTimerCount()).toBe(1);
+        source.dispose();
+        expect(vi.getTimerCount()).toBe(0);
     } finally {
         source.dispose();
         vi.useRealTimers();
