@@ -80,6 +80,44 @@ function rangeExpressionScale() {
 }
 
 describe("scale resolution expression scope", () => {
+    test("unitsPerPixel follows the displayed domain and plot dimensions", async () => {
+        const view = await initView(
+            {
+                data: { values: pointValues() },
+                ...point("x", {
+                    scale: { domain: [0, 1000], zoom: true },
+                    encoding: {
+                        y: quantitative("value", {
+                            type: "sqrt",
+                            domain: [100, 0],
+                        }),
+                    },
+                    params: [
+                        {
+                            name: "density",
+                            expr: "[unitsPerPixel('x'), unitsPerPixel('y')]",
+                        },
+                    ],
+                }),
+            },
+            UnitView
+        );
+        const density = view.paramRuntime.createExpression("density");
+        expect(density()).toEqual([1000, 100]);
+
+        renderToLayout(view, Rectangle.create(0, 0, 500, 200));
+        await view.paramRuntime.whenPropagated();
+        expect(density()).toEqual([2, 0.5]);
+
+        renderToLayout(view, Rectangle.create(0, 0, 1000, 200));
+        await view.paramRuntime.whenPropagated();
+        expect(density()).toEqual([1, 0.5]);
+
+        getRequiredScaleResolution(view, "x").getScale().domain([200, 450]);
+        await view.paramRuntime.whenPropagated();
+        expect(density()).toEqual([0.25, 0.5]);
+    });
+
     test("independent scales use the unit scope", async () => {
         const view = await initView(
             {
