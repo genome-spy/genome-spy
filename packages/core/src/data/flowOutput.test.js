@@ -201,10 +201,15 @@ test("duplicate output declarations are rejected", async () => {
 
 test("custom sources publish successful completion without feature-specific configuration", async () => {
     /** @typedef {{type: "snapshotTest", x: number}} SnapshotParams */
+    /** @param {{type: string}} params @returns {params is {type: "snapshotTest"}} */
+    function isSnapshotType(params) {
+        return params.type === "snapshotTest";
+    }
+
     /** @param {{type: string}} params @returns {params is SnapshotParams} */
     function isSnapshot(params) {
         return (
-            params.type === "snapshotTest" &&
+            isSnapshotType(params) &&
             "x" in params &&
             typeof params.x === "number"
         );
@@ -225,8 +230,8 @@ test("custom sources publish successful completion without feature-specific conf
         }
     }
 
-    // @ts-expect-error DataSource takes a view instead of the guarded parameters.
-    registerLazyDataSource(isSnapshot, DataSource)();
+    // @ts-expect-error Checking the discriminator alone does not guarantee x.
+    registerLazyDataSource(isSnapshotType, SnapshotSource)();
 
     const unregister = registerLazyDataSource(isSnapshot, SnapshotSource);
     onTestFinished(unregister);

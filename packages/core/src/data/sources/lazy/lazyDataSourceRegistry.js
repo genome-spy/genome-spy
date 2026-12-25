@@ -49,12 +49,14 @@ function customSource(params) {
 /**
  * Registers a lazy data source for a custom type.
  *
- * Infer options from the predicate. Built-in overrides can keep guards
- * that accept the closed grammar.
+ * Infer P from the guard alone. Existing guards may accept the built-in
+ * grammar. The predicate must guarantee every required constructor option
+ * even when strictFunctionTypes is off.
  *
  * @template {{type: string}} P
- * @param {(params: LazyParams | NoInfer<P>) => params is P} guard
- * @param {SourceConstructor<NoInfer<P>>} Source
+ * @template {SourceConstructor<NoInfer<P>>} [C = SourceConstructor<P>]
+ * @param {(params: LazyParams | NoInfer<P>) => params is P & ConstructorParameters<C>[0]} guard
+ * @param {C} Source
  * @returns {() => void}
  */
 export function registerLazyDataSource(guard, Source) {
