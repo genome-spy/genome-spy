@@ -58,25 +58,32 @@ function flattenRoot(block, index) {
 /**
  * @param {Block} block
  * @param {import("../fields.js").FieldPath} path
+ * @param {boolean} first
  */
-function bindLists(block, path) {
+function bindLists(block, path, first) {
     const column = findColumnPath(block, path);
     // Missing lists in a known column are empty. Resolve other paths with
     // the field reader to keep nested access and unknown-field diagnostics.
     const read = column ? bindCellReader(column) : bindField(block, path);
     const indexed = isIndexed(column) ? column : undefined;
+    // Resolving a nested path can materialize a packed record. Reuse those
+    // lists from the sizing pass, including repeated selections.
+    const lists = first && !column ? new Array(rowCount(block)) : undefined;
     return {
         column,
         indexed,
         read,
-        /** @param {number} row */
-        size(row) {
+        lists,
+        /** @param {number} row @param {number} i */
+        size(row, i) {
             const source = indexed
                 ? indexed.sources[indexed.slots[row]]
                 : column;
-            return isList(source)
-                ? listSize(source, indexed ? indexed.rows[row] : row)
-                : (read(row)?.length ?? 0);
+            if (isList(source))
+                return listSize(source, indexed ? indexed.rows[row] : row);
+            const array = read(row);
+            if (lists) lists[i] = array;
+            return array?.length ?? 0;
         },
     };
 }
@@ -89,7 +96,7 @@ function bindLists(block, path) {
  * @param {Uint32Array} sizes
  * @param {number} length
  */
-function expand(block, { column, indexed, read }, sizes, length) {
+function expand(block, { column, indexed, read, lists }, sizes, length) {
     // Preallocate ordinary lists so holes can stay unwritten. Mixed columns
     // store only the ordinary children alongside references to packed ones.
     /** @type {unknown[]} */
@@ -111,7 +118,7 @@ function expand(block, { column, indexed, read }, sizes, length) {
                 order[out + i] = i < size ? listIndex(source, parent, i) : -1;
             }
         } else {
-            const array = read(row);
+            const array = lists ? lists[j] : read(row);
             const size = array?.length ?? 0;
             for (let i = 0; i < limit; i++) {
                 if (indexed) {
@@ -170,13 +177,18 @@ export function createFlatten(
         ...expansionFields(generatedFields, paths),
         run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
-                const inputs = paths.map((path) => bindLists(block, path));
+                const inputs = paths.map((path, i) =>
+                    bindLists(block, path, i === 0)
+                );
                 const count = rowCount(block);
                 const sizes = new Uint32Array(count);
                 let length = 0;
                 for (let i = 0; i < count; i++) {
-                    sizes[i] = inputs[0].size(physicalIndex(block, i));
-                    length += sizes[i];
+                    const size = inputs[0].size(physicalIndex(block, i), i);
+                    if (size !== size >>> 0)
+                        throw new Error("Invalid Flatten list length.");
+                    sizes[i] = size;
+                    length += size;
                 }
 
                 const parentRows = new Uint32Array(length);

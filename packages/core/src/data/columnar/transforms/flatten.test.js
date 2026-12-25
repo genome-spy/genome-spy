@@ -126,6 +126,13 @@ test("keeps a hole distinct from an explicitly undefined child", () => {
     }
 });
 
+test("rejects negative lengths before allocating output rows", () => {
+    const flatten = createFlatten({ fields: "items" });
+    expect(() => runRows(flatten, [{ items: { length: -1 } }])).toThrow(
+        "Invalid Flatten list length"
+    );
+});
+
 test("reports a missing list column", () => {
     const flatten = createFlatten({ fields: "itmes" });
     expect(() => runRows(flatten, [{ items: [1] }])).toThrow(
