@@ -18,7 +18,7 @@ export interface Projection {
     /** Trace an unchanged field through an alias. Return undefined to stop dictionary hints. */
     inputField?: (field: string) => string | undefined;
 
-    /** Include every field read by the operator. Omit to request the full input. */
+    /** Map inherited fields back to inputs and include every read. Omit for full width. */
     inputFields?: (demand: FieldDemand) => FieldDemand;
 
     /** Keep optional fields whose presence matters, e.g. for collision checks. */
@@ -51,7 +51,8 @@ export interface Operator extends Projection {
     /**
      * Compute a table from the primary input, parameters and named side tables.
      * Share unchanged buffers and treat published data as immutable.
-     * An omitted projection requests the full output.
+     * Projection limits inherited fields only. Always emit generated fields.
+     * Without a projection, keep the full output.
      */
     run: (
         input: Table,
