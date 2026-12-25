@@ -33,7 +33,7 @@ export type Columns = Readonly<Record<string, Column>>;
 export type Column =
     FlatColumn | DictionaryColumn | LazyStringColumn | Indexed | Struct | List;
 
-/** Direct indexing is possible. Only getDenseFlatColumn guarantees full coverage. */
+/** Flat columns can have holes. Use getDenseFlatColumn to check coverage of every physical row. */
 export type FlatColumn = (ArrayColumn | TypedColumn) & {
     readonly kind?: never;
 };
@@ -97,7 +97,7 @@ export type DictionaryColumn = Readonly<{
     /** Codes index this dictionary and may differ between blocks. */
     codes: DictionaryCodes;
     dictionary: Dictionary;
-    /** A cleared bit represents a present null. Omit when all codes are valid. */
+    /** Least-significant bit first. A cleared bit means null. Omit when all codes are valid. */
     validity?: Uint8Array;
 }>;
 
