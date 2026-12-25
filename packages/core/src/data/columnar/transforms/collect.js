@@ -19,83 +19,64 @@ import {
 } from "../lazyStringColumn.js";
 import { isIndexed } from "../nestedColumns.js";
 import { hasNumericOrder } from "../ordering.js";
+import { indexBlockRows } from "../rowIndex.js";
 import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 
 /** @typedef {import("../block.js").Block} Block */
-/** @typedef {(row: number) => any} Read */
-/** @typedef {(reader: (block: Block) => Read) => Read} Bind */
+/** @typedef {import("../rowIndex.js").Read} Read */
+/** @typedef {import("../rowIndex.js").Bind} Bind */
 /** @typedef {"ascending" | "descending"} Order */
 /** @typedef {{field: string | string[], order?: Order | Order[], numeric?: boolean}} Sort */
 
 /**
- * Give each logical occurrence an ordinal and keep its physical address in
- * typed arrays. Repeated selections still have distinct ordinals.
+ * Keep a single block's selection directly, without allocating address arrays.
  * @param {readonly Block[]} blocks
  * @param {boolean} [includeOrdinals]
  */
 function indexRows(blocks, includeOrdinals = true) {
     const length = blocks.reduce((sum, block) => sum + rowCount(block), 0);
+    if (blocks.length !== 1)
+        return indexBlockRows(blocks, length, includeOrdinals);
+
+    const [block] = blocks;
+    const { selection } = block;
     /** @type {number[]} */
     const rows = includeOrdinals ? new Array(length) : [];
-    if (blocks.length === 1) {
-        const [block] = blocks;
-        const sourceSelection = block.selection;
-        for (let i = 0; i < rows.length; i++) rows[i] = i;
-        return {
-            rows,
-            /** @type {Bind} */
-            bind(reader) {
-                const read = reader(block);
-                return sourceSelection
-                    ? (row) => read(sourceSelection[row])
-                    : read;
-            },
-            /** @param {ArrayLike<number>} ordered */
-            select(ordered) {
-                if (!ordered.length) return [];
-                const selection = new Uint32Array(ordered.length);
-                if (sourceSelection) {
-                    for (let i = 0; i < selection.length; i++) {
-                        selection[i] = sourceSelection[ordered[i]];
-                    }
-                } else {
-                    selection.set(ordered);
-                }
-                return [{ ...block, selection }];
-            },
-        };
-    }
-
-    const blockAt = new Uint32Array(length);
-    const indexAt = new Uint32Array(length);
-    let offset = 0;
-    for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
-        const block = blocks[blockIndex];
-        const count = rowCount(block);
-        blockAt.fill(blockIndex, offset, offset + count);
-        for (let index = 0; index < count; index++, offset++) {
-            if (includeOrdinals) rows[offset] = offset;
-            indexAt[offset] = physicalIndex(block, index);
-        }
-    }
-
+    for (let i = 0; i < rows.length; i++) rows[i] = i;
     return {
+        block,
         rows,
         /** @type {Bind} */
         bind(reader) {
-            const reads = blocks.map(reader);
-            return (row) => reads[blockAt[row]](indexAt[row]);
-        },
-        /** @param {ArrayLike<number>} ordered */
-        select(ordered) {
-            const output = orderedOutput(ordered.length);
-            for (let i = 0; i < ordered.length; i++) {
-                const row = ordered[i];
-                output.add(blocks[blockAt[row]], indexAt[row]);
-            }
-            return output.finish();
+            const read = reader(block);
+            return selection ? (row) => read(selection[row]) : read;
         },
     };
+}
+
+/** @param {ReturnType<typeof indexRows>} input @param {ArrayLike<number>} ordered */
+function select(input, ordered) {
+    if (!ordered.length) return [];
+    if ("block" in input) {
+        const { block } = input;
+        const selection = new Uint32Array(ordered.length);
+        if (block.selection) {
+            for (let i = 0; i < selection.length; i++) {
+                selection[i] = block.selection[ordered[i]];
+            }
+        } else {
+            selection.set(ordered);
+        }
+        return [{ ...block, selection }];
+    }
+
+    const { blocks, blockIndices, physicalRows } = input;
+    const output = orderedOutput(ordered.length);
+    for (let i = 0; i < ordered.length; i++) {
+        const row = ordered[i];
+        output.add(blocks[blockIndices[row]], physicalRows[row]);
+    }
+    return output.finish();
 }
 
 /**
@@ -407,7 +388,7 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                 return partitionRows(input.rows, groupKeys).map((rows) => {
                     const key = groupKeys.map((read) => read(rows[0]));
                     sortGroup?.(rows);
-                    return { key, blocks: input.select(rows) };
+                    return { key, blocks: select(input, rows) };
                 });
             }
             if (!order) return table;
@@ -421,7 +402,8 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                     const input = indexRows(facet.blocks, false);
                     return {
                         ...facet,
-                        blocks: input.select(
+                        blocks: select(
+                            input,
                             radixSortIntoLookupArray(keys, numeric.descending)
                         ),
                     };
@@ -431,7 +413,8 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                     ? facet
                     : {
                           ...facet,
-                          blocks: input.select(
+                          blocks: select(
+                              input,
                               input.rows.sort(order.compare(input.bind, skip))
                           ),
                       };

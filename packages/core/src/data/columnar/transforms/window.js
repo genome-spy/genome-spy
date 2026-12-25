@@ -9,42 +9,15 @@ import {
     prepareWindow,
 } from "../kernels/windowPartition.js";
 import { getContiguousGroups, preserveOrdering } from "../ordering.js";
+import { indexBlockRows } from "../rowIndex.js";
 
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../../../spec/transform.js").WindowParams | import("../../../spec/transform.js").JoinAggregateParams} Spec */
 
-/**
- * Sort logical positions in an ordinary array and resolve their physical rows
- * through parallel indices. Different occurrences of a block get distinct positions.
- * @param {readonly Block[]} blocks
- */
+/** @param {readonly Block[]} blocks */
 function windowRows(blocks) {
-    const counts = blocks.map(rowCount);
-    const length = counts.reduce((sum, count) => sum + count, 0);
-    /** @type {number[]} */
-    const rows = new Array(length);
-    const blockIndices = new Uint32Array(length);
-    const physicalRows = new Uint32Array(length);
-    let ordinal = 0;
-    for (let block = 0; block < blocks.length; block++) {
-        const selection = blocks[block].selection;
-        for (let row = 0; row < counts[block]; row++, ordinal++) {
-            rows[ordinal] = ordinal;
-            blockIndices[ordinal] = block;
-            physicalRows[ordinal] = selection?.[row] ?? row;
-        }
-    }
-    return {
-        rows,
-        blockIndices,
-        physicalRows,
-        /** @param {readonly string[]} path */
-        bind(path) {
-            const readers = blocks.map((block) => bindField(block, path));
-            return (/** @type {number} */ row) =>
-                readers[blockIndices[row]](physicalRows[row]);
-        },
-    };
+    const length = blocks.reduce((sum, block) => sum + rowCount(block), 0);
+    return indexBlockRows(blocks, length);
 }
 
 /** @param {Spec} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
@@ -74,11 +47,14 @@ export function createWindow(spec, locate = fieldPath) {
     function runPartition(facet, inputBlocks) {
         const blocks = inputBlocks.map(separateRepeatedRows);
         const { rows, blockIndices, physicalRows, bind } = windowRows(blocks);
-        const plan = prepared.bind(bind);
-        const groupKeys = groupPaths.map(bind);
+
+        /** @param {readonly string[]} path */
+        const read = (path) => bind((block) => bindField(block, path));
+        const plan = prepared.bind(read);
+        const groupKeys = groupPaths.map(read);
         const compareRows = sortPaths
             ? compare(
-                  sortPaths.map((path) => accessor(bind(path))),
+                  sortPaths.map((path) => accessor(read(path))),
                   sort.order
               )
             : undefined;
