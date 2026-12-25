@@ -1,4 +1,4 @@
-import { ascending, compare } from "../kernels/compare.js";
+import { compare } from "../kernels/compare.js";
 import { physicalIndex, rowCount } from "../block.js";
 import { bindDictionaryField } from "../dictionaryColumn.js";
 import { bindSharedField, orderedOutput } from "../blockRows.js";
@@ -21,6 +21,7 @@ import {
 import { isIndexed } from "../nestedColumns.js";
 import { hasNumericOrder } from "../ordering.js";
 import { indexBlockRows } from "../rowIndex.js";
+import ascending from "../../../utils/ascending.js";
 import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 
 /** @typedef {import("../block.js").Block} Block */
