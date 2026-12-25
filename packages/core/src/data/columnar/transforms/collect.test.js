@@ -454,6 +454,20 @@ test.each(/** @type {const} */ (["ascending", "descending"]))(
     }
 );
 
+test("preserves ties between numeric and text dictionary labels", () => {
+    // Separate buckets for 2 and "2" would reorder the middle pair.
+    const key = dictionaryColumn(Uint8Array.of(0, 1, 0, 2), [2, "2", 1]);
+    const block = { length: 4, columns: { key } };
+    const [result] = createCollect({ sort: { field: "key" } }).run(
+        [{ key: null, blocks: [block] }],
+        {},
+        {}
+    );
+    expect(
+        Array.from(materializeRows(result.blocks), (row) => row.key)
+    ).toEqual([1, 2, "2", 2]);
+});
+
 test("checks each group for non-numeric keys even after an inversion", () => {
     const block = packRows(
         [2, "2", 1, "10", null, "3", -1].map((key, i) => ({ key, g: i % 2 }))

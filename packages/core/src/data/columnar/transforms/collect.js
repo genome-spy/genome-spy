@@ -166,18 +166,16 @@ function isConstantKey(blocks, path) {
  * @returns {Block | undefined}
  */
 function sortDictionary(block, name, descending) {
-    const column = getDictionaryColumn(block, name);
-    if (!column) return;
-    const length = rowCount(block);
+    const column = getRepeatedDictionaryColumn(block, name);
     if (
-        length < 2 ||
-        column.dictionary.length > length ||
+        !column ||
         !column.dictionary.every(
             (label) => label === null || typeof label === "string"
         )
     )
         return;
 
+    const length = rowCount(block);
     /** @type {Map<string | null, {offset:number}>} */
     const buckets = new Map();
     const bucketAt = bindDictionaryGroup(column, buckets, () => ({
