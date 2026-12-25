@@ -3,8 +3,9 @@ import { bindField, markDenseColumn } from "./fields.js";
 import { preserveOrdering } from "./ordering.js";
 
 /**
- * Return a new column per block, writing every selected row. Set perOccurrence
- * when a repeated physical row can receive different values on each visit.
+ * The callback returns a fresh column of block.length and writes every selected
+ * physical index. Set perOccurrence if repeated visits need different values.
+ * A selection without repeated indices can stay in place in either mode.
  * @param {import("./block.js").Table} table
  * @param {import("./fields.js").FieldPath} path
  * @param {string} as

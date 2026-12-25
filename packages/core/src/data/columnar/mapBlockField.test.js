@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { physicalIndex, rowCount } from "./block.js";
 import { packRows } from "./fromRows.js";
 import { mapBlockField } from "./mapBlockField.js";
 import { isMarkedDense } from "./nestedColumns.js";
@@ -74,14 +75,28 @@ test("binds the field after compacting a sparse selection", () => {
 
 test("separates repeated rows for occurrence-specific results", () => {
     const source = packRows([{ label: "A" }, { label: "B" }]);
-    const block = { ...source, selection: Uint32Array.of(1, 0, 1) };
+    const blocks = [
+        { ...source, selection: Uint32Array.of(1, 0, 1) },
+        { ...packRows([{}, { label: "C" }]), selection: Uint32Array.of(1) },
+    ];
     const result = mapBlockField(
-        [{ key: null, blocks: [block] }],
+        [{ key: null, blocks }],
         ["label"],
         "name",
-        (prepared, read) =>
-            Array.from({ length: prepared.length }, (_, i) => read(i) + i),
+        (block, read) => {
+            const names = new Array(block.length);
+            for (let i = 0, count = rowCount(block); i < count; i++) {
+                const row = physicalIndex(block, i);
+                names[row] = read(row) + i;
+            }
+            return names;
+        },
         { perOccurrence: true }
     );
-    expect(readRows(result).map((row) => row.name)).toEqual(["B0", "A1", "B2"]);
+    expect(readRows(result).map((row) => row.name)).toEqual([
+        "B0",
+        "A1",
+        "B2",
+        "C0",
+    ]);
 });
