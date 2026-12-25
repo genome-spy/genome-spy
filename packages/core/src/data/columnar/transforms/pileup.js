@@ -22,7 +22,7 @@ export function createPileup(
                 const ends = new FlatQueue();
                 /** @type {FlatQueue<number>} */
                 const free = new FlatQueue();
-                const preferred =
+                const laneEnds =
                     priority && new Float64Array(65536).fill(-Infinity);
                 let lastStart = -Infinity;
                 let allocated = 0;
@@ -38,19 +38,17 @@ export function createPileup(
                         const start = readStart(row);
                         const end = readEnd(row) + spacing;
                         let lane;
-                        if (preferred) {
-                            if (start < lastStart) preferred.fill(-Infinity);
+                        if (laneEnds) {
+                            if (start < lastStart) laneEnds.fill(-Infinity);
                             const candidate = preferredOrder.indexOf(
                                 readPreference(row)
                             );
                             lane =
-                                candidate >= 0 && preferred[candidate] <= start
+                                candidate >= 0 && laneEnds[candidate] <= start
                                     ? candidate
-                                    : preferred.findIndex(
-                                          (end) => end <= start
-                                      );
+                                    : laneEnds.findIndex((end) => end <= start);
                             if (lane < 0) throw new Error("Out of lanes!");
-                            preferred[lane] = end;
+                            laneEnds[lane] = end;
                         } else {
                             while (
                                 ends.length &&
