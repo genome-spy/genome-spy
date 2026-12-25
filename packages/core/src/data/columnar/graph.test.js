@@ -474,10 +474,14 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
     const shared = graph.transform(source, remote);
     const filter = { ...remote, parameters: ["limit"] };
     const a = graph.transform(shared, filter, { parameters: { limit: left } });
-    const b = graph.transform(shared, filter, {
-        parameters: { limit: right },
-        sides: { lookup },
-    });
+    const b = graph.transform(
+        shared,
+        { ...remote, parameters: ["limit", "lower"] },
+        {
+            parameters: { limit: right, lower: left },
+            sides: { lookup, alias: lookup },
+        }
+    );
     graph.defer({ members: new Set([shared, a, b]) }, createRegion);
     graph.attachDeferredInputs(a);
     graph.attachDeferredInputs(b);
@@ -511,7 +515,7 @@ test("a deferred batch captures scoped parameters and rejects obsolete lookup re
     expect(graph.read(joined).status).toBe("pending");
     expect(old.parameters.map((p) => p.value)).toEqual([1, 2]);
     expect(next.parameters.map((p) => p.value)).toEqual([1, 4]);
-    expect(next.sides[0]).toMatchObject(input(3));
+    expect(next.sides).toMatchObject([input(3)]);
     graph.settle({ completions: reply(a, next, batch) });
     expect(graph.read(joined).status).toBe("ready");
 });

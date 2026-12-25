@@ -1,3 +1,4 @@
+import createIndexer from "../../utils/indexer.js";
 import DeferredWork from "./deferredWork.js";
 
 /** @typedef {import("./graph.js").Transform} Transform */
@@ -22,10 +23,8 @@ export function createRegion(relations, collectors, region, source) {
 
     /** @type {Map<symbol, number>} */
     const slots = new Map();
-    /** @type {Map<symbol, number>} */
-    const parameters = new Map();
-    /** @type {Map<symbol, number>} */
-    const sides = new Map();
+    const parameters = createIndexer();
+    const sides = createIndexer();
     const steps = [];
     /** @type {symbol | undefined} */
     let primary = sourceHandle;
@@ -92,8 +91,8 @@ export function createRegion(relations, collectors, region, source) {
         primary,
         outputs,
         source,
-        parameters: Array.from(parameters.keys()),
-        sides: Array.from(sides.keys()),
+        parameters: parameters.domain(),
+        sides: sides.domain(),
         steps: steps.map((step) => step.handle),
     });
     return {
@@ -102,17 +101,14 @@ export function createRegion(relations, collectors, region, source) {
         terminal,
         steps,
         outputs: outputs.map((handle) => slots.get(handle)),
-        parameterCount: parameters.size,
-        sideCount: sides.size,
+        parameterCount: boundary.parameters.length,
+        sideCount: boundary.sides.length,
     };
 }
 
-/** @param {[string,symbol][]} bindings @param {Map<symbol,number>} slots */
-function bindSlots(bindings, slots) {
+/** @param {[string,symbol][]} bindings @param {(handle:symbol)=>number} index */
+function bindSlots(bindings, index) {
     return Object.fromEntries(
-        bindings.map(([name, handle]) => {
-            if (!slots.has(handle)) slots.set(handle, slots.size);
-            return [name, slots.get(handle)];
-        })
+        bindings.map(([name, handle]) => [name, index(handle)])
     );
 }

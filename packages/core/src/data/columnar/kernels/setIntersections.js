@@ -1,3 +1,5 @@
+import createIndexer from "../../../utils/indexer.js";
+
 /** @typedef {string | number | boolean} Scalar */
 /** @typedef {Map<number, boolean>} Memberships */
 /** @typedef {import("../../../spec/transform.js").SetIntersectionParams} SetIntersectionParams */
@@ -58,8 +60,7 @@ export default class SetIntersections {
     /** @type {Memberships[]} */
     #elements = [];
 
-    /** @type {Map<Scalar, number>} */
-    #setIndexes = new Map();
+    #indexSet = createIndexer();
 
     /** @type {Scalar[]} */
     #sets = [];
@@ -106,21 +107,16 @@ export default class SetIntersections {
     add(input) {
         const set = this.#setAccessor(input);
         assertScalar(set, "set");
-        let setIndex = this.#setIndexes.get(set);
-        if (setIndex === undefined) {
-            setIndex = this.#sets.length;
-            this.#setIndexes.set(set, setIndex);
-            this.#sets.push(set);
-        }
+        const setIndex = this.#indexSet(set);
+        // Map keys normalize -0 to 0. Keep the first set value verbatim.
+        if (setIndex === this.#sets.length) this.#sets.push(set);
 
         const membership = this.#membershipAccessor
             ? normalizeMembership(this.#membershipAccessor(input))
             : true;
         const memberships = this.#getMemberships(input);
-        if (
-            memberships.has(setIndex) &&
-            memberships.get(setIndex) !== membership
-        ) {
+        const previous = memberships.get(setIndex);
+        if (previous !== undefined && previous !== membership) {
             throw new Error(
                 "Conflicting membership values for the same element and set."
             );

@@ -12,6 +12,17 @@ function transform(params, data) {
 }
 
 describe("SetIntersection transform", () => {
+    test("keeps the first spelling of a numeric set shared by both zeros", () => {
+        const rows = transform(
+            { type: "setIntersection", element: "element", set: "set" },
+            [
+                { element: "A", set: -0 },
+                { element: "A", set: 0 },
+            ]
+        );
+        expect(rows.map((row) => row.set)).toEqual([-0]);
+    });
+
     test("computes sparse exact-membership profiles in stable input order", () => {
         const input = [
             { element: "A", set: "School" },
