@@ -8,7 +8,7 @@ import IntervalUrlSource from "./intervalUrlSource.js";
 /** @typedef {Extract<import("../../../spec/data.js").LazyDataParams, {type: "tabix" | "gff3" | "vcf"}>} TabixParams */
 
 /** @typedef {import("./tabixWindow.js").Header & {id:number}} Handle */
-/** @typedef {import("./tabixWindow.js").Result | []} Publication */
+/** @typedef {import("./tabixWindow.js").Result} Publication */
 
 /** @extends {IntervalUrlSource<Handle,Publication>} */
 export default class TabixSource extends IntervalUrlSource {
@@ -107,9 +107,7 @@ export default class TabixSource extends IntervalUrlSource {
      * @param {Handle[]} handles
      */
     publishWindow(data, interval, handles) {
-        const { rowCount, featureLineCount } = Array.isArray(data)
-            ? { rowCount: 0, featureLineCount: 0 }
-            : data;
+        const { rowCount, featureLineCount } = data;
         /** @type {import("../sourceMetadata.js").SourceMetadata} */
         let metadata;
         if (this.params.metadataParam !== undefined) {

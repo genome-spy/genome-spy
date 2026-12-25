@@ -9,7 +9,7 @@ import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 /** @typedef {import("./intervalUrlSource.js").WindowProgress} WindowProgress */
 /** @typedef {{ binSize: number, source: import("./figWigWindow.js").WindowRequest["source"], blockSize: number }} FigWigResolution */
 /** @typedef {{handle: FigWigHandle, resolution: FigWigResolution, cache: boolean, selection?: string[]}} FigWigWindow */
-/** @typedef {{ block: WindowBlock, window: FigWigWindow, trackCount: number } | []} FigWigPublication */
+/** @typedef {{ block: WindowBlock, window: FigWigWindow, trackCount: number }} FigWigPublication */
 /** @typedef {import("./figWigWindow.js").FigWigChromosomeRead} FigWigChromosomeRead */
 
 const maxBinsPerBlock = 128;
@@ -61,6 +61,11 @@ export default class FigWigSource extends IntervalUrlSource {
     /** @param {number[]} domain */
     onDomainChanged(domain) {
         this.queueDomain(domain);
+    }
+
+    invalidateData() {
+        this.#published = undefined;
+        super.invalidateData();
     }
 
     /** @param {number[]} domain */
@@ -191,21 +196,18 @@ export default class FigWigSource extends IntervalUrlSource {
      * @param {number[]} interval
      */
     publishWindow(data, interval) {
-        const loaded = Array.isArray(data) ? undefined : data;
-        const resolution = loaded?.window.resolution;
+        const { resolution } = data.window;
         const metadata =
             this.params.metadataParam === undefined
                 ? undefined
                 : {
-                      rowCount: loaded?.block.length ?? 0,
-                      trackCount: loaded?.trackCount ?? 0,
-                      binSize: resolution?.binSize ?? 0,
-                      useSummaries: resolution
-                          ? resolution.source !== "values"
-                          : false,
+                      rowCount: data.block.length,
+                      trackCount: data.trackCount,
+                      binSize: resolution.binSize,
+                      useSummaries: resolution.source !== "values",
                   };
-        this.publishData(loaded?.block ?? [], interval, metadata);
-        this.#published = loaded?.window;
+        this.publishData(data.block, interval, metadata);
+        this.#published = data.window;
     }
 
     /**

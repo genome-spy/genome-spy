@@ -866,6 +866,13 @@ describe("BigBedSource", () => {
             },
         ]);
 
+        view.setVisibleSamples([]);
+        await vi.runAllTimersAsync();
+
+        expect(requestedIntervals).toHaveLength(5);
+        expect([...collector.getData()]).toEqual([]);
+        expect(source.isViewportReady()).toBe(true);
+
         view.setVisibleSamples(["A", "B"]);
         await vi.runAllTimersAsync();
 
