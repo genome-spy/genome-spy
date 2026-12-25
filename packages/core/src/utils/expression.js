@@ -6,7 +6,6 @@ import {
     isObject,
     isRegExp,
     isString,
-    ascending,
     inrange,
     lerp,
     span,
@@ -14,6 +13,7 @@ import {
 import { format as d3format } from "d3-format";
 import { tickStep } from "d3-array";
 import bedColor from "../data/formats/bedColor.js";
+import ascending from "./ascending.js";
 import smoothstep from "./smoothstep.js";
 import clamp from "./clamp.js";
 import linearstep from "./linearstep.js";

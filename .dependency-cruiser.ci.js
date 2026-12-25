@@ -2,7 +2,7 @@ const coreAndApp = "^packages/(?:core|app)/src/";
 const engine = "^packages/core/src/data/columnar/";
 const engineModules = [
     engine,
-    String.raw`^packages/core/src/utils/(?:indexer|radixSort|specError)\.js$`,
+    String.raw`^packages/core/src/utils/(?:ascending|indexer|radixSort|specError)\.js$`,
 ];
 const adapters = String.raw`^packages/core/src/data/(?:columnarOperators|columnarViewBinding|runDataTransforms|worker/(?:region|tableRunner))\.js$`;
 const tests = [String.raw`\.test\.[^/]+$`, "/(?:tests|__tests__)/"];

@@ -252,9 +252,14 @@ describe("expression helpers", () => {
         // Array.from prevents splitting a Unicode code point into surrogates.
         expect(createFunction("reverse('A😀C')")()).toBe("C😀A");
         expect(createFunction("slice([1, 2, 3, 4], 1, 3)")()).toEqual([2, 3]);
-        expect(createFunction("sort([3, 1, 2])")()).toEqual([1, 2, 3]);
         expect(createFunction("center([2, 7])")()).toBe(4.5);
         expect(createFunction("span([2, 7])")()).toBe(5);
+    });
+
+    test("sorts a copy with nulls before NaN and numbers", () => {
+        const values = Object.freeze([10, NaN, 2, null]);
+        const sort = createFunction("sort(datum.values)");
+        expect(sort({ values })).toEqual([null, NaN, 2, 10]);
     });
 
     test("matches Vega null and undefined handling for sequence helpers", () => {
