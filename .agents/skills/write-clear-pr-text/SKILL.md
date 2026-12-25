@@ -43,10 +43,9 @@ governs writing, not permission to publish or resume paused work.
 - Include implementation details only when they help the reader judge
   correctness, ownership, compatibility, cost or a tradeoff. An inline review
   may need a precise formula; explain the consequence before giving it.
-- Do not recount the investigation, list every discarded approach, or repeat
-  information already available in the diff. Link to a focused report when its
-  detail is useful; do not reproduce the report or dump it into a collapsed
-  section.
+- Summarize the findings that explain the final design. Include a failed
+  approach when its outcome explains a tradeoff or could prevent a costly
+  repeat. Leave the chronology and full results in the linked journal.
 - Keep revision hashes, file lists and exact line counts out of the opening.
   Include them later only when requested or needed to identify the reviewed
   change. Use descriptive links instead of chains of PR numbers.
@@ -58,11 +57,18 @@ governs writing, not permission to publish or resume paused work.
   use them as substitutes for that explanation.
 - Preserve failures, untested cases and uncertainty that affect review. Do not
   turn a partial proof into a general claim or describe a draft as ready.
-- Use measurements when the decision depends on them. Explain what was measured,
-  the comparison and its limits. Keep the few numbers needed for the decision;
-  link the full results. Do not claim a speedup when the outputs differ.
+- For performance claims, give representative results with units, workload and
+  baseline. Explain any missing comparison with the PR base. Separate isolated
+  gains from end-to-end effects and mention regressions. Only claim a speedup
+  for equivalent outputs.
 - Keep local verification distinct from CI, and distinguish completed work from
   planned work. Do not infer either from an old description or recording.
+- Explain important workarounds and their consequences. Link tracked issues and
+  distinguish suggestions from commitments. A brief note suffices for incidental
+  findings on a small fix.
+- Keep the PR self-contained and
+  [link supporting records](../prepare-genomespy-change/SKILL.md#preserve-project-records-for-review)
+  when available.
 
 ## Keep the text proportional
 

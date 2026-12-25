@@ -50,10 +50,21 @@ publishing follow the [release workflow](../../../CONTRIBUTING.md#releases).
   the title. Avoid restating the title or enumerating files. Omit the body only
   for genuinely trivial, self-explanatory commits.
 
-## Retire implementation plans
+## Preserve project records for review
 
-Follow the [plan retirement workflow](../plan-genomespy-change/SKILL.md#retire-the-plan)
-for draft PRs, direct commits, and pre-merge cleanup.
+For performance PRs, compare the final change with the PR base on representative
+workloads when feasible. Distinguish this from intermediate experiments.
+
+When project records exist, link the active plan or journal in draft PRs. For
+direct commits and merge-ready PRs,
+[reconcile existing records](../plan-genomespy-change/SKILL.md#reconcile-the-project-records)
+and follow the
+[retirement rules](../plan-genomespy-change/SKILL.md#retire-the-plan).
+
+In the final PR, link the reconciled records at the full commit SHA before
+deletion. One overview linking to the plans, journal and results is enough.
+Verify the links in the pushed repository and keep temporary files out of the
+merge diff.
 
 ## Draft pull request metadata
 
@@ -71,7 +82,7 @@ descriptions and review replies, and check the final wording before posting.
   including important compatibility or rollout boundaries. Lead with user
   impact for features and fixes, and engineering or maintenance benefits for
   internal changes. For mixed changes, put the user-visible reason first.
-- For draft PRs, distinguish proposed and implemented work, link to the active
-  plan when present, and identify open questions.
+- For draft PRs, distinguish proposed and implemented work and identify open
+  questions.
 - Follow with concise key points, verification, and any remaining operational
   follow-ups. Omit minor implementation details.

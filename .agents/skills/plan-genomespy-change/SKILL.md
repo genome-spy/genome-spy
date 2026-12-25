@@ -1,10 +1,10 @@
 ---
 name: plan-genomespy-change
 description:
-  Plan GenomeSpy changes and review their architectural fit. Use for substantial
-  features, design proposals, architecture or migration plans, implementation
-  plans, work on plan files under plans/, and reviews of changes to subsystem
-  boundaries. Skip for brief conversational plans for routine edits.
+  Plan GenomeSpy changes, review architectural fit and maintain project
+  journals. Use for substantial features, design or migration proposals, changes
+  to subsystem boundaries and work on plans, experiments or findings under
+  plans/. Skip for brief conversational plans for routine edits.
 ---
 
 # Plan a GenomeSpy change
@@ -75,6 +75,22 @@ architecture check in existing notes or the required plan:
 Keep design documents about the current or intended design. Mention discarded
 approaches only when their rationale helps explain the selected design.
 
+## Keep a project journal
+
+For large projects or substantial experiments, keep `journal.md` beside the
+plan. Routine fixes and ordinary design discussions need no journal.
+
+Add brief entries as decisions change or experiments yield useful evidence.
+Capture what you tried, what worked or failed and why. Skip routine progress.
+
+- For benchmarks, give enough context to interpret and repeat the comparison.
+  Identify the baseline and workload, check equivalent outputs and include
+  regressions or uncertainty that affect the decision. Keep private data out of
+  Git.
+- Record consequential problems outside the task as they surface. Point to the
+  affected code, explain the cost and any workaround, and note what could
+  improve without expanding scope.
+
 ## Review the plan
 
 - When the user explicitly requests a plan, do not review it automatically,
@@ -111,16 +127,32 @@ contracts that removal would touch. Flag concrete dependencies that make removal
 harder. A small amount of local duplication can be worth keeping when it lets
 implementations change or be removed independently.
 
+## Reconcile the project records
+
+If there are no project records, a brief PR or handoff note covers any important
+follow-up. Otherwise, reconcile the plan with the implementation. Complete
+remaining tasks or mark them discarded and explain why.
+
+Revisit material findings, especially workarounds still in use. Note the outcome
+once in the plan or journal, linking an existing issue when relevant.
+Distinguish proposed fixes from accepted limitations. Draft issues on request
+and create them only with user authorization.
+
+Write `summary.md` only when a long journal lacks a clear overview in the plan
+or a report. Explain the decision, evidence, rejected alternatives and open
+concerns. Link to the supporting entries.
+
 ## Retire the plan
 
-- Plans are temporary working artifacts. Retain and update them in draft PRs
-  for discussion; unfinished tasks and open questions are expected.
-- Before deleting a plan, review every incomplete task. Complete it or explicitly
-  mark it as discarded in the plan.
-- For direct commits to `master` or `main`, exclude temporary plans from
-  every commit and do not create separate plan-retirement commits. Reconcile
-  and remove the task's temporary plan before staging the deliverable; leave
-  unrelated plans alone.
-- For branch/PR work, commit the reconciled plan so completed and discarded
-  tasks remain in branch history, then delete it in a later commit before
-  merge. Never merge temporary plan files.
+Apply these rules to the temporary plans, journals, summaries and reports for
+this change. Leave unrelated files alone.
+
+- Keep records current in draft PRs. Open questions are expected.
+- For branch work, commit the reconciled records together. Preserve that
+  revision for
+  [PR links](../prepare-genomespy-change/SKILL.md#preserve-project-records-for-review)
+  before deleting the records in a later commit. Keep them out of the merge
+  diff.
+- For direct commits to `master` or `main`, reconcile and remove temporary
+  records before staging. Exclude them from every commit and report material
+  findings and outstanding follow-ups to the user.
