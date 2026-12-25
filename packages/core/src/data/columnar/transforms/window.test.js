@@ -5,26 +5,15 @@ import { createTestViewContext } from "../../../view/testUtils.js";
 import { snapshot } from "../collector.js";
 import { bindField } from "../fields.js";
 import { packRows } from "../fromRows.js";
+import { readRows, runRows } from "../tests/fixtures.js";
 import { createWindow } from "./window.js";
-
-/** @param {import("../graph.js").Table} table */
-function readRows(table) {
-    const result = snapshot(table, 1);
-    return Array.from({ length: result.rowCount }, (_, i) => result.readRow(i));
-}
 
 /**
  * @param {import("../../../spec/transform.js").WindowParams | import("../../../spec/transform.js").JoinAggregateParams} params
  * @param {Record<string, unknown>[]} data
  */
 function transform(params, data) {
-    return readRows(
-        createWindow(params).run(
-            [{ key: null, blocks: [packRows(data)] }],
-            {},
-            {}
-        )
-    );
+    return runRows(createWindow(params), data);
 }
 
 test.each([
@@ -140,6 +129,20 @@ test("ranks selected rows across repeated blocks and physical rows", () => {
         { pos: 8, row: 2 },
     ]);
     expect(table[0].blocks.map(({ file }) => file)).toEqual(["A", "B", "A"]);
+});
+
+test("window and joinaggregate group equal dates separately from timestamps", () => {
+    const data = [{ g: new Date(0) }, { g: 0 }, { g: new Date(0) }];
+    /** @type {import("../../../spec/transform.js").JoinAggregateParams} */
+    const counts = { type: "joinaggregate", groupby: ["g"], ops: ["count"] };
+    const window = transform(
+        { ...counts, type: "window", frame: [null, null] },
+        data
+    );
+    const joined = transform(counts, data);
+
+    expect(window.map((row) => row.count)).toEqual([2, 1, 2]);
+    expect(joined).toEqual(window);
 });
 
 test("window and joinaggregate calculate independently for each URL", async () => {

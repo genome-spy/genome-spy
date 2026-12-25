@@ -3,7 +3,10 @@ import { accessor, compare } from "vega-util";
 import { rowCount, separateRepeatedRows } from "../block.js";
 import { iterateFilePartitions } from "../blockRows.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
-import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
+import partitionRows, {
+    contiguousGroups,
+    internDates,
+} from "../kernels/partitionRows.js";
 import {
     createWindowEvaluator,
     prepareWindow,
@@ -58,7 +61,7 @@ export function createWindow(spec, locate = fieldPath) {
             getContiguousGroups(facet, groupPaths);
         const groups = contiguous
             ? contiguousGroups(rows, groupKeys, contiguous.ends)
-            : partitionRows(rows, groupKeys);
+            : partitionRows(rows, internDates(groupKeys));
         const outputs = blocks.map((block) =>
             plan.outputFields.map(() => new Array(block.length))
         );

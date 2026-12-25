@@ -348,6 +348,7 @@ test("counts aliased outer keys with shared codes in nested first-use order", ()
 
 test("groups across files, interns keys, and preserves nested first-seen order within a facet", () => {
     const date = new Date("2000-01-01");
+    const otherDate = new Date(+date);
     // Code 256 in the first batch and the plain "A" in the second must merge.
     const first = {
         length: 3,
@@ -357,7 +358,7 @@ test("groups across files, interns keys, and preserves nested first-seen order w
                 Uint16Array.of(256, 0, 256),
                 new Array(256).fill("B").concat("A")
             ),
-            key: [date, 1, 2],
+            key: [date, otherDate, +date],
             amount: [2, 10, null],
         },
     };
@@ -399,14 +400,14 @@ test("groups across files, interns keys, and preserves nested first-seen order w
         },
         {
             group: "A",
-            key: 2,
+            key: +date,
             sum_amount: 0,
             valid_amount: 0,
             count_ignored: 1,
         },
         {
             group: "B",
-            key: 1,
+            key: otherDate,
             sum_amount: 10,
             valid_amount: 1,
             count_ignored: 1,
@@ -420,6 +421,7 @@ test("groups across files, interns keys, and preserves nested first-seen order w
         },
     ]);
     expect(output.readRow(0).key).toBe(date);
+    expect(output.readRow(2).key).toBe(otherDate);
 });
 
 test("distinguishes empty groups from a successful zero count", () => {
