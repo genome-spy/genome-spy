@@ -14,9 +14,37 @@ SCHEMA FoldParams
 
 ## Example
 
-Each codon has two amino acid values, one for each strand. Folding the two
-columns lets a single text mark display both strands. For `ATG`, the first row
-pairs `forward` with `M` and the second pairs `reverse` with `H`.
+Each input row gives the amino acids for a codon on the two strands.
+
+| codon | forward | reverse |
+| ----- | ------- | ------- |
+| ATG   | M       | H       |
+| AAA   | K       | F       |
+| GCT   | A       | S       |
+
+The following transform puts the column name in `strand` and its value in
+`aminoAcid`.
+
+```json
+{
+  "type": "fold",
+  "fields": ["forward", "reverse"],
+  "as": ["strand", "aminoAcid"]
+}
+```
+
+Each codon now has two rows, with the forward strand first.
+
+| codon | forward | reverse | strand  | aminoAcid |
+| ----- | ------- | ------- | ------- | --------- |
+| ATG   | M       | H       | forward | M         |
+| ATG   | M       | H       | reverse | H         |
+| AAA   | K       | F       | forward | K         |
+| AAA   | K       | F       | reverse | F         |
+| GCT   | A       | S       | forward | A         |
+| GCT   | A       | S       | reverse | S         |
+
+A single text mark can now display both strands.
 
 EXAMPLE examples/docs/grammar/transform/fold/strands.json height=160
 
@@ -27,3 +55,7 @@ step keeps just the three fields used by the text mark.
 ```json
 { "type": "project", "fields": ["codon", "strand", "aminoAcid"] }
 ```
+
+The
+[six-frame translation example](../../examples/genomic-data/indexed-fasta-six-frame-translation.md)
+folds the two strands before looking up the amino acids.

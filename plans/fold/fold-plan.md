@@ -103,14 +103,33 @@ schema under both policies.
   and documentation checks, lint and changeset validation. No renderer changes
   are expected because both backends consume the same collector.
 
-## Separate translation decision
+## Six-frame documentation example
 
-Leave the
-[six-frame prototype](https://github.com/genome-spy/genome-spy/blob/9f7dbafdd911ae7a539d193c79d8092abd33c7f2/packages/tracks/src/sequence.js#L86-L174)
-unchanged. Before adopting fold there, compare the two strand branches with fold
-after lookup and one shared arrow and text pair. Use the same sequence, viewport
-and pan trace. Check lane placement, arrow direction, labels and chromosome
-boundaries. Compare update time and expanded column storage at representative
-window sizes under the default policy first, then with narrow demand to isolate
-the effect of pruning. Whether fewer mark layers offset the extra rows remains
-open and does not gate the Core API.
+The
+[indexed FASTA example](../../examples/docs/examples/genomic-data/indexed-fasta-six-frame-translation.json)
+now folds the two codons before the genetic code lookup. Both strands share one
+arrow layer and one text layer. An explicit project limits the expanded block to
+chrom, pos, end, strand and codon under both public field policies. The separate
+[track prototype](https://github.com/genome-spy/genome-spy/blob/9f7dbafdd911ae7a539d193c79d8092abd33c7f2/packages/tracks/src/sequence.js#L86-L174)
+remains unchanged.
+
+A local headless comparison replaced FASTA loading with the same synthetic
+sequence windows shifted by 47 bases per update. It alternated the original
+template and folded versions, discarding six warmups before timing 26 updates
+per size. Coordinates, lanes, codons, amino acids, color categories, arrow
+directions and text matched at the end of each run. The permanent example test
+also checks a window crossing a chromosome boundary.
+
+| Bases  | Typical update, templates | Typical update, fold |
+| ------ | ------------------------: | -------------------: |
+| 1,000  |                   0.75 ms |              0.89 ms |
+| 7,000  |                   3.68 ms |              5.05 ms |
+| 21,000 |                  11.01 ms |             15.41 ms |
+
+At 7,000 bases the default policy retained about 217,000 column entries across
+distinct column objects in the graph for the template version and 287,000 for
+fold. These counts describe logical storage, not heap bytes. Encoded mode gave
+similar timings and about 280,000 entries for fold. The example accepts the
+extra dataflow cost to show how one strand field drives both marks. The
+comparison excludes network access and browser rendering, so it leaves
+end-to-end panning performance open.

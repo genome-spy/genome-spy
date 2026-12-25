@@ -423,8 +423,7 @@ export interface FoldParams extends TransformParamsBase {
 
     /**
      * Names for the key and value columns. They overwrite existing columns
-     * after reading the inputs. Choose two distinct, nonempty names other
-     * than `__uniqueId` and `__proto__`.
+     * after reading the inputs.
      *
      * __Default value:__ `["key", "value"]`
      * @uniqueItems true
