@@ -19,6 +19,23 @@ import {
 
 /** @typedef {ArrayLike<unknown> & Readonly<{kind: "indexed", length: number, sources: readonly Column[], slots: Uint32Array, rows: Uint32Array}>} Indexed */
 
+// Published columns and selections are immutable. Only true covers every physical row.
+/** @type {WeakMap<Column, true | Uint32Array>} */
+const denseColumns = new WeakMap();
+
+/**
+ * @param {Column} column
+ * @param {Uint32Array} [selection] Rows written, or all physical rows if omitted.
+ */
+export function markDenseColumn(column, selection) {
+    denseColumns.set(column, selection ?? true);
+}
+
+/** @param {Column} column @param {Uint32Array} [selection] */
+export function isMarkedDense(column, selection) {
+    return denseColumns.get(column) === (selection ?? true);
+}
+
 /** @param {Column | undefined} column @returns {column is Indexed} */
 export function isIndexed(column) {
     return /** @type {Indexed|undefined} */ (column)?.kind === "indexed";
@@ -378,12 +395,15 @@ export function gatherColumn(column, order, missingAsUndefined = false) {
 /** @param {Column} column @param {ArrayLike<number>} order @param {boolean} missingAsUndefined */
 function gatherArray(column, order, missingAsUndefined) {
     const values = new Array(order.length);
+    let dense = true;
     for (let i = 0; i < order.length; i++) {
         const row = order[i];
         if (row < 0) values[i] = null;
         else if (missingAsUndefined || Object.hasOwn(column, row))
             values[i] = column[row];
+        else dense = false;
     }
+    if (dense) markDenseColumn(values);
     return values;
 }
 

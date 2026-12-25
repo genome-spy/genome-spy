@@ -122,9 +122,9 @@ also checks a window crossing a chromosome boundary.
 
 | Bases  | Typical update, templates | Typical update, fold |
 | ------ | ------------------------: | -------------------: |
-| 1,000  |                   0.75 ms |              0.89 ms |
-| 7,000  |                   3.68 ms |              5.05 ms |
-| 21,000 |                  11.01 ms |             15.41 ms |
+| 1,000  |                   0.64 ms |              0.63 ms |
+| 7,000  |                   3.15 ms |              3.55 ms |
+| 21,000 |                   9.35 ms |             10.11 ms |
 
 At 7,000 bases the default policy retained about 217,000 column entries across
 distinct column objects in the graph for the template version and 287,000 for
@@ -133,3 +133,31 @@ similar timings and about 280,000 entries for fold. The example accepts the
 extra dataflow cost to show how one strand field drives both marks. The
 comparison excludes network access and browser rendering, so it leaves
 end-to-end panning performance open.
+
+## Expansion performance follow-up
+
+When gathering ordinary arrays, the existing presence check now records whether
+every destination slot was written. This avoids scanning the same columns again
+in project and downstream readers. A hole still prevents certification, while an
+explicit undefined is present. Fold also sizes its output arrays and parent
+indices from the selected input count and number of fields. Variable-length
+expansions keep growing their arrays in a single pass.
+
+For the 100,000-base profile, the headless engine received successive windows of
+seeded synthetic DNA as named data on the main thread (Node 26.8.1, arm64). Each
+run alternated the folded spec and the template spec. Total times are medians
+over 24 updates per spec after eight warmups. Operator times are medians from a
+separate 30-update pass with timers around operator calls.
+
+| Implementation     | Folded example | Fold operator | Project operator | Template example |
+| ------------------ | -------------: | ------------: | ---------------: | ---------------: |
+| Before (b8f82e1bc) |       70.48 ms |      11.93 ms |          8.83 ms |         55.15 ms |
+| Preserve density   |       56.06 ms |       8.96 ms |         0.006 ms |         48.71 ms |
+| Also preallocate   |       51.90 ms |       6.09 ms |         0.005 ms |         48.23 ms |
+
+Density tracking also benefits the reference sequence and the template version.
+Across the three runs the final 199,996 folded rows had identical checksums over
+chromosome, coordinates, strand, lane, codon, amino acid and color category. The
+regression test covers repeated selections, holes and explicit undefined values.
+The Core data suite covers the other expansions and worker execution. These
+local measurements exclude rendering and I/O.

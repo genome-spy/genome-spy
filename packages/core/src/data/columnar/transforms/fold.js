@@ -30,16 +30,21 @@ export function createFold({ fields, as = ["key", "value"] }) {
     }
 
     return {
-        ...expandBlock("fold", as, (block) => {
-            const readers = fields.map((name) =>
-                bindCellReader(getColumn(block, name))
-            );
-            return (row, emit) => {
-                for (let i = 0; i < fields.length; i++) {
-                    emit(fields[i], readers[i](row));
-                }
-            };
-        }),
+        ...expandBlock(
+            "fold",
+            as,
+            (block) => {
+                const readers = fields.map((name) =>
+                    bindCellReader(getColumn(block, name))
+                );
+                return (row, emit) => {
+                    for (let i = 0; i < fields.length; i++) {
+                        emit(fields[i], readers[i](row));
+                    }
+                };
+            },
+            fields.length
+        ),
         outputFields: as,
         fieldOrigin: (field) =>
             generatedFields.has(field) ? "output" : "input",

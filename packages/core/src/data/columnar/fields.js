@@ -11,10 +11,14 @@ import {
     hasCell,
     isIndexed,
     isList,
+    isMarkedDense,
     isStruct,
+    markDenseColumn,
     readCell,
     structField,
 } from "./nestedColumns.js";
+
+export { markDenseColumn };
 
 /** @typedef {import("./block.js").Block} Block */
 /** @typedef {import("../../utils/specError.js").ErrorContext} ErrorContext */
@@ -32,21 +36,9 @@ export function closedSchema(names) {
 
 const ordinaryRecord = Object.freeze({});
 
-// Published columns and selections are immutable. Only true covers every physical row.
-/** @type {WeakMap<import("./block.js").Column, true | Uint32Array>} */
-const denseColumns = new WeakMap();
-
 // Each run of the given width holds one primitive value in physical row order.
 /** @type {WeakMap<import("./block.js").Column, number>} */
 const primitiveRuns = new WeakMap();
-
-/**
- * @param {import("./block.js").Column} column
- * @param {Uint32Array} [selection] Rows written, or all physical rows if omitted.
- */
-export function markDenseColumn(column, selection) {
-    denseColumns.set(column, selection ?? true);
-}
 
 /**
  * @param {import("./block.js").Column} column An immutable, fully written column.
@@ -119,7 +111,7 @@ export function getRepeatedDictionaryColumn(block, name) {
 function isDenseColumn(column, length) {
     return (
         column.length === length &&
-        (denseColumns.get(column) === true ||
+        (isMarkedDense(column) ||
             ArrayBuffer.isView(column) ||
             isDictionaryColumn(column) ||
             isLazyStringColumn(column))
@@ -232,7 +224,7 @@ function resolveField(block, path, wrapError) {
  */
 export function firstMissingCell(block, column) {
     if (isDenseColumn(column, block.length)) return;
-    if (block.selection && denseColumns.get(column) === block.selection) return;
+    if (block.selection && isMarkedDense(column, block.selection)) return;
 
     const count = rowCount(block);
     for (let i = 0; i < count; i++) {
