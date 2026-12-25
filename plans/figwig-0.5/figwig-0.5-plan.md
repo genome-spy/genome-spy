@@ -47,7 +47,7 @@ break a query or make different chromosomes share a cache key.
   attributes. No spec migration is needed. Assess the dependency update for
   release notes separately from the new option.
 
-Completed in `36e43ed93`.
+Completed in `b8cf1bd74`.
 
 ## 2. Add optional fixed-resolution view summaries
 
@@ -108,7 +108,8 @@ missing policy and exact mode never requests view summaries. Defer envelope
 fields. Retain only scores in GenomeSpy's cache and account for the reader's
 temporary extrema arrays when measuring large selections.
 
-Tentative commit `feat(core): support optional FigWig view indexes`.
+Completed in `816baa82f`. See the [experiment journal](journal.md) for the final
+review and tradeoffs.
 
 ## Local verification material
 
