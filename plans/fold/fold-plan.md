@@ -18,7 +18,19 @@ source lists reverse first. Both rows keep the coordinates, codon and both
 original strand values. A later formula can compare the selected amino acid with
 either original value.
 
-## Proposed contract
+## Final status
+
+The implementation milestone and acceptance checks are complete. The plan and
+implementation received independent reviews. The headless tests exercise the
+collector, worker execution, filtered rows, projection and sparse inputs. Core
+type checking, schema and documentation builds, lint and release checks passed.
+The existing Core minor changeset covers the new transform.
+
+The six-frame example and the storage improvements below are included. Browser
+panning and network performance were outside the data update measurements. No
+implementation tasks remain.
+
+## Contract
 
 - Require a nonempty ordered list of distinct literal top-level column names.
   Dots, brackets and regex characters have no special meaning. Vega supports
@@ -38,8 +50,8 @@ either original value.
 ## One implementation milestone
 
 Deliver the grammar, operator, execution paths and user documentation together.
-Tentative commit — `feat(core): add a fold transform for explicit columns`.
-Paths below are relative to `packages/core/src/` unless indicated.
+Feature commit — `feat(core): add a fold transform for explicit columns`. Paths
+below are relative to `packages/core/src/` unless indicated.
 
 1. Add `FoldParams` to the transform union in `spec/transform.d.ts`. Check the
    generated schema and validate malformed lists and aliases at binding.
