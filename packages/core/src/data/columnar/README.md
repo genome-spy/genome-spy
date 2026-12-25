@@ -88,9 +88,9 @@ sorts cannot rely on stale keys. For a filter that keeps a subsequence, pass
 
 ## Adding a transform
 
-A full-width operator needs a name and a `run` function. Keep view state,
-scheduling and I/O in Core. Pass data, parameter values and any host services
-the computation needs explicitly.
+A full-width [operator](operator.d.ts) needs a name and a `run` function. Keep
+view state, scheduling and I/O in Core. Pass data, parameter values and any host
+services the computation needs explicitly.
 
 ### A running total across blocks
 
@@ -104,7 +104,7 @@ import { fieldPath } from "./fields.js";
 /**
  * @param {{field: string, as: string}} spec
  * @param {import("./fields.js").LocateField} [locate]
- * @returns {import("./graph.js").Operator}
+ * @returns {import("./operator.js").Operator}
  */
 function createRunningTotal({ field, as }, locate = fieldPath) {
   const path = locate(field, "field");
