@@ -1,8 +1,9 @@
 // @ts-check
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ActionCreators } from "redux-undo";
 import { createTestEmbed } from "@genome-spy/core/view/embedTestUtils.js";
+import { createHeadlessViewContext } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import UnitView from "@genome-spy/core/view/unitView.js";
 import { createCategorySelection } from "@genome-spy/core/selection/categorySelection.js";
 import ViewParamRuntime from "@genome-spy/core/paramRuntime/viewParamRuntime.js";
@@ -20,6 +21,7 @@ import {
     validateSelectorConstraints,
 } from "@genome-spy/core/view/viewSelectors.js";
 import { flushMicrotasks } from "./testUtils.js";
+import { installWorker } from "../testUtils/appTestUtils.js";
 import templateResultToString from "../utils/templateResultToString.js";
 import { compressToUrlHash, decompressFromUrlHash } from "../utils/urlHash.js";
 
@@ -1115,6 +1117,71 @@ describe("ParamProvenanceBridge", () => {
             bridge.dispose();
         }
     });
+
+    it.each(/** @type {const} */ (["main", "worker"]))(
+        "restores a record selection against the rows of the restored filter (%s)",
+        async (execution) => {
+            const context = createHeadlessViewContext();
+            installWorker(context);
+            const { root } = await createTestEmbed(
+                {
+                    name: "rows",
+                    execution,
+                    params: [
+                        {
+                            name: "selected",
+                            select: { type: "point", toggle: false },
+                        },
+                        { name: "cutoff", value: 1, bind: { input: "range" } },
+                    ],
+                    data: { values: [{ id: 1 }, { id: 2 }] },
+                    transform: [{ type: "filter", expr: "datum.id <= cutoff" }],
+                    mark: "point",
+                    encoding: { key: { field: "id" } },
+                },
+                { context }
+            );
+            const store = createStore();
+            const { paramChange } = paramProvenanceSlice.actions;
+            const cutoff = (value) =>
+                paramChange({
+                    selector: { scope: [], param: "cutoff" },
+                    value: { type: "value", value },
+                });
+            const bridge = createBridge(
+                /** @type {any} */ (root),
+                store,
+                new IntentExecutor(store)
+            );
+            onTestFinished(() => bridge.dispose());
+            const showMessageDialog = await getShowMessageDialogMock();
+            showMessageDialog.mockClear();
+            const selectedId = () =>
+                root.paramRuntime.getValue("selected").datum?.id;
+
+            // Both arrive in one apply pass, as they do from a bookmark.
+            store.dispatch(cutoff(2));
+            store.dispatch(
+                paramChange({
+                    selector: { scope: [], param: "selected" },
+                    value: { type: "point", keyFields: ["id"], keys: [[2]] },
+                })
+            );
+            await vi.waitFor(() => expect(selectedId()).toBe(2));
+
+            store.dispatch(cutoff(1));
+            await vi.waitFor(() =>
+                expect(root.getDataReadout().getItemCount()).toBe(1)
+            );
+            await bridge.whenApplied();
+            showMessageDialog.mockClear();
+
+            store.dispatch(ActionCreators.undo());
+            await vi.waitFor(() => expect(selectedId()).toBe(2));
+            await flushMicrotasks();
+            expect(showMessageDialog).not.toHaveBeenCalled();
+        }
+    );
 
     it("applies point expansion using predicate and partition fields", async () => {
         const view = new FakeView();

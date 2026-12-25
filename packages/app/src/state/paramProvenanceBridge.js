@@ -607,46 +607,27 @@ export default class ParamProvenanceBridge {
         if (this.#disposed) return;
         this.#suppressCapture = true;
         try {
-            this.#root.paramRuntime.runInTransaction(() => {
-                const knownKeys = new Set(this.#entriesByKey.keys());
-                const unusedKeys = new Set(Object.keys(entries));
-
-                for (const entry of this.#entries) {
-                    const selectorKey = makeParamSelectorKey(entry.selector);
-                    unusedKeys.delete(selectorKey);
-                    if (this.#unpersistableKeys.has(selectorKey)) {
-                        continue;
-                    }
-
-                    const storedEntry = entries[selectorKey];
-                    const value = storedEntry
-                        ? this.#resolveStoredValue(entry, storedEntry)
-                        : this.#getDefaultValue(entry);
-
-                    if (this.#isLiveVariableTarget(entry, value)) {
-                        continue;
-                    }
-
-                    entry.view.paramRuntime.setValue(
-                        entry.selector.param,
-                        value,
-                        {
-                            animate: false,
-                        }
+            const knownKeys = new Set(this.#entriesByKey.keys());
+            for (const [key, missing] of Object.entries(entries)) {
+                if (!knownKeys.has(key)) {
+                    this.#warnMissingParamInScope(
+                        missing.selector.param,
+                        missing.selector.scope
                     );
                 }
+            }
 
-                for (const key of unusedKeys) {
-                    if (!knownKeys.has(key)) {
-                        const missing = entries[key];
-                        const selector = missing.selector;
-                        this.#warnMissingParamInScope(
-                            selector.param,
-                            selector.scope
-                        );
-                    }
-                }
-            });
+            // Record selections are looked up by key in the current rows. The
+            // other parameters may filter those rows, so they propagate first.
+            this.#applyEntries(
+                this.#entries.filter((entry) => !isRecordSelection(entry)),
+                entries
+            );
+            this.#root.paramRuntime.flushNow();
+            this.#applyEntries(
+                this.#entries.filter(isRecordSelection),
+                entries
+            );
 
             // Keep suppression active while deferred propagation is flushed.
             this.#root.paramRuntime.flushNow();
@@ -654,6 +635,34 @@ export default class ParamProvenanceBridge {
         } finally {
             this.#suppressCapture = false;
         }
+    }
+
+    /**
+     * @param {BookmarkableParamEntry[]} targets
+     * @param {Record<string, ParamProvenanceEntry>} entries
+     */
+    #applyEntries(targets, entries) {
+        this.#root.paramRuntime.runInTransaction(() => {
+            for (const entry of targets) {
+                const selectorKey = makeParamSelectorKey(entry.selector);
+                if (this.#unpersistableKeys.has(selectorKey)) {
+                    continue;
+                }
+
+                const storedEntry = entries[selectorKey];
+                const value = storedEntry
+                    ? this.#resolveStoredValue(entry, storedEntry)
+                    : this.#getDefaultValue(entry);
+
+                if (this.#isLiveVariableTarget(entry, value)) {
+                    continue;
+                }
+
+                entry.view.paramRuntime.setValue(entry.selector.param, value, {
+                    animate: false,
+                });
+            }
+        });
     }
 
     /**
@@ -1397,4 +1406,15 @@ function getPointExpandMatcher(value) {
     throw new Error(
         "Point expansion payload must contain either 'rule' or 'predicate'."
     );
+}
+
+/**
+ * @param {BookmarkableParamEntry} entry
+ * @returns {boolean} true if the parameter selects data objects by their keys
+ */
+function isRecordSelection({ param }) {
+    if (!isSelectionParameter(param)) return false;
+
+    const select = asSelectionConfig(param.select);
+    return isPointSelectionConfig(select) && !select.encodings;
 }
