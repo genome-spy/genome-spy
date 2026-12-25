@@ -34,14 +34,8 @@ export function createFigWigReader() {
     let active;
     return createWindowReader("figwig", {
         async open({ url, indexUrl, fields }) {
-            const [{ FigWig }, { RemoteFile }] = await Promise.all([
-                import("@genome-spy/figwig"),
-                import("generic-filehandle2"),
-            ]);
-            const reader = new FigWig({
-                filehandle: new RemoteFile(url),
-                fwiUrl: indexUrl,
-            });
+            const { FigWig } = await import("@genome-spy/figwig");
+            const reader = new FigWig({ url, fwiUrl: indexUrl });
             try {
                 const header = await reader.getHeader();
                 // Every multiple of the finest width is supported across all tracks.

@@ -19,8 +19,9 @@ signal.
 ## View indexes
 
 An optional FigWig view index lets fast mode omit missing values when zoomed
-out. Generate it with `figwig view-index signals.fw` and provide the matching
-file explicitly.
+out. To generate an index with Python Figwig 0.4.0, use a file written in
+position order with at most 64 tracks per group. Run
+`figwig view-index signals.fw` and supply the resulting file as `indexUrl`.
 
 ```json
 {

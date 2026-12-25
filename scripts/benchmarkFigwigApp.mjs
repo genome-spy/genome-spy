@@ -111,8 +111,6 @@ try {
         await page.addInitScript(() => {
             const experiment = {
                 readers: new Set(),
-                publications: [],
-                queryTimes: [],
                 binQueries: [],
             };
             window.experiment = experiment;
@@ -122,8 +120,8 @@ try {
                 reader.getBinsMulti = async (regions, options) => {
                     const start = performance.now();
                     const result = await read(regions, options);
-                    experiment.queryTimes.push(performance.now() - start);
                     experiment.binQueries.push({
+                        elapsedMs: performance.now() - start,
                         regions,
                         binSize: options.binSize,
                         missing: options.missing,
@@ -141,25 +139,6 @@ try {
             );
             await route.fulfill({ response, body });
         });
-        await page.route("**/singlePageApp.js*", async (route) => {
-            const response = await route.fetch();
-            const prefix = `
-import ExperimentLazySource from ${JSON.stringify("/@fs" + path.join(root, "packages/core/src/data/sources/lazy/singleAxisLazySource.js"))};
-const originalPublish = ExperimentLazySource.prototype.publishData;
-ExperimentLazySource.prototype.publishData = function(...args) {
-    const result = originalPublish.apply(this, args);
-    if (["figWigSource","bigWigSource"].includes(this.label)) {
-        window.experiment.publications.push({time:performance.now(),rows:args[0].length});
-    }
-    return result;
-};
-`;
-            await route.fulfill({
-                response,
-                body: prefix + (await response.text()),
-            });
-        });
-
         async function snapshot() {
             return page.evaluate(async () => {
                 const api = window.__genomeSpy.api;
@@ -219,10 +198,8 @@ ExperimentLazySource.prototype.publishData = function(...args) {
                             spec: result.plot?.spec,
                         })),
                     readers: window.experiment.readers.size,
-                    queryTimes: window.experiment.queryTimes.slice(),
                     binQueries: window.experiment.binQueries.slice(),
                     diagnostics,
-                    publications: window.experiment.publications.slice(),
                     memory: performance.memory?.usedJSHeapSize,
                 };
             });
@@ -297,7 +274,6 @@ ExperimentLazySource.prototype.publishData = function(...args) {
             const result = {
                 name,
                 elapsedMs,
-                firstSignalPublicationMs: state.publications[0]?.time ?? null,
                 // Signal bodies only: excludes headers, App modules, fonts and other data.
                 signal: {
                     requests: network.length,
@@ -327,7 +303,6 @@ ExperimentLazySource.prototype.publishData = function(...args) {
                     format,
                     name,
                     elapsedMs: Math.round(elapsedMs),
-                    firstSignalPublicationMs: result.firstSignalPublicationMs,
                     requests: result.requests,
                     bytes: result.bytes,
                     samples: state.sampleIds.length,

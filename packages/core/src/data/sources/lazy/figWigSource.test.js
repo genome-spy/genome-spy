@@ -22,25 +22,16 @@ const queries = [];
 let failHeader = false;
 let failQuery = false;
 let summariesAvailable = true;
-/** @type {((result: any) => Promise<any>) | undefined} */
-let delayQuery;
+/** @type {Promise<unknown> | undefined} */
+let pendingQuery;
 /** @type {Promise<void> | undefined} */
 let pendingHeader;
-
-vi.mock("generic-filehandle2", () => ({
-    RemoteFile: class {
-        /** @param {string} url */
-        constructor(url) {
-            this.url = url;
-        }
-    },
-}));
 
 vi.mock("@genome-spy/figwig", () => ({
     FigWig: class {
         /** @param {any} options */
         constructor(options) {
-            this.url = options.filehandle.url;
+            this.url = options.url;
             this.indexUrl = options.fwiUrl;
             readers.push(this);
         }
@@ -82,22 +73,13 @@ vi.mock("@genome-spy/figwig", () => ({
                 throw new Error("Required summaries unavailable");
             }
             const tracks = await this.selectTracks(options.tracks);
-            const result = regions.map((region) => {
+            await pendingQuery;
+            return regions.map((region) => {
                 const n = Math.ceil(
                     (region.end - region.start) / options.binSize
                 );
                 return {
                     ...region,
-                    starts: Uint32Array.from(
-                        { length: n },
-                        (_, i) => region.start + i * options.binSize
-                    ),
-                    ends: Uint32Array.from({ length: n }, (_, i) =>
-                        Math.min(
-                            region.end,
-                            region.start + (i + 1) * options.binSize
-                        )
-                    ),
                     tracks: tracks.map((track) => ({
                         track,
                         values: Float64Array.from(
@@ -120,7 +102,6 @@ vi.mock("@genome-spy/figwig", () => ({
                     })),
                 };
             });
-            return delayQuery ? delayQuery(result) : result;
         }
     },
 }));
@@ -241,7 +222,7 @@ describe("FigWigSource", () => {
         failHeader = false;
         failQuery = false;
         summariesAvailable = true;
-        delayQuery = undefined;
+        pendingQuery = undefined;
         pendingHeader = undefined;
         vi.useFakeTimers();
         vi.stubGlobal("window", { setTimeout, clearTimeout });
@@ -538,10 +519,7 @@ describe("FigWigSource", () => {
         const { setSourceActivity } =
             view.context.dataFlow.loadingStatusRegistry;
         const finished = Promise.withResolvers();
-        delayQuery = async (result) => {
-            await finished.promise;
-            return result;
-        };
+        pendingQuery = finished.promise;
 
         const loading = source.requestWindow([0, 100]);
         await vi.advanceTimersByTimeAsync(0);
@@ -602,28 +580,6 @@ describe("FigWigSource", () => {
         source.dispose();
         await source.whenDisposed();
         expect(readers[0].close).toHaveBeenCalledOnce();
-    });
-
-    it("attaches URL descriptor fields to the published block", async () => {
-        const { create } = createFixture();
-        const { source, rows, publish } = create({
-            url: {
-                template: "{condition}.fw",
-                field: "condition",
-                values: ["control"],
-            },
-        });
-        await source.requestWindow([0, 100]);
-
-        expect(publish).toHaveBeenCalledOnce();
-        expect(rows()[0]).toMatchObject({
-            sampleId: "A",
-            condition: "control",
-        });
-        expect(rows().every((datum) => datum.condition === "control")).toBe(
-            true
-        );
-        source.dispose();
     });
 
     it("clips chromosome ends, omits unavailable chromosomes, and batches the remaining regions", async () => {
@@ -705,23 +661,17 @@ describe("FigWigSource", () => {
     it("aborts superseded selection queries and never publishes their stale data", async () => {
         const { create, setTracks } = createFixture();
         const { source, rows } = create({ tracks: { expr: "visibleSamples" } });
-        /** @type {() => void} */
-        let release = () => {
-            throw new Error("No pending query");
-        };
-        // The obsolete reader ignores cancellation, exercising the source's publication guard.
-        delayQuery = (result) =>
-            new Promise((resolve) => {
-                release = () => resolve(result);
-            });
+        // The obsolete reader ignores cancellation, exercising the publication guard.
+        const gate = Promise.withResolvers();
+        pendingQuery = gate.promise;
         const pending = source.requestWindow([0, 100]);
         await vi.waitFor(() => expect(queries).toHaveLength(1));
-        delayQuery = undefined;
+        pendingQuery = undefined;
         setTracks(["B"]);
         await vi.runAllTimersAsync();
 
         expect(queries[0].options.signal.aborted).toBe(true);
-        release();
+        gate.resolve(undefined);
         await pending;
         expect(new Set(rows().map((d) => d.sampleId))).toEqual(new Set(["B"]));
         expect(readers).toHaveLength(1);
@@ -787,10 +737,7 @@ describe("FigWigSource", () => {
     it("closes a reader with a pending query and prevents late publication", async () => {
         const gate = Promise.withResolvers();
         // Even work that ignores cancellation must not publish after removal.
-        delayQuery = async (result) => {
-            await gate.promise;
-            return result;
-        };
+        pendingQuery = gate.promise;
         const { create, statuses } = createFixture();
         const { source, publish } = create();
         const request = source.requestWindow([0, 100]);
@@ -1016,10 +963,7 @@ describe("FigWigSource", () => {
         const coverage = source.getLoadedDomain();
 
         const gate = Promise.withResolvers();
-        delayQuery = async (result) => {
-            await gate.promise;
-            return result;
-        };
+        pendingQuery = gate.promise;
         const left = [260, 525];
         setDomain(left);
         await source.requestWindow(left);
@@ -1046,10 +990,7 @@ describe("FigWigSource", () => {
         await source.requestWindow(initial);
 
         const gate = Promise.withResolvers();
-        delayQuery = async (result) => {
-            await gate.promise;
-            return result;
-        };
+        pendingQuery = gate.promise;
         const pending = source.requestWindow([300, 550]);
         await vi.waitFor(() => expect(queries).toHaveLength(2));
         await source.requestWindow(initial);
@@ -1125,10 +1066,10 @@ describe("FigWigSource", () => {
         setTracks(["B"]);
         await vi.runAllTimersAsync();
         expect(queries).toHaveLength(1);
-        expect(rows()[0]).toMatchObject({
-            sampleId: "B",
-            condition: "signals",
-        });
+        expect(new Set(rows().map((d) => d.condition))).toEqual(
+            new Set(["signals"])
+        );
+        expect(rows()[0].sampleId).toBe("B");
 
         setMode("exact");
         await vi.runAllTimersAsync();
@@ -1160,10 +1101,7 @@ describe("FigWigSource", () => {
 
         // Replacing the index while the margin loads must discard the old fill.
         const gate = Promise.withResolvers();
-        delayQuery = async (result) => {
-            await gate.promise;
-            return result;
-        };
+        pendingQuery = gate.promise;
         await vi.waitFor(() => expect(queries).toHaveLength(2));
         const prefetch = queries[1].options;
         expect(prefetch.summarySource).toBe("view");
