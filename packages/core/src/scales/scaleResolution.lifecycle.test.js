@@ -66,7 +66,8 @@ class ControlledSource extends IntervalUrlSource {
 function registerControlledSource() {
     disposers.push(
         registerLazyDataSource(
-            (params) => /** @type {any} */ (params).type === "lifecycleTest",
+            /** @returns {params is {type: "lifecycleTest"}} */
+            (params) => params.type === "lifecycleTest",
             ControlledSource
         )
     );

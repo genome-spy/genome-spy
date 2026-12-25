@@ -6,7 +6,6 @@ import { toRegularArray as r } from "../utils/domainArray.js";
 import GenomeStore from "../genome/genomeStore.js";
 import InlineSource from "../data/sources/inlineSource.js";
 import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
-import { registerLazyDataSource } from "../data/sources/dataSourceFactory.js";
 import MockLazySource from "../data/sources/lazy/mockLazySource.js";
 import LayerView from "../view/layerView.js";
 import UnitView from "../view/unitView.js";
@@ -1253,10 +1252,7 @@ describe("Scale resolution domain handling", () => {
     });
 
     test("viewport domains wait for the latest lazy viewport", async () => {
-        const unregister = registerLazyDataSource(
-            (params) => /** @type {any} */ (params).type == "mockLazy",
-            MockLazySource
-        );
+        const unregister = MockLazySource.register();
 
         try {
             const view = await create(
@@ -1632,10 +1628,7 @@ describe("Scale resolution domain handling", () => {
     );
 
     test("shared root data waits for every coordinate lookup initially", async () => {
-        const unregister = registerLazyDataSource(
-            (params) => /** @type {any} */ (params).type == "mockLazy",
-            MockLazySource
-        );
+        const unregister = MockLazySource.register();
 
         try {
             const view = await create(
@@ -1702,10 +1695,7 @@ describe("Scale resolution domain handling", () => {
     });
 
     test("lazy reload preserves a zoomed domain when a contributor is empty", async () => {
-        const unregister = registerLazyDataSource(
-            (params) => /** @type {any} */ (params).type == "mockLazy",
-            MockLazySource
-        );
+        const unregister = MockLazySource.register();
 
         try {
             const view = await create(

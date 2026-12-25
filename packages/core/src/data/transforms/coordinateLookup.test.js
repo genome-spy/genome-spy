@@ -1,5 +1,4 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { registerLazyDataSource } from "../sources/dataSourceFactory.js";
 import MockLazySource from "../sources/lazy/mockLazySource.js";
 import { createHeadlessEngine } from "../../view/testUtils.js";
 
@@ -13,12 +12,7 @@ afterEach(() => {
 });
 
 test("joins flattened lazy sequence with a lazy coordinate side input", async () => {
-    unregisters.push(
-        registerLazyDataSource(
-            (params) => /** @type {any} */ (params).type == "mockLazy",
-            MockLazySource
-        )
-    );
+    unregisters.push(MockLazySource.register());
 
     const { view, context } = await createHeadlessEngine({
         assembly: "hg38",
@@ -108,12 +102,7 @@ test("joins flattened lazy sequence with a lazy coordinate side input", async ()
 });
 
 test("uses fields for primary coordinates and replays eager data", async () => {
-    unregisters.push(
-        registerLazyDataSource(
-            (params) => /** @type {any} */ (params).type == "mockLazy",
-            MockLazySource
-        )
-    );
+    unregisters.push(MockLazySource.register());
 
     const { view } = await createHeadlessEngine({
         assembly: "hg38",

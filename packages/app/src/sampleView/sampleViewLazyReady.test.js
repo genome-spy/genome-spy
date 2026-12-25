@@ -5,7 +5,6 @@ import {
     buildReadinessRequest,
     isSubtreeLazyReady,
 } from "@genome-spy/core/view/dataReadiness.js";
-import { registerLazyDataSource } from "@genome-spy/core/data/sources/lazy/lazyDataSourceRegistry.js";
 import MockLazySource from "@genome-spy/core/data/sources/lazy/mockLazySource.js";
 import { createSampleViewForTest } from "../testUtils/appTestUtils.js";
 import { subscribeTo } from "../state/subscribeTo.js";
@@ -21,10 +20,7 @@ describe("SampleView lazy readiness", () => {
 
         try {
             // Non-obvious: use fake timers to control the mock lazy delay.
-            unregister = registerLazyDataSource(
-                (params) => /** @type {any} */ (params)?.type === "mockLazy",
-                MockLazySource
-            );
+            unregister = MockLazySource.register();
 
             /** @type {import("@genome-spy/core/spec/testing.js").MockLazyData} */
             const lazySource = {
@@ -129,11 +125,7 @@ describe("SampleView lazy readiness", () => {
         let unregister;
 
         try {
-            unregister = registerLazyDataSource(
-                (params) =>
-                    /** @type {any} */ (params)?.type === "mockMultiUrl",
-                MockLazySource
-            );
+            unregister = MockLazySource.register();
 
             /** @type {import("@genome-spy/app/spec/sampleView.js").SampleSpec} */
             const spec = {
@@ -148,7 +140,7 @@ describe("SampleView lazy readiness", () => {
                 data: {
                     lazy: /** @type {import("@genome-spy/core/spec/data.js").LazyDataParams} */ (
                         /** @type {unknown} */ ({
-                            type: "mockMultiUrl",
+                            type: "mockLazy",
                             channel: "x",
                             delay: 10,
                             url: {

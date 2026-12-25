@@ -3,8 +3,8 @@
 /** @template P @typedef {new (params: P, view: View) => import("../dataSource.js").default} SourceConstructor */
 /** @template {LazyParams["type"]} T @typedef {SourceConstructor<Extract<LazyParams, {type:T}>>} BuiltInSource */
 
-/** @type {{guard: (params: LazyParams) => boolean, Source: SourceConstructor<any>}[]} */
-const customLazySources = [];
+/** @type {Set<{guard: (params: LazyParams) => boolean, Source: SourceConstructor<any>}>} */
+const customSources = new Set();
 
 /** @type {Map<LazyParams["type"], SourceConstructor<any>>} */
 const builtinSources = new Map();
@@ -43,26 +43,26 @@ export function prepareLazyDataSource(params) {
 
 /** @param {LazyParams} params */
 function customSource(params) {
-    return customLazySources.find(({ guard }) => guard(params))?.Source;
+    return customSources.values().find(({ guard }) => guard(params))?.Source;
 }
 
 /**
  * Registers a lazy data source for a custom type.
  *
- * @template {LazyParams} P
- * @param {(params: LazyParams) => params is P} guard
- * @param {SourceConstructor<any>} Source
+ * Infer P from the guard alone. Existing guards may accept the built-in
+ * grammar. The predicate must guarantee every required constructor option
+ * even when strictFunctionTypes is off.
+ *
+ * @template {{type: string}} P
+ * @template {SourceConstructor<NoInfer<P>>} [C = SourceConstructor<P>]
+ * @param {(params: LazyParams | NoInfer<P>) => params is P & ConstructorParameters<C>[0]} guard
+ * @param {C} Source
  * @returns {() => void}
  */
 export function registerLazyDataSource(guard, Source) {
     const entry = { guard, Source };
-    customLazySources.push(entry);
-    return () => {
-        const index = customLazySources.indexOf(entry);
-        if (index >= 0) {
-            customLazySources.splice(index, 1);
-        }
-    };
+    customSources.add(entry);
+    return () => customSources.delete(entry);
 }
 
 /**

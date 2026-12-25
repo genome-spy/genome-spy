@@ -200,31 +200,52 @@ test("duplicate output declarations are rejected", async () => {
 });
 
 test("custom sources publish successful completion without feature-specific configuration", async () => {
+    /** @typedef {{type: "snapshotTest", x: number}} SnapshotParams */
+    /** @param {{type: string}} params @returns {params is {type: "snapshotTest"}} */
+    function isSnapshotType(params) {
+        return params.type === "snapshotTest";
+    }
+
+    /** @param {{type: string}} params @returns {params is SnapshotParams} */
+    function isSnapshot(params) {
+        return (
+            isSnapshotType(params) &&
+            "x" in params &&
+            typeof params.x === "number"
+        );
+    }
+
     class SnapshotSource extends DataSource {
-        /** @param {object} _params @param {import("../view/view.js").default} view */
-        constructor(_params, view) {
+        /** @param {SnapshotParams} params @param {import("../view/view.js").default} view */
+        constructor(params, view) {
             super(view);
+            this.x = params.x;
         }
 
         async load() {
             this.reset();
             this.beginBatch({ type: "file" });
-            this.appendRow({ x: 2 });
+            this.appendRow({ x: this.x });
             this.complete();
         }
     }
 
-    onTestFinished(
-        registerLazyDataSource(
-            (params) => /** @type {any} */ (params).type === "snapshotTest",
-            SnapshotSource
-        )
-    );
-    const { view } = await engine({
-        data: { lazy: /** @type {any} */ ({ type: "snapshotTest" }) },
+    // @ts-expect-error Checking the discriminator alone does not guarantee x.
+    registerLazyDataSource(isSnapshotType, SnapshotSource)();
+
+    const unregister = registerLazyDataSource(isSnapshot, SnapshotSource);
+    onTestFinished(unregister);
+
+    /** @type {SnapshotParams} */
+    const lazy = { type: "snapshotTest", x: 2 };
+    /** @type {import("../spec/root.js").RootSpec} */
+    const spec = {
+        // @ts-expect-error Custom sources are outside the built-in spec grammar.
+        data: { lazy },
         transform: [{ type: "values", field: "x", param: "positions" }],
         mark: "point",
-    });
+    };
+    const { view } = await engine(spec);
     const source = view.getDataSource();
     const initial = view.paramRuntime.getValue("positions");
     expect(initial).toEqual([2]);
@@ -232,6 +253,11 @@ test("custom sources publish successful completion without feature-specific conf
     source.reset();
     source.complete(false);
     expect(view.paramRuntime.getValue("positions")).toBe(initial);
+
+    unregister();
+    await expect(engine(spec)).rejects.toThrow(
+        /Cannot figure out the data source type/
+    );
 });
 
 test("a named-data output updates a separate pipeline's filter", async () => {

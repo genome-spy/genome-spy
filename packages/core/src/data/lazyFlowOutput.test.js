@@ -113,7 +113,8 @@ function messageSpec() {
 async function engine(spec = messageSpec()) {
     onTestFinished(
         registerLazyDataSource(
-            (params) => /** @type {any} */ (params).type === "flowOutputTest",
+            /** @returns {params is {type: "flowOutputTest"}} */
+            (params) => params.type === "flowOutputTest",
             ControlledSource
         )
     );
