@@ -1,6 +1,5 @@
 /** @param {any} a @param {any} b */
 export default function ascending(a, b) {
-    if (a === b) return 0;
     if (a == null) return b == null ? 0 : -1;
     if (b == null) return 1;
     if (a < b) return -1;

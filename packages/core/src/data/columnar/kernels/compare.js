@@ -1,4 +1,14 @@
-import ascending from "../../../utils/ascending.js";
+import compareValues from "../../../utils/ascending.js";
+
+/**
+ * Repeated column values often tie. Keep this shortcut local because checking
+ * equality first adds a string comparison for distinct values in expression sorts.
+ * @param {any} a
+ * @param {any} b
+ */
+export function ascending(a, b) {
+    return a === b ? 0 : compareValues(a, b);
+}
 
 /**
  * Keep one- and two-field sorts free of dynamic reader lookups. Read each
