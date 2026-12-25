@@ -682,6 +682,13 @@ export interface FigWigData extends DebouncedData {
     url: SingleUrlSourceRef;
 
     /**
+     * Optional URL of the matching Figwig view index (`.fwi`). Fast mode
+     * uses its missing-aware summaries when available. GenomeSpy reads the
+     * index header when opening the file, even in exact mode.
+     */
+    indexUrl?: IndexUrlSourceRef;
+
+    /**
      * Track names to load, or an expression returning an array of track names.
      * Omit to load all tracks. An empty array produces empty data.
      */
@@ -691,8 +698,8 @@ export interface FigWigData extends DebouncedData {
      * Signal query mode. `"fast"` favors interactive browsing by using rounded
      * summaries when their resolution meets `pixelsPerBin` or the finest
      * summary fits within `maxSummaryPixels`. Summary bins can be coarser than
-     * requested, smoothing narrow features. NaNs contribute zero: wholly
-     * missing bins appear as zero, and partial coverage pulls means toward zero.
+     * requested, smoothing narrow features. Embedded summaries count NaNs
+     * as zero. View-index summaries omit NaNs and skip wholly missing bins.
      * Values and statistics derived from summary rows, including brush
      * summaries, are approximate and can change with zoom level. If required
      * summaries are unavailable, loading fails without a raw-data fallback.
@@ -700,8 +707,8 @@ export interface FigWigData extends DebouncedData {
      * exact mode.
      *
      * `"exact"` computes bin means from raw values while omitting NaNs. Use it
-     * when missing-aware bin means are required; broad views can transfer and
-     * decode substantial raw data. Both modes emit bins, so exact mode does
+     * for unrounded input values. Broad views can transfer and decode
+     * substantial raw data. Both modes emit bins, so exact mode does
      * not make arbitrary brush-region statistics exact.
      *
      * __Default value:__ `"fast"`
@@ -710,10 +717,10 @@ export interface FigWigData extends DebouncedData {
 
     /**
      * Approximate minimum bin width in pixels; must be positive. Fast mode
-     * rounds coarse bin widths up to a power-of-two multiple of the file's
-     * tile size. Finite values, including zero, are preserved. Unwritten
-     * Figwig bases are zeros; encode gaps as NaNs to preserve missingness in
-     * exact queries.
+     * rounds coarse widths up to a power-of-two multiple of the finest
+     * view-index bin or, without a usable index, the file's tile size.
+     * Unwritten bases count as zeros. Encode gaps as NaNs to preserve
+     * missingness in raw and view-index queries.
      *
      * __Default value:__ `2`
      */

@@ -22,25 +22,17 @@ const queries = [];
 let failHeader = false;
 let failQuery = false;
 let summariesAvailable = true;
-/** @type {((result: any) => Promise<any>) | undefined} */
-let delayQuery;
+/** @type {Promise<unknown> | undefined} */
+let pendingQuery;
 /** @type {Promise<void> | undefined} */
 let pendingHeader;
-
-vi.mock("generic-filehandle2", () => ({
-    RemoteFile: class {
-        /** @param {string} url */
-        constructor(url) {
-            this.url = url;
-        }
-    },
-}));
 
 vi.mock("@genome-spy/figwig", () => ({
     FigWig: class {
         /** @param {any} options */
         constructor(options) {
-            this.url = options.filehandle.url;
+            this.url = options.url;
+            this.indexUrl = options.fwiUrl;
             readers.push(this);
         }
 
@@ -56,6 +48,11 @@ vi.mock("@genome-spy/figwig", () => ({
             };
         });
 
+        async getViewLevels() {
+            if (this.indexUrl === "broken.fwi") throw new Error("Broken index");
+            return this.indexUrl === "signals.fw.fwi" ? [{ binSize: 16 }] : [];
+        }
+
         close = vi.fn(async () => {});
 
         /** @param {(string | number)[]} [selection] */
@@ -68,7 +65,7 @@ vi.mock("@genome-spy/figwig", () => ({
             });
         }
 
-        /** @param {any[]} regions @param {any} options */
+        /** @param {import("@genome-spy/figwig").Region[]} regions @param {any} options */
         async getBinsMulti(regions, options) {
             queries.push({ regions, options });
             if (failQuery) throw new Error("Broken chunk");
@@ -76,22 +73,13 @@ vi.mock("@genome-spy/figwig", () => ({
                 throw new Error("Required summaries unavailable");
             }
             const tracks = await this.selectTracks(options.tracks);
-            const result = regions.map((region) => {
+            await pendingQuery;
+            return regions.map((region) => {
                 const n = Math.ceil(
                     (region.end - region.start) / options.binSize
                 );
                 return {
                     ...region,
-                    starts: Uint32Array.from(
-                        { length: n },
-                        (_, i) => region.start + i * options.binSize
-                    ),
-                    ends: Uint32Array.from({ length: n }, (_, i) =>
-                        Math.min(
-                            region.end,
-                            region.start + (i + 1) * options.binSize
-                        )
-                    ),
                     tracks: tracks.map((track) => ({
                         track,
                         values: Float64Array.from(
@@ -101,7 +89,7 @@ vi.mock("@genome-spy/figwig", () => ({
                                     this.url === "other.fw" ? 4 : 0,
                                     NaN,
                                     Infinity,
-                                    -1,
+                                    region.refName === "chr2" ? -2 : -1,
                                     track.name === "A" ? 2 : 3,
                                 ][
                                     (Math.floor(
@@ -114,7 +102,6 @@ vi.mock("@genome-spy/figwig", () => ({
                     })),
                 };
             });
-            return delayQuery ? delayQuery(result) : result;
         }
     },
 }));
@@ -235,7 +222,7 @@ describe("FigWigSource", () => {
         failHeader = false;
         failQuery = false;
         summariesAvailable = true;
-        delayQuery = undefined;
+        pendingQuery = undefined;
         pendingHeader = undefined;
         vi.useFakeTimers();
         vi.stubGlobal("window", { setTimeout, clearTimeout });
@@ -532,10 +519,7 @@ describe("FigWigSource", () => {
         const { setSourceActivity } =
             view.context.dataFlow.loadingStatusRegistry;
         const finished = Promise.withResolvers();
-        delayQuery = async (result) => {
-            await finished.promise;
-            return result;
-        };
+        pendingQuery = finished.promise;
 
         const loading = source.requestWindow([0, 100]);
         await vi.advanceTimersByTimeAsync(0);
@@ -598,28 +582,6 @@ describe("FigWigSource", () => {
         expect(readers[0].close).toHaveBeenCalledOnce();
     });
 
-    it("attaches URL descriptor fields to the published block", async () => {
-        const { create } = createFixture();
-        const { source, rows, publish } = create({
-            url: {
-                template: "{condition}.fw",
-                field: "condition",
-                values: ["control"],
-            },
-        });
-        await source.requestWindow([0, 100]);
-
-        expect(publish).toHaveBeenCalledOnce();
-        expect(rows()[0]).toMatchObject({
-            sampleId: "A",
-            condition: "control",
-        });
-        expect(rows().every((datum) => datum.condition === "control")).toBe(
-            true
-        );
-        source.dispose();
-    });
-
     it("clips chromosome ends, omits unavailable chromosomes, and batches the remaining regions", async () => {
         const { create } = createFixture();
         const { source, rows } = create({ pixelsPerBin: 1 });
@@ -627,8 +589,8 @@ describe("FigWigSource", () => {
 
         expect(queries).toHaveLength(1);
         const { regions } = queries[0];
-        const chr1 = regions.filter((region) => region.chromosome === "chr1");
-        const chr2 = regions.filter((region) => region.chromosome === "chr2");
+        const chr1 = regions.filter((region) => region.refName === "chr1");
+        const chr2 = regions.filter((region) => region.refName === "chr2");
         expect(chr1[0].start).toBeLessThanOrEqual(1400);
         expect(chr1.at(-1).end).toBe(1500);
         expect(chr2[0].start).toBe(0);
@@ -699,23 +661,17 @@ describe("FigWigSource", () => {
     it("aborts superseded selection queries and never publishes their stale data", async () => {
         const { create, setTracks } = createFixture();
         const { source, rows } = create({ tracks: { expr: "visibleSamples" } });
-        /** @type {() => void} */
-        let release = () => {
-            throw new Error("No pending query");
-        };
-        // The obsolete reader ignores cancellation, exercising the source's publication guard.
-        delayQuery = (result) =>
-            new Promise((resolve) => {
-                release = () => resolve(result);
-            });
+        // The obsolete reader ignores cancellation, exercising the publication guard.
+        const gate = Promise.withResolvers();
+        pendingQuery = gate.promise;
         const pending = source.requestWindow([0, 100]);
         await vi.waitFor(() => expect(queries).toHaveLength(1));
-        delayQuery = undefined;
+        pendingQuery = undefined;
         setTracks(["B"]);
         await vi.runAllTimersAsync();
 
         expect(queries[0].options.signal.aborted).toBe(true);
-        release();
+        gate.resolve(undefined);
         await pending;
         expect(new Set(rows().map((d) => d.sampleId))).toEqual(new Set(["B"]));
         expect(readers).toHaveLength(1);
@@ -781,10 +737,7 @@ describe("FigWigSource", () => {
     it("closes a reader with a pending query and prevents late publication", async () => {
         const gate = Promise.withResolvers();
         // Even work that ignores cancellation must not publish after removal.
-        delayQuery = async (result) => {
-            await gate.promise;
-            return result;
-        };
+        pendingQuery = gate.promise;
         const { create, statuses } = createFixture();
         const { source, publish } = create();
         const request = source.requestWindow([0, 100]);
@@ -893,6 +846,21 @@ describe("FigWigSource", () => {
         }
     );
 
+    it("keeps cached scores separate at identical positions on different chromosomes", async () => {
+        const { create } = createFixture();
+        const { source, rows } = create({ mode: "exact", pixelsPerBin: 1 });
+        for (const offset of [0, 2000, 0]) {
+            await source.requestWindow([offset, offset + 100]);
+            expect(rows().find((row) => row.start === 3)).toMatchObject(
+                offset === 0
+                    ? { chrom: "chr1", score: -1 }
+                    : { chrom: "chr2", score: -2 }
+            );
+        }
+        expect(queries).toHaveLength(2);
+        source.dispose();
+    });
+
     it("downsamples only entering blocks and reuses them when panning back", async () => {
         const { create, setAxisLength } = createFixture();
         setAxisLength(128);
@@ -995,10 +963,7 @@ describe("FigWigSource", () => {
         const coverage = source.getLoadedDomain();
 
         const gate = Promise.withResolvers();
-        delayQuery = async (result) => {
-            await gate.promise;
-            return result;
-        };
+        pendingQuery = gate.promise;
         const left = [260, 525];
         setDomain(left);
         await source.requestWindow(left);
@@ -1025,10 +990,7 @@ describe("FigWigSource", () => {
         await source.requestWindow(initial);
 
         const gate = Promise.withResolvers();
-        delayQuery = async (result) => {
-            await gate.promise;
-            return result;
-        };
+        pendingQuery = gate.promise;
         const pending = source.requestWindow([300, 550]);
         await vi.waitFor(() => expect(queries).toHaveLength(2));
         await source.requestWindow(initial);
@@ -1071,6 +1033,111 @@ describe("FigWigSource", () => {
         source.dispose();
     });
 
+    it("uses view summaries at intermediate widths and keeps exact bins separate", async () => {
+        const { create, setAxisLength, setMode, setTracks, setDomain, view } =
+            createFixture();
+        setAxisLength(32);
+        setDomain([0, 1024]);
+        setMode("fast");
+        const { source, rows } = create({
+            url: {
+                template: "{condition}.fw",
+                field: "condition",
+                values: ["signals"],
+            },
+            indexUrl: { template: "{condition}.fw.fwi" },
+            mode: { expr: "signalMode" },
+            tracks: { expr: "visibleSamples" },
+            metadataParam: "stats",
+            pixelsPerBin: 1,
+        });
+        useWorker(source);
+        await source.requestWindow([0, 1024]);
+        expect(queries[0].options).toMatchObject({
+            binSize: 32,
+            summarySource: "view",
+            requireSummaries: true,
+            missing: "omit",
+        });
+        expect(view.setSourceMetadata).toHaveBeenLastCalledWith(
+            expect.objectContaining({ binSize: 32, useSummaries: true })
+        );
+
+        setTracks(["B"]);
+        await vi.runAllTimersAsync();
+        expect(queries).toHaveLength(1);
+        expect(new Set(rows().map((d) => d.condition))).toEqual(
+            new Set(["signals"])
+        );
+        expect(rows()[0].sampleId).toBe("B");
+
+        setMode("exact");
+        await vi.runAllTimersAsync();
+        expect(queries).toHaveLength(2);
+        expect(queries[1].options).toMatchObject({
+            binSize: 32,
+            requireSummaries: false,
+            missing: "omit",
+        });
+        expect(queries[1].options.summarySource).toBeUndefined();
+        source.dispose();
+    });
+
+    it("changes the finest summary with the index and falls back for a stale index", async () => {
+        const { create, setUrl, setDomain, setVisible } = createFixture();
+        setDomain([0, 400]);
+        setVisible(true);
+        setUrl("signals.fw.fwi");
+        const { source, publish } = create({
+            indexUrl: { expr: "signalUrl" },
+            pixelsPerBin: 1,
+        });
+        // At four bases per pixel only the 16-base view level fits.
+        await source.requestWindow([0, 400]);
+        expect(queries[0].options).toMatchObject({
+            binSize: 16,
+            summarySource: "view",
+        });
+
+        // Replacing the index while the margin loads must discard the old fill.
+        const gate = Promise.withResolvers();
+        pendingQuery = gate.promise;
+        await vi.waitFor(() => expect(queries).toHaveLength(2));
+        const prefetch = queries[1].options;
+        expect(prefetch.summarySource).toBe("view");
+        setVisible(false);
+        setUrl("stale.fwi");
+        gate.resolve(undefined);
+        await vi.runAllTimersAsync();
+        expect(prefetch.signal.aborted).toBe(true);
+        expect(publish).toHaveBeenCalledTimes(2);
+        expect(queries.at(-1).options).toMatchObject({
+            binSize: 4,
+            requireSummaries: false,
+        });
+        await source.requestWindow([0, 4000]);
+        expect(queries.at(-1).options).toMatchObject({
+            binSize: 128,
+            missing: "zero",
+            requireSummaries: true,
+        });
+        source.dispose();
+    });
+
+    it("closes a reader whose explicit view index fails to open", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const { create, statuses } = createFixture();
+        const { source } = create({ indexUrl: "broken.fwi" });
+        await source.requestWindow([0, 100]);
+        expect(statuses.at(-1)).toMatchObject({
+            status: "error",
+            detail: "Broken index",
+        });
+        expect(readers[0].close).toHaveBeenCalledOnce();
+        expect(queries).toHaveLength(0);
+        source.dispose();
+    });
+
     it("uses required aligned summaries at coarse fast resolution and clips published bins", async () => {
         const { create, setAxisLength } = createFixture();
         setAxisLength(10);
@@ -1084,7 +1151,7 @@ describe("FigWigSource", () => {
             missing: "zero",
             requireSummaries: true,
         });
-        expect(regions.map((r) => r.chromosome)).toEqual(["chr1", "chr2"]);
+        expect(regions.map((r) => r.refName)).toEqual(["chr1", "chr2"]);
         expect(regions.every((r) => r.start % options.binSize === 0)).toBe(
             true
         );
@@ -1110,7 +1177,7 @@ describe("FigWigSource", () => {
         await source.requestWindow([1600, 2400]);
 
         expect(queries[0].regions).toEqual([
-            { chromosome: "chr2", start: 0, end: 1000 },
+            { refName: "chr2", start: 0, end: 1000 },
         ]);
         expect(rows().map((row) => row.chrom)).toEqual(["chr2", "chr2"]);
         source.dispose();

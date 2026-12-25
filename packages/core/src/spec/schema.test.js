@@ -186,7 +186,7 @@ describe("generated core schema", () => {
 
         for (const selection of [
             {},
-            { tracks: ["A", "B"] },
+            { tracks: ["A", "B"], indexUrl: "signals.fw.fwi" },
             { tracks: [] },
             { mode: "exact" },
             { mode: "fast" },
@@ -194,6 +194,7 @@ describe("generated core schema", () => {
             { maxSummaryPixels: 4 },
             {
                 tracks: { expr: "visibleSamples" },
+                indexUrl: { expr: "viewIndex" },
                 pixelsPerBin: { expr: "binWidth" },
                 maxSummaryPixels: { expr: "summaryWidth" },
                 mode: { expr: "signalMode" },
@@ -210,6 +211,7 @@ describe("generated core schema", () => {
 
         for (const invalid of [
             { tracks: "A" },
+            { indexUrl: ["a.fwi"] },
             { tracks: [1] },
             { url: ["a.fw", "b.fw"] },
             { channel: "color" },

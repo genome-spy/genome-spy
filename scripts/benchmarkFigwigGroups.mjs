@@ -26,8 +26,8 @@ const layouts = [
     { groupSize: 24, file: "h3k27ac-g24.fw" },
 ];
 const windows = [
-    { name: "overview", chromosome: "chr10", start: 82400000, end: 92400000 },
-    { name: "Ascl1", chromosome: "chr10", start: 87300000, end: 87510000 },
+    { name: "overview", refName: "chr10", start: 82400000, end: 92400000 },
+    { name: "Ascl1", refName: "chr10", start: 87300000, end: 87510000 },
 ];
 const browser = await chromium.launch({
     args: ["--enable-precise-memory-info"],

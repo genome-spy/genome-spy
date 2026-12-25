@@ -7,7 +7,7 @@ import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 /** @typedef {import("./figWigWindow.js").FigWigHandle} FigWigHandle */
 /** @typedef {import("./singleAxisLazySource.js").WindowBlock} WindowBlock */
 /** @typedef {import("./intervalUrlSource.js").WindowProgress} WindowProgress */
-/** @typedef {{ tileSize: number, binSize: number, useSummaries: boolean, blockSize: number }} FigWigResolution */
+/** @typedef {{ binSize: number, source: import("./figWigWindow.js").WindowRequest["source"], blockSize: number }} FigWigResolution */
 /** @typedef {{handle: FigWigHandle, resolution: FigWigResolution, cache: boolean, selection?: string[]}} FigWigWindow */
 /** @typedef {{ block: WindowBlock, window: FigWigWindow, trackCount: number } | []} FigWigPublication */
 /** @typedef {import("./figWigWindow.js").FigWigChromosomeRead} FigWigChromosomeRead */
@@ -39,6 +39,7 @@ export default class FigWigSource extends IntervalUrlSource {
         super(view, paramsWithDefaults.channel);
 
         this.params = this.activateUrlParams(paramsWithDefaults, {
+            descriptorKeys: ["indexUrl"],
             windowKeys: ["tracks", "pixelsPerBin", "maxSummaryPixels", "mode"],
             invalidateWindow: true,
         });
@@ -64,16 +65,16 @@ export default class FigWigSource extends IntervalUrlSource {
 
     /** @param {number[]} domain */
     canReuseWindow(domain) {
-        const published = this.#published?.resolution;
+        const published = this.#published;
         if (!published || !this.#covers(domain)) return false;
 
-        const { binSize, useSummaries } = this.#getResolution(
+        const { binSize, source } = this.#getResolution(
             domain[1] - domain[0],
-            published.tileSize
+            published.handle
         );
         return (
-            binSize === published.binSize &&
-            useSummaries === published.useSummaries
+            binSize === published.resolution.binSize &&
+            source === published.resolution.source
         );
     }
 
@@ -93,7 +94,7 @@ export default class FigWigSource extends IntervalUrlSource {
      */
     async loadWindow(domain, [handle], signal, progress) {
         const span = domain[1] - domain[0];
-        const resolution = this.#getResolution(span, handle.tileSize);
+        const resolution = this.#getResolution(span, handle);
         const { binSize } = resolution;
         const selection = withoutExprRef(this.params.tracks);
         if (
@@ -141,10 +142,10 @@ export default class FigWigSource extends IntervalUrlSource {
 
     /**
      * @param {number} span
-     * @param {number} tileSize
+     * @param {FigWigHandle} handle
      * @returns {FigWigResolution}
      */
-    #getResolution(span, tileSize) {
+    #getResolution(span, { finest, summarySource }) {
         const pixelsPerBin = withoutExprRef(this.params.pixelsPerBin);
         if (!Number.isFinite(pixelsPerBin) || pixelsPerBin <= 0) {
             throw new Error("Figwig pixelsPerBin must be a positive number.");
@@ -168,9 +169,9 @@ export default class FigWigSource extends IntervalUrlSource {
         );
         const useSummaries =
             mode === "fast" &&
-            (desiredBinSize >= tileSize ||
-                tileSize / basesPerPixel <= maxSummaryPixels);
-        const unit = useSummaries ? tileSize : 1;
+            (desiredBinSize >= finest ||
+                finest / basesPerPixel <= maxSummaryPixels);
+        const unit = useSummaries ? finest : 1;
         const binSize =
             unit *
             2 ** Math.ceil(Math.log2(Math.max(1, desiredBinSize / unit)));
@@ -187,9 +188,8 @@ export default class FigWigSource extends IntervalUrlSource {
         const binsPerBlock =
             2 ** Math.floor(Math.log2(Math.max(1, blockLimit)));
         return {
-            tileSize,
             binSize,
-            useSummaries,
+            source: useSummaries ? summarySource : "values",
             blockSize: binSize * binsPerBlock,
         };
     }
@@ -208,7 +208,9 @@ export default class FigWigSource extends IntervalUrlSource {
                       rowCount: loaded?.block.length ?? 0,
                       trackCount: loaded?.trackCount ?? 0,
                       binSize: resolution?.binSize ?? 0,
-                      useSummaries: resolution?.useSummaries ?? false,
+                      useSummaries: resolution
+                          ? resolution.source !== "values"
+                          : false,
                   };
         this.publishData(loaded?.block ?? [], interval, metadata);
         this.#published = loaded?.window;
@@ -262,10 +264,9 @@ export default class FigWigSource extends IntervalUrlSource {
         const request = this.#planWindow(interval, window);
         const regions = request.plan.flatMap(({ regions }) => regions);
         const midpoint = (domain[0] + domain[1]) / 2;
-        const distances = regions.map(({ chromosome, start, end }) =>
+        const distances = regions.map(({ refName, start, end }) =>
             Math.abs(
-                this.genome.toContinuous(chromosome, (start + end) / 2) -
-                    midpoint
+                this.genome.toContinuous(refName, (start + end) / 2) - midpoint
             )
         );
         request.prefetchOrder = Array.from(regions.keys()).sort(
@@ -286,8 +287,8 @@ export default class FigWigSource extends IntervalUrlSource {
      * @returns {import("./figWigWindow.js").WindowRequest}
      */
     #planWindow(interval, { handle, resolution, selection, cache }) {
-        const { binSize, useSummaries, blockSize } = resolution;
-        const alignment = cache ? blockSize : useSummaries ? binSize : 1;
+        const { binSize, source, blockSize } = resolution;
+        const alignment = cache ? blockSize : source === "values" ? 1 : binSize;
         const intervals =
             this.genome.continuousToDiscreteChromosomeIntervals(interval);
         /** @type {FigWigChromosomeRead[]} */
@@ -306,7 +307,7 @@ export default class FigWigSource extends IntervalUrlSource {
             const regions = [];
             for (let pos = first; pos < last; pos += step) {
                 regions.push({
-                    chromosome: chrom,
+                    refName: chrom,
                     start: pos,
                     end: Math.min(pos + step, last),
                 });
@@ -316,7 +317,7 @@ export default class FigWigSource extends IntervalUrlSource {
         return {
             plan,
             binSize,
-            useSummaries,
+            source,
             selection,
             cache,
             fields: handle.fields,
