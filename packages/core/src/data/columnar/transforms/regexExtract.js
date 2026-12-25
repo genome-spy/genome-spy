@@ -1,7 +1,11 @@
 import derivedFields from "../derivedFields.js";
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { bindField, fieldPath, getColumn } from "../fields.js";
-import { hasCell, readCell } from "../nestedColumns.js";
+import {
+    compactSparseBlock,
+    mapBlocks,
+    physicalIndex,
+    rowCount,
+} from "../block.js";
+import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 
 /** @param {{field: string, regex: string, as: string | string[], skipInvalidInput?: boolean}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
 export function createRegexExtract(
@@ -13,22 +17,21 @@ export function createRegexExtract(
     const pattern = new RegExp(regex);
     return {
         name: "regexExtract",
-        // Skipped inputs can retain values under the output names.
-        ...derivedFields(names, skipInvalidInput ? undefined : [path[0]]),
+        ...derivedFields(names, [path[0]]),
         run(table) {
-            return mapBlocks(table, (block) => {
+            return mapBlocks(table, (input) => {
+                const block = compactSparseBlock(input, names.length);
                 const read = bindField(block, path);
-                const outputs = new Map();
+                const outputs = names.map(() => new Array(block.length));
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
                     const value = read(row);
-                    if (typeof value !== "string") {
-                        if (skipInvalidInput) continue;
+                    if (typeof value !== "string" && !skipInvalidInput)
                         throw new Error(
                             "Regex extract requires a string field."
                         );
-                    }
-                    const match = pattern.exec(value);
+                    const match =
+                        typeof value === "string" ? pattern.exec(value) : null;
                     if (!match && !skipInvalidInput)
                         throw new Error(
                             `"${value}" does not match ${pattern}.`
@@ -37,24 +40,18 @@ export function createRegexExtract(
                         throw new Error(
                             'The number of RegEx groups and the length of "as" do not match.'
                         );
-                    for (const [j, name] of names.entries()) {
-                        let output = outputs.get(name);
-                        if (!output) {
-                            output = new Array(block.length);
-                            const previous = getColumn(block, name);
-                            for (let k = 0; previous && k < block.length; k++)
-                                if (hasCell(previous, k))
-                                    output[k] = readCell(previous, k);
-                            outputs.set(name, output);
-                        }
-                        output[row] = match?.[j + 1];
-                    }
+                    for (let j = 0; j < outputs.length; j++)
+                        outputs[j][row] = match?.[j + 1];
                 }
+                for (const output of outputs)
+                    markDenseColumn(output, block.selection);
                 return {
                     ...block,
                     columns: {
                         ...block.columns,
-                        ...Object.fromEntries(outputs),
+                        ...Object.fromEntries(
+                            names.map((name, i) => [name, outputs[i]])
+                        ),
                     },
                 };
             });
