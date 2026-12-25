@@ -112,14 +112,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
                 ],
                 mark: "point",
             },
-            {
-                contextOptions: {
-                    dataflowWorkerFactory:
-                        execution === "worker"
-                            ? workerFixture().factory
-                            : undefined,
-                },
-            }
+            { contextOptions: executionContext(execution) }
         );
         const root = views.root();
         expect(root.data.read(all).rows).toEqual([]);
@@ -271,11 +264,18 @@ test("regexFold discovers samples from unused measures before projecting", async
 });
 
 /** @param {"main" | "worker"} execution */
-function encodedContext(execution) {
+function executionContext(execution) {
     return {
-        publicFieldPolicy: /** @type {const} */ ("encoded"),
         dataflowWorkerFactory:
             execution === "worker" ? workerFixture().factory : undefined,
+    };
+}
+
+/** @param {"main" | "worker"} execution */
+function encodedContext(execution) {
+    return {
+        ...executionContext(execution),
+        publicFieldPolicy: /** @type {const} */ ("encoded"),
     };
 }
 
@@ -565,14 +565,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
                 ],
                 mark: "point",
             },
-            {
-                contextOptions: {
-                    dataflowWorkerFactory:
-                        execution === "worker"
-                            ? workerFixture().factory
-                            : undefined,
-                },
-            }
+            { contextOptions: executionContext(execution) }
         );
         expect(views.root().data.read(all).rows).toMatchObject([
             { pos: 1, strand: "forward", aa: "M", match: true, reverse: "H" },
@@ -628,12 +621,8 @@ test("encoded fold preserves sparse inputs without widening the preceding expans
         },
         { contextOptions: encodedContext("main") }
     );
-    expect(
-        views
-            .root()
-            .data.read(all)
-            .rows.map((row) => row.value)
-    ).toEqual([5, "A", undefined, "T"]);
+    const { rows } = views.root().data.read(all);
+    expect(rows.map((row) => row.value)).toEqual([5, "A", undefined, "T"]);
     expect(expanded(context, "flattenSequence")).not.toHaveProperty("extra");
     expect(expanded(context, "fold")).not.toHaveProperty("score");
 });

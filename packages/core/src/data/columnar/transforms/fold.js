@@ -3,13 +3,19 @@ import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import { bindCellReader } from "../nestedColumns.js";
 import { expandBlock, expansionFields } from "./expandBlock.js";
 
-/** @param {string[]} names */
-function validNames(names) {
-    if (!Array.isArray(names) || !names.length) return false;
-    for (const name of names) {
-        if (typeof name !== "string" || !name.length) return false;
+const reservedOutputs = new Set([UNIQUE_ID_KEY, "__proto__"]);
+
+/** @param {string[]} names @param {string} property */
+function columnNames(names, property) {
+    const message = `Fold "${property}" requires a nonempty list of distinct column names.`;
+    if (!Array.isArray(names) || !names.length) throw new Error(message);
+
+    const unique = new Set(names);
+    if (unique.size !== names.length) throw new Error(message);
+    for (const name of unique) {
+        if (typeof name !== "string" || !name) throw new Error(message);
     }
-    return new Set(names).size === names.length;
+    return unique;
 }
 
 /**
@@ -17,23 +23,12 @@ function validNames(names) {
  * @returns {import("../graph.js").Operator}
  */
 export function createFold({ fields, as = ["key", "value"] }) {
-    if (!validNames(fields)) {
-        throw new Error(
-            'Fold "fields" requires a nonempty list of distinct column names.'
-        );
-    }
-    if (
-        !validNames(as) ||
-        as.length !== 2 ||
-        as.includes(UNIQUE_ID_KEY) ||
-        as.includes("__proto__")
-    ) {
-        throw new Error(
-            'Fold "as" requires two distinct, non-reserved column names.'
-        );
+    const preserveFields = columnNames(fields, "fields");
+    const generatedFields = columnNames(as, "as");
+    if (as.length !== 2 || !generatedFields.isDisjointFrom(reservedOutputs)) {
+        throw new Error('Fold "as" requires two non-reserved column names.');
     }
 
-    const generatedFields = new Set(as);
     return {
         ...expandBlock("fold", as, (block) => {
             const readers = fields.map((name) =>
@@ -53,7 +48,7 @@ export function createFold({ fields, as = ["key", "value"] }) {
         collectorProjection: {
             ...expansionFields(generatedFields, []),
             // Missing cells yield undefined, so the inputs are optional.
-            preserveFields: new Set(fields),
+            preserveFields,
         },
     };
 }
