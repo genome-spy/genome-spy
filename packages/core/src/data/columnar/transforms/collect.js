@@ -172,14 +172,12 @@ function orderedPairs(block, column, descending, values, reverseValues) {
     for (let i = 1, n = rowCount(block); i < n; i++) {
         const row = physicalIndex(block, i);
         const c = ascending(label(previous), label(row));
-        if (
-            c
-                ? descending
-                    ? c < 0
-                    : c > 0
-                : reverseValues
-                  ? values[previous] < values[row]
-                  : values[previous] > values[row]
+        if (c) {
+            if (descending ? c < 0 : c > 0) return false;
+        } else if (
+            reverseValues
+                ? values[previous] < values[row]
+                : values[previous] > values[row]
         )
             return false;
         previous = row;
@@ -205,6 +203,8 @@ function sortDictionary(facet, { path, descending }, secondary) {
     const length = rowCount(block);
     let permutation;
     if (secondary) {
+        // Radix histogram setup costs more than comparing a small facet.
+        if (length < 64) return;
         const name = secondary.path[0];
         const values = getColumn(block, name);
         if (!(values instanceof Uint32Array) || values.length !== block.length)

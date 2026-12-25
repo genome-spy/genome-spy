@@ -657,26 +657,46 @@ test("sorts positions within dictionary labels, preserving ties across aliases a
         Uint8Array.of(0b1110111)
     );
     const pos = Uint32Array.of(2, 0, 2, 4, 1, 1, 0xffffffff);
-    const selection = Uint32Array.of(4, 2, 1, 3, 0, 5, 6, 2);
+    // Repeat the selection to exercise the radix path on a small fixture.
+    const input = Array(8).fill([4, 2, 1, 3, 0, 5, 6, 2]).flat();
+    const selection = Uint32Array.from(input);
     const block = { length: 7, columns: { chrom, pos }, selection };
     const sort = createCollect({
         sort: { field: ["chrom", "pos"], order: ["ascending", "descending"] },
     });
     const [result] = sort.run([{ key: null, blocks: [block] }], {}, {});
-    expect(result.blocks[0].selection).toEqual(
-        Uint32Array.of(3, 4, 6, 1, 2, 0, 2, 5)
+    const expected = [[3], [4], [6], [1], [2, 0, 2], [5]].flatMap((rows) =>
+        Array(8).fill(rows).flat()
     );
-    expect(selection).toEqual(Uint32Array.of(4, 2, 1, 3, 0, 5, 6, 2));
+    expect(Array.from(result.blocks[0].selection)).toEqual(expected);
+    expect(Array.from(selection)).toEqual(input);
 });
 
-test("sorts positions even when all selected dictionary codes share a label", () => {
-    const chrom = dictionaryColumn(Uint8Array.of(0, 1, 0), ["B", "B"]);
-    const block = {
-        length: 3,
-        columns: { chrom, pos: Uint32Array.of(3, 1, 2) },
-    };
+test("sorts positions even when all dictionary codes share a label", () => {
+    const chrom = dictionaryColumn(
+        Uint8Array.from({ length: 64 }, (_, i) => i % 2),
+        ["B", "B"]
+    );
+    const pos = Uint32Array.from({ length: 64 }, (_, i) => 63 - i);
+    const block = { length: 64, columns: { chrom, pos } };
     const [result] = createCollect({
         sort: { field: ["chrom", "pos"], order: "descending" },
     }).run([{ key: null, blocks: [block] }], {}, {});
-    expect(result.blocks[0].selection).toEqual(Uint32Array.of(1, 2, 0));
+    expect(result.blocks[0].selection).toEqual(pos);
+});
+
+test("keeps descending chromosome runs with ascending positions that restart", () => {
+    const chrom = dictionaryColumn(
+        Uint8Array.from({ length: 64 }, (_, i) => i >> 5),
+        ["B", "A"]
+    );
+    const pos = Uint32Array.from({ length: 64 }, (_, i) => i % 32);
+    const facet = {
+        key: null,
+        blocks: [{ length: 64, columns: { chrom, pos } }],
+    };
+    const sort = createCollect({
+        sort: { field: ["chrom", "pos"], order: "descending" },
+    });
+    expect(sort.run([facet], {}, {})[0]).toBe(facet);
 });
