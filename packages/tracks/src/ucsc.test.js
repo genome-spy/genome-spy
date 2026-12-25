@@ -1,6 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { bedIntervals, genes, signal } from "./index.js";
-import { getTrack, loadHub } from "./ucsc.js";
+import { BigBed } from "@gmod/bbi";
+import BED from "@gmod/bed";
+import { bedIntervals, genes, inspectBigBed, signal } from "./index.js";
+import { getTrack, loadHub, resolveBigBed } from "./ucsc.js";
 
 const hubUrl = "https://example.org/hub.txt";
 
@@ -16,7 +18,10 @@ function serve(files) {
     });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
 
 test("resolves nested trackDb files before inheriting settings across them", async () => {
     serve({
@@ -181,6 +186,15 @@ bigDataUrl starts.bb`,
             offsets: "chromStarts",
         })
     );
+    const fields = new BED().autoSql.fields;
+    const bed12 = { definedFieldCount: 12, fieldCount: 12, fields };
+    expect(resolveBigBed(transcripts, bed12).preset.offsets).toBe(
+        "blockStarts"
+    );
+    expect(resolveBigBed(calls, bed12).reason).toContain("peak");
+    expect(
+        resolveBigBed(transcripts, { ...bed12, fields: null }).reason
+    ).toContain("bigGenePred");
     expect(invalid.reason).toContain("HTTP");
     expect(limits.warnings.join(" ")).toContain("viewLimits");
     expect(limits.preset.domain).toBeUndefined();
@@ -210,4 +224,111 @@ bigDataUrl loop.bb`,
     await expect(loadHub(hubUrl, "hg38")).rejects.toThrow(
         "Cyclic track parent"
     );
+});
+
+test("reconciles inherited display settings with the selected file after serialization", async () => {
+    serve({
+        "/hub.txt": header + "include tracks.txt",
+        "/tracks.txt": `track regions
+compositeTrack on
+type bigBed 9+
+visibility pack
+color 1,2,3
+colorByStrand 255,0,0 0,0,255
+itemRgb on
+
+include children.txt`,
+        "/children.txt": `track short
+parent regions
+itemRgb off
+bigDataUrl short.bb
+
+track bare
+parent regions
+type bigBed
+bigDataUrl bare.bb
+
+track bad
+type bigBed 6+garbage
+bigDataUrl bad.bb`,
+    });
+    const [short, bare, bad] = JSON.parse(
+        JSON.stringify((await loadHub(hubUrl, "hg38")).tracks)
+    );
+    expect(bad.reason).toContain("Invalid BigBed");
+    expect(short.preset.color.scale.range[0]).toBe("#ff0000");
+    // A BED3 with six extras has neither a standard label nor a strand.
+    const resolved = resolveBigBed(short, {
+        definedFieldCount: 3,
+        fieldCount: 9,
+        fields: null,
+    });
+    expect(resolved.warnings).toEqual([
+        "Declared BED9, found BED3",
+        "Ignored colorByStrand",
+    ]);
+    expect(bedIntervals(resolved.preset)).toEqual(
+        bedIntervals({
+            title: "short",
+            url: short.url,
+            layout: "pack",
+            color: "#010203",
+        })
+    );
+    expect(short.preset.label).toBe("name");
+
+    vi.spyOn(BigBed.prototype, "getHeader").mockResolvedValue({
+        fileType: "bigbed",
+        definedFieldCount: 6,
+        fieldCount: 6,
+        autoSql: "",
+    });
+    const schema = await inspectBigBed(bare.url);
+    expect(schema.fields).toBeNull();
+    const { preset, warnings } = resolveBigBed(bare, schema);
+    expect(preset.label).toBe("name");
+    expect(preset.color.scale.range).toEqual(["#ff0000", "#0000ff", "#010203"]);
+    expect(warnings).toEqual(["Ignored itemRgb"]);
+});
+
+test("inspects named columns before enabling narrowPeak summits", async () => {
+    serve({
+        "/hub.txt":
+            header + "track calls\ntype bigNarrowPeak\nbigDataUrl calls.bb",
+    });
+    const track = getTrack(await loadHub(hubUrl, "hg38"), "calls");
+    const headerData = {
+        fileType: "bigbed",
+        definedFieldCount: 6,
+        fieldCount: 10,
+        autoSql: `table peaks
+"Peaks"
+(
+string chrom; "Chromosome"
+uint chromStart; "Start"
+uint chromEnd; "End"
+string name; "Name"
+uint score; "Score"
+char[1] strand; "Strand"
+float signalValue; "Signal"
+float pValue; "Significance"
+float qValue; "FDR"
+int peak; "Offset"
+)`,
+    };
+    vi.spyOn(BigBed.prototype, "getHeader").mockResolvedValue(headerData);
+    const schema = JSON.parse(JSON.stringify(await inspectBigBed(track.url)));
+    expect(resolveBigBed(track, schema).preset.summitOffset).toBe("peak");
+    schema.fields[9].name = "other";
+    expect(resolveBigBed(track, schema).reason).toContain("peak");
+});
+
+test("cancels ignored range responses without consuming a whole file", async () => {
+    const cancel = vi.fn();
+    vi.stubGlobal(
+        "fetch",
+        async () => new Response(new ReadableStream({ cancel }))
+    );
+    await expect(inspectBigBed(hubUrl)).rejects.toThrow("range request");
+    expect(cancel).toHaveBeenCalledOnce();
 });

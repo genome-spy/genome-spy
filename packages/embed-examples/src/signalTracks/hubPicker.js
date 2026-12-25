@@ -1,3 +1,4 @@
+import { inspectBigBed } from "@genome-spy/tracks";
 import { html, render } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { live } from "lit/directives/live.js";
@@ -63,8 +64,52 @@ export default function hubPicker(assembly, add) {
     /** @type {Map<string, number>} */
     const limits = new Map();
 
+    // Only selected files have inspection state. Reuse a resolved preset
+    // when adding a second copy from the same catalogue.
+    /** @type {WeakMap<HubTrack, {summary:string, pending?:boolean, result?:ReturnType<typeof import("@genome-spy/tracks/ucsc").resolveBigBed>}>} */
+    const inspections = new WeakMap();
+    let controller = new AbortController();
+
+    /** @param {HubTrack} track */
+    async function select(track) {
+        if ("reason" in track) return;
+        let result = inspections.get(track)?.result;
+        if ("bed" in track && !result) {
+            const signal = AbortSignal.any([
+                controller.signal,
+                AbortSignal.timeout(30000),
+            ]);
+            inspections.set(track, {
+                summary: "Checking BigBed header…",
+                pending: true,
+            });
+            update();
+            try {
+                const { resolveBigBed } =
+                    await import("@genome-spy/tracks/ucsc");
+                const schema = await inspectBigBed(track.url, { signal });
+                signal.throwIfAborted();
+                result = resolveBigBed(track, schema);
+                const { definedFieldCount, fieldCount, fields } = schema;
+                const summary =
+                    `BED${definedFieldCount} · ${fieldCount} fields` +
+                    (fields ? "" : " · No AutoSQL");
+                inspections.set(track, { summary, result });
+            } catch (error) {
+                inspections.set(track, { summary: String(error) });
+                update();
+                return;
+            }
+            update();
+        }
+        const resolved = result ?? track;
+        if ("preset" in resolved) await add(resolved.preset);
+    }
+
     /** @param {string} url */
     async function load(url) {
+        controller.abort();
+        controller = new AbortController();
         loading = true;
         status = "Loading hub…";
         hub = undefined;
@@ -151,15 +196,26 @@ export default function hubPicker(assembly, add) {
 
     /** @param {HubTrack} track */
     function row(track) {
-        const preset = "preset" in track && track.preset;
+        const inspection = inspections.get(track);
+        const resolved = inspection?.result ?? track;
+        const isBed = "bed" in track;
         const url = "url" in track ? track.url : undefined;
         const file = url && new URL(url).pathname.split("/").at(-1);
         const path = track.groups.map((group) => group.title);
         if (path.at(-1) === track.title) path.pop();
-        const code = `import { loadHub, getTrack } from "@genome-spy/tracks/ucsc";
+        let code = `import { loadHub, getTrack${isBed ? ", resolveBigBed" : ""} } from "@genome-spy/tracks/ucsc";
 
 const hub = await loadHub(${JSON.stringify(hub.url)}, ${JSON.stringify(assembly)});
 const track = getTrack(hub, ${JSON.stringify(track.id)});`;
+        if (isBed) {
+            code =
+                'import { inspectBigBed } from "@genome-spy/tracks";\n' +
+                code +
+                `
+if (!("bed" in track)) throw new Error("Expected a BigBed track");
+const schema = await inspectBigBed(track.url);
+const result = resolveBigBed(track, schema);`;
+        }
         /** @param {Event} event */
         async function copy(event) {
             const button = /** @type {HTMLButtonElement} */ (
@@ -186,13 +242,14 @@ const track = getTrack(hub, ${JSON.stringify(track.id)});`;
                             .join("  /  ")}</small
                     >
                     <small
-                        >${"reason" in track ? track.reason : track.warnings.join(" · ")}</small
+                        >${"reason" in resolved ? resolved.reason : resolved.warnings.join(" · ")}</small
                     >
+                    <small role="status">${inspection?.summary}</small>
                 </div>
                 <button
-                    ?disabled=${!preset}
+                    ?disabled=${"reason" in resolved || inspection?.pending}
                     aria-label=${"Add " + track.title}
-                    @click=${() => preset && add(preset)}
+                    @click=${() => select(track)}
                 >
                     Add
                 </button>

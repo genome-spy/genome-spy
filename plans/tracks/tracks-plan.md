@@ -18,7 +18,8 @@ while still accepting hand-authored GenomeSpy views.
 The [private workspace](../../packages/tracks/package.json) exports
 [`signal()`](../../packages/tracks/src/signal.js),
 [`genes()`](../../packages/tracks/src/genes.js),
-[`bedIntervals()`](../../packages/tracks/src/bedIntervals.js), and
+[`bedIntervals()`](../../packages/tracks/src/bedIntervals.js),
+[`inspectBigBed()`](../../packages/tracks/src/inspectBigBed.js), and
 [`sequence()` and `translation()`](../../packages/tracks/src/sequence.js). The API and visual
 defaults are still experimental. The status below describes the tracks branch.
 
@@ -440,6 +441,10 @@ tries [JBrowse-style metadata filters](https://github.com/GMOD/jbrowse-component
 and offers copyable JavaScript for a selected entry. A future browser owns
 selection UI and search behavior. The optional reader stays headless.
 
+On Add, inspect the selected BigBed file and [resolve the preset](intervals-bigbed-plan.md#resolve-fields-before-generation)
+against its header. The picker keeps the result for repeated insertions.
+Export and restore use only the resolved options.
+
 The [offline tests](../../packages/tracks/src/ucsc.test.js) cover nested
 includes, inheritance and exact lookup after serialization. The editor loads
 refTSS, VISION footprints and MethBase through the same reader. See the
@@ -519,9 +524,9 @@ and restoring translation reclaimed the space without another FASTA request.
 
 ## Decisions to revisit
 
-- Measure selected-file inspection on a bare BigBed and a BED9+ file with
-  custom field names. Decide whether header reuse needs a Core change using
-  the [schema resolution experiment](intervals-bigbed-plan.md#resolve-fields-before-generation).
+- The [BigBed inspector](../../packages/tracks/src/inspectBigBed.js) uses
+  the public BBI reader. Revisit [buffering the first range](journal.md#bigbed-schema-discovery)
+  if repeated reads delay insertion on high-latency hosts.
 - For broad views, evaluate exposing
   [BigWig summary extrema](../../packages/core/src/data/sources/lazy/bigWigWindow.js)
   and reading BigBed density summaries. A mean can hide peaks. Downloading all

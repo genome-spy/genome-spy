@@ -4,7 +4,9 @@ import {
     SingleFileHub,
     TrackDbFile,
 } from "@gmod/ucsc-hub";
-import { trackPreset } from "./ucscTrack.js";
+import { bedSettings, trackPreset } from "./ucscTrack.js";
+
+export { resolveBigBed } from "./ucscTrack.js";
 
 /** @typedef {import("./ucscTrack.js").HubPreset} HubPreset */
 /** @typedef {Record<string, string>} Fields */
@@ -210,12 +212,13 @@ function catalogue(declarations) {
             tracks.push({ ...metadata, reason: error.message });
             continue;
         }
-        tracks.push({
-            ...metadata,
-            url,
-            indexUrl,
-            ...trackPreset(settings, url, visibility),
-        });
+        const result = trackPreset(settings, url, visibility);
+        const entry = { ...metadata, url, indexUrl };
+        if ("preset" in result && result.preset.kind !== "signal") {
+            tracks.push({ ...entry, ...result, bed: bedSettings(settings) });
+        } else {
+            tracks.push({ ...entry, ...result });
+        }
     }
     return tracks;
 }

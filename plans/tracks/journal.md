@@ -95,9 +95,9 @@ and rendering. Read the actual declarations for this experiment.
 - A single-file test hub in Chromium loaded the docs' K562 signal and peaks
   and GENCODE annotations. The inserted peak track matched the two existing
   summits. Unsupported BAM stayed listed with its Add button disabled.
-- The reader does not inspect AutoSQL. Track type, column count and inherited
-  display settings are the only hints. The [BigBed plan](intervals-bigbed-plan.md)
-  addresses the resulting ambiguity.
+- The initial reader used only track type, column count and inherited
+  display settings. [Selected-file inspection](#resolving-selected-bigbed-tracks)
+  now checks those hints against the file.
 
 ## Public hg38 hub survey
 
@@ -124,14 +124,78 @@ outside the survey. Large ENCODE and Roadmap catalogues dominate the totals.
 
 - 60,364 BigBed entries omitted a standard field count. The
   [ENCODE integrative hub](https://storage.googleapis.com/gcp.wenglab.org/hubs/integrative52/hub.txt)
-  declared 1,683 entries as `bigBed 9+`. The prototype passes `9+` to
-  `Number`, losing the count. Its CTA preset also warns about ignored item RGB.
+  declared 1,683 entries as `bigBed 9+`. The initial prototype lost
+  the count when parsing `9+`. Compact counts now work. The CTA preset
+  still warns about ignored item RGB.
 - Counting returned settings with a nonempty value other than `off` found
   `itemRgb` on 8,264 entries across 29 hubs and `labelFields` on 3,860 across
   four. The response can omit inherited settings. Neither count establishes
   the fields actually present in a file.
 - Nine hubs declared 552 BED12 entries. The
   [Cotney Lab craniofacial hub](https://cotneyhub.research.chop.edu/hubs/CRANIOFACIAL_HUB/Craniofacial_Data_Hub.txt)
-  alone had 462. Sampling its `bigBed 12 +` entries showed gapped peaks in
-  both the mark and sample hierarchies. GENCODE also declares BED12. Adopt
-  generic blocks and reserve transcript semantics for an explicit choice.
+  alone had 462. Some entries mention gapped peaks in both the mark and
+  sample hierarchies. These counts describe declarations. The file check
+  below found a counterexample.
+
+## BigBed schema discovery
+
+Opened nine hg38 files with `@gmod/bbi` 9.3.3 and compared their headers
+with the fields decoded by the [Core reader](../../packages/core/src/data/sources/lazy/bigBedWindow.js).
+The two counts are `definedFieldCount` (standard BED columns) and `fieldCount`
+(total). Reads and payload bytes count all requested ranges for one fresh
+`getHeader()` in Node, including overlap, before reading any features.
+
+| File | Standard / total | Reads | Bytes | Observation |
+| --- | ---: | ---: | ---: | --- |
+| MethBase Human_IDHMut.pmd | 6 / 6 | 4 | 2,348 | Bare `bigBed`, no AutoSQL |
+| refTSS 4.1 | 6 / 6 | 4 | 2,848 | Named standard fields |
+| ENCODE integrative CTA | 9 / 11 | 4 | 2,348 | `bigBed 9+`, extras `ccre` and `classification` |
+| [Combined cCREs](https://data.genomespy.app/sample-data/encodeCcreCombined.hg38.bb) | 9 / 15 | 4 | 2,348 | Same standard columns as CTA, different extras |
+| ENCODE ENCFF651WYF | 6 / 10 | 4 | 3,152 | `peak` in column ten |
+| [GENCODE v49](https://hgdownload.soe.ucsc.edu/gbdb/hg38/gencode/gencodeV49.bb) | 12 / 27 | 11 | 22,509 | `blockSizes` and `chromStarts` arrays |
+| Cotney CS13-12383 H2A.Z | 9 / 9 | 4 | 2,736 | Declared `bigBed 12 +` |
+| Cotney CS13-12383 DNase | 9 / 9 | 4 | 2,997 | Declared `bigBed 6 +` |
+| Cotney enhancer interactions | 5 / 18 | 5 | 6,335 | Two named anchors, no BED12 blocks |
+
+- Checked raw records on chr1 in [0, 2500000) for the Cotney
+  [gappedPeak](https://cotneyhub.research.chop.edu/hubs/CRANIOFACIAL_HUB/hg38/impute_CS13-12383_H2A.Z_peaks.gappedPeak.bigBed)
+  and [narrowPeak](https://cotneyhub.research.chop.edu/hubs/CRANIOFACIAL_HUB/hg38/impute_CS13-12383_DNase_peaks.narrowPeak.bigBed)
+  files. All 90 and 363 records respectively had nine fields, matching
+  both headers. Neither had blocks or a summit. Use a separate verified
+  BED12+3 fixture for gapped peaks.
+- `@gmod/bed` 2.3.1 supplies default BED12 metadata for empty AutoSQL.
+  Record absence explicitly. In a synthetic BED9 row without AutoSQL, Core
+  exposed the ninth field as `field8`. Both cCRE files and GENCODE declare
+  `uint reserved`. The cCRE rows contained RGB triples, while a GENCODE row
+  contained `16646144`, which [bedColor](../../packages/core/src/data/formats/bedColor.js)
+  rejects. A field type alone cannot decide color handling.
+- [BBI](https://github.com/GMOD/bbi-js/blob/main/src/bbi.ts) also loads
+  the chromosome index. Repeating the call on one reader reused its header.
+  In Chromium, inspected each file once, then inserted two scoped copies
+  through the embed API at chr11:5222000–5239000 with caching enabled.
+  Each insertion repeated the header ranges. DevTools recorded nonzero
+  transfer sizes for zero of four cCRE ranges and five of eleven GENCODE
+  ranges per insertion. Cache reuse depends on the browser and host.
+- A temporary file handle served reads contained in an initial 4 KiB
+  range from memory and forwarded the rest. The counts matched for all
+  nine files. Eight needed one request each and GENCODE needed seven
+  (20,476 bytes). This trades some extra bytes on small headers for
+  fewer round trips. Reject ignored range requests before buffering a
+  full response. Keep this optimization separate from field resolution.
+
+## Resolving selected BigBed tracks
+
+The picker uses [`inspectBigBed()`](../../packages/tracks/src/inspectBigBed.js)
+only on Add. All nine files above returned matching counts. Reuse the
+resolved options within the catalogue and leave file handles to Core.
+The same [translation](../../packages/tracks/src/ucscTrack.js) produces
+both a provisional preset from the declaration and a checked one from the
+header. Keep the inherited settings because the provisional strand
+encoding can obscure a fixed color needed when strand is missing.
+
+In Chromium, loading refTSS made no data request before selection. A local
+hub fixture declared the same BED6 file as BED12 and as bigGenePred. The
+first showed a warning and exported two copies with name labels. The second
+stayed uninserted. An ignored range response allowed retry. Switching hubs
+canceled a pending inspection. The picker still draws generic BED12 as a
+span and reports that approximation.

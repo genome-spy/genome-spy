@@ -1,3 +1,4 @@
+/** @import { BigBedSchema } from "./inspectBigBed.js" */
 /** @import { BedIntervalsOptions, GenesOptions, SignalOptions } from "./index.js" */
 
 import { bedStrand } from "./bigBed.js";
@@ -9,33 +10,66 @@ import { bedStrand } from "./bigBed.js";
  * @typedef {Options & {title:string}} HubPreset
  */
 
+const ignoredSettings = [
+    "itemRgb",
+    "useScore",
+    "transformFunc",
+    "windowingFunction",
+    "smoothingWindow",
+    "graphType",
+    "negateValues",
+    "filter",
+    "scoreFilter",
+];
+const bedKeys = ["color", "colorByStrand", ...ignoredSettings];
+
+/**
+ * Keep the inherited settings needed to recompute a provisional preset.
+ * For example, strand coloring may have replaced the fixed color.
+ * @param {Record<string, string>} fields
+ */
+export function bedSettings(fields) {
+    /** @type {Record<string, string>} */
+    const settings = {};
+    for (const key of bedKeys) {
+        if (fields[key] !== undefined) settings[key] = fields[key];
+    }
+    return settings;
+}
+
+/**
+ * Resolve a catalogue entry against its file header. Apply author overrides
+ * to the resulting preset before calling the generator.
+ * @param {{title:string, type:string, url:string, visibility:string, bed:Record<string,string>}} track
+ * @param {BigBedSchema} schema
+ */
+export function resolveBigBed(track, schema) {
+    return trackPreset(
+        { ...track.bed, type: track.type, shortLabel: track.title },
+        track.url,
+        track.visibility,
+        schema
+    );
+}
+
 /**
  * Map declarations to the same options a JavaScript author would supply.
  * Keep schema assumptions local to explicitly declared file types.
  * @param {Record<string, string>} fields
  * @param {string | undefined} url
  * @param {string} visibility
+ * @param {BigBedSchema} [schema]
  * @returns {{preset: HubPreset, warnings: string[]} | {reason: string}}
  */
-export function trackPreset(fields, url, visibility) {
-    const [format, count] = (fields.type || "unknown").split(/\s+/);
+export function trackPreset(fields, url, visibility, schema) {
+    const [format] = (fields.type || "unknown").split(/\s+/);
     if (!url) return { reason: "Missing bigDataUrl" };
     const title = fields.shortLabel;
     /** @type {string[]} */
     const warnings = [];
 
     // Report presentation and filtering options that would change interpretation.
-    for (const key of [
-        "itemRgb",
-        "useScore",
-        "transformFunc",
-        "windowingFunction",
-        "smoothingWindow",
-        "graphType",
-        "negateValues",
-        "filter",
-        "scoreFilter",
-    ]) {
+    for (const key of ignoredSettings) {
         if (fields[key] && fields[key] !== "off")
             warnings.push("Ignored " + key);
     }
@@ -64,7 +98,12 @@ export function trackPreset(fields, url, visibility) {
             }
             return { preset, warnings };
         }
-        case "biggenepred":
+        case "biggenepred": {
+            const offsets = schema ? geneOffsets(schema) : "chromStarts";
+            if (!offsets)
+                return {
+                    reason: "Missing required bigGenePred transcript fields",
+                };
             if (visibility === "dense")
                 warnings.push("Showing individual transcripts");
             if (color) warnings.push("Using the host gene colors");
@@ -73,7 +112,7 @@ export function trackPreset(fields, url, visibility) {
                     kind: "genes",
                     title,
                     url,
-                    offsets: "chromStarts",
+                    offsets,
                     layout:
                         visibility === "squish" || visibility === "dense"
                             ? "squish"
@@ -81,9 +120,37 @@ export function trackPreset(fields, url, visibility) {
                 },
                 warnings,
             };
+        }
         case "bigbed":
         case "bignarrowpeak": {
             const peak = type === "bignarrowpeak";
+            // The marker describes configurability, never extra standard fields.
+            const match = /^bigBed(?:\s+([3-9]|1[0-2])(?:\s*[+.])?)?$/i.exec(
+                fields.type
+            );
+            if (!peak && !match)
+                return { reason: "Invalid BigBed declaration: " + fields.type };
+            const declared = peak ? 6 : Number(match[1] ?? 0);
+            const count = schema?.definedFieldCount ?? declared;
+            if (declared && count !== declared)
+                warnings.push(`Declared BED${declared}, found BED${count}`);
+            const columns = schema?.fields;
+            const offset = columns?.[9];
+            if (
+                peak &&
+                schema &&
+                (count !== 6 || offset?.name !== "peak" || !offset.isNumeric)
+            )
+                return {
+                    reason: "Expected bigNarrowPeak with a numeric peak offset in column 10",
+                };
+            if (count === 12)
+                warnings.push("Showing spans without BED12 blocks");
+
+            const hasName =
+                count >= 4 && (!columns || textField(columns[3], "name"));
+            if (count >= 4 && !hasName)
+                warnings.push("Missing standard name field");
             const layout =
                 visibility === "pack" || visibility === "full"
                     ? "pack"
@@ -96,7 +163,12 @@ export function trackPreset(fields, url, visibility) {
                 const [plus, minus] = fields.colorByStrand
                     .split(/\s+/)
                     .map(rgb);
-                if (plus && minus && (peak || Number(count) >= 6)) {
+                if (
+                    plus &&
+                    minus &&
+                    count >= 6 &&
+                    (!columns || textField(columns[5], "strand"))
+                ) {
                     // Both BED decoders are supported. Keep hub values out of expressions.
                     fill = {
                         expr: bedStrand,
@@ -118,7 +190,7 @@ export function trackPreset(fields, url, visibility) {
                     ...(fill && { color: fill }),
                     ...(peak
                         ? { summitOffset: "peak" }
-                        : Number(count) >= 4 && { label: "name" }),
+                        : hasName && { label: "name" }),
                 },
                 warnings,
             };
@@ -126,6 +198,33 @@ export function trackPreset(fields, url, visibility) {
         default:
             return { reason: "Unsupported track type: " + format };
     }
+}
+
+/** @param {NonNullable<BigBedSchema["fields"]>[number]} field @param {string} name */
+function textField(field, name) {
+    return field.name === name && !field.isArray && !field.isNumeric;
+}
+
+/** @param {BigBedSchema} schema */
+function geneOffsets({ definedFieldCount, fields }) {
+    if (definedFieldCount !== 12 || !fields) return;
+    const offsets = fields[11].name;
+    if (
+        textField(fields[3], "name") &&
+        textField(fields[5], "strand") &&
+        fields[6].name === "thickStart" &&
+        fields[6].isNumeric &&
+        fields[7].name === "thickEnd" &&
+        fields[7].isNumeric &&
+        fields[9].name === "blockCount" &&
+        fields[9].isNumeric &&
+        fields[10].name === "blockSizes" &&
+        (offsets === "chromStarts" || offsets === "blockStarts") &&
+        [fields[10], fields[11]].every(
+            (field) => field.arrayIsNumeric && field.size === "blockCount"
+        )
+    )
+        return offsets;
 }
 
 /** @param {string} value */

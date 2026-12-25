@@ -306,21 +306,39 @@ adds only the tracks you choose, even when a hub marks others as visible.
 Several tracks can share a label. Expand **Source & JavaScript** to copy
 a lookup using the exact UCSC track ID for that hub and assembly.
 
-The optional reader fetches hub metadata separately from data files. For
-example, to use the same track outside the editor, pass its preset to
-`bedIntervals()`.
+Browsing the catalogue reads only hub metadata. The editor checks the
+BigBed header when you add a track. A hub might declare BED12 even when
+the file has only nine standard fields. The editor reports the difference
+and uses the fields in the file.
+
+To perform the same check in JavaScript, pass the selected entry and its
+schema to `resolveBigBed()`. Apply any display overrides to the resulting
+preset.
 
 ```js
-import { loadHub, getTrack } from "@genome-spy/tracks/ucsc";
-import { bedIntervals } from "@genome-spy/tracks";
+import { bedIntervals, inspectBigBed } from "@genome-spy/tracks";
+import { loadHub, getTrack, resolveBigBed } from "@genome-spy/tracks/ucsc";
 
 const url = "https://hgdownload.soe.ucsc.edu/hubs/reftss/hub.txt";
 const hub = await loadHub(url, "hg38");
 const track = getTrack(hub, "refTSS4.1");
-if ("preset" in track && track.preset.kind === "bedIntervals") {
-    const view = bedIntervals(track.preset);
+if ("bed" in track) {
+    const schema = await inspectBigBed(track.url);
+    const result = resolveBigBed(track, schema);
+    if ("reason" in result) throw new Error(result.reason);
+    if (result.preset.kind === "bedIntervals") {
+        const view = bedIntervals({ ...result.preset, layout: "pack" });
+    }
 }
 ```
+
+You can also call `inspectBigBed(url, { signal })` on a standalone file.
+It returns the standard BED column count (`definedFieldCount`) and total
+column count (`fieldCount`). The `fields` array lists the AutoSQL columns in
+order. Without AutoSQL, `fields` is `null`. Inspection reads the header and
+chromosome index independently of the visible locus. Skip this step if you already
+know the fields. Calling a generator with `track.preset` directly trusts
+the hub declaration.
 
 The reader supports multi-file hubs and `useOneFile on`. It selects the
 requested assembly, follows nested `trackDb` includes, and resolves paths
@@ -334,9 +352,9 @@ track has a `reason` instead of a preset.
 | UCSC type | Generator | Display |
 | --- | --- | --- |
 | `bigWig` | `signal()` | RGB `color` and `altColor`. Fixed `viewLimits` must include zero. Automatic limits apply to each track separately. |
-| `bigBed` | `bedIntervals()` | Dense, pack or squish. A declared BED4 or wider record enables name labels in pack mode. BED6 or wider can use `colorByStrand`. |
-| `bigNarrowPeak` | `bedIntervals()` | Summit ticks use the `peak` offset. |
-| `bigGenePred` | `genes()` | Transcript models use `chromStarts` and the host's gene colors. Dense maps to squish. |
+| `bigBed` | `bedIntervals()` | Dense, pack or squish. BED4 or wider can show `name` labels in pack mode. BED6 or wider can use `colorByStrand`. BED12 displays the whole span. |
+| `bigNarrowPeak` | `bedIntervals()` | Inspection requires a numeric `peak` offset in column ten. |
+| `bigGenePred` | `genes()` | Inspection checks the transcript fields and selects `chromStarts` or `blockStarts`. Dense maps to squish. |
 
 The editor uses pack for full annotation tracks. It reports some display
 differences in `warnings`, including ignored `itemRgb` and signal transformations.

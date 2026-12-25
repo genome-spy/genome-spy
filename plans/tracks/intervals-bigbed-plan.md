@@ -29,8 +29,8 @@ themes, legibility and inspectable specs.
 - [`loadHub()`](../../packages/tracks/src/ucsc.js) resolves ancestry and
   [`trackPreset()`](../../packages/tracks/src/ucscTrack.js) translates settings.
   Today every plain BigBed becomes a span, including BED12. The adapter ignores
-  item RGB, misses compact counts like `9+` and checks a literal `filter`
-  key while many UCSC filters are named `filter.<field>`.
+  item RGB and checks a literal `filter` key while many UCSC filters are
+  named `filter.<field>`.
 - The [survey](journal.md#public-hg38-hub-survey) measures the reach of each
   setting. It cannot establish the binary schema or whether a file is usable.
   Use the [embed example](../../packages/embed-examples/src/signalTracks/hubPicker.js)
@@ -83,15 +83,20 @@ hand-authored examples. Avoid separate gappedPeak, narrowPeak and cCRE APIs.
    variants such as `9+`. Preserve the marker because UCSC uses it for
    configurability. Reject malformed counts, including trailing junk.
    A BED6+ with six extra fields is still BED6+.
-3. **Selected file.** Prototype optional, abortable header inspection when
-   the declaration leaves a requested field ambiguous. Try a bare file and
-   the [ENCODE integrative CTA track](https://storage.googleapis.com/gcp.wenglab.org/hubs/integrative52/hub.txt).
-   Compare the header's standard count (`definedFieldCount`), total count
-   (`fieldCount`) and AutoSQL names, types and array lengths. Never infer
-   standard fields from the total width, a file suffix or the first visible
-   row. An empty locus must yield the same spec.
-4. **Resolved preset.** The physical schema constrains which options can
-   run. Translate inherited defaults, then apply explicit overrides. Preserve
+   Retain the inherited settings needed for later resolution, including
+   the distinction between absent `itemRgb` and explicit `off`.
+3. **Selected file.** [`inspectBigBed()`](../../packages/tracks/src/inspectBigBed.js)
+   accepts a URL and optional abort signal. The picker uses it before
+   inferring transcript blocks, summits, labels or strand colors, even
+   for an explicit hub count. A [declared BED12 file](journal.md#bigbed-schema-discovery) had
+   only nine fields. Check the file type and return plain facts from the
+   header, including `definedFieldCount`, `fieldCount` and ordered AutoSQL
+   names, types and array sizes. Represent missing AutoSQL explicitly.
+   Never infer standard fields from the total width, a file suffix or the
+   first visible row. An empty locus must yield the same spec.
+4. **Resolved preset.** [`resolveBigBed()`](../../packages/tracks/src/ucscTrack.js)
+   reapplies inherited defaults against the schema. Authors can then
+   override the resolved options before calling a generator. Preserve
    field choices in the serializable preset. Compare direct generation with
    generation from the same resolved hub options. Keep file inspection out
    of playback, panning, cataloguing and exported JSON.
@@ -100,14 +105,16 @@ The [Core reader](../../packages/core/src/data/sources/lazy/bigBedWindow.js)
 already opens a header but returns an empty public header. The
 [source](../../packages/core/src/data/sources/lazy/bigBedSource.js) publishes
 window statistics. Neither supplies a schema to a generator before insertion.
-First measure requests and bytes for inspection followed by insertion, including
-two scoped copies. Prefer an optional helper using existing BBI facilities.
-Propose a separate reusable Core metadata change only if measurements or
-decoder differences justify it. Avoid a second decoder or global file cache.
+The [experiment](journal.md#bigbed-schema-discovery) found partial reuse
+through browser caching. Start with the public BBI reader in tracks. Avoid
+a second decoder, global file cache or new Core API. If latency matters,
+try a bounded initial range or request a public main-header read upstream.
 
 Verify field names **as delivered** by the fast scalar path and the BED parser
 for arrays or absent AutoSQL. Include [placeholder handling](../../packages/core/src/data/formats/bedFields.js),
-numeric and symbolic strands, and RGB declared as an integer. Preserve typed
+numeric and symbolic strands, and RGB declared as an integer. Test both
+RGB triples and nonzero packed integers before enabling automatic item
+colors. The latter currently fail in `bedColor()`. Preserve typed
 numeric columns and the existing integer fast path. Keep eager BED and
 indexed BigBed aligned where they expose the same fields. A future alternate
 input can reuse the geometry without expanding the initial URL contract.
@@ -240,11 +247,16 @@ consumer or a concrete reader limitation before widening its API.
 
 ### 1. Resolve fields and render colors
 
+The inspector and preset resolver now cover declared and bare BigBed,
+standard labels, strand colors and the existing specialized generators.
+Generic BED12 still uses spans with a warning. Item colors, custom label
+settings and filter diagnostics remain open.
+
 - Update [hub translation](../../packages/tracks/src/ucscTrack.js) and its
   [tests](../../packages/tracks/src/ucsc.test.js). Cover inherited type and
   colors across includes, bare BED, compact counts, BED6+ extras, BED9 color
   and incompatible declarations. Report ignored active filters and lossy
-  layout choices. Try selected-file inspection before committing to an API.
+  layout choices. Test resolution independently of network access.
 - Compare refTSS, CTA and a local BED9+ fixture through hub and direct calls.
   Confirm no data file opens during discovery. Document manual field
   selection, color precedence and unsupported settings in the tracks guide.
@@ -294,6 +306,6 @@ both the rendered view and the expanded spec. Record any deliberate visual
 differences with the example.
 
 Open questions for the first two milestones are the smallest field mapping
-that covers real AutoSQL variants, the cost of a second header request, and
+that covers real AutoSQL variants, how to handle packed item colors, and
 whether malformed block arrays can be diagnosed precisely with existing
 transforms. Resolve each against a fixture before adding public options.
