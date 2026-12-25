@@ -68,7 +68,7 @@ export function expandBlock(name, names, bind) {
  * @param {ReadonlySet<string>} generatedFields
  * @param {import("../fields.js").FieldPath[]} paths
  * @param {string[]} [copyFields]
- * @returns {Pick<import("../graph.js").Operator, "generatedFields" | "inputFields">}
+ * @returns {import("../graph.js").Projection}
  */
 export function expansionFields(generatedFields, paths, copyFields) {
     if (copyFields) return {};

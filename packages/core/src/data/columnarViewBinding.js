@@ -8,6 +8,7 @@ import {
     createPublish,
 } from "./columnar/index.js";
 import { unitFieldRequirements } from "./worker/fieldRequirements.js";
+import DictionaryHints from "./columnar/dictionaryHints.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { fieldPath, locatedFieldPath } from "./columnar/fields.js";
 import { bindRetainedFields } from "./columnar/retainedFields.js";
@@ -165,8 +166,7 @@ export default class ColumnarViewBinding {
 
     /** @type {Map<Handle, TransformOrigin>} */
     #transformOrigins = new Map();
-    /** @type {Map<Handle, Map<string, number>>} Zero keeps an indexed expression input plain. */
-    #dictionaryHints = new Map();
+    #dictionaryHints = new DictionaryHints();
     /** @type {Set<Handle>} */
     #authoredIdentifiers = new Set();
     /** @type {Map<Handle, View>} */
@@ -298,8 +298,7 @@ export default class ColumnarViewBinding {
         for (const rewrite of rewrites) rewrite();
         const units = initializeBoundViews(bound, requests?.requestDomains);
         requests?.requestUnitOutputs(units);
-        this.#graph.planProjections();
-        this.#refreshDictionaryHints();
+        this.#planFields();
         onDataFlowBuilt?.(dataFlow);
         const attaching = !this.#initializing;
         const sources = this.#initializing
@@ -545,7 +544,7 @@ export default class ColumnarViewBinding {
 
         /**
          * Keep local operators for worker placement, locus field rewrites
-         * and dictionary hints from generated facet grouping.
+         * and inspection of generated grouping.
          * @param {Transform} spec
          * @param {import("./columnar/graph.js").Operator} operator
          * @param {GeneratedStep} [generated]
@@ -558,7 +557,7 @@ export default class ColumnarViewBinding {
             if (
                 owner.worker ||
                 spec.type === "linearizeGenomicCoordinate" ||
-                operator.dictionaryKey !== undefined
+                (spec.type === "collect" && spec.groupby?.length)
             )
                 this.#transformOrigins.set(relation, { spec, generated });
         };
@@ -825,13 +824,6 @@ export default class ColumnarViewBinding {
                 const input = auxiliary && this.#input(auxiliary.data, owner);
                 const sideSource =
                     spec.type === "coordinateLookup" ? input.source : undefined;
-                /** @type {Handle} */
-                let output;
-                const dictionaryHint =
-                    spec.type === "regexFold" || spec.type === "bin"
-                        ? (/** @type {string} */ field) =>
-                              this.#dictionaryHints.get(output)?.get(field)
-                        : undefined;
                 const facetBindings =
                     spec.type === "formula" ||
                     (spec.type === "filter" && "expr" in spec)
@@ -842,8 +834,7 @@ export default class ColumnarViewBinding {
                     view,
                     this.#identifierPool,
                     sideSource,
-                    facetBindings,
-                    dictionaryHint
+                    facetBindings
                 );
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
@@ -859,7 +850,7 @@ export default class ColumnarViewBinding {
                         this.#parameter(name, ref, owner),
                     ])
                 );
-                output = this.#own(
+                relation = this.#own(
                     owner,
                     this.#graph.transform(relation, operator, {
                         parameters,
@@ -867,7 +858,6 @@ export default class ColumnarViewBinding {
                         deferReplay: debounce !== undefined,
                     })
                 );
-                relation = output;
                 this.#transformOrigins.set(relation, {
                     location,
                     spec,
@@ -1262,70 +1252,31 @@ export default class ColumnarViewBinding {
             .find((binding) => binding.handle === handle)?.source;
     }
 
-    #refreshDictionaryHints() {
-        this.#dictionaryHints.clear();
+    /** @param {boolean} [project] */
+    #planFields(project = true) {
+        const hints = new DictionaryHints();
         for (const { view, relation } of this.#views.values()) {
             if (!(view instanceof UnitView) || !view.mark.encoders) continue;
             const branches = Object.values(view.mark.encoders)
                 .values()
                 .flatMap((encoder) => encoder.branches);
             for (const { accessor } of branches) {
-                const { fieldBinding, channelDef } = accessor;
-                if (
-                    !fieldBinding ||
-                    fieldBinding.normalize ||
-                    !isScaleAccessor(accessor)
-                )
-                    continue;
+                if (!isScaleAccessor(accessor)) continue;
+                const { fieldBinding, scaleChannel } = accessor;
+                if (!fieldBinding || fieldBinding.normalize) continue;
+
                 const type = view
-                    .getEncodingScaleResolution(accessor.scaleChannel)
+                    .getEncodingScaleResolution(scaleChannel)
                     ?.getResolvedScaleType();
                 if (type !== "ordinal" && type !== "band" && type !== "point")
                     continue;
 
-                const domainInert =
-                    "domainInert" in channelDef && channelDef.domainInert;
-                const explicit =
-                    "scale" in channelDef &&
-                    channelDef.scale &&
-                    "domain" in channelDef.scale &&
-                    channelDef.scale.domain !== undefined;
                 const path = fieldPath(fieldBinding.field);
-                if (path.length === 1)
-                    this.#addDictionaryHint(
-                        this.#dictionaryOrigin(relation, path[0]),
-                        domainInert || explicit ? 1 : 2
-                    );
+                if (path.length === 1) hints.add(relation, path[0]);
             }
         }
-        for (const handle of this.#transformOrigins.keys()) {
-            const { dictionaryKey, indexedExpressionFields } =
-                this.#graph.getOperator(handle);
-            if (dictionaryKey !== undefined)
-                this.#addDictionaryHint(
-                    this.#dictionaryOrigin(handle, dictionaryKey, true),
-                    1
-                );
-            for (const field of indexedExpressionFields ?? []) {
-                this.#addDictionaryHint(
-                    this.#dictionaryOrigin(handle, field, true),
-                    0
-                );
-            }
-        }
-    }
-
-    /** @param {{handle: Handle, field: string} | undefined} origin @param {number} uses */
-    #addDictionaryHint(origin, uses) {
-        if (!origin) return;
-        const { handle, field } = origin;
-        let fields = this.#dictionaryHints.get(handle);
-        if (!fields) this.#dictionaryHints.set(handle, (fields = new Map()));
-        const previous = fields.get(field);
-        fields.set(
-            field,
-            uses === 0 || previous === 0 ? 0 : (previous ?? 0) + uses
-        );
+        this.#graph.planFields({ hints, project });
+        this.#dictionaryHints = hints;
     }
 
     /** @param {Handle} relation @param {string} field */
@@ -1335,22 +1286,6 @@ export default class ColumnarViewBinding {
             if (!operator) return "source";
             const origin = operator.fieldOrigin?.(field);
             if (origin !== "input") return origin;
-        }
-    }
-
-    /** @param {Handle} relation @param {string} field @param {boolean} [fromInput] */
-    #dictionaryOrigin(relation, field, fromInput = false) {
-        const relations = this.#graph.primaryPath(relation);
-        if (fromInput) relations.next();
-        for (const handle of relations) {
-            const operator = this.#graph.getOperator(handle);
-            if (!operator || operator.dictionaryOutputs?.includes(field))
-                return { handle, field };
-
-            if (operator.traceDictionaryInput) {
-                field = operator.traceDictionaryInput(field);
-                if (field === undefined) return;
-            } else if (operator.fieldOrigin?.(field) !== "input") return;
         }
     }
 
@@ -1425,7 +1360,7 @@ export default class ColumnarViewBinding {
         for (const [output, handle] of this.#produced) {
             if (handles.has(handle)) this.#produced.delete(output);
         }
-        this.#refreshDictionaryHints();
+        this.#planFields(false);
         if (!this.#views.size) {
             this.runtime.cancelUpdate(this.#settle);
             this.#clearPending();

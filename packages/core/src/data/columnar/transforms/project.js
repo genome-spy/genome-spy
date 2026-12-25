@@ -45,7 +45,7 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
         inputFields: () => new Set(paths.map((p) => p[0])),
         outputFields: names,
         fieldOrigin: closedSchema(names),
-        traceDictionaryInput(field) {
+        inputField(field) {
             const path = paths[names.lastIndexOf(field)];
             return path?.length === 1 ? path[0] : undefined;
         },

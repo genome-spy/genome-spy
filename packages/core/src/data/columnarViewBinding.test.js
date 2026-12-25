@@ -282,10 +282,13 @@ test("groups, filters and sorts hundreds of samples using shared 16-bit codes", 
     });
 });
 
-test("applies live view hints on the next named publication and drops detached demand", async () => {
+test("routes nominations through aliases and inherited window fields on the next publication", async () => {
     const rows = Array.from({ length: 256 }, (_, position) => ({
         position,
         label: position % 2 ? "b" : "a",
+        rank: "old",
+        total: "old",
+        note: "unused",
     }));
     const { view, context } = await createHeadlessEngine({
         datasets: { points: rows },
@@ -293,98 +296,100 @@ test("applies live view hints on the next named publication and drops detached d
         vconcat: [
             {
                 name: "observer",
+                // A numeric condition must not prevent reuse of label codes.
+                params: [{ name: "target", value: "a" }],
+                transform: [
+                    {
+                        type: "filter",
+                        expr: "isValid(datum.label) && datum.label == target && datum.position < 200",
+                    },
+                ],
                 mark: "point",
-                encoding: { x: { field: "position", type: "quantitative" } },
+                encoding: { retain: "*" },
             },
         ],
     });
     onTestFinished(() => view.disposeSubtree());
-    const observer = view
+    const reader = view
         .getDescendants()
-        .find((child) => child.name === "observer")
-        .getDataReadout();
+        .find((child) => child.name === "observer");
+    const observer = reader.getDataReadout();
     assert(observer instanceof ColumnarReadout);
     const source = context.dataFlow.findNamedDataSource("points").dataSource;
     const column = () => observer.snapshot.facets[0].blocks[0].columns.label;
+    expect(observer.getItemCount()).toBe(100);
     const first = column();
     expect(isDictionaryColumn(first)).toBe(false);
 
     const views = createViewMutationApi({ viewRoot: view });
     const labels = await views.insert("root", {
-        name: "labels",
+        name: "windowedLabels",
+        transform: [
+            {
+                type: "project",
+                fields: ["label", "rank", "total", "note"],
+                as: ["category", "rank", "total", "note"],
+            },
+            { type: "window", ops: ["row_number"], as: ["rank"] },
+            {
+                type: "joinaggregate",
+                ops: ["count"],
+                groupby: ["category"],
+                as: ["total"],
+            },
+        ],
         mark: "point",
-        encoding: { color: { field: "label", type: "nominal" } },
+        encoding: {
+            color: { field: "category", type: "nominal" },
+            x: { field: "rank", type: "ordinal" },
+            y: { field: "total", type: "ordinal" },
+        },
     });
     expect(column()).toBe(first);
     source.updateDynamicData(rows);
-    expect(isDictionaryColumn(column())).toBe(true);
+    expect(observer.getItemCount()).toBe(100);
+    const encoded = column();
+    expect(isDictionaryColumn(encoded)).toBe(true);
+    reader.paramRuntime.setValue("target", "b");
+    expect(observer.snapshot.readRow(0)).toMatchObject({
+        label: "b",
+        position: 1,
+    });
+    expect(column()).toBe(encoded);
+    // Inspect the input through a sibling. The window outputs hide these columns.
+    const { rank, total, note } = observer.snapshot.facets[0].blocks[0].columns;
+    expect([rank, total, note].some(isDictionaryColumn)).toBe(false);
+    const unit = view
+        .getDescendants()
+        .find((child) => child.name === "windowedLabels");
+    expect(unit.getScaleResolution("color").getDomain()).toEqual(["a", "b"]);
+    expect(
+        Iterator.from(unit.getDataReadout().getData()).take(2).toArray()
+    ).toMatchObject([
+        { category: "a", rank: 1, total: 128 },
+        { category: "b", rank: 2, total: 128 },
+    ]);
 
+    const filter = await views.insert("root", {
+        mark: "point",
+        params: [{ name: "target", value: "b" }],
+        transform: [
+            {
+                type: "filter",
+                expr: "isValid(datum.label) && lower(datum.label) === target",
+            },
+        ],
+    });
+    expect(column()).toBe(encoded);
+    source.updateDynamicData(rows);
+    expect(isDictionaryColumn(column())).toBe(false);
+    await views.remove(filter);
+    source.updateDynamicData(rows);
+    expect(isDictionaryColumn(column())).toBe(true);
     await views.remove(labels);
     source.updateDynamicData(rows);
     expect(isDictionaryColumn(column())).toBe(false);
 });
-
-test.each([
-    ["source", "datum.label === 'a'", true],
-    ["RegexFold", "'a' === datum.label", true],
-    ["source", "isValid(datum.label) && datum.label === 'a'", false],
-    ["RegexFold", "isValid(datum.label) && datum.label === 'a'", false],
-])(
-    "publishes the %s category used by filter %s with dictionary encoding %s",
-    async (producer, expr, encoded) => {
-        const fold = producer === "RegexFold";
-        const values = fold
-            ? Array.from({ length: 128 }, (_, i) => ({ a_v: i, b_v: i }))
-            : Array.from({ length: 256 }, (_, i) => ({
-                  label: i % 2 ? "b" : "a",
-              }));
-        const { view } = await createHeadlessEngine({
-            data: { values },
-            transform: fold
-                ? [
-                      {
-                          type: "regexFold",
-                          columnRegex: "^(.+)_v$",
-                          asKey: "label",
-                          asValue: "value",
-                      },
-                  ]
-                : [],
-            vconcat: [
-                {
-                    name: "colors",
-                    mark: "point",
-                    encoding: { color: { field: "label", type: "nominal" } },
-                },
-                {
-                    name: "filtered",
-                    mark: "point",
-                    transform: [{ type: "filter", expr }],
-                },
-                {
-                    mark: "point",
-                    transform: [{ type: "aggregate", groupby: ["label"] }],
-                },
-            ],
-        });
-        onTestFinished(() => view.disposeSubtree());
-        const colors = view
-            .getDescendants()
-            .find((child) => child.name === "colors")
-            .getDataReadout();
-        const filtered = view
-            .getDescendants()
-            .find((child) => child.name === "filtered")
-            .getDataReadout();
-        assert(colors instanceof ColumnarReadout);
-        expect(
-            isDictionaryColumn(
-                colors.snapshot.facets[0].blocks[0].columns.label
-            )
-        ).toBe(encoded);
-        expect(filtered.getItemCount()).toBe(128);
-    }
-);
 
 test("updates the category domain and counts for a shared Formula result", async () => {
     const { view } = await createHeadlessEngine({

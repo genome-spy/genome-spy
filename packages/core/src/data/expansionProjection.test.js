@@ -1,6 +1,7 @@
 import { getSpecErrorLocation } from "../utils/specError.js";
 import { afterEach, expect, test, vi } from "vitest";
 import { createTestEmbed } from "../view/embedTestUtils.js";
+import { isDictionaryColumn } from "./columnar/dictionaryColumn.js";
 import { workerFixture } from "./columnar/tests/sourceFixtures.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -329,6 +330,33 @@ test.each(/** @type {const} */ (["main", "worker"]))(
         }
     }
 );
+
+test("plans encoding for an inherited grouping key while pruning expansion columns", async () => {
+    const values = Array.from({ length: 256 }, (_, i) => ({
+        sequence: "AC",
+        sample: i % 2 ? "b" : "a",
+        spare: "unused",
+    }));
+    const { context, views } = await createTestEmbed(
+        {
+            data: { values },
+            transform: [
+                { type: "flattenSequence" },
+                { type: "aggregate", groupby: ["sample"] },
+            ],
+            mark: "point",
+            encoding: { retain: [{ field: "sample" }, { field: "count" }] },
+        },
+        { contextOptions: encodedContext("main") }
+    );
+    const columns = expanded(context, "flattenSequence");
+    expect(isDictionaryColumn(columns.sample)).toBe(true);
+    expect(columns).not.toHaveProperty("spare");
+    expect(views.root().data.read(all).rows).toMatchObject([
+        { sample: "a", count: 256 },
+        { sample: "b", count: 256 },
+    ]);
+});
 
 test("a later encoded sibling widens a shared sequence expansion", async () => {
     const { context, views } = await createTestEmbed(

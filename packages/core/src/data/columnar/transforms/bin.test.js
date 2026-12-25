@@ -183,10 +183,7 @@ test.each([
     );
 });
 
-test.each([
-    ["keeps coded edges through a validity filter", true],
-    ["keeps dense edges for a downstream indexed formula", false],
-])("%s and infers a quantitative scale", async (_, encoded) => {
+test("reads coded bin edges in filters, formulas and quantitative scales", async () => {
     const { view } = await createHeadlessEngine({
         data: {
             values: [-0.5, 0.05, 0.15, 0.35, 0.4, null].map((value) => ({
@@ -196,15 +193,7 @@ test.each([
         transform: [
             { type: "bin", field: "value", extent: [0, 0.4], step: 0.1 },
             { type: "filter", expr: "isValid(datum.bin0)" },
-            ...(encoded
-                ? []
-                : [
-                      {
-                          type: /** @type {const} */ ("formula"),
-                          expr: "datum.bin1 + 1",
-                          as: "offset",
-                      },
-                  ]),
+            { type: "formula", expr: "datum.bin1 + 1", as: "offset" },
         ],
         mark: "rect",
         encoding: {
@@ -218,7 +207,8 @@ test.each([
         if (!(readout instanceof ColumnarReadout))
             throw new Error("Missing readout");
         const [block] = readout.snapshot.facets[0].blocks;
-        expect(!!getDictionaryColumn(block, "bin0")).toBe(encoded);
+        expect(getDictionaryColumn(block, "bin0")).toBeDefined();
+        expect(readout.snapshot.readRow(0).offset).toBeCloseTo(1.1);
         expect(readout.getItemCount()).toBe(4);
         expect(
             Array.from(unit.getScaleResolution("x").getDataDomain())

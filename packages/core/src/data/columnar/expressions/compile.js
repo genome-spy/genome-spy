@@ -1,5 +1,5 @@
 import { codegenExpression, parseExpression } from "vega-expression";
-import { bindRowMaterializer, rowCount } from "../block.js";
+import { bindRowMaterializer } from "../block.js";
 import {
     dictionaryColumn,
     isDictionaryColumn,
@@ -19,10 +19,11 @@ import { hasCell } from "../nestedColumns.js";
 /** @typedef {import("estree").Identifier} Identifier */
 /** @typedef {import("estree").MemberExpression} MemberExpression */
 /** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../block.js").Column} Column */
 /** @typedef {import("../graph.js").Values} Values */
 /** @typedef {import("../../../types/embedApi.js").SpecLocation} SpecLocation */
 /** @typedef {{path: readonly string[]} | {parameter: string}} ColumnRead */
-/** @typedef {{formula: import("../block.js").Column, filter: Uint32Array}} BlockOutput */
+/** @typedef {{formula: Column, filter: Uint32Array}} BlockOutput */
 /** @typedef {<K extends keyof BlockOutput>(kind: K, loopExpr?: string) => (globals: Values, length: number, selection: Uint32Array | undefined) => BlockOutput[K]} BlockEvaluatorFactory */
 /**
  * @callback ExpressionCompiler
@@ -31,6 +32,46 @@ import { hasCell } from "../nestedColumns.js";
  * @param {{diagnosticSource: string}} [context]
  * @returns {{globals: readonly string[], dependencies?: readonly string[], createEvaluator?: (globals: Values) => (datum: any) => unknown, createBlockEvaluator?: BlockEvaluatorFactory}}
  */
+
+/**
+ * Lift only boolean tests that are safe even for unused dictionary entries.
+ * Loose comparisons need to guard against object coercion at binding.
+ * @param {Node} node
+ * @returns {{field: MemberExpression, parameter?: string} | undefined}
+ */
+function predicateInput(node) {
+    if (
+        node.type === "CallExpression" &&
+        node.callee.type === "Identifier" &&
+        node.callee.name === "isValid" &&
+        node.arguments.length === 1 &&
+        node.arguments[0].type === "MemberExpression"
+    )
+        return { field: node.arguments[0] };
+
+    if (node.type !== "BinaryExpression") return;
+    const { left, right, operator } = node;
+    const [field, other] =
+        left.type === "MemberExpression" ? [left, right] : [right, left];
+    if (field.type !== "MemberExpression") return;
+    if (operator === "===" || operator === "!==") {
+        if (other.type === "Identifier" || other.type === "Literal")
+            return { field };
+    } else if (operator === "==" || operator === "!=") {
+        if (other.type === "Identifier")
+            return { field, parameter: other.name };
+        if (other.type === "Literal" && typeof other.value === "string")
+            return { field };
+    }
+}
+
+/** @param {unknown} value */
+function isPrimitive(value) {
+    return (
+        value === null ||
+        (typeof value !== "object" && typeof value !== "function")
+    );
+}
 
 /** @param {string} name @returns {Identifier} */
 function identifier(name) {
@@ -135,11 +176,18 @@ export function compileColumnExpression(
     const computedReads = new Map();
     /** @type {Identifier[]} */
     const datumIdentifiers = [];
+    /** @type {Map<MemberExpression, {node: Node, parameter?: string}>} */
+    const predicates = new Map();
     const syntax = new WeakSet();
     const nestedReads = new WeakSet();
     const identifiers = new Set();
     const calls = new Set();
     tree.visit((node) => {
+        if (kind === "filter") {
+            const test = predicateInput(node);
+            if (test)
+                predicates.set(test.field, { node, parameter: test.parameter });
+        }
         if (node.type === "Identifier") {
             identifiers.add(node.name);
             if (node.name === "datum") datumIdentifiers.push(node);
@@ -194,11 +242,17 @@ export function compileColumnExpression(
     const observesRecord = datumIdentifiers.some((node) => !syntax.has(node));
     /** @type {Set<string>} */
     const required = new Set();
+    /** @type {Set<string>} */
+    const plainFields = new Set();
     /** @type {Map<string, ColumnRead & {slot: string}>} */
     const columns = new Map();
     for (const [node, read] of fieldReads) {
         if (observesRecord || nestedReads.has(node)) continue;
-        if ("path" in read) required.add(read.path[0]);
+        if ("path" in read) {
+            required.add(read.path[0]);
+            if (read.path.length !== 1 || !predicates.has(node))
+                plainFields.add(read.path[0]);
+        }
         const key = JSON.stringify(read);
         if (!columns.has(key))
             columns.set(key, { ...read, slot: allocateSlot() });
@@ -251,32 +305,85 @@ export function compileColumnExpression(
             ? evaluator.createBlockEvaluator?.(kind)
             : undefined;
 
-    // Reuse a single mixed loop across batches and parameter changes. The
-    // generated slot names are private. Field names and labels stay data.
-    /** @type {typeof evaluateBlock} */
-    let evaluateMixed;
-    function compileMixedLoop() {
-        const mixed = /** @type {typeof tree} */ (
-            parseExpression(indexedSource)
-        );
-        mixed.visit((node) => {
-            if (
-                node.type !== "MemberExpression" ||
-                node.object.type !== "Identifier" ||
-                !internal.has(node.object.name)
-            )
-                return;
-            const slot = node.object.name;
+    /** @type {ReturnType<typeof compileMixedLoops>} */
+    let bindMixed;
+    function compileMixedLoops() {
+        /** @type {Array<(block: Block, globals: Record<string, unknown>) => boolean>} */
+        const bindMasks = [];
+        const fallbacks = [];
+        for (const [member, read] of fieldReads) {
+            if (nestedReads.has(member)) continue;
+            const slot = /** @type {Identifier} */ (member.object).name;
+            const test =
+                "path" in read &&
+                read.path.length === 1 &&
+                predicates.get(member);
+            // The label loop uses the indexed read. The row loop needs the
+            // logical value whenever a mask is unavailable for this read.
+            const labelTest = test && serialize(test.node).code;
             const value = `${slot}.dictionary[${slot}.codes[datum]]`;
             const valid = `(${slot}.validity[datum >>> 3] & (1 << (datum & 7)))`;
-            Object.assign(node, {
+            Object.assign(member, {
                 type: "Literal",
                 raw: `(${slot}.kind === 'dictionary'
                     ? (!${slot}.validity || ${valid} ? ${value} : null)
                     : ${slot}[datum])`,
             });
-        });
-        return evaluator.createBlockEvaluator(kind, serialize(mixed).code);
+            if (!test) continue;
+
+            const { node, parameter } = test;
+            const mask = allocateSlot();
+            const matches = evaluator.createBlockEvaluator("filter", labelTest);
+            const fallback = serialize(node).code;
+            const lookup = `(${mask}[${slot}.codes[datum]] !== 0)`;
+            const literal = Object.assign(node, {
+                type: "Literal",
+                raw: lookup,
+            });
+            fallbacks.push({
+                literal,
+                raw: `(${mask} ? ${lookup} : ${fallback})`,
+            });
+            bindMasks.push((block, globals) => {
+                const column = getRepeatedDictionaryColumn(block, read.path[0]);
+                if (
+                    !column ||
+                    column.validity ||
+                    (parameter && !isPrimitive(globals[parameter]))
+                ) {
+                    globals[mask] = undefined;
+                    return false;
+                }
+                const { dictionary } = column;
+                const flags = new Uint8Array(dictionary.length);
+                for (const code of matches(
+                    { ...globals, [slot]: dictionary },
+                    dictionary.length,
+                    undefined
+                ))
+                    flags[code] = 1;
+                globals[mask] = flags;
+                return true;
+            });
+        }
+
+        // Keep the mask check outside the row loop when all predicates qualify.
+        // One fallback handles every other combination of columns and parameters.
+        const compileLoop = () =>
+            evaluator.createBlockEvaluator(kind, serialize(tree).code);
+        const direct = compileLoop();
+        for (const { literal, raw } of fallbacks) literal.raw = raw;
+        /** @type {typeof evaluateBlock} */
+        let mixed;
+        return (
+            /** @type {Block} */ block,
+            /** @type {Record<string, unknown>} */ globals
+        ) => {
+            let allMasked = true;
+            for (const bind of bindMasks)
+                if (!bind(block, globals)) allMasked = false;
+            return allMasked ? direct : (mixed ??= compileLoop());
+        };
     }
 
     const fieldCall =
@@ -286,24 +393,10 @@ export function compileColumnExpression(
         tree.arguments[0].type === "MemberExpression" &&
         fieldReads.has(tree.arguments[0]) &&
         tree.callee.name;
-    // These expressions are total on dictionary values, including unused levels.
-    const strictComparison =
-        tree.type === "BinaryExpression" &&
-        (tree.operator === "===" || tree.operator === "!==") &&
-        [tree.left, tree.right].every(
-            (node) =>
-                node.type === "Literal" ||
-                node.type === "Identifier" ||
-                (node.type === "MemberExpression" && fieldReads.has(node))
-        );
-    const dictionaryFilter =
-        kind === "filter" && (fieldCall === "isValid" || strictComparison);
     const dictionaryCase =
         kind === "formula" && (fieldCall === "lower" || fieldCall === "upper");
     const candidate =
-        (dictionaryFilter || dictionaryCase) &&
-        columns.size === 1 &&
-        columns.values().next().value;
+        dictionaryCase && columns.size === 1 && columns.values().next().value;
     const dictionaryRead =
         candidate && "path" in candidate && candidate.path.length === 1
             ? candidate
@@ -337,38 +430,8 @@ export function compileColumnExpression(
             const labels = validity ? [...dictionary, null] : dictionary;
             globals[dictionaryRead.slot] = labels;
             const evaluate = evaluator.createEvaluator(globals);
-            const results = dictionaryFilter
-                ? new Uint8Array(labels.length)
-                : new Array(labels.length);
-            for (let i = 0; i < labels.length; i++) {
-                const value = evaluate(i);
-                results[i] = dictionaryFilter ? Number(Boolean(value)) : value;
-            }
-            if (dictionaryFilter && !validity) {
-                const { selection } = block;
-                const count = rowCount(block);
-                return {
-                    run() {
-                        const rows = new Uint32Array(count);
-                        let size = 0;
-                        if (selection) {
-                            for (let i = 0; i < count; i++) {
-                                const row = selection[i];
-                                if (results[codes[row]]) rows[size++] = row;
-                            }
-                        } else {
-                            for (let row = 0; row < count; row++) {
-                                if (results[codes[row]]) rows[size++] = row;
-                            }
-                        }
-                        return /** @type {BlockOutput[K]} */ (
-                            rows.subarray(0, size)
-                        );
-                    },
-                };
-            }
+            const results = Array.from(labels, (_, i) => evaluate(i));
             if (
-                dictionaryCase &&
                 !block.selection &&
                 !validity &&
                 results.every((value) => typeof value === "string")
@@ -419,7 +482,8 @@ export function compileColumnExpression(
                 return true;
             });
         if (indexed && loop) {
-            const run = mixed ? (evaluateMixed ??= compileMixedLoop()) : loop;
+            if (mixed) bindMixed ??= compileMixedLoops();
+            const run = mixed ? bindMixed(block, globals) : loop;
             return { run: () => run(globals, block.length, block.selection) };
         }
         if (indexed) return { evaluate: evaluator.createEvaluator(globals) };
@@ -459,17 +523,11 @@ export function compileColumnExpression(
         parameters,
         // A computed lookup can select another root on a future parameter change.
         datumRoots: observesRecord || computedReads.size ? undefined : required,
-        // Prefer plain inputs when we cannot evaluate once per dictionary entry.
-        indexedFields:
-            evaluateBlock && !dictionaryRead
-                ? columns
-                      .values()
-                      .flatMap((read) =>
-                          "path" in read && read.path.length === 1
-                              ? [read.path[0]]
-                              : []
-                      )
-                      .toArray()
+        // Avoid decoding every row on parameter changes. A dictionary loop
+        // evaluates once per label instead, so it needs no such preference.
+        plainFields:
+            parameters.length && evaluateBlock && !dictionaryRead
+                ? plainFields
                 : undefined,
         /** @param {Block} block @param {Values} values @param {Values} [facet] @param {SpecLocation} [location] */
         bind(block, values, facet = {}, location) {

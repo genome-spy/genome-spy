@@ -13,13 +13,14 @@ import {
 
 /**
  * @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec
- * @param {(field: string) => number | undefined} [dictionaryHint] Zero keeps the key plain.
  * @returns {import("../graph.js").Operator}
  */
-export function createRegexFold(
-    { columnRegex, asValue, skipRegex, asKey = "sample" },
-    dictionaryHint
-) {
+export function createRegexFold({
+    columnRegex,
+    asValue,
+    skipRegex,
+    asKey = "sample",
+}) {
     const patterns = [columnRegex].flat().map((pattern) => new RegExp(pattern));
     const names = [asValue].flat();
     // A value with the same name overwrites the key. Keep that layout intact.
@@ -76,7 +77,6 @@ export function createRegexFold(
     }
     return {
         name: "regexFold",
-        dictionaryOutputs: keyFields,
         generatedFields: keyFields && new Set(keyFields),
         run(table, _values, _sides, projection) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */
@@ -102,10 +102,7 @@ export function createRegexFold(
                 // The captured labels are already ordered by the file layout.
                 // Emit their indices directly when each label will be reused.
                 const codes =
-                    keyFields &&
-                    length >= 128 &&
-                    count >= 8 &&
-                    dictionaryHint?.(asKey) !== 0
+                    keyFields && length >= 128 && count >= 8
                         ? allocateDictionaryCodes(length, layout.samples.size)
                         : undefined;
                 const columns = fields.map((_, i) =>

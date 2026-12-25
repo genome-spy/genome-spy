@@ -38,9 +38,7 @@ const { values } = parseArgs({
 assert(values.arrow && values.output, "Specify --arrow and --output.");
 const arms = (
     values.arms ??
-    (values.tsv
-        ? "baseline,preserved,count"
-        : "baseline,decoded-batches,preserved,count")
+    (values.tsv ? "baseline,count" : "baseline,decoded-batches,count")
 ).split(",");
 const renderers = values.renderers.split(",");
 const runs = Number(values.runs);
@@ -494,7 +492,7 @@ async function run(browser, arm, renderer, round) {
         if (tsv) {
             assert(Number.isFinite(startup.phases["tsv.parse"]));
             if (arm !== "baseline") {
-                assert(Number.isFinite(startup.phases["tsv.hints"]));
+                assert(Number.isFinite(startup.phases["tsv.planning"]));
                 assert(Number.isFinite(startup.phases["tsv.encode"]));
             }
             assert.equal(startup.firstPoint.rowId, "point-0");
@@ -510,11 +508,10 @@ async function run(browser, arm, renderer, round) {
             assert.deepEqual(
                 startup.tsv.nominated,
                 arm === "baseline"
-                    ? {}
-                    : {
-                          sample: arm === "preserved" ? 2 : 3,
-                          ...(arm === "rejected-id" ? { rowId: 4 } : {}),
-                      }
+                    ? []
+                    : arm === "rejected-id"
+                      ? ["rowId", "sample"]
+                      : ["sample"]
             );
             assert.equal(
                 startup.tsv.sampleCodeBytes,
@@ -682,8 +679,8 @@ function measureBrushBuffers(input, output) {
 async function installControls(page, arm) {
     assert(
         (tsv
-            ? ["baseline", "preserved", "count", "rejected-id"]
-            : ["baseline", "decoded-batches", "preserved", "count"]
+            ? ["baseline", "count", "rejected-id"]
+            : ["baseline", "decoded-batches", "count"]
         ).includes(arm),
         arm
     );
@@ -759,14 +756,6 @@ async function installControls(page, arm) {
     );
     if (tsv) await installTsvControls(override, phase, arm);
     else await installArrowControls(override, arm);
-    if (arm === "preserved") {
-        await override("/data/columnar/transforms/aggregate.js", (source) =>
-            source.replace(
-                "const dictionaryCount =",
-                "const dictionaryCount = false &&"
-            )
-        );
-    }
 }
 
 async function installArrowControls(override, arm) {

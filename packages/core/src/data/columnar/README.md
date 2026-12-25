@@ -96,10 +96,38 @@ are local to their dictionary. Compare logical labels across different
 dictionaries, and derive inferred scale domains from the values used in logical
 row order.
 
-The [view binding](../columnarViewBinding.js) traces demand from categorical
-scales and eligible grouping operators.
-[Source publication](../sources/sourcePublication.js) can encode nominated flat
-string columns when they fit the encoding budget. Ordinary field reads through
+The [view binding](../columnarViewBinding.js) nominates categorical scale
+fields. Operators nominate keys they can read as codes through `dictionaryKey`.
+During field planning the [graph](graph.js) traces nominations through aliases
+and combines sibling requests. A parameterized filter or formula prefers plain
+inputs for fields it needs to decode per row on replay. This overrides a
+nomination. Hints never require a field or invalidate a cached result. They also
+apply when readers need entire rows.
+
+For example, in `datum.sample === keep && datum.x >= 0`, the filter leaves the
+choice for `sample` to other readers. It can compare `keep` with each dictionary
+entry once and use the row's code to look up the boolean result. The
+[compiler](expressions/compile.js) recognizes direct `isValid` checks, strict
+equality and inequality against literals or parameters, and loose equality and
+inequality against string literals or parameters. Loose comparisons keep
+JavaScript's coercion rules. If a parameter in a loose comparison holds an
+object or function, the filter evaluates rows in order so coercion happens only
+when the comparison is reached. Any other read of the same field still requests
+plain values on replay.
+
+The compiler checks each predicate independently for each block. For example, if
+`x` contains dictionary-encoded bin edges, the filter can still compare `sample`
+once per label while reading the numeric edges per row. A validity bitmap or too
+few selected rows to justify scanning a dictionary also affects only the
+predicates on that column. One fallback loop handles all combinations of
+available masks without compiling a new loop for each layout.
+
+[Source publication](../sources/sourcePublication.js) tries nominated flat
+string columns in first nomination order until the scan budget runs out.
+Transforms such as bin and regexFold decide locally whether to encode their
+own outputs.
+
+Ordinary field reads through
 `bindField` still return logical values. For a code-based fast path, use
 `getDictionaryColumn` from the [field helpers](fields.js) and handle validity,
 repeated selections, and multiple codes for the same label where they affect the
@@ -165,7 +193,7 @@ everything. Neither needs a change to the planner or worker transport.
 
 ### Transforms
 
-Keep field information on the operator. Two independent questions matter.
+Keep field information on the operator. Three independent questions matter.
 
 - **Which fields exist?** For a row filter or sort, use
   `fieldOrigin: () => "input"`. For a fixed output schema, use
@@ -176,6 +204,11 @@ Keep field information on the operator. Two independent questions matter.
   Pass top-level names from located paths (`path[0]`). Include every read,
   even an input overwritten under the same name. Unknown dependencies need
   the full row. See [Formula](transforms/formula.js).
+- **Which input supplies an output unchanged?** For aliases, use `inputField`
+  to map one output back to its input. Returning `undefined` stops dictionary
+  preferences at a replacement or unknown mapping. `derivedFields` already
+  does this for the names it writes. Without a mapper, preferences follow
+  only fields that `fieldOrigin` identifies as inherited.
 
 Use `collectorProjection` for rules that depend on the current viewers.
 A top-level `inputFields` rule can also limit source decoding for the lifetime

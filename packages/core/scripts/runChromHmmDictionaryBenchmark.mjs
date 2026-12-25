@@ -34,7 +34,7 @@ import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
 const hooks = registerHooks({
     load(url, context, nextLoad) {
         const loaded = nextLoad(url, context);
-        if (!url.endsWith("bigBedSource.js?benchmark")) return loaded;
+        if (!url.endsWith("bigBedWindow.js?benchmark")) return loaded;
         return {
             ...loaded,
             source: String(loaded.source) + "\nexport { makeFastParser };",
@@ -43,7 +43,7 @@ const hooks = registerHooks({
 });
 const bigBed = await import(
     new URL(
-        "../src/data/sources/lazy/bigBedSource.js?benchmark",
+        "../src/data/sources/lazy/bigBedWindow.js?benchmark",
         import.meta.url
     )
 );

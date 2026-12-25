@@ -19,7 +19,6 @@ describe("RegexFold", () => {
         ];
         const spec = { columnRegex: "^(.*)_a$", asValue: "a" };
         const encoded = createRegexFold(spec).run(input, {}, {});
-        const plain = createRegexFold(spec, () => 0).run(input, {}, {});
         const [first, second] = encoded[0].blocks.map(
             (block) => block.columns.sample
         );
@@ -27,7 +26,12 @@ describe("RegexFold", () => {
             throw new Error("Expected dictionaries.");
         expect(first.dictionary).toEqual(["b", "a"]);
         expect(second.dictionary).toBe(first.dictionary);
-        expect(readRows(encoded)).toEqual(readRows(plain));
+        expect(readRows(encoded).slice(238, 242)).toEqual([
+            { sample: "b", a: 119 },
+            { sample: "a", a: 120 },
+            { sample: "b", a: 0 },
+            { sample: "a", a: 1 },
+        ]);
     });
     test("Throws error if the number of capture groups in columnRegex != 1", () => {
         /** @type { import("../../../spec/transform.js").RegexFoldParams } */
