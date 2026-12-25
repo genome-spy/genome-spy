@@ -50,11 +50,14 @@ Tentative commit
 `Graph.planFields` walks relations once in reverse attachment order. A
 `DictionaryHints` map starts with scale uses. Each operator consumes its output
 preferences before contributing its own input reads to the primary relation.
-Only producers keep entries. A mapper returning `undefined` is final. Schema
-origin is a fallback only for operators without a mapper. This distinction
-protects overwritten fields even on a full-width path. Width-only workers keep
-their early exit. Detaching a reader skips collector field callbacks and leaves
-current publications alone.
+Only sources keep map entries. For bin and regexFold the graph passes a single
+plain-output preference to each run. Replanning clears it when the last reader
+that needs plain values detaches.
+
+A mapper returning `undefined` is final. Schema origin is a fallback only for
+operators without a mapper. This distinction protects overwritten fields even on
+a full-width path. Width-only workers keep their early exit. Detaching a reader
+skips collector field callbacks and leaves current publications alone.
 
 The binding test observes source storage through a whole-row sibling before and
 after inserting a projected, windowed color reader and a compound filter. It
@@ -133,14 +136,16 @@ points. Five alternating instrumented pairs gave startup 651 (628–667) vs 654
 ms per brush. The benchmark checked domains and counts for all three brush sizes
 and the cleared selection.
 
-Production JavaScript under Core changed by +21 lines from the common base.
-Local selection removed 141, so shared planning carries 162 more lines. The
-binding no longer walks each scale and operator input back to its producer. Use
-shared planning when protecting a hot column from unrelated fields matters. The
-real workloads alone provide little performance justification for the additional
+The benchmarked implementation added 21 raw lines of production JavaScript in
+Core. Removing the binding callbacks afterwards brought the net change to −3
+lines from the common base, 138 more than producer-local selection. The binding
+no longer walks each scale and operator input back to its producer. Use shared
+planning when protecting a hot column from unrelated fields matters. The real
+workloads alone provide little performance justification for the additional
 code.
 
-The shared implementation is `00ef60126`. All 5,468 Core and SampleView tests,
-Core type checking, lint and the release check passed. The updated t-SNE runner
-also passed the projection-only baseline, normal and unique-ID-first controls,
-including the late reader check. Retire this plan before merge.
+The shared implementation measured above was `00ef60126`. All 5,468 Core and
+SampleView tests, Core type checking, lint and the release check passed. The
+updated t-SNE runner also passed the projection-only baseline, normal and
+unique-ID-first controls, including the late reader check. Retire this plan
+before merge.

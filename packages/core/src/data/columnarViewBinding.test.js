@@ -376,67 +376,56 @@ test("routes preferences through aliases and inherited window fields on the next
     expect(isDictionaryColumn(column())).toBe(false);
 });
 
-test.each([
-    ["source", "datum.label === 'a'", true],
-    ["RegexFold", "'a' === datum.label", true],
-    ["source", "isValid(datum.label) && datum.label === 'a'", false],
-    ["RegexFold", "isValid(datum.label) && datum.label === 'a'", false],
-])(
-    "publishes the %s category used by filter %s with dictionary encoding %s",
-    async (producer, expr, encoded) => {
-        const fold = producer === "RegexFold";
-        const values = fold
-            ? Array.from({ length: 128 }, (_, i) => ({ a_v: i, b_v: i }))
-            : Array.from({ length: 256 }, (_, i) => ({
-                  label: i % 2 ? "b" : "a",
-              }));
-        const { view } = await createHeadlessEngine({
-            data: { values },
-            transform: fold
-                ? [
-                      {
-                          type: "regexFold",
-                          columnRegex: "^(.+)_v$",
-                          asKey: "label",
-                          asValue: "value",
-                      },
-                  ]
-                : [],
-            vconcat: [
-                {
-                    name: "colors",
-                    mark: "point",
-                    encoding: { color: { field: "label", type: "nominal" } },
-                },
-                {
-                    name: "filtered",
-                    mark: "point",
-                    transform: [{ type: "filter", expr }],
-                },
-                {
-                    mark: "point",
-                    transform: [{ type: "aggregate", groupby: ["label"] }],
-                },
-            ],
-        });
-        onTestFinished(() => view.disposeSubtree());
-        const colors = view
-            .getDescendants()
-            .find((child) => child.name === "colors")
-            .getDataReadout();
-        const filtered = view
-            .getDescendants()
-            .find((child) => child.name === "filtered")
-            .getDataReadout();
-        assert(colors instanceof ColumnarReadout);
-        expect(
-            isDictionaryColumn(
-                colors.snapshot.facets[0].blocks[0].columns.label
-            )
-        ).toBe(encoded);
-        expect(filtered.getItemCount()).toBe(128);
-    }
-);
+test("RegexFold resumes encoding after its last plain reader detaches", async () => {
+    const rows = Array.from({ length: 128 }, (_, i) => ({ a_v: i, b_v: i }));
+    const { view, context } = await createHeadlessEngine({
+        datasets: { points: rows },
+        data: { name: "points" },
+        transform: [
+            {
+                type: "regexFold",
+                columnRegex: "^(.+)_v$",
+                asKey: "label",
+                asValue: "value",
+            },
+        ],
+        vconcat: [
+            {
+                name: "labels",
+                mark: "point",
+                transform: [{ type: "filter", expr: "'a' === datum.label" }],
+                encoding: { retain: "*" },
+            },
+        ],
+    });
+    onTestFinished(() => view.disposeSubtree());
+    const labels = view
+        .getDescendants()
+        .find((child) => child.name === "labels")
+        .getDataReadout();
+    assert(labels instanceof ColumnarReadout);
+    const column = () => labels.snapshot.facets[0].blocks[0].columns.label;
+    expect(isDictionaryColumn(column())).toBe(true);
+    expect(labels.getItemCount()).toBe(128);
+
+    const views = createViewMutationApi({ viewRoot: view });
+    const filter = await views.insert("root", {
+        mark: "point",
+        transform: [
+            {
+                type: "filter",
+                expr: "isValid(datum.label) && datum.label === 'a'",
+            },
+        ],
+    });
+    const source = context.dataFlow.findNamedDataSource("points").dataSource;
+    source.updateDynamicData(rows);
+    expect(isDictionaryColumn(column())).toBe(false);
+    expect(labels.getItemCount()).toBe(128);
+    await views.remove(filter);
+    source.updateDynamicData(rows);
+    expect(isDictionaryColumn(column())).toBe(true);
+});
 
 test("updates the category domain and counts for a shared Formula result", async () => {
     const { view } = await createHeadlessEngine({

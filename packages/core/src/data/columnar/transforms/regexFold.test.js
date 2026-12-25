@@ -17,9 +17,9 @@ describe("RegexFold", () => {
         const input = [
             { key: null, blocks: [packRows(rows, file), packRows(rows, file)] },
         ];
-        const spec = { columnRegex: "^(.*)_a$", asValue: "a" };
-        const encoded = createRegexFold(spec).run(input, {}, {});
-        const plain = createRegexFold(spec, () => 0).run(input, {}, {});
+        const fold = createRegexFold({ columnRegex: "^(.*)_a$", asValue: "a" });
+        const encoded = fold.run(input, {}, {});
+        const plain = fold.run(input, {}, {}, undefined, true);
         const [first, second] = encoded[0].blocks.map(
             (block) => block.columns.sample
         );

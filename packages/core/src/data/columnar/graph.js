@@ -25,7 +25,7 @@ import { snapshot } from "./collector.js";
  * inputField maps a single output to the unchanged input that supplies it.
  * A missing mapping stops preferences even when inputFields requests all fields.
  * @typedef {{inputField?: (field: string) => string | undefined, preserveFields?: ReadonlySet<string>, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection
- * @typedef {Projection & {name: string, collectorProjection?: Projection, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ColumnProjection) => Table}} Operator
+ * @typedef {Projection & {name: string, collectorProjection?: Projection, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, dictionaryOutputs?: readonly string[], indexedExpressionFields?: readonly string[], ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ColumnProjection, preferPlain?: boolean) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
@@ -43,7 +43,7 @@ import { snapshot } from "./collector.js";
 /** @typedef {{kind: "source", result: Result | Resident, boundary?: DeferredWork}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
-/** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, projection?: Demand, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
+/** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, projection?: Demand, preferPlain?: boolean, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
 /** @typedef {{progress?: Set<Handle>, work?: Map<Handle, WorkChange>, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 /**
@@ -830,7 +830,8 @@ export class Graph {
                     inputs[0].table,
                     values,
                     tables,
-                    node.projection === "*" ? undefined : node.projection
+                    node.projection === "*" ? undefined : node.projection,
+                    node.preferPlain
                 );
                 result = { status: "ready", table, revision };
                 if (output) {

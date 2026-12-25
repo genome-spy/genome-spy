@@ -91,15 +91,13 @@ export function linearizationAssembly(genome) {
  * @param {import("./columnar/index.js").IdentifierPool} identifierPool
  * @param {import("./sources/dataSource.js").default} [sideSource]
  * @param {Readonly<Record<string, string>>} [facetBindings]
- * @param {(field: string) => number | undefined} [dictionaryHint]
  */
 export function bindColumnarOperator(
     spec,
     view,
     identifierPool,
     sideSource,
-    facetBindings,
-    dictionaryHint
+    facetBindings
 ) {
     /** @type {Map<string, ParamRef>} */
     const refs = new Map();
@@ -159,8 +157,7 @@ export function bindColumnarOperator(
                   identifierPool,
                   refs,
                   facetBindings,
-                  locate,
-                  dictionaryHint
+                  locate
               );
     for (const name of operator.parameters ?? []) {
         if (refs.has(name)) continue;
@@ -188,7 +185,6 @@ export function bindColumnarOperator(
  * @param {Map<string, ParamRef>} refs
  * @param {Readonly<Record<string, string>>} facetBindings
  * @param {import("./columnar/fields.js").LocateField} locate
- * @param {(field: string) => number | undefined} [dictionaryHint]
  * @returns {import("./columnar/graph.js").Operator}
  */
 function createOperator(
@@ -198,8 +194,7 @@ function createOperator(
     identifierPool,
     refs,
     facetBindings,
-    locate,
-    dictionaryHint
+    locate
 ) {
     switch (spec.type) {
         case "filter": {
@@ -265,7 +260,7 @@ function createOperator(
                 view.paramRuntime.getSpecLocation(spec, [property, index])
             );
         case "bin":
-            return createBin(spec, compile, locate, dictionaryHint);
+            return createBin(spec, compile, locate);
         case "project":
             return createProject(spec, locate);
         case "flatten":
@@ -283,7 +278,7 @@ function createOperator(
         case "regexExtract":
             return createRegexExtract(spec, locate);
         case "regexFold":
-            return createRegexFold(spec, dictionaryHint);
+            return createRegexFold(spec);
         case "coverage":
             return createCoverage(spec, locate);
         case "categoricalCoverage":

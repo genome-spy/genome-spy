@@ -102,14 +102,12 @@ function createGrid([min, max], step, maxbins) {
  * @param {Omit<import("../../../spec/transform.js").BinParams, "type">} spec
  * @param {import("../expressions/scalar.js").ExpressionCompiler} [compile]
  * @param {import("../fields.js").LocateField} [locate]
- * @param {(field: string) => number | undefined} [dictionaryHint]
  * @returns {import("../graph.js").Operator}
  */
 export function createBin(
     { field, extent, step, maxbins = 20, as = ["bin0", "bin1"] },
     compile,
-    locate = fieldPath,
-    dictionaryHint
+    locate = fieldPath
 ) {
     if (typeof field !== "string" || !field.length)
         throw new Error('Bin requires a "field".');
@@ -240,10 +238,9 @@ export function createBin(
         outputFields: as,
         fieldOrigin: (field) => (as.includes(field) ? "output" : "input"),
         dictionaryOutputs: as,
-        run(input, values) {
+        run(input, values, _sides, _projection, preferPlain) {
             const { fixedGrid, step, maxbins } =
                 staticOptions ?? readGridOptions(values);
-            const compact = as.every((field) => dictionaryHint?.(field) !== 0);
             const output = input.map((facet) => {
                 const blocks = facet.blocks.map((block) => ({
                     block,
@@ -253,10 +250,11 @@ export function createBin(
                 const grid =
                     fixedGrid ??
                     (observed && createGrid(observed, step, maxbins));
+                const compact = !preferPlain && blocks.length === 1;
                 return {
                     ...facet,
                     blocks: blocks.map((block) =>
-                        writeEdges(block, grid, compact && blocks.length === 1)
+                        writeEdges(block, grid, compact)
                     ),
                 };
             });

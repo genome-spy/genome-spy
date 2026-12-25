@@ -824,13 +824,6 @@ export default class ColumnarViewBinding {
                 const input = auxiliary && this.#input(auxiliary.data, owner);
                 const sideSource =
                     spec.type === "coordinateLookup" ? input.source : undefined;
-                /** @type {Handle} */
-                let output;
-                const dictionaryHint =
-                    spec.type === "regexFold" || spec.type === "bin"
-                        ? (/** @type {string} */ field) =>
-                              this.#dictionaryHints.get(output)?.get(field)
-                        : undefined;
                 const facetBindings =
                     spec.type === "formula" ||
                     (spec.type === "filter" && "expr" in spec)
@@ -841,8 +834,7 @@ export default class ColumnarViewBinding {
                     view,
                     this.#identifierPool,
                     sideSource,
-                    facetBindings,
-                    dictionaryHint
+                    facetBindings
                 );
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
@@ -858,7 +850,7 @@ export default class ColumnarViewBinding {
                         this.#parameter(name, ref, owner),
                     ])
                 );
-                output = this.#own(
+                relation = this.#own(
                     owner,
                     this.#graph.transform(relation, operator, {
                         parameters,
@@ -866,7 +858,6 @@ export default class ColumnarViewBinding {
                         deferReplay: debounce !== undefined,
                     })
                 );
-                relation = output;
                 this.#transformOrigins.set(relation, {
                     location,
                     spec,
@@ -1270,33 +1261,23 @@ export default class ColumnarViewBinding {
                 .values()
                 .flatMap((encoder) => encoder.branches);
             for (const { accessor } of branches) {
-                const { fieldBinding, channelDef } = accessor;
-                if (
-                    !fieldBinding ||
-                    fieldBinding.normalize ||
-                    !isScaleAccessor(accessor)
-                )
-                    continue;
+                if (!isScaleAccessor(accessor)) continue;
+                const { fieldBinding, channelDef, scaleChannel } = accessor;
+                if (!fieldBinding || fieldBinding.normalize) continue;
+
                 const type = view
-                    .getEncodingScaleResolution(accessor.scaleChannel)
+                    .getEncodingScaleResolution(scaleChannel)
                     ?.getResolvedScaleType();
                 if (type !== "ordinal" && type !== "band" && type !== "point")
                     continue;
 
-                const domainInert =
-                    "domainInert" in channelDef && channelDef.domainInert;
-                const explicit =
-                    "scale" in channelDef &&
-                    channelDef.scale &&
-                    "domain" in channelDef.scale &&
-                    channelDef.scale.domain !== undefined;
                 const path = fieldPath(fieldBinding.field);
-                if (path.length === 1)
-                    hints.add(
-                        relation,
-                        path[0],
-                        domainInert || explicit ? 1 : 2
-                    );
+                if (path.length !== 1) continue;
+                // Inferring the domain adds another pass over the column.
+                const inferred =
+                    !channelDef.domainInert &&
+                    channelDef.scale?.domain === undefined;
+                hints.add(relation, path[0], inferred ? 2 : 1);
             }
         }
         this.#graph.planFields({ hints, project });

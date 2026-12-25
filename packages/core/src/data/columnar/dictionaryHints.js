@@ -17,22 +17,26 @@ export default class DictionaryHints extends Map {
         let fields = this.get(handle);
         if (!fields) this.set(handle, (fields = new Map()));
         const previous = fields.get(field);
-        fields.set(
-            field,
-            uses === 0 || previous === 0 ? 0 : (previous ?? 0) + uses
-        );
+        if (previous !== 0)
+            fields.set(field, uses === 0 ? 0 : (previous ?? 0) + uses);
     }
 
     /** @param {Handle} handle @param {import("./graph.js").Transform} node */
-    propagate(handle, { primary, operator }) {
+    propagate(handle, node) {
+        const { primary, operator } = node;
         const fields = this.get(handle);
+        // Producers encode their output fields together. Recompute even when
+        // the reader that preferred plain values has just detached.
+        if (operator.dictionaryOutputs)
+            node.preferPlain = operator.dictionaryOutputs.some(
+                (field) => fields?.get(field) === 0
+            );
+
         if (fields) {
+            this.delete(handle);
             const inputField =
                 operator.collectorProjection?.inputField ?? operator.inputField;
             for (const [field, uses] of fields) {
-                if (operator.dictionaryOutputs?.includes(field)) continue;
-                fields.delete(field);
-
                 const input = inputField
                     ? inputField(field)
                     : operator.fieldOrigin?.(field) === "input"
@@ -40,7 +44,6 @@ export default class DictionaryHints extends Map {
                       : undefined;
                 if (input !== undefined) this.add(primary, input, uses);
             }
-            if (!fields.size) this.delete(handle);
         }
 
         // These are reads of the input, even if the operator replaces the field.
