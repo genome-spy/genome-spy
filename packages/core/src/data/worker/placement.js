@@ -7,6 +7,7 @@ import { createRegion } from "../columnar/deferredRegion.js";
 import UrlSource from "../sources/urlSource.js";
 import { fieldDomain, findFieldDomain } from "../fieldDomain.js";
 import { unitFieldRequirements } from "./fieldRequirements.js";
+import { portableTransform } from "./region.js";
 import { createTableClient } from "./tableClient.js";
 
 /** @typedef {import("../../view/view.js").default} View */
@@ -26,22 +27,7 @@ function checkTransform(view, spec) {
         case "branch":
             for (const step of spec.transform) checkTransform(view, step);
             return;
-        case "aggregate":
-        case "alignmentMismatches":
-        case "bin":
-        case "collect":
-        case "coverage":
-        case "flatten":
-        case "flattenCigar":
-        case "flattenSequence":
-        case "fold":
-        case "formula":
         case "lookup":
-        case "pileup":
-        case "project":
-        case "publish":
-        case "stack":
-        case "window":
             return;
         case "filter":
             if (
@@ -50,6 +36,8 @@ function checkTransform(view, spec) {
             )
                 return;
             break;
+        default:
+            if (portableTransform(spec)) return;
     }
     throw annotateSpecError(
         new Error(

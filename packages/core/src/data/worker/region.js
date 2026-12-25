@@ -6,12 +6,38 @@ import { isSelfLookup } from "../transforms/auxiliaryData.js";
 /** @typedef {import("../../spec/transform.js").TransformParams} Spec */
 /** @typedef {Extract<Spec, {type:"lookup"}>} Lookup */
 /** @typedef {Extract<Spec, {type:"linearizeGenomicCoordinate"}>} Linearize */
-/** @typedef {Exclude<Spec, Lookup | Linearize | {type:"identifier"}> | {type:"identifier", preserveExisting:boolean} | (Linearize & {assembly: import("../columnar/transforms/linearizeGenomicCoordinate.js").LinearizationAssembly}) | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
+/** @typedef {ReturnType<typeof portableTransform> | Extract<Spec, {type:"filter"}> | {type:"identifier", preserveExisting:boolean} | (Linearize & {assembly: import("../columnar/transforms/linearizeGenomicCoordinate.js").LinearizationAssembly}) | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
 /** @typedef {ReadonlyMap<symbol, import("../columnarViewBinding.js").TransformOrigin>} Origins */
 /** @typedef {Readonly<Record<string,string>>} FacetBindings */
 /** @typedef {{named:boolean, fields:Set<string>}} Projection */
 /** @typedef {{projection?:Projection, domains:import("../fieldDomain.js").FieldDomain[], index?:import("../columnarXIndex.js").IndexRequest}} OutputRequest */
 /** @typedef {{steps:{parent:number, operation:WorkerSpec, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], requests?:OutputRequest[], parameterCount:number, sideCount:number}} Region */
+
+/**
+ * These operations travel unchanged. The narrowed return type also defines
+ * the cases the worker must reconstruct, without importing worker factories.
+ * @param {Spec} spec
+ */
+export function portableTransform(spec) {
+    switch (spec.type) {
+        case "aggregate":
+        case "alignmentMismatches":
+        case "bin":
+        case "collect":
+        case "coverage":
+        case "flatten":
+        case "flattenCigar":
+        case "flattenSequence":
+        case "fold":
+        case "formula":
+        case "pileup":
+        case "project":
+        case "publish":
+        case "stack":
+        case "window":
+            return spec;
+    }
+}
 
 /**
  * Use authored specs for reconstruction. Diagnostic operator names can include
@@ -43,8 +69,13 @@ export function workerRecipe(
         }
         // The side slot already carries the bound data. Leave inline rows
         // and source descriptors on the host.
-        if (spec.type !== "lookup")
-            return { ...step, operation: spec, facetBindings };
+        if (spec.type !== "lookup") {
+            const operation =
+                spec.type === "filter" ? spec : portableTransform(spec);
+            if (!operation)
+                throw new Error("Unsupported worker transform " + spec.type);
+            return { ...step, operation, facetBindings };
+        }
         const operation = { ...spec, self: isSelfLookup(spec) };
         delete operation.from;
         return { ...step, operation };

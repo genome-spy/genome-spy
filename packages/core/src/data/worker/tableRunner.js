@@ -76,7 +76,8 @@ const locate = (...fieldArgs) =>
  */
 function buildTableRunner(recipe, initial, requests) {
     return buildRunner(recipe, (spec, slots, facetBindings) => {
-        switch (spec.type) {
+        const { type } = spec;
+        switch (type) {
             case "aggregate":
                 return createAggregate(spec, locate);
             case "alignmentMismatches":
@@ -130,14 +131,19 @@ function buildTableRunner(recipe, initial, requests) {
                     /** @type {import("../../types/selectionTypes.js").Selection} */ (
                         initial.get(slots[spec.param])
                     );
-                if (!isIntervalSelection(selection)) break;
+                if (!isIntervalSelection(selection))
+                    throw Error("Unsupported table worker operation " + type);
                 return createFilter(
                     selectionFilterOptions(spec, selection),
                     compileExpression
                 );
             }
+            default:
+                throw Error(
+                    "Unsupported table worker operation " +
+                        /** @satisfies {never} */ (type)
+                );
         }
-        throw Error("Unsupported table worker operation " + spec.type);
     });
 }
 
