@@ -43,10 +43,9 @@ governs writing, not permission to publish or resume paused work.
 - Include implementation details only when they help the reader judge
   correctness, ownership, compatibility, cost or a tradeoff. An inline review
   may need a precise formula; explain the consequence before giving it.
-- Do not recount the investigation, list every discarded approach, or repeat
-  information already available in the diff. Link to a focused report when its
-  detail is useful; do not reproduce the report or dump it into a collapsed
-  section.
+- Summarize the findings that explain the final design. Include a failed
+  approach when its outcome explains a tradeoff or could prevent a costly
+  repeat. Leave the chronology and full results in the linked journal.
 - Keep revision hashes, file lists and exact line counts out of the opening.
   Include them later only when requested or needed to identify the reviewed
   change. Use descriptive links instead of chains of PR numbers.
@@ -63,6 +62,21 @@ governs writing, not permission to publish or resume paused work.
   link the full results. Do not claim a speedup when the outputs differ.
 - Keep local verification distinct from CI, and distinguish completed work from
   planned work. Do not infer either from an old description or recording.
+
+## Connect PR conclusions to the evidence
+
+- Make the PR understandable on its own. For performance work, summarize
+  representative results against the PR base, with units and workload size. If
+  that comparison is unavailable, state the gap and identify any other baseline.
+  Separate isolated improvements from end-to-end effects and mention
+  regressions.
+- Surface consequential out-of-scope findings, especially workarounds that
+  future changes must account for. Explain the impact and what remains. Link
+  tracked issues and distinguish proposed follow-ups from commitments.
+- Use
+  [descriptive links to the project records](../prepare-genomespy-change/SKILL.md#preserve-project-records-for-review)
+  near the claims they support or in a short section for further reading. Prefer
+  a summary as the starting point when available.
 
 ## Keep the text proportional
 

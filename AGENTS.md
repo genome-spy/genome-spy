@@ -39,10 +39,13 @@ and APIs more consistent and composable, including through breaking changes.
 
 - For every PR, use `plan-genomespy-change` to check architectural fit before
   implementation or design revisions, and `prepare-genomespy-change` before
-  preparing the PR. Scale the work to the change: routine edits need a brief
-  check; substantial features need a written plan under `plans/`. Follow the
-  planning skill's review rules. Do not infer permission to edit from a question
-  or review request.
+  preparing the PR. Routine edits need a brief check. Substantial features need
+  a written plan under `plans/`. Follow the planning skill's review rules. Do
+  not infer permission to edit from a question or review request.
+- For large or exploratory projects, keep a
+  [journal](.agents/skills/plan-genomespy-change/SKILL.md#keep-a-project-journal)
+  alongside the plan. Record decisions, experiments and out-of-scope findings as
+  they arise, especially problems that required a workaround.
 - When reviewing a change that adds or widens a feature boundary, apply the
   [deletability check](.agents/skills/plan-genomespy-change/SKILL.md#review-for-deletability).
 - For localized fixes that preserve public APIs, ownership, and architecture,
@@ -179,8 +182,8 @@ Common checks from the repository root:
   Do not append attribution to issue or PR titles. Omit the footer only when
   posting the user's wording verbatim, and never present agent-authored text as
   if the user wrote it.
-- Follow `plan-genomespy-change` for plan retention and retirement when
-  preparing draft PRs, direct commits, and merges.
+- Follow `plan-genomespy-change` to reconcile and retire plans, journals and
+  summaries. Include the main findings and links to these records in PR notes.
 - Use `prepare-genomespy-change` when writing commits, commit messages, PR
   titles, or PR notes. It defines Conventional Commit conventions and message
   formatting.

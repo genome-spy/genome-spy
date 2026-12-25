@@ -50,10 +50,27 @@ publishing follow the [release workflow](../../../CONTRIBUTING.md#releases).
   the title. Avoid restating the title or enumerating files. Omit the body only
   for genuinely trivial, self-explanatory commits.
 
-## Retire implementation plans
+## Preserve project records for review
 
-Follow the [plan retirement workflow](../plan-genomespy-change/SKILL.md#retire-the-plan)
-for draft PRs, direct commits, and pre-merge cleanup.
+- For performance PRs, compare the final implementation with the PR base on
+  representative workloads when feasible. Record the revisions, verify
+  equivalent results and distinguish this comparison from intermediate
+  experiments. If a direct comparison is missing, explain why and identify the
+  available baseline.
+- For draft PRs, link the active plan and any journal or supporting reports.
+  Keep these links current as the work evolves.
+- For direct commits and merge-ready PRs,
+  [reconcile the records](../plan-genomespy-change/SKILL.md#reconcile-the-project-records)
+  and follow the
+  [retirement rules](../plan-genomespy-change/SKILL.md#retire-the-plan). On a PR
+  branch, capture the full commit SHA containing the reconciled files before
+  deletion. If they were already retired, locate the snapshot in branch history.
+- In the final PR description, link the plans, journal, summary and benchmark
+  results that exist. Use
+  `https://github.com/<owner>/<repo>/blob/<full-sha>/<path>` with descriptive
+  labels and section anchors for specific findings. Verify each target in the
+  pushed repository, including after a rebase. Replace draft links and check
+  that temporary files are absent from the merge diff.
 
 ## Draft pull request metadata
 
@@ -71,7 +88,7 @@ descriptions and review replies, and check the final wording before posting.
   including important compatibility or rollout boundaries. Lead with user
   impact for features and fixes, and engineering or maintenance benefits for
   internal changes. For mixed changes, put the user-visible reason first.
-- For draft PRs, distinguish proposed and implemented work, link to the active
-  plan when present, and identify open questions.
+- For draft PRs, distinguish proposed and implemented work and identify open
+  questions.
 - Follow with concise key points, verification, and any remaining operational
   follow-ups. Omit minor implementation details.

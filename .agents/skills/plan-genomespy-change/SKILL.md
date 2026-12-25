@@ -1,10 +1,10 @@
 ---
 name: plan-genomespy-change
 description:
-  Plan GenomeSpy changes and review their architectural fit. Use for substantial
-  features, design proposals, architecture or migration plans, implementation
-  plans, work on plan files under plans/, and reviews of changes to subsystem
-  boundaries. Skip for brief conversational plans for routine edits.
+  Plan GenomeSpy changes, review architectural fit and maintain project
+  journals. Use for substantial features, design or migration proposals, changes
+  to subsystem boundaries and work on plans, experiments or findings under
+  plans/. Skip for brief conversational plans for routine edits.
 ---
 
 # Plan a GenomeSpy change
@@ -75,6 +75,29 @@ architecture check in existing notes or the required plan:
 Keep design documents about the current or intended design. Mention discarded
 approaches only when their rationale helps explain the selected design.
 
+## Keep a project journal
+
+For large or exploratory projects, start `journal.md` beside the plan as
+implementation begins or when the work grows into a comparison of approaches.
+Routine changes and read-only reviews need no journal.
+
+Add short chronological entries as decisions are made, including failed
+experiments and changes of direction. Record the question, what was tried, what
+happened and why the result changed or confirmed the decision. Link relevant
+code, commits or issues. Correct earlier conclusions explicitly so readers can
+tell which advice still holds. Skip routine progress and raw logs. Include
+updates with the relevant milestone.
+
+- For benchmarks, identify the baseline and candidate revisions or describe
+  temporary prototypes. Record the workload, environment, command or steps,
+  metric, units, repetitions and variability. Check that results agree before
+  comparing speed. Keep regressions, inconclusive outcomes and limitations
+  alongside gains. Keep private data and sensitive details out of Git.
+- Record material findings outside the task as soon as they surface. Identify
+  the affected code, evidence, practical cost, any workaround and its limits,
+  why the underlying issue is deferred and a possible improvement. Distinguish
+  observations from hypotheses. Recording a finding does not expand scope.
+
 ## Review the plan
 
 - When the user explicitly requests a plan, do not review it automatically,
@@ -111,16 +134,35 @@ contracts that removal would touch. Flag concrete dependencies that make removal
 harder. A small amount of local duplication can be worth keeping when it lets
 implementations change or be removed independently.
 
+## Reconcile the project records
+
+Before retirement, reconcile the plan with the implementation. Complete
+outstanding tasks or explicitly mark them as discarded and explain why.
+Distinguish final results from intermediate experiments.
+
+Revisit each material out-of-scope finding, especially workarounds still in the
+code. Record the outcome and a reason or link in the journal or plan. Mark it
+resolved, tracked by an issue, proposed for follow-up, dismissed or accepted as
+a limitation. Check for existing issues before proposing new ones. Recommend
+worthwhile follow-ups and offer draft issue text. Create issues only with user
+authorization.
+
+When readers would need to reconstruct the outcome from a long journal, write a
+separate `summary.md` beside it. Explain the final design, decisive evidence,
+rejected alternatives, remaining limitations and follow-ups. Link to entries for
+details. A short journal needs no separate summary.
+
 ## Retire the plan
 
-- Plans are temporary working artifacts. Retain and update them in draft PRs
-  for discussion; unfinished tasks and open questions are expected.
-- Before deleting a plan, review every incomplete task. Complete it or explicitly
-  mark it as discarded in the plan.
-- For direct commits to `master` or `main`, exclude temporary plans from
-  every commit and do not create separate plan-retirement commits. Reconcile
-  and remove the task's temporary plan before staging the deliverable; leave
-  unrelated plans alone.
-- For branch/PR work, commit the reconciled plan so completed and discarded
-  tasks remain in branch history, then delete it in a later commit before
-  merge. Never merge temporary plan files.
+Apply these rules to the temporary plans, journals, summaries and reports for
+this change. Leave unrelated files alone.
+
+- Keep records current in draft PRs. Open questions are expected.
+- For branch work, commit the reconciled records together. Preserve that
+  revision for
+  [PR links](../prepare-genomespy-change/SKILL.md#preserve-project-records-for-review)
+  before deleting the records in a later commit. Keep them out of the merge
+  diff.
+- For direct commits to `master` or `main`, reconcile and remove temporary
+  records before staging. Exclude them from every commit and report material
+  findings and outstanding follow-ups to the user.
