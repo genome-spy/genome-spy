@@ -10,6 +10,13 @@ export function createTruncateText(
     locate = fieldPath
 ) {
     const path = locate(field, "field");
+
+    /** @param {unknown} text */
+    const truncate = (text) =>
+        text == null
+            ? ""
+            : truncateText(String(text), limit, measure, fontSize, ellipsis);
+
     return {
         name: "truncateText",
         run(table) {
@@ -17,17 +24,7 @@ export function createTruncateText(
                 const output = new Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
-                    const text = read(row);
-                    output[row] =
-                        text == null
-                            ? ""
-                            : truncateText(
-                                  String(text),
-                                  limit,
-                                  measure,
-                                  fontSize,
-                                  ellipsis
-                              );
+                    output[row] = truncate(read(row));
                 }
                 return output;
             });
