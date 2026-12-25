@@ -78,3 +78,19 @@ test("Pileup transform produces correct pileup with consecutive contigs", () => 
 
     expect(runRows(createPileup(params), repeatedReads)).toEqual(piledUp);
 });
+
+test.each([0, 1])(
+    "preferred and fallback lanes allow exactly %i spacing",
+    (spacing) => {
+        const pileup = createPileup({
+            ...params,
+            spacing,
+            preference: "strand",
+            preferredOrder: ["+", "-"],
+        });
+        const first = { start: 0, end: 3, strand: "-" };
+        const next = { start: 3 + spacing, end: 6, strand: "-" };
+        const result = runRows(pileup, [first, first, next, next]);
+        expect(result.map(({ lane }) => lane)).toEqual([1, 0, 1, 0]);
+    }
+);

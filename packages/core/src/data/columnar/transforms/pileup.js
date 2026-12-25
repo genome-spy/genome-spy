@@ -44,9 +44,11 @@ export function createPileup(
                                 readPreference(row)
                             );
                             lane =
-                                candidate >= 0 && preferred[candidate] < start
+                                candidate >= 0 && preferred[candidate] <= start
                                     ? candidate
-                                    : preferred.findIndex((end) => end < start);
+                                    : preferred.findIndex(
+                                          (end) => end <= start
+                                      );
                             if (lane < 0) throw new Error("Out of lanes!");
                             preferred[lane] = end;
                         } else {
