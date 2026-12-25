@@ -1,5 +1,10 @@
 import FlatQueue from "flatqueue";
-import { physicalIndex, rowCount, separateRepeatedRows } from "../block.js";
+import {
+    compactSparseBlock,
+    physicalIndex,
+    rowCount,
+    separateRepeatedRows,
+} from "../block.js";
 import { bindField, fieldPath } from "../fields.js";
 
 /** @param {{start: string, end: string, spacing?: number, as?: string, preference?: string, preferredOrder?: unknown[]}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
@@ -27,7 +32,9 @@ export function createPileup(
                 let lastStart = -Infinity;
                 let allocated = 0;
                 const blocks = facet.blocks.map((input) => {
-                    const block = separateRepeatedRows(input);
+                    const block = separateRepeatedRows(
+                        compactSparseBlock(input, 1)
+                    );
                     const readStart = bindField(block, left);
                     const readEnd = bindField(block, right);
                     const readPreference =

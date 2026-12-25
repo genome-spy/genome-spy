@@ -1,6 +1,10 @@
 import derivedFields from "../derivedFields.js";
 import { accessor, compare } from "vega-util";
-import { rowCount, separateRepeatedRows } from "../block.js";
+import {
+    compactSparseBlock,
+    rowCount,
+    separateRepeatedRows,
+} from "../block.js";
 import { iterateFilePartitions } from "../blockRows.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 import partitionRows, { contiguousGroups } from "../kernels/partitionRows.js";
@@ -72,7 +76,11 @@ export function createWindow(spec, locate = fieldPath) {
      * @param {readonly Block[]} inputBlocks
      */
     function runPartition(facet, inputBlocks) {
-        const blocks = inputBlocks.map(separateRepeatedRows);
+        const blocks = inputBlocks.map((block) =>
+            separateRepeatedRows(
+                compactSparseBlock(block, prepared.outputFields.length)
+            )
+        );
         const { rows, blockIndices, physicalRows, bind } = windowRows(blocks);
         const plan = prepared.bind(bind);
         const groupKeys = groupPaths.map(bind);
