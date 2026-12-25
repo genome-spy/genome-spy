@@ -1,6 +1,5 @@
 import {
     count,
-    InternMap,
     max,
     mean,
     median,
@@ -12,7 +11,7 @@ import {
 import { rowCount } from "../block.js";
 import { countCompactKeys } from "../kernels/compactCounts.js";
 import { pearsonMatrix } from "../kernels/pearsonMatrix.js";
-import { bindDictionaryGroup } from "../kernels/partitionRows.js";
+import { bindDictionaryGroup, internDate } from "../kernels/partitionRows.js";
 import {
     bindField,
     closedSchema,
@@ -42,7 +41,7 @@ const reducers = {
     variance,
 };
 
-/** @typedef {{children: Map<unknown, Group> | undefined, count: number, values?: unknown[][], totals?: number[]}} Group */
+/** @typedef {{children: Map<unknown, Group> | undefined, dates?: Map<number, Date>, count: number, values?: unknown[][], totals?: number[]}} Group */
 /** @typedef {Float64Array | Int32Array | Uint32Array} NumericColumn */
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../block.js").Column} Column */
@@ -346,14 +345,9 @@ export function createAggregate({ groupby = [], fields, ops, as }, location) {
                 const row = selection ? selection[i] : i;
                 let group = groupAt ? groupAt(row) : root;
                 for (let k = 0; k < groupReaders.length; k++) {
-                    const value = groupReaders[k](row);
-                    if (
-                        value !== null &&
-                        typeof value === "object" &&
-                        !(group.children instanceof InternMap)
-                    ) {
-                        group.children = new InternMap(group.children);
-                    }
+                    let value = groupReaders[k](row);
+                    if (typeof value === "object" && value instanceof Date)
+                        value = internDate((group.dates ??= new Map()), value);
                     let child = group.children.get(value);
                     if (!child) {
                         child = newGroup(k + 1 < groupReaders.length);

@@ -357,7 +357,7 @@ test("groups across files, interns keys, and preserves nested first-seen order w
                 Uint16Array.of(256, 0, 256),
                 new Array(256).fill("B").concat("A")
             ),
-            key: [date, 1, 2],
+            key: [date, 1, +date],
             amount: [2, 10, null],
         },
     };
@@ -399,7 +399,7 @@ test("groups across files, interns keys, and preserves nested first-seen order w
         },
         {
             group: "A",
-            key: 2,
+            key: +date,
             sum_amount: 0,
             valid_amount: 0,
             count_ignored: 1,

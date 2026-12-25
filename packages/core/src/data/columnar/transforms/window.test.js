@@ -135,6 +135,20 @@ test("writes distinct results for repeated occurrences of a block", () => {
     ]);
 });
 
+test("window and joinaggregate group equal dates separately from timestamps", () => {
+    const data = [{ g: new Date(0) }, { g: 0 }, { g: new Date(0) }];
+    /** @type {import("../../../spec/transform.js").JoinAggregateParams} */
+    const counts = { type: "joinaggregate", groupby: ["g"], ops: ["count"] };
+    const window = transform(
+        { ...counts, type: "window", frame: [null, null] },
+        data
+    );
+    const joined = transform(counts, data);
+
+    expect(window.map((row) => row.count)).toEqual([2, 1, 2]);
+    expect(joined).toEqual(window);
+});
+
 test("window and joinaggregate calculate independently for each URL", async () => {
     const { view } = await createHeadlessEngine({
         data: {
