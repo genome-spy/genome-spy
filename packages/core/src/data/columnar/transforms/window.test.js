@@ -116,23 +116,30 @@ test("keeps single-row group results separate in a filtered partition", () => {
     ]);
 });
 
-test("writes distinct results for repeated occurrences of a block", () => {
+test("ranks selected rows across repeated blocks and physical rows", () => {
     const window = createWindow({
         type: "window",
+        sort: { field: "pos" },
         ops: ["row_number"],
         as: ["row"],
     });
-    const block = packRows([{ pos: 7 }, { pos: 8 }], "source");
-    const table = window.run([{ key: null, blocks: [block, block] }], {}, {});
-    const result = snapshot(table, 1);
+    const a = {
+        ...packRows([{ pos: 7 }, { pos: 8 }], "A"),
+        selection: Uint32Array.of(1),
+    };
+    const b = {
+        ...packRows([{ pos: 9 }], "B"),
+        selection: Uint32Array.of(0, 0),
+    };
+    const table = window.run([{ key: ["facet"], blocks: [a, b, a] }], {}, {});
 
-    expect(
-        Array.from({ length: result.rowCount }, (_, i) => result.readRow(i).row)
-    ).toEqual([1, 2, 3, 4]);
-    expect(table[0].blocks.map(({ file }) => file)).toEqual([
-        "source",
-        "source",
+    expect(readRows(table)).toEqual([
+        { pos: 8, row: 1 },
+        { pos: 9, row: 3 },
+        { pos: 9, row: 4 },
+        { pos: 8, row: 2 },
     ]);
+    expect(table[0].blocks.map(({ file }) => file)).toEqual(["A", "B", "A"]);
 });
 
 test("window and joinaggregate calculate independently for each URL", async () => {
