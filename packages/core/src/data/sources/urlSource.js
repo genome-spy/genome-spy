@@ -126,8 +126,8 @@ export default class UrlSource extends DataSource {
 
         /** @type {(Error & { errorPhase?: import("../../types/embedApi.js").DataLoadingEntry["errorPhase"] }) | undefined} */
         let error;
-        /** @type {import("./sourcePublication.js").SourceCompletion} */
-        let outcome = { status: "ready" };
+        /** @type {import("./sourcePublication.js").SourceCompletion | undefined} */
+        let outcome;
         try {
             const url = withoutExprRef(this.params.url);
 
@@ -210,13 +210,16 @@ export default class UrlSource extends DataSource {
                 }
             }
         } catch (cause) {
-            if (!(cause instanceof UrlLimitExceededError)) error = cause;
+            if (!(cause instanceof UrlLimitExceededError)) {
+                error = cause;
+                outcome = { status: "failed", error };
+            }
         }
         if (!isCurrent()) return;
 
         // Finish failed/empty streams too, but never retry completion if it throws.
         try {
-            this.complete(error ? { status: "failed", error } : outcome);
+            this.complete(outcome ?? { status: "ready" });
         } catch (cause) {
             error ??= cause;
         }

@@ -199,12 +199,8 @@ export default class SingleAxisLazySource extends DataSource {
         if (Array.isArray(data)) {
             this.publishFileRows(file, data);
         } else if ("accept" in data) {
-            this.complete({
-                status: "resident",
-                id: data.accept(file, this._lastLoadedDomain),
-                loadedDomain,
-                metadata,
-            });
+            const id = data.accept(file, this._lastLoadedDomain);
+            this.complete({ status: "resident", id, loadedDomain, metadata });
             return;
         } else {
             this.publishBlock(file, data);

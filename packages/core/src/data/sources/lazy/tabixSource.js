@@ -103,10 +103,10 @@ export default class TabixSource extends IntervalUrlSource {
 
     /**
      * @param {Publication} data
-     * @param {number[]} interval
+     * @param {number[]} loadedDomain
      * @param {Handle[]} handles
      */
-    publishWindow(data, interval, handles) {
+    publishWindow(data, loadedDomain, handles) {
         const { rowCount, featureLineCount } = data;
         /** @type {import("../sourceMetadata.js").SourceMetadata} */
         let metadata;
@@ -126,18 +126,10 @@ export default class TabixSource extends IntervalUrlSource {
         if ("files" in data) {
             for (const { file, chunks } of data.files)
                 this.publishFileRows(file, chunks);
-            this.complete({
-                status: "ready",
-                loadedDomain: interval,
-                metadata,
-            });
+            this.complete({ status: "ready", loadedDomain, metadata });
         } else {
-            this.complete({
-                status: "resident",
-                id: data.block.accept(undefined, interval),
-                loadedDomain: interval,
-                metadata,
-            });
+            const id = data.block.accept(undefined, loadedDomain);
+            this.complete({ status: "resident", id, loadedDomain, metadata });
         }
     }
 }

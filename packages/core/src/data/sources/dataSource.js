@@ -76,7 +76,7 @@ export default class DataSource {
     #disconnectPublication() {
         this.#submit = undefined;
         this.acceptColumnBlock = undefined;
-        this.#files = [];
+        this.#files.length = 0;
         this.#rows = undefined;
     }
 
@@ -242,11 +242,9 @@ export default class DataSource {
     complete(outcome = true, error, encodeCategories) {
         this.completed = true;
         this.resultError =
-            typeof outcome === "boolean"
-                ? error
-                : outcome.status === "failed"
-                  ? outcome.error
-                  : undefined;
+            typeof outcome !== "boolean" && outcome.status === "failed"
+                ? outcome.error
+                : error;
         const submit = this.#submit;
         if (!submit) return;
 
@@ -257,14 +255,12 @@ export default class DataSource {
         if (typeof outcome === "boolean") {
             const loadedDomain = this.publicationCoverage;
             if (loadedDomain === null) return;
-            outcome = outcome
-                ? { status: "ready", loadedDomain, encodeCategories }
-                : {
-                      status: "failed",
-                      error:
-                          error ??
-                          new Error('Data source "' + this.label + '" failed.'),
-                  };
+            if (outcome) {
+                outcome = { status: "ready", loadedDomain, encodeCategories };
+            } else {
+                error ??= new Error('Data source "' + this.label + '" failed.');
+                outcome = { status: "failed", error };
+            }
         }
 
         /** @type {SourcePublication} */
@@ -309,7 +305,7 @@ export default class DataSource {
     reset() {
         this.completed = false;
         this.resultError = undefined;
-        this.#files = [];
+        this.#files.length = 0;
         this.#rows = undefined;
         this.#submit?.({ status: "pending" });
     }
