@@ -96,8 +96,8 @@ export default interface ViewContext {
 
     dataflowWorkerFactory?: () => Worker;
 
-    /** Internal policy override for migration tests. */
-    publicFieldPolicy?: "named" | "encoded";
+    /** Public record policy. Encoded-only is reserved for migration tests. */
+    publicFieldPolicy: "named" | "encoded";
 
     getMarkRenderingDebugState?: (mark: Mark) => MarkRenderingDebugState;
     layoutMotion?: import("../view/layout/layoutMotion.js").default;

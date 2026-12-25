@@ -5,7 +5,11 @@
  * @typedef {import("./tooltipHandler.js").TooltipHandlerParams} TooltipHandlerParams
  */
 
-import { copyDatum, getPublicFields, projectDatum } from "../data/copyDatum.js";
+import {
+    copyInteractionDatum,
+    getPublicFields,
+    projectDatum,
+} from "../data/copyDatum.js";
 import { isColorChannel } from "../encoder/channels.js";
 import { asArray } from "../utils/arrayUtils.js";
 import { getEncoderDataAccessor } from "../encoder/encoder.js";
@@ -37,7 +41,7 @@ const linearizationMappingCache = new WeakMap();
  * @param {import("../marks/mark.js").default} mark
  * @param {import("./tooltipHandler.js").TooltipHandlerParams} [params]
  * @param {import("../spec/channel.js").Scalar[]} [facetId]
- * @param {Record<string, any>} [visible] Public fields for default rows and duplicate suppression.
+ * @param {Record<string, any>} [visible] Public fields for default rows.
  * @returns {TooltipContext}
  */
 export default function createTooltipContext(
@@ -86,15 +90,15 @@ export default function createTooltipContext(
                 continue;
             }
 
-            const verified = verifyLinearizationMapping(
-                visible,
-                field,
-                mapping,
-                mark
-            );
-            if (verified) {
-                hiddenRowKeys.add(mapping.chrom);
-                hiddenRowKeys.add(mapping.pos);
+            const raw =
+                mark.unitView.context.publicFieldPolicy === "named"
+                    ? datum
+                    : visible;
+            if (verifyLinearizationMapping(raw, field, mapping, mark)) {
+                if (!mapping.chrom.startsWith("_"))
+                    hiddenRowKeys.add(mapping.chrom);
+                if (!mapping.pos.startsWith("_"))
+                    hiddenRowKeys.add(mapping.pos);
             }
         }
     }
@@ -126,32 +130,29 @@ export function createPickedTooltip(
             : mark.getCellTooltipData(datum, cellIndex);
     const internal = cell?.datum ?? datum;
     const policy = getPublicFields(mark.unitView);
-    const visible = policy
-        ? copyDatum(internal, policy, cell && datum.fields)
-        : internal;
+    const fields = cell && datum.fields;
+    const visible = copyInteractionDatum(internal, policy, fields);
     const tooltipPolicy = getPublicFields(mark.unitView, true);
     const rows =
         tooltipPolicy === policy
             ? visible
-            : projectDatum(visible, tooltipPolicy, cell && datum.fields);
+            : projectDatum(visible, tooltipPolicy, fields);
     const context = cell
         ? createCellTooltipContext(cell, mark, params, facetId, rows)
         : createTooltipContext(internal, mark, params, facetId, rows);
 
-    if (policy) {
-        // A selection predicate may need the private picking ID. Keep the
-        // colors with the context so custom handlers can copy it safely.
-        const colors = new Map();
-        for (const [channel, encoder] of Object.entries(mark.encoders)) {
-            if (
-                isColorChannel(channel) &&
-                encoder &&
-                getEncoderDataAccessor(encoder)?.fields.length
-            )
-                colors.set(channel, encoder(internal));
-        }
-        context.swatches = colors;
+    // A selection predicate may need the private picking ID. Keep the
+    // colors with the context so custom handlers can copy it safely.
+    const colors = new Map();
+    for (const [channel, encoder] of Object.entries(mark.encoders)) {
+        if (
+            isColorChannel(channel) &&
+            encoder &&
+            getEncoderDataAccessor(encoder)?.fields.length
+        )
+            colors.set(channel, encoder(internal));
     }
+    context.swatches = colors;
     return { datum: visible, context };
 }
 
@@ -226,7 +227,7 @@ function createCellTooltipContext(
  * @param {import("../marks/mark.js").default} mark
  * @returns {Map<string, {groupId: string, chrom: string, pos: string, offset: number, channel: "x" | "y", ambiguous: boolean}>}
  */
-function getLinearizationMappings(mark) {
+export function getLinearizationMappings(mark) {
     const cached = linearizationMappingCache.get(mark);
     if (cached) {
         return cached;

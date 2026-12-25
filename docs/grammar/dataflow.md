@@ -109,19 +109,29 @@ input fields survive the expansion.
 
 ### Fields used by application code
 
-A mark's visual encodings tell only part of the story. A custom tooltip
-might read a sample identifier that never appears in the plot. By default,
-[reading a view's records](../api/views.md#reading-transformed-records)
-returns all transformed fields. You can declare a dependency on a field
-with [`encoding.retain`](mark/index.md#non-visual-channels).
+Public records include ordinary top-level fields and their contents. A
+top-level name starting with `_` marks a private field. GenomeSpy can skip
+sending private fields from a worker when nothing downstream needs them.
+
+Each unit view exposes the private paths it encodes directly, including
+`key`, `search` and explicit tooltip fields. A genomic position encoding
+exposes the derived coordinate. Using a field in an expression does not
+make it public.
+
+This applies to [view reads and analysis](../api/views.md#reading-transformed-records),
+clicks, picks, point selection snapshots, search results and custom tooltips.
+For example, if a tooltip handler reads `datum._batch`, declare that field
+on the unit view with [`encoding.retain`](mark/index.md#non-visual-channels).
 
 ```json
 { "encoding": { "retain": { "field": "_batch" } } }
 ```
 
-GenomeSpy checks that `_batch` is available. Declaring it here does not add
-a row to the default tooltip. If a previous transform dropped the field,
-change that transform to keep it.
+GenomeSpy checks that `_batch` is available. To keep all transformed fields
+for application code, set `"retain": "*"`. Neither option adds rows to the
+default tooltip or restores fields dropped by an earlier transform.
+GenomeSpy's internal picking ID stays separate from the record. Use
+`hit.uniqueId` on a mark hit or encode a stable `key` for selections.
 
 ## Inspecting the dataflow
 

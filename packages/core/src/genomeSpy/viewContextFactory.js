@@ -27,7 +27,7 @@ export function createViewContext(options) {
         textMetrics: options.textMetrics ?? missing("textMetrics"),
         reportError: options.reportError,
         dataflowWorkerFactory: options.dataflowWorkerFactory,
-        publicFieldPolicy: options.publicFieldPolicy,
+        publicFieldPolicy: options.publicFieldPolicy ?? "named",
         invalidatePresentation: options.invalidatePresentation,
         waitForDataProcessingPaint: options.waitForDataProcessingPaint,
         getSpecOrigin: options.getSpecOrigin,

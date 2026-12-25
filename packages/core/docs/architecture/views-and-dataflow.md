@@ -171,14 +171,14 @@ sorting, in that order. The worker retains the sorted snapshot. The host
 installs the returned table in its usual readout for rendering, domains, picking
 and export. Guides and encoding rewrites stay local.
 
-Worker replies include all columns by default. In tests, the
-[packer](../../src/data/worker/packTable.js) can narrow terminal outputs when
+The [packer](../../src/data/worker/packTable.js) narrows terminal outputs when
 [all readers and their required fields](../../src/data/worker/fieldRequirements.js)
-are known. With encoded terminal requests the worker plans expansions for
+are known. The default named policy preserves ordinary roots and the private
+fields required by any reader. Each unit projects its own public record from
+that shared result. With experimental encoded requests the worker plans expansions for
 active outputs. When a reader activates a reserved intermediate output,
 the graph widens from retained input and may recompute siblings. Other
-recipes reserve all exports up front. Each unit independently controls
-which fields it exposes.
+recipes reserve all exports up front.
 
 During initial scale binding, `domainInputs.js` identifies flat fields that can
 contribute to a data domain or zoom extent. Placement combines equivalent

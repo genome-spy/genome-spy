@@ -95,7 +95,7 @@ async function setup(spec, publicFieldPolicy) {
     };
 }
 
-test.each(/** @type {const} */ (["encoded", "named", undefined]))(
+test.each(/** @type {const} */ (["encoded", undefined]))(
     "soft-clip exports preserve bases and pickable identities under %s",
     async (policy) => {
         // Distinct names expose the quadratic cost of repeating an entire
@@ -159,8 +159,8 @@ test.each(/** @type {const} */ (["encoded", "named", undefined]))(
         expect(rows.map((r) => r._clippedBase).join("")).toBe(sequence);
         const letters = Array.from(readout("letters").getData());
         expect(letters.map((r) => r._clippedBase).join("")).toBe(sequence);
-        expect(letters[1]._offset).toBe(policy ? undefined : 1);
-        expect(letters[1]._clippedSequence).toBe(policy ? undefined : sequence);
+        expect(letters[1]._offset).toBeUndefined();
+        expect(letters[1]._clippedSequence).toBeUndefined();
         expect(rows[1]._clippedSequence).toBe(sequence);
         expect(rows[1].read).toBe(policy === "encoded" ? undefined : "A");
         expect(cells.findDatumByUniqueId(rows[1].__uniqueId)).toEqual(rows[1]);

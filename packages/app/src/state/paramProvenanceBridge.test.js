@@ -88,6 +88,7 @@ class FakeView {
         );
         this.explicitName = "root";
         this.spec = {};
+        this.context = { publicFieldPolicy: "named" };
         this.encoding = {};
         this.scaleResolution = null;
         this.getDataReadout = () => undefined;
@@ -1087,6 +1088,18 @@ describe("ParamProvenanceBridge", () => {
             expect(selection.getValue().data).toEqual([
                 { sample: { id: "S|B" }, position: 7, label: "after" },
             ]);
+
+            // An unresolved bookmark must keep the empty single-selection value.
+            store.dispatch(
+                paramProvenanceSlice.actions.paramChange({
+                    selector,
+                    value: { ...saved.value, keys: [["missing", 7]] },
+                })
+            );
+            await bridge.whenApplied();
+            expect(handle.params.get("selected").getValue()).toMatchObject({
+                datum: null,
+            });
 
             views
                 .root()

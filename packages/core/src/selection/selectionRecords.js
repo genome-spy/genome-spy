@@ -24,14 +24,13 @@ function membership(selection) {
  * @returns {T}
  */
 export function withSelectionSource(selection, view, hit) {
+    if (selection.type === "single" && !selection.datum) return selection;
     const policy = getPublicFields(view);
-    if (policy) {
-        const owner = membership(selection);
-        let fields = origins.get(owner);
-        if (!fields) origins.set(owner, (fields = new WeakMap()));
-        for (const datum of hit ? [hit] : pointSelectionRecords(selection))
-            fields.set(datum, policy);
-    }
+    const owner = membership(selection);
+    let fields = origins.get(owner);
+    if (!fields) origins.set(owner, (fields = new WeakMap()));
+    for (const datum of hit ? [hit] : pointSelectionRecords(selection))
+        fields.set(datum, policy);
     return selection;
 }
 

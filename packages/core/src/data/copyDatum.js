@@ -16,18 +16,16 @@ const tooltipPolicies = new WeakMap();
  * the resulting field tree after the originating view has been removed.
  * @param {View} view
  * @param {boolean} [tooltip] Omit fields retained solely for programmatic access.
- * @returns {PublicFields | undefined} Undefined preserves the shipped API.
+ * @returns {PublicFields}
  */
 export function getPublicFields(view, tooltip = false) {
-    const mode = view.context?.publicFieldPolicy;
-    if (!mode) return;
-    const encoding = view.getEncoding();
-    const cache = tooltip && encoding.retain ? tooltipPolicies : policies;
+    const cache = tooltip ? tooltipPolicies : policies;
     const cached = cache.get(view);
     if (cached) return cached;
 
     /** @type {FieldTree} */
     const root = { children: new Map() };
+    const encoding = view.getEncoding();
     const mark = "mark" in view.spec ? view.spec.mark : undefined;
     const raster = (typeof mark === "object" ? mark.type : mark) === "raster";
 
@@ -66,8 +64,9 @@ export function getPublicFields(view, tooltip = false) {
     else
         for (const [channel, def] of Object.entries(encoding))
             if (!tooltip || channel !== "retain") collect(def, channel);
-    const policy = { root, named: mode === "named" };
+    const policy = { root, named: view.context.publicFieldPolicy === "named" };
     cache.set(view, policy);
+    if (!encoding.retain) tooltipPolicies.set(view, policy);
     return policy;
 }
 
@@ -132,13 +131,14 @@ export function copyDatum(datum, policy, cellFields) {
 }
 
 /**
- * Mark hits and record selections historically return shallow snapshots.
+ * Named interaction snapshots preserve nested references.
  * @param {Datum} datum
  * @param {PublicFields} [policy]
+ * @param {object} [cellFields]
  */
-export function copyInteractionDatum(datum, policy) {
-    if (policy) return copyDatum(datum, policy);
-    const row = { ...datum };
+export function copyInteractionDatum(datum, policy, cellFields) {
+    if (policy && !policy.named) return copyDatum(datum, policy, cellFields);
+    const row = { ...projectDatum(datum, policy, cellFields) };
     delete row[UNIQUE_ID_KEY];
     return row;
 }
