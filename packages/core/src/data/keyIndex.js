@@ -1,5 +1,5 @@
-const MULTI_KEY_SEPARATOR = "|";
-const MULTI_KEY_ESCAPE = "\\";
+import { shallowArrayEquals } from "../utils/arrayUtils.js";
+import { encodeKeyPart } from "./columnar/facetKey.js";
 
 /** @typedef {import("../spec/channel.js").Scalar} Scalar */
 /** @typedef {(row: number, field: number) => unknown} KeyPartReader */
@@ -39,11 +39,7 @@ export default class KeyIndex {
             );
         }
 
-        if (
-            !this.#index ||
-            this.#keyFields.length !== keyFields.length ||
-            this.#keyFields.some((field, index) => field !== keyFields[index])
-        ) {
+        if (!this.#index || !shallowArrayEquals(this.#keyFields, keyFields)) {
             this.#index = this.#buildIndex(keyFields, batches);
             this.#keyFields = keyFields.slice();
         }
@@ -83,7 +79,6 @@ function readKey(fields, readPart, row) {
     }
     let key = "";
     for (let field = 0; field < fields.length; field++) {
-        if (field > 0) key += MULTI_KEY_SEPARATOR;
         key += encodeKeyPart(
             validateKeyComponent(readPart(row, field), fields[field])
         );
@@ -94,18 +89,12 @@ function readKey(fields, readPart, row) {
 /**
  * @param {unknown} value
  * @param {string} fieldName
- * @returns {import("../spec/channel.js").Scalar}
+ * @returns {Scalar}
  */
 function validateKeyComponent(value, fieldName) {
-    if (value === undefined) {
+    if (value == null) {
         throw new Error(
-            `Key field "${fieldName}" is undefined. Ensure all key fields are present in the data.`
-        );
-    }
-
-    if (value === null) {
-        throw new Error(
-            `Key field "${fieldName}" is null. Ensure all key fields are present in the data.`
+            `Key field "${fieldName}" is ${value}. Ensure all key fields are present in the data.`
         );
     }
 
@@ -120,41 +109,4 @@ function validateKeyComponent(value, fieldName) {
     }
 
     return value;
-}
-
-/**
- * @param {string} value
- * @returns {string}
- */
-function escapeKeyString(value) {
-    const needsEscaping =
-        value.indexOf(MULTI_KEY_ESCAPE) !== -1 ||
-        value.indexOf(MULTI_KEY_SEPARATOR) !== -1;
-
-    if (!needsEscaping) {
-        return value;
-    }
-
-    let escaped = "";
-    for (let i = 0; i < value.length; i++) {
-        const char = value[i];
-        if (char === MULTI_KEY_ESCAPE || char === MULTI_KEY_SEPARATOR) {
-            escaped += MULTI_KEY_ESCAPE;
-        }
-        escaped += char;
-    }
-
-    return escaped;
-}
-
-/**
- * @param {import("../spec/channel.js").Scalar} scalar
- * @returns {string}
- */
-function encodeKeyPart(scalar) {
-    if (typeof scalar === "string") {
-        return escapeKeyString(scalar);
-    }
-
-    return String(scalar);
 }

@@ -11,16 +11,20 @@ function keyBatch(parts) {
 }
 
 describe("KeyIndex", () => {
-    test("distinguishes escaped parts from composite key separators", () => {
+    test("keeps composite key boundaries even when strings contain delimiters", () => {
         const index = new KeyIndex();
         const fields = ["a", "b"];
-        const data = keyBatch([
+        const keys = [
             ["x|y", "z\\"],
             ["x", "y|z\\"],
-        ]);
+            ["a:b", "c"],
+            ["a", "b:c"],
+        ];
+        const data = keyBatch(keys);
 
-        expect(index.find(fields, ["x|y", "z\\"], [data])).toBe(0);
-        expect(index.find(fields, ["x", "y|z\\"], [data])).toBe(1);
+        for (const [i, key] of keys.entries()) {
+            expect(index.find(fields, key, [data])).toBe(i);
+        }
     });
 
     test("reports a key tuple with the wrong length", () => {

@@ -254,25 +254,21 @@ test("samples numeric scores in logical order without reading other fields", () 
     expect(readPayload).not.toHaveBeenCalled();
 });
 
-test("finds composite keys and invalidates the index after a new publication", () => {
+test("keeps scalar types distinct in composite keys across publications", () => {
     const readout = new ColumnarReadout();
-    publish(readout, [
-        { id: "a", chrom: "chr1", pos: 10 },
-        { id: "a", chrom: "chr2", pos: 20 },
-    ]);
+    const records = [1, "1", true, "true"].map((id) => ({ id, chrom: "chr1" }));
+    publish(readout, records);
     const key = ["id", "chrom"];
-    expect(readout.findDatumByKey(key, ["a", "chr2"])).toEqual({
-        id: "a",
-        chrom: "chr2",
-        pos: 20,
-    });
-    expect(readout.findDatumByKey(key, ["a", "chr3"])).toBeUndefined();
+    for (const record of records) {
+        expect(readout.findDatumByKey(key, [record.id, "chr1"])).toEqual(
+            record
+        );
+    }
+    expect(readout.findDatumByKey(key, [1, "chr2"])).toBeUndefined();
 
-    publish(readout, [{ id: "a", chrom: "chr2", pos: 30 }], 2);
-    expect(readout.findDatumByKey(key, ["a", "chr1"])).toBeUndefined();
-    expect(readout.findDatumByKey(key, ["a", "chr2"])).toMatchObject({
-        pos: 30,
-    });
+    publish(readout, [{ id: 1, chrom: "chr1", pos: 30 }], 2);
+    expect(readout.findDatumByKey(key, ["1", "chr1"])).toBeUndefined();
+    expect(readout.findDatumByKey(key, [1, "chr1"])).toMatchObject({ pos: 30 });
 });
 
 test("rejects duplicate and nullish keys in the accepted publication", () => {
