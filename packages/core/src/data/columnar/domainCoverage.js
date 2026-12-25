@@ -4,17 +4,14 @@
  * @param {readonly number[]} domain
  * @param {number} [genomeSize]
  */
-export function coversDomain(loaded, domain, genomeSize) {
-    let start = Math.min(domain[0], domain[1]);
-    let end = Math.max(domain[0], domain[1]);
+export function coversDomain([from, to], [a, b], genomeSize) {
+    let start = Math.min(a, b);
+    let end = Math.max(a, b);
     if (genomeSize !== undefined) {
         start = Math.max(0, start);
         end = Math.min(genomeSize, end);
         if (start >= end) return false;
     }
 
-    return (
-        start >= Math.min(loaded[0], loaded[1]) &&
-        end <= Math.max(loaded[0], loaded[1])
-    );
+    return start >= Math.min(from, to) && end <= Math.max(from, to);
 }
