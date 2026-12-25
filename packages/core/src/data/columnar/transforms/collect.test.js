@@ -427,9 +427,9 @@ test.each(/** @type {const} */ (["ascending", "descending"]))(
     }
 );
 
-test("chooses numeric or text order independently for each group", () => {
+test("checks each group for non-numeric keys even after an inversion", () => {
     const block = packRows(
-        [2, "2", 10, "10"].map((key, i) => ({ key, g: i % 2 }))
+        [2, "2", 1, "10", null, "3", -1].map((key, i) => ({ key, g: i % 2 }))
     );
     const result = createCollect({
         groupby: ["g"],
@@ -440,8 +440,8 @@ test("chooses numeric or text order independently for each group", () => {
             Array.from(materializeRows(f.blocks), (row) => row.key)
         )
     ).toEqual([
-        [2, 10],
-        ["10", "2"],
+        [null, -1, 1, 2],
+        ["10", "2", "3"],
     ]);
 });
 

@@ -1,4 +1,4 @@
-import { accessor, compare } from "vega-util";
+import { accessor, ascending, compare } from "vega-util";
 import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedField, orderedOutput } from "../blockRows.js";
 import {
@@ -233,19 +233,21 @@ function orderedKeys(keys, descending) {
 }
 
 /**
- * Subtraction agrees with the general comparator for finite numbers only.
- * Check the selected rows once and skip sorting if they are already ordered.
+ * An inversion rules out skipping the sort, but a later non-number can
+ * still rule out subtraction. Check the entire group before using it.
  * @param {number[]} rows
  * @param {Read} read
  * @param {boolean} descending
- * @param {(a:number,b:number)=>number} fallback
  */
-function sortSingleKey(rows, read, descending, fallback) {
+function sortSingleKey(rows, read, descending) {
     let previous = descending ? Infinity : -Infinity;
     let ordered = true;
     for (const row of rows) {
         const key = read(row);
-        if (!Number.isFinite(key)) return rows.sort(fallback);
+        if (!Number.isFinite(key)) {
+            const sign = descending ? -1 : 1;
+            return rows.sort((a, b) => sign * ascending(read(a), read(b)));
+        }
         if (descending ? key > previous : key < previous) ordered = false;
         previous = key;
     }
@@ -315,19 +317,15 @@ function compileSort(sort, locate, wholeFacet) {
         /** @param {Bind} bind @param {number} [skip] */
         bindSort(bind, skip = 0) {
             const reads = readers.slice(skip).map(bind);
+            if (numericKey && skip === last)
+                return (/** @type {number[]} */ rows) =>
+                    sortSingleKey(rows, reads[0], numericKey.descending);
+
             const compareRows = compare(
                 reads.map((read) => accessor(read, [])),
                 orders.slice(skip)
             );
-            return (/** @type {number[]} */ rows) =>
-                numericKey && skip === last
-                    ? sortSingleKey(
-                          rows,
-                          reads[0],
-                          numericKey.descending,
-                          compareRows
-                      )
-                    : rows.sort(compareRows);
+            return (/** @type {number[]} */ rows) => rows.sort(compareRows);
         },
         paths,
     };
