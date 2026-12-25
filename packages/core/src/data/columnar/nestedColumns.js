@@ -81,7 +81,7 @@ export function composeColumns(
 }
 
 /** @param {Column} source @param {number} length */
-function allocateTypedColumn(source, length) {
+export function allocateTypedColumn(source, length) {
     const Typed =
         /** @type {new(length:number)=>{[key:number]:unknown,length:number}} */ (
             source.constructor

@@ -1,7 +1,11 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
-import { bindCellReader, gatherFields } from "../nestedColumns.js";
+import {
+    allocateTypedColumn,
+    bindCellReader,
+    gatherFields,
+} from "../nestedColumns.js";
 import { expansionFields } from "./expandBlock.js";
 
 const reservedOutputs = new Set([UNIQUE_ID_KEY, "__proto__"]);
@@ -48,10 +52,20 @@ export function createFold({ fields, as = ["key", "value"] }) {
                 const length = count * fields.length;
                 const parents = new Uint32Array(length);
                 const keys = new Array(length);
-                const values = new Array(length);
-                const readers = fields.map((name) =>
-                    bindCellReader(getColumn(block, name))
-                );
+                const sources = fields.map((name) => getColumn(block, name));
+                const readers = sources.map(bindCellReader);
+
+                // A short or missing column must still emit undefined.
+                const first = sources[0];
+                const values =
+                    ArrayBuffer.isView(first) &&
+                    sources.every(
+                        (column) =>
+                            column?.constructor === first.constructor &&
+                            column.length === block.length
+                    )
+                        ? allocateTypedColumn(first, length)
+                        : new Array(length);
 
                 let out = 0;
                 for (let i = 0; i < count; i++) {

@@ -56,3 +56,24 @@ test("fold rejects ambiguous names before receiving data", () => {
         /"as"/
     );
 });
+
+test("fold keeps compatible typed values without coercing other inputs", () => {
+    const fold = createFold({ fields: ["a", "b"] });
+    const a = Uint16Array.of(7, 42);
+    /** @param {Uint16Array | Float32Array} b */
+    const values = (b) => {
+        const block = {
+            length: 2,
+            columns: { a, b },
+            selection: Uint32Array.of(1, 0),
+        };
+        const [facet] = fold.run([{ key: null, blocks: [block] }], {}, {});
+        return facet.blocks[0].columns.value;
+    };
+
+    expect(values(Uint16Array.of(3, 4))).toStrictEqual(
+        Uint16Array.of(42, 4, 7, 3)
+    );
+    expect(values(Float32Array.of(-0.5, 1.5))).toEqual([42, 1.5, 7, -0.5]);
+    expect(values(Uint16Array.of(3))).toStrictEqual([42, undefined, 7, 3]);
+});
