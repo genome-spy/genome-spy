@@ -424,6 +424,36 @@ test.each(/** @type {const} */ (["ascending", "descending"]))(
     }
 );
 
+test.each(/** @type {const} */ (["ascending", "descending"]))(
+    "sorts dictionary strings %s with stable aliases, nulls and repeated rows",
+    (order) => {
+        // Rows 0 and 2 have equal labels through different codes. Row 4 is invalid.
+        const key = dictionaryColumn(
+            Uint8Array.of(0, 1, 2, 3, 255, 1),
+            ["2", "10", "2", null],
+            Uint8Array.of(0b101111)
+        );
+        const file = {};
+        const block = {
+            length: 6,
+            columns: { key },
+            selection: Uint32Array.of(4, 2, 5, 0, 3, 2),
+            file,
+        };
+        const [result] = createCollect({ sort: { field: "key", order } }).run(
+            [{ key: null, blocks: [block] }],
+            {},
+            {}
+        );
+        const [sorted] = result.blocks;
+        expect(Array.from(sorted.selection)).toEqual(
+            order === "ascending" ? [4, 3, 5, 2, 0, 2] : [2, 0, 2, 5, 4, 3]
+        );
+        expect(sorted.columns.key).toBe(key);
+        expect(sorted.file).toBe(file);
+    }
+);
+
 test("checks each group for non-numeric keys even after an inversion", () => {
     const block = packRows(
         [2, "2", 1, "10", null, "3", -1].map((key, i) => ({ key, g: i % 2 }))
