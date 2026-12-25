@@ -1,5 +1,6 @@
 import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
+import readSequenceWindow from "./readSequenceWindow.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
 /** @extends {IntervalUrlSource<import("@gmod/indexedfasta").IndexedFasta, import("../../dataReadout.js").Datum[][]>} */
@@ -46,40 +47,14 @@ export default class IndexedFastaSource extends IntervalUrlSource {
     }
 
     /**
-     * @param {number[]} interval linearized domain
+     * @param {number[]} interval
      * @param {import("@gmod/indexedfasta").IndexedFasta[]} handles
      * @param {AbortSignal} signal
-     * @returns {Promise<{interval: number[], data: import("../../dataReadout.js").Datum[][]}>}
      */
-    async loadWindow(interval, handles, signal) {
-        const fasta = handles[0];
-        const features = await this.discretizeAndLoad(
-            interval,
-            async (d, signal) =>
-                fasta
-                    .getSequence(d.chrom, d.startPos, d.endPos, {
-                        signal,
-                    })
-                    .then((sequence) => {
-                        if (sequence != undefined) {
-                            return {
-                                chrom: d.chrom,
-                                start: d.startPos,
-                                sequence,
-                            };
-                        } else {
-                            console.log(
-                                `No sequence found for interval ${d.chrom}:${d.startPos}-${d.endPos}`
-                            );
-                            return undefined;
-                        }
-                    }),
-            signal
+    loadWindow(interval, [reader], signal) {
+        return readSequenceWindow(this.genome, interval, (chrom, start, end) =>
+            reader.getSequence(chrom, start, end, { signal })
         );
-        return {
-            interval,
-            data: [features.filter((feature) => feature !== undefined)],
-        };
     }
 }
 

@@ -1,4 +1,5 @@
 import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
+import readSequenceWindow from "./readSequenceWindow.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 
@@ -40,27 +41,11 @@ export default class TwoBitSource extends IntervalUrlSource {
     /**
      * @param {number[]} interval
      * @param {import("@gmod/twobit").TwoBitFile[]} handles
-     * @param {AbortSignal} signal
      */
-    async loadWindow(interval, [reader], signal) {
-        const features = await this.discretizeAndLoad(
-            interval,
-            async ({ chrom, startPos, endPos }) => {
-                const sequence = await reader.getSequence(
-                    chrom,
-                    startPos,
-                    endPos
-                );
-                if (sequence !== undefined) {
-                    return { chrom, start: startPos, sequence };
-                }
-            },
-            signal
+    loadWindow(interval, [reader]) {
+        return readSequenceWindow(this.genome, interval, (chrom, start, end) =>
+            reader.getSequence(chrom, start, end)
         );
-        return {
-            interval,
-            data: [features.filter((feature) => feature !== undefined)],
-        };
     }
 }
 
