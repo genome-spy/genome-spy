@@ -24,7 +24,7 @@ test("decodes selected sort keys once and shares the decoded backing after a ful
         { length: gather.length, columns: { label: gather } },
         ["label"]
     );
-    const sort = createCollect({ sort: { field: "label", numeric: false } });
+    const sort = createCollect({ sort: { field: "label" } });
     const [selected] = sort.run(
         [
             {
@@ -76,11 +76,7 @@ test("expressions evaluate against both lazy and materialized strings", () => {
 
     expect(evaluate()).toEqual([1, 0, 1]);
     expect(decodeAll).not.toHaveBeenCalled();
-    createCollect({ sort: { field: "label", numeric: false } }).run(
-        input,
-        {},
-        {}
-    );
+    createCollect({ sort: { field: "label" } }).run(input, {}, {});
     expect(evaluate()).toEqual([1, 0, 1]);
 });
 

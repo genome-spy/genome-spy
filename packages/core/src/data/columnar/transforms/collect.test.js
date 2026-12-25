@@ -54,7 +54,7 @@ test("sorting interleaved reads leaves sequences and packed qualities deferred",
     expect(readCell(columns.qual, 57)).toEqual([57]);
     // A second sort must cache keys instead of decoding on every comparison.
     const [bySequence] = createCollect({
-        sort: { field: "seq", numeric: false },
+        sort: { field: "seq" },
     }).run(sorted, {}, {});
     expect(reads).toBeLessThanOrEqual(128);
     expect(
@@ -409,17 +409,14 @@ test.each(/** @type {const} */ (["ascending", "descending"]))(
         );
         const expected =
             order === "ascending" ? [3, 1, 2, 4, 0] : [0, 2, 4, 1, 3];
-        for (const field of ["g", ["g"], ["t", "g"]]) {
-            const sort = createCollect({
-                sort: {
-                    field,
-                    order:
-                        typeof field === "string"
-                            ? order
-                            : field.map(() => order),
-                },
-            });
-            const [result] = sort.run([{ key: null, blocks: [block] }], {}, {});
+        /** @type {import("../table.js").Table} */
+        const table = [{ key: null, blocks: [block] }];
+        for (const sort of [
+            { field: "g", order },
+            { field: ["g"], order },
+            { field: ["t", "g"], order: [order, order] },
+        ]) {
+            const [result] = createCollect({ sort }).run(table, {}, {});
             expect(
                 Array.from(materializeRows(result.blocks), (row) => row.id)
             ).toEqual(expected);

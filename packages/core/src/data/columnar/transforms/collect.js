@@ -25,8 +25,7 @@ import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../rowIndex.js").Read} Read */
 /** @typedef {import("../rowIndex.js").Bind} Bind */
-/** @typedef {"ascending" | "descending"} Order */
-/** @typedef {{field: string | string[], order?: Order | Order[], numeric?: boolean}} Sort */
+/** @typedef {import("../../../spec/transform.js").CompareParams} Sort */
 
 /**
  * Keep a single block's selection directly, without allocating address arrays.
@@ -87,7 +86,7 @@ function select(input, ordered) {
 function collectBlockGroups(block, field, reader, order) {
     const column = getRepeatedDictionaryColumn(block, field);
     const read = column ? undefined : internDates([reader(block)])[0];
-    const sortGroup = order && order.bindSort((reader) => reader(block));
+    const sortGroup = order?.bindSort((reader) => reader(block));
     /** @type {Map<unknown, number[]>} */
     const groups = new Map();
     const groupAt = column
@@ -235,26 +234,29 @@ function orderedKeys(keys, descending) {
 /**
  * An inversion rules out skipping the sort, but a later non-number can
  * still rule out subtraction. Check the entire group before using it.
- * @param {number[]} rows
  * @param {Read} read
  * @param {boolean} descending
  */
-function sortSingleKey(rows, read, descending) {
-    let previous = descending ? Infinity : -Infinity;
-    let ordered = true;
-    for (const row of rows) {
-        const key = read(row);
-        if (!Number.isFinite(key)) {
-            const sign = descending ? -1 : 1;
-            return rows.sort((a, b) => sign * ascending(read(a), read(b)));
+function bindSingleKey(read, descending) {
+    /** @type {(a:number,b:number)=>number} */
+    const numeric = descending
+        ? (a, b) => read(b) - read(a)
+        : (a, b) => read(a) - read(b);
+    const sign = descending ? -1 : 1;
+    /** @param {number} a @param {number} b */
+    const general = (a, b) => sign * ascending(read(a), read(b));
+
+    return (/** @type {number[]} */ rows) => {
+        let previous = descending ? Infinity : -Infinity;
+        let ordered = true;
+        for (const row of rows) {
+            const key = read(row);
+            if (!Number.isFinite(key)) return rows.sort(general);
+            ordered &&= descending ? key <= previous : key >= previous;
+            previous = key;
         }
-        if (descending ? key > previous : key < previous) ordered = false;
-        previous = key;
-    }
-    if (ordered) return rows;
-    return rows.sort(
-        descending ? (a, b) => read(b) - read(a) : (a, b) => read(a) - read(b)
-    );
+        return ordered ? rows : rows.sort(numeric);
+    };
 }
 
 /** @param {readonly string[]} path @param {boolean} bulk */
@@ -300,14 +302,12 @@ function compileSort(sort, locate, wholeFacet) {
     const orders = sort.order === undefined ? [] : [sort.order].flat();
     const last = paths.length - 1;
     const numericKey =
-        sort.numeric !== false &&
-        last >= 0 &&
-        paths[last].length === 1 &&
-        !fields[last].includes(".")
+        last >= 0 && paths[last].length === 1 && !fields[last].includes(".")
             ? { path: paths[last], descending: orders[last] === "descending" }
             : undefined;
 
     return {
+        paths,
         /** @param {readonly Block[]} blocks */
         forFacet(blocks) {
             let skip = 0;
@@ -316,18 +316,18 @@ function compileSort(sort, locate, wholeFacet) {
         },
         /** @param {Bind} bind @param {number} [skip] */
         bindSort(bind, skip = 0) {
-            const reads = readers.slice(skip).map(bind);
             if (numericKey && skip === last)
-                return (/** @type {number[]} */ rows) =>
-                    sortSingleKey(rows, reads[0], numericKey.descending);
+                return bindSingleKey(
+                    bind(readers[last]),
+                    numericKey.descending
+                );
 
             const compareRows = compare(
-                reads.map((read) => accessor(read, [])),
+                readers.slice(skip).map((reader) => accessor(bind(reader), [])),
                 orders.slice(skip)
             );
             return (/** @type {number[]} */ rows) => rows.sort(compareRows);
         },
-        paths,
     };
 }
 
@@ -367,7 +367,7 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
 
                 const input = indexRows(blocks);
                 const groupKeys = internDates(groupReaders.map(input.bind));
-                const sortGroup = order && order.bindSort(input.bind);
+                const sortGroup = order?.bindSort(input.bind);
                 return partitionRows(input.rows, groupKeys).map((rows) => {
                     const key = groupKeys.map((read) => read(rows[0]));
                     sortGroup?.(rows);
