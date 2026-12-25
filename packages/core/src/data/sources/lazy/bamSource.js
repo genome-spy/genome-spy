@@ -1,5 +1,4 @@
 import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
-import { bamMetadata } from "../sourceMetadata.js";
 import { createBamReader, recordFields } from "./bamWindow.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import { windowReaderHandles } from "./windowReader.js";
@@ -8,7 +7,7 @@ import IntervalUrlSource from "./intervalUrlSource.js";
 export { createBamReadDatum } from "./bamWindow.js";
 
 /** @typedef {import("./bamWindow.js").BamHeader & {id:number}} BamHandle */
-/** @typedef {import("./bamWindow.js").WindowResult | []} BamPublication */
+/** @typedef {import("./bamWindow.js").WindowResult} BamPublication */
 
 /** @extends {IntervalUrlSource<BamHandle, BamPublication>} */
 export default class BamSource extends IntervalUrlSource {
@@ -101,16 +100,6 @@ export default class BamSource extends IntervalUrlSource {
      * @param {number[]} interval
      */
     publishWindow(data, interval) {
-        if (Array.isArray(data)) {
-            this.publishData(
-                [],
-                interval,
-                this.params.metadataParam === undefined
-                    ? undefined
-                    : bamMetadata([])
-            );
-            return;
-        }
         this.publishData(data.block, interval, data.stats);
     }
 }

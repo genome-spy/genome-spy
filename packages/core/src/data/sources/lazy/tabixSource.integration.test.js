@@ -660,6 +660,77 @@ it.each(/** @type {const} */ (["tabix", "gff3", "vcf"]))(
     }
 );
 
+it("clears a resident VCF when the URL list empties and discards a late read", async () => {
+    // Delay the resident reply after the worker has already packed the rows.
+    const held = /** @type {PromiseWithResolvers<() => void>} */ (
+        Promise.withResolvers()
+    );
+    let hold = false;
+    const { factory, sent } = workerFixture((reply, deliver) => {
+        if (hold && reply.resident) held.resolve(deliver);
+        else queueMicrotask(deliver);
+    });
+    const { view } = await createHeadlessEngine(
+        {
+            assembly: "hg38",
+            execution: "worker",
+            baseUrl: "https://tabix.test/",
+            params: [{ name: "files", value: ["variants.vcf.gz"] }],
+            data: {
+                lazy: {
+                    type: "vcf",
+                    metadataParam: "stats",
+                    url: { expr: "files" },
+                    addChrPrefix: true,
+                    windowSize: 20,
+                    debounce: 0,
+                },
+            },
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "POS",
+                    type: "locus",
+                    scale: { domain: [100, 110] },
+                },
+            },
+        },
+        { contextOptions: { dataflowWorkerFactory: factory } }
+    );
+    onTestFinished(() => view.disposeSubtree());
+    const source = /** @type {VcfSource} */ (view.getDataSource());
+    const readout = view.getDataReadout();
+    await source.requestWindow([100, 120]);
+    await vi.waitFor(() => expect(readout.getItemCount()).toBeGreaterThan(0));
+    expect(source.paramRuntime.getValue("stats")).toMatchObject({
+        sampleCounts: [1],
+    });
+
+    hold = true;
+    const pending = source.requestWindow([100, 110]);
+    const release = await held.promise;
+    const reads = sent.filter((m) => m.type === "read").length;
+    view.paramRuntime.setValue("files", []);
+    await vi.waitFor(() => {
+        expect(readout.isPublicationReady()).toBe(true);
+        expect(readout.getItemCount()).toBe(0);
+    });
+    const revision = readout.dataRevision;
+    release();
+    await pending;
+
+    expect(readout.dataRevision).toBe(revision);
+    expect(source.isViewportReady()).toBe(true);
+    expect(sent.filter((m) => m.type === "read")).toHaveLength(reads);
+    expect(source.paramRuntime.getValue("stats")).toEqual({
+        rowCount: 0,
+        fileCount: 0,
+        sampleCounts: [],
+        windowSpan: 20,
+        loadedDomain: [100, 120],
+    });
+});
+
 it("keeps an overridden TSV parser on the host before worker transforms", async () => {
     const original = formats("tsv");
     const parser = vi.fn(original);

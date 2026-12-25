@@ -609,6 +609,39 @@ describe("FigWigSource", () => {
         source.dispose();
     });
 
+    it("does not prefetch from a previous file after URL expansion overflows", async () => {
+        const { create, setTracks, setVisible, view } = createFixture();
+        setTracks(["A"]);
+        const { source } = create({
+            metadataParam: "stats",
+            url: {
+                template: "{sample}.fw",
+                values: { expr: "visibleSamples" },
+                field: "sample",
+                maxValues: 1,
+            },
+        });
+        await source.requestWindow([0, 100]);
+        const reads = queries.length;
+        expect(reads).toBeGreaterThan(0);
+
+        setVisible(true);
+        setTracks(["A", "B"]);
+        await vi.runAllTimersAsync();
+
+        expect(queries).toHaveLength(reads);
+        expect(source.isViewportReady()).toBe(true);
+        expect(view.setSourceMetadata).toHaveBeenLastCalledWith({
+            rowCount: 0,
+            trackCount: 0,
+            binSize: 0,
+            useSummaries: false,
+            windowSpan: 100,
+            loadedDomain: [0, 100],
+        });
+        source.dispose();
+    });
+
     it("reactively selects, empties and restores tracks while retaining the reader", async () => {
         const { create, setTracks, paramRuntime, view } = createFixture();
         const { source, rows } = create({

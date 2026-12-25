@@ -16,7 +16,7 @@ export function bamMetadata(chunks) {
 }
 
 /** @param {import("../../spec/data.js").LazyDataParams["type"]} type */
-function initialMetadata(type) {
+export function initialMetadata(type) {
     switch (type) {
         case "bam":
             return bamMetadata([]);

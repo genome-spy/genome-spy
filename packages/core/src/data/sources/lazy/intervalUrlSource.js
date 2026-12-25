@@ -16,10 +16,12 @@ import {
     createDownloadProgress,
     loadingProgressDelay,
 } from "../downloadProgress.js";
+import { initialMetadata } from "../sourceMetadata.js";
 import SingleAxisLazySource from "./singleAxisLazySource.js";
 
 /** @typedef {Uint32Array | Float64Array} CoordinateColumn */
 /** @typedef {import("../downloadProgress.js").Activity} Activity */
+/** @template D @typedef {{interval: number[], data: D, windowSize?: number}} LoadedWindow */
 
 /**
  * @typedef {object} WindowProgress
@@ -389,27 +391,13 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
                 const handles = await this.#getHandles(signal, report);
                 signal.throwIfAborted();
 
-                if (!handles.length) {
-                    const empty = /** @type {D} */ ([]);
+                const loaded = handles.length
+                    ? await this.loadWindow(domain, handles, signal, progress)
+                    : { interval: domain };
+                signal.throwIfAborted();
+                if (loaded) {
                     errorPhase = "processing";
-                    this.#publishLoaded(empty, domain, handles, windowSize);
-                } else {
-                    const loaded = await this.loadWindow(
-                        domain,
-                        handles,
-                        signal,
-                        progress
-                    );
-                    signal.throwIfAborted();
-                    if (loaded) {
-                        errorPhase = "processing";
-                        this.#publishLoaded(
-                            loaded.data,
-                            loaded.interval,
-                            handles,
-                            loaded.windowSize ?? windowSize
-                        );
-                    }
+                    this.#publishLoaded(loaded, handles, windowSize);
                 }
             }
 
@@ -468,7 +456,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @param {H[]} handles
      * @param {AbortSignal} signal
      * @param {WindowProgress} progress
-     * @returns {Promise<{interval: number[], data: D, windowSize?: number} | undefined>}
+     * @returns {Promise<LoadedWindow<D> | undefined>}
      * @protected
      * @abstract
      */
@@ -630,20 +618,26 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     }
 
     /**
-     * @param {D} data
-     * @param {number[]} interval
+     * An empty descriptor list covers the requested interval without reader data.
+     * @param {LoadedWindow<D> | {interval: number[]}} loaded
      * @param {H[]} handles
      * @param {number} [windowSize]
      */
-    #publishLoaded(data, interval, handles, windowSize) {
+    #publishLoaded(loaded, handles, windowSize) {
+        const { interval } = loaded;
         this.#processingWindow = false;
         this._lastLoadedDomain = Array.from(interval);
-        this.#lastWindowSize = windowSize;
-        try {
-            this.publishWindow(data, interval, handles);
-        } catch (e) {
-            this._lastLoadedDomain = undefined;
-            throw e;
+
+        if ("data" in loaded) {
+            this.#lastWindowSize = loaded.windowSize ?? windowSize;
+            this.publishWindow(loaded.data, interval, handles);
+        } else {
+            const { type, metadataParam } = this.params;
+            this.#lastWindowSize = windowSize;
+            this.reset();
+            this.completeWindow(
+                metadataParam === undefined ? undefined : initialMetadata(type)
+            );
         }
     }
 }

@@ -5,7 +5,7 @@ import IntervalUrlSource from "./intervalUrlSource.js";
 import { createBigBedReader } from "./bigBedWindow.js";
 
 /** @typedef {{id:number}} BigBedHandle */
-/** @typedef {import("./bigBedWindow.js").WindowResult | []} BigBedPublication */
+/** @typedef {import("./bigBedWindow.js").WindowResult} BigBedPublication */
 
 /** @extends {IntervalUrlSource<BigBedHandle, BigBedPublication>} */
 export default class BigBedSource extends IntervalUrlSource {
@@ -72,13 +72,12 @@ export default class BigBedSource extends IntervalUrlSource {
      * @param {BigBedHandle[]} handles
      */
     publishWindow(data, interval, handles) {
-        const block = Array.isArray(data) ? undefined : data.block;
         this.publishData(
-            block ?? [],
+            data.block,
             interval,
             this.params.metadataParam === undefined
                 ? undefined
-                : { rowCount: block?.length ?? 0, fileCount: handles.length }
+                : { rowCount: data.block.length, fileCount: handles.length }
         );
     }
 }

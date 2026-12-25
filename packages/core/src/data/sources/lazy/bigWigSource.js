@@ -6,7 +6,7 @@ import IntervalUrlSource from "./intervalUrlSource.js";
 import { createBigWigReader } from "./bigWigWindow.js";
 
 /** @typedef {import("./bigWigWindow.js").BigWigHeader & {id:number}} BigWigHandle */
-/** @typedef {(import("./bigWigWindow.js").WindowResult & {levels:number[]}) | []} BigWigPublication */
+/** @typedef {import("./bigWigWindow.js").WindowResult & {levels:number[]}} BigWigPublication */
 
 /** @extends {IntervalUrlSource<BigWigHandle, BigWigPublication>} */
 export default class BigWigSource extends IntervalUrlSource {
@@ -45,6 +45,11 @@ export default class BigWigSource extends IntervalUrlSource {
 
     get label() {
         return "bigWigSource";
+    }
+
+    invalidateData() {
+        this.#publishedLevels = [];
+        super.invalidateData();
     }
 
     /**
@@ -105,17 +110,16 @@ export default class BigWigSource extends IntervalUrlSource {
      * @param {BigWigHandle[]} handles
      */
     publishWindow(data, interval, handles) {
-        const loaded = Array.isArray(data) ? undefined : data;
         const metadata =
             this.params.metadataParam === undefined
                 ? undefined
                 : {
-                      rowCount: loaded?.block.length ?? 0,
+                      rowCount: data.block.length,
                       fileCount: handles.length,
-                      summaryFileCount: loaded?.summaryFileCount ?? 0,
+                      summaryFileCount: data.summaryFileCount,
                   };
-        this.publishData(loaded?.block ?? [], interval, metadata);
-        this.#publishedLevels = loaded?.levels ?? [];
+        this.publishData(data.block, interval, metadata);
+        this.#publishedLevels = data.levels;
     }
 }
 
