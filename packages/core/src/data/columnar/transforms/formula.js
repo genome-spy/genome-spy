@@ -1,5 +1,10 @@
 import derivedFields from "../derivedFields.js";
-import { mapBlocks, rowCount, prepareRowOutputs } from "../block.js";
+import {
+    mapBlocks,
+    physicalIndex,
+    rowCount,
+    prepareRowOutputs,
+} from "../block.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { markDenseColumn } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
@@ -36,16 +41,9 @@ export function createFormula({ expr, as }, compile, facetBindings) {
                     column = prepared.run();
                 } else {
                     column = new Array(block.length);
-                    if (prepared) {
-                        const { evaluate } = prepared;
-                        const selection = block.selection;
-                        if (selection) {
-                            for (const row of selection)
-                                column[row] = evaluate(row);
-                        } else {
-                            for (let row = 0; row < count; row++)
-                                column[row] = evaluate(row);
-                        }
+                    for (let i = 0; i < count; i++) {
+                        const row = physicalIndex(block, i);
+                        column[row] = prepared.evaluate(row);
                     }
                 }
 

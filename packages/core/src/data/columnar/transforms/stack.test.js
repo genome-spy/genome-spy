@@ -40,7 +40,7 @@ test.each([16, 64])(
             }))
         );
         expect(result.blocks.map((block) => block.file)).toEqual(
-            rows.map(({ x }) => x % 2)
+            rows.map((_, x) => x % 2)
         );
         const slots = result.blocks.reduce(
             (total, { columns }) =>

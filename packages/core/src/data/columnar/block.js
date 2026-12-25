@@ -101,7 +101,7 @@ export function separateRepeatedRows(block) {
  */
 export function compactSparseBlock(block, outputs) {
     const { selection, columns } = block;
-    if (!selection) return block;
+    if (!selection || selection.length >= block.length) return block;
     const holes = (block.length - selection.length) * outputs;
     return selection.length * Object.keys(columns).length < holes
         ? gatherBlock(block, selection)
