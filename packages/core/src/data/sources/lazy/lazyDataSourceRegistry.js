@@ -3,8 +3,8 @@
 /** @template P @typedef {new (params: P, view: View) => import("../dataSource.js").default} SourceConstructor */
 /** @template {LazyParams["type"]} T @typedef {SourceConstructor<Extract<LazyParams, {type:T}>>} BuiltInSource */
 
-/** @type {{guard: (params: LazyParams) => boolean, Source: SourceConstructor<any>}[]} */
-const customLazySources = [];
+/** @type {Set<{guard: (params: LazyParams) => boolean, Source: SourceConstructor<any>}>} */
+const customSources = new Set();
 
 /** @type {Map<LazyParams["type"], SourceConstructor<any>>} */
 const builtinSources = new Map();
@@ -43,7 +43,7 @@ export function prepareLazyDataSource(params) {
 
 /** @param {LazyParams} params */
 function customSource(params) {
-    return customLazySources.find(({ guard }) => guard(params))?.Source;
+    return customSources.values().find(({ guard }) => guard(params))?.Source;
 }
 
 /**
@@ -61,13 +61,8 @@ function customSource(params) {
  */
 export function registerLazyDataSource(guard, Source) {
     const entry = { guard, Source };
-    customLazySources.push(entry);
-    return () => {
-        const index = customLazySources.indexOf(entry);
-        if (index >= 0) {
-            customLazySources.splice(index, 1);
-        }
-    };
+    customSources.add(entry);
+    return () => customSources.delete(entry);
 }
 
 /**

@@ -7,6 +7,8 @@ import {
     normalizeUrlDescriptors,
 } from "../urlDescriptor.js";
 
+/** @typedef {import("../../../spec/testing.js").MockLazyData & {url?: import("../../../spec/data.js").UrlSourceRef}} MockParams */
+
 /**
  * Testing-only lazy data source that delays data publishing.
  * Register explicitly in tests to avoid production exposure.
@@ -14,14 +16,14 @@ import {
 export default class MockLazySource extends SingleAxisLazySource {
     static register() {
         return registerLazyDataSource(
-            /** @param {{type: string}} params @returns {params is import("../../../spec/testing.js").MockLazyData} */
+            /** @param {{type: string}} params @returns {params is MockParams} */
             (params) => params.type === "mockLazy",
             MockLazySource
         );
     }
 
     /**
-     * @param {{ channel?: import("../../../spec/channel.js").PrimaryPositionalChannel, delay?: number, data?: import("../../dataReadout.js").Datum[], url?: any }} params
+     * @param {MockParams} params
      * @param {import("../../../view/view.js").default} view
      */
     constructor(params, view) {
