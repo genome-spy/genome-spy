@@ -222,9 +222,9 @@ test("missing mismatch quality keeps inherited fields in diagnostics", async () 
     ).rejects.toThrow(/Invalid field "baseQuality".*mapq.*mismatchStart/);
 });
 
-test("regexFold discovers samples from unused measures before projecting", async () => {
+test("regexFold discovers samples before projecting through regexExtract", async () => {
     const { context, views } = await createTestEmbed({
-        data: { values: [{ a_x: 1, b_y: 2, locus: "chr1:7", extra: 42 }] },
+        data: { values: [{ a_x: 1, b_y: 2, locus: "chr1:7", pos: "stale" }] },
         transform: [
             {
                 type: "regexFold",
@@ -241,6 +241,7 @@ test("regexFold discovers samples from unused measures before projecting", async
                         field: "locus",
                         regex: ":(.*)$",
                         as: "pos",
+                        skipInvalidInput: true,
                     },
                     { type: "project", fields: ["sample", "pos", "y"] },
                 ],
@@ -254,7 +255,7 @@ test("regexFold discovers samples from unused measures before projecting", async
         { sample: "b", pos: "7", y: 2 },
     ]);
     const columns = expanded(context, "regexFold");
-    expect(columns).not.toHaveProperty("extra");
+    expect(columns).not.toHaveProperty("pos");
     expect(columns).not.toHaveProperty("x");
     const detail = await views.insert(views.root(), {
         mark: "point",
