@@ -5,6 +5,7 @@ import {
     fieldPath,
     findColumnPath,
     markDenseColumn,
+    requireColumn,
 } from "../fields.js";
 import {
     bindCellReader,
@@ -61,31 +62,14 @@ function flattenRoot(block, index) {
  * @param {boolean} first
  */
 function bindLists(block, path, first) {
-    const column = findColumnPath(block, path);
-    // Missing lists in a known column are empty. Resolve other paths with
-    // the field reader to keep nested access and unknown-field diagnostics.
+    // Missing lists in a known column are empty. Resolve a nested fallback
+    // once when both the sizing and copying passes need it.
+    const column =
+        findColumnPath(block, path) ??
+        (first ? requireColumn(block, path) : undefined);
     const read = column ? bindCellReader(column) : bindField(block, path);
     const indexed = isIndexed(column) ? column : undefined;
-    // Resolving a nested path can materialize a packed record. Reuse those
-    // lists from the sizing pass, including repeated selections.
-    const lists = first && !column ? new Array(rowCount(block)) : undefined;
-    return {
-        column,
-        indexed,
-        read,
-        lists,
-        /** @param {number} row @param {number} i */
-        size(row, i) {
-            const source = indexed
-                ? indexed.sources[indexed.slots[row]]
-                : column;
-            if (isList(source))
-                return listSize(source, indexed ? indexed.rows[row] : row);
-            const array = read(row);
-            if (lists) lists[i] = array;
-            return array?.length ?? 0;
-        },
-    };
+    return { column, indexed, read };
 }
 
 /**
@@ -96,7 +80,7 @@ function bindLists(block, path, first) {
  * @param {Uint32Array} sizes
  * @param {number} length
  */
-function expand(block, { column, indexed, read, lists }, sizes, length) {
+function expand(block, { column, indexed, read }, sizes, length) {
     // Preallocate ordinary lists so holes can stay unwritten. Mixed columns
     // store only the ordinary children alongside references to packed ones.
     /** @type {unknown[]} */
@@ -118,7 +102,7 @@ function expand(block, { column, indexed, read, lists }, sizes, length) {
                 order[out + i] = i < size ? listIndex(source, parent, i) : -1;
             }
         } else {
-            const array = lists ? lists[j] : read(row);
+            const array = read(row);
             const size = array?.length ?? 0;
             for (let i = 0; i < limit; i++) {
                 if (indexed) {
@@ -180,14 +164,21 @@ export function createFlatten(
                 const inputs = paths.map((path, i) =>
                     bindLists(block, path, i === 0)
                 );
+                const { column, indexed, read } = inputs[0];
                 const count = rowCount(block);
                 const sizes = new Uint32Array(count);
                 let length = 0;
                 for (let i = 0; i < count; i++) {
-                    const size = inputs[0].size(physicalIndex(block, i), i);
-                    if (size !== size >>> 0)
-                        throw new Error("Invalid Flatten list length.");
+                    const row = physicalIndex(block, i);
+                    const source = indexed
+                        ? indexed.sources[indexed.slots[row]]
+                        : column;
+                    const size = isList(source)
+                        ? listSize(source, indexed ? indexed.rows[row] : row)
+                        : (read(row)?.length ?? 0);
                     sizes[i] = size;
+                    if (sizes[i] !== size)
+                        throw new Error("Invalid Flatten list length.");
                     length += size;
                 }
 
