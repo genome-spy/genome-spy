@@ -33,6 +33,23 @@ describe("RegexFold", () => {
             { sample: "a", a: 1 },
         ]);
     });
+
+    test("fills missing inherited fields within a file", () => {
+        const file = {};
+        const blocks = [
+            packRows([{ s_a: 1, id: "x" }, { s_a: 2 }], file),
+            packRows([{ s_a: 3 }], file),
+        ];
+        const fold = createRegexFold({ columnRegex: "^(.*)_a$", asValue: "a" });
+        expect(
+            readRows(fold.run([{ key: null, blocks }], {}, {}))
+        ).toStrictEqual([
+            { sample: "s", a: 1, id: "x" },
+            { sample: "s", a: 2, id: undefined },
+            { sample: "s", a: 3, id: undefined },
+        ]);
+    });
+
     test("Throws error if the number of capture groups in columnRegex != 1", () => {
         /** @type { import("../../../spec/transform.js").RegexFoldParams } */
         const singleGatherConfig = {

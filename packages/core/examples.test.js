@@ -44,20 +44,32 @@ describe("shared examples", () => {
         // A lazy window straddles the boundary between two chromosomes.
         spec.data = {
             values: [
-                { chrom: "chr1", start: 248956419, sequence: "AAA" },
+                { chrom: "chr1", start: 248956418, sequence: "AATG" },
                 { chrom: "chr2", start: 0, sequence: "CCC" },
             ],
         };
         const { view } = await createHeadlessEngine(spec);
         views.push(view);
 
-        const codons = view
+        const arrows = view
             .getDescendants()
-            .filter((child) => child.name === "amino-acids")
-            .flatMap((child) =>
-                Array.from(child.getDataReadout().getData(), (row) => row.codon)
-            );
-        expect(codons.sort()).toEqual(["AAA", "CCC", "GGG", "TTT"]);
+            .find((child) => child.name === "amino-acids");
+        if (!(arrows instanceof UnitView)) throw new Error("Missing arrows");
+
+        const rows = Array.from(arrows.getDataReadout().getData(), (row) => [
+            row.codon,
+            row.aminoAcid,
+            row.lane,
+            arrows.mark.encoders.direction(row),
+        ]);
+        expect(rows).toEqual([
+            ["AAT", "N", "forward 2", "forward"],
+            ["ATT", "I", "reverse 2", "reverse"],
+            ["ATG", "M", "forward 0", "forward"],
+            ["CAT", "H", "reverse 0", "reverse"],
+            ["CCC", "P", "forward 0", "forward"],
+            ["GGG", "G", "reverse 0", "reverse"],
+        ]);
     });
 
     test("expands repeated templates into named tracks", async () => {

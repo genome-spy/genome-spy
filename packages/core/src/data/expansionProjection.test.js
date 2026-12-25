@@ -112,14 +112,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
                 ],
                 mark: "point",
             },
-            {
-                contextOptions: {
-                    dataflowWorkerFactory:
-                        execution === "worker"
-                            ? workerFixture().factory
-                            : undefined,
-                },
-            }
+            { contextOptions: executionContext(execution) }
         );
         const root = views.root();
         expect(root.data.read(all).rows).toEqual([]);
@@ -271,11 +264,18 @@ test("regexFold discovers samples from unused measures before projecting", async
 });
 
 /** @param {"main" | "worker"} execution */
-function encodedContext(execution) {
+function executionContext(execution) {
     return {
-        publicFieldPolicy: /** @type {const} */ ("encoded"),
         dataflowWorkerFactory:
             execution === "worker" ? workerFixture().factory : undefined,
+    };
+}
+
+/** @param {"main" | "worker"} execution */
+function encodedContext(execution) {
+    return {
+        ...executionContext(execution),
+        publicFieldPolicy: /** @type {const} */ ("encoded"),
     };
 }
 
@@ -535,4 +535,112 @@ test("a later reader can require a field previously checked only for collisions"
             encoding: { retain: { field: "price" } },
         })
     ).rejects.toThrow(/Invalid field "price".*spare/);
+});
+
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "fold follows field order and keeps original strand values (%s)",
+    async (execution) => {
+        const { views } = await createTestEmbed(
+            {
+                execution,
+                data: {
+                    values: [
+                        { reverse: "H", forward: "M", pos: 1 },
+                        { reverse: "X", forward: "X", pos: 2 },
+                        { reverse: "F", forward: "K", pos: 3 },
+                    ],
+                },
+                transform: [
+                    { type: "filter", expr: "datum.pos != 2" },
+                    {
+                        type: "fold",
+                        fields: ["forward", "reverse"],
+                        as: ["strand", "aa"],
+                    },
+                    {
+                        type: "formula",
+                        expr: "datum.aa == datum.forward",
+                        as: "match",
+                    },
+                ],
+                mark: "point",
+            },
+            { contextOptions: executionContext(execution) }
+        );
+        expect(views.root().data.read(all).rows).toMatchObject([
+            { pos: 1, strand: "forward", aa: "M", match: true, reverse: "H" },
+            { pos: 1, strand: "reverse", aa: "H", match: false },
+            { pos: 3, strand: "forward", aa: "K", match: true },
+            { pos: 3, strand: "reverse", aa: "F", match: false },
+        ]);
+    }
+);
+
+test("project narrows fold until a sibling needs an original column", async () => {
+    const { context, views } = await createTestEmbed({
+        data: { values: [{ a: 1, b: 2, extra: 3 }] },
+        transform: [{ type: "fold", fields: ["a", "b"] }],
+        layer: [
+            {
+                name: "pairs",
+                transform: [{ type: "project", fields: ["key", "value"] }],
+                mark: "point",
+            },
+        ],
+    });
+    expect(views.get({ scope: [], view: "pairs" }).data.read(all).rows).toEqual(
+        [
+            { key: "a", value: 1 },
+            { key: "b", value: 2 },
+        ]
+    );
+    expect(expanded(context, "fold")).not.toHaveProperty("a");
+    const detail = await views.insert(views.root(), {
+        mark: "point",
+        transform: [{ type: "project", fields: ["a"] }],
+    });
+    expect(detail.data.read(all).rows).toEqual([{ a: 1 }, { a: 1 }]);
+    expect(expanded(context, "fold")).not.toHaveProperty("extra");
+});
+
+test("encoded fold preserves sparse inputs without widening the preceding expansion", async () => {
+    const { context, views } = await createTestEmbed(
+        {
+            data: {
+                values: [
+                    { seq: "A", score: 5, extra: 1 },
+                    { seq: "T", extra: 2 },
+                ],
+            },
+            transform: [
+                { type: "flattenSequence", field: "seq" },
+                { type: "fold", fields: ["score", "sequence"] },
+            ],
+            mark: "point",
+            encoding: { retain: { field: "value" } },
+        },
+        { contextOptions: encodedContext("main") }
+    );
+    const { rows } = views.root().data.read(all);
+    expect(rows.map((row) => row.value)).toEqual([5, "A", undefined, "T"]);
+    expect(expanded(context, "flattenSequence")).not.toHaveProperty("extra");
+    expect(expanded(context, "fold")).not.toHaveProperty("score");
+});
+
+test("fold exposes its aliases and inherited schema even with no rows", async () => {
+    /** @param {string} field */
+    const bind = (field) =>
+        createTestEmbed({
+            data: { values: [] },
+            transform: [
+                { type: "project", fields: ["a"] },
+                { type: "fold", fields: ["a"] },
+            ],
+            mark: "point",
+            encoding: {
+                retain: [{ field: "key" }, { field: "value" }, { field }],
+            },
+        });
+    await bind("a");
+    await expect(bind("typo")).rejects.toThrow(/Invalid field "typo"/);
 });

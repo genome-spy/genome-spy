@@ -1,0 +1,29 @@
+{
+  "description": "Amino acids on both strands",
+
+  "data": {
+    "values": [
+      { "codon": "ATG", "forward": "M", "reverse": "H" },
+      { "codon": "AAA", "forward": "K", "reverse": "F" },
+      { "codon": "GCT", "forward": "A", "reverse": "S" }
+    ]
+  },
+
+  "transform": [
+    {
+      "type": "fold",
+      "fields": ["forward", "reverse"],
+      "as": ["strand", "aminoAcid"]
+    }
+  ],
+
+  "width": 240,
+  "height": 80,
+  "mark": "text",
+
+  "encoding": {
+    "x": { "field": "codon", "type": "ordinal" },
+    "y": { "field": "strand", "type": "ordinal" },
+    "text": { "field": "aminoAcid" }
+  }
+}

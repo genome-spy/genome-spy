@@ -1,7 +1,7 @@
 {
   "description": [
     "Indexed FASTA Six-Frame Translation",
-    "Translates a visible hg38 FASTA interval in three forward and three reverse reading frames using generic flattenSequence, lookup, window, and formula transforms.",
+    "Translates a visible hg38 FASTA interval in three forward and three reverse reading frames using fold to combine the two strands.",
     "Data source: UCSC hg38 / GRCh38 reference FASTA (`goldenPath/hg38/bigZips/latest/hg38.fa.gz`). Terms: UCSC downloadable data files are freely reusable."
   ],
 
@@ -223,85 +223,77 @@
           "type": "filter",
           "expr": "isValid(datum.base2) && isValid(datum.complement2)"
         },
-        { "type": "formula", "expr": "datum.pos + 3", "as": "end" }
-      ],
-
-      "templates": {
-        "amino-acid-translation": {
-          "params": [{ "name": "strand", "value": "forward" }],
-
-          "transform": [
-            {
-              "type": "formula",
-              "expr": "strand === 'reverse' ? datum.complement2 + datum.complement1 + datum.complement : datum.base + datum.base1 + datum.base2",
-              "as": "codon"
-            },
-            {
-              "type": "lookup",
-              "from": { "name": "geneticCode" },
-              "key": "codon",
-              "default": "?"
-            },
-            {
-              "type": "formula",
-              "expr": "strand + ' ' + (datum.pos % 3)",
-              "as": "lane"
-            }
-          ],
-
-          "layer": [
-            {
-              "name": "amino-acids",
-              "mark": {
-                "type": "arrow",
-                "style": "arrow-block-notch",
-                "stroke": "#C0C0C0",
-                "headAngle": 65,
-                "strokeWidth": {
-                  "expr": "1.0 - smoothstep(0.2, 1, span(domain('x')) / width)"
-                },
-                "tooltip": null
-              },
-              "encoding": {
-                "direction": { "value": { "expr": "strand" } },
-                "color": {
-                  "field": "kind",
-                  "type": "nominal",
-                  "scale": {
-                    "domain": ["start", "stop", "other", "?"],
-                    "range": ["#40B050", "#F06060", "#F8F8F8", "#E0E0E0"]
-                  },
-                  "legend": null
-                }
-              }
-            },
-            {
-              "name": "amino-acid-labels",
-              "mark": {
-                "type": "text",
-                "size": 12,
-                "paddingX": 1.5,
-                "tooltip": null
-              },
-              "encoding": {
-                "color": { "value": "black" },
-                "text": { "field": "aminoAcid" }
-              }
-            }
-          ]
+        { "type": "formula", "expr": "datum.pos + 3", "as": "end" },
+        {
+          "type": "formula",
+          "expr": "datum.base + datum.base1 + datum.base2",
+          "as": "forward"
+        },
+        {
+          "type": "formula",
+          "expr": "datum.complement2 + datum.complement1 + datum.complement",
+          "as": "reverse"
+        },
+        {
+          "type": "fold",
+          "fields": ["forward", "reverse"],
+          "as": ["strand", "codon"]
+        },
+        {
+          "type": "project",
+          "fields": ["chrom", "pos", "end", "strand", "codon"]
+        },
+        {
+          "type": "lookup",
+          "from": { "name": "geneticCode" },
+          "key": "codon",
+          "default": "?"
+        },
+        {
+          "type": "formula",
+          "expr": "datum.strand + ' ' + (datum.pos % 3)",
+          "as": "lane"
         }
-      },
+      ],
 
       "layer": [
         {
-          "import": { "template": "amino-acid-translation" },
-          "name": "forward-translation",
-          "params": { "strand": "forward" }
+          "name": "amino-acids",
+          "mark": {
+            "type": "arrow",
+            "style": "arrow-block-notch",
+            "stroke": "#C0C0C0",
+            "headAngle": 65,
+            "strokeWidth": {
+              "expr": "1.0 - smoothstep(0.2, 1, span(domain('x')) / width)"
+            },
+            "tooltip": null
+          },
+          "encoding": {
+            "direction": { "field": "strand", "type": "nominal" },
+            "color": {
+              "field": "kind",
+              "type": "nominal",
+              "scale": {
+                "domain": ["start", "stop", "other", "?"],
+                "range": ["#40B050", "#F06060", "#F8F8F8", "#E0E0E0"]
+              },
+              "legend": null
+            }
+          }
         },
         {
-          "import": { "template": "amino-acid-translation" },
-          "name": "reverse-translation",
-          "params": { "strand": "reverse" }
+          "name": "amino-acid-labels",
+          "mark": {
+            "type": "text",
+            "size": 12,
+            "paddingX": 1.5,
+            "tooltip": null
+          },
+          "encoding": {
+            "color": { "value": "black" },
+            "text": { "field": "aminoAcid" }
+          }
         }
       ]
     }

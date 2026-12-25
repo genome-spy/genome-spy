@@ -28,15 +28,15 @@ complements. Grouping by chromosome keeps each codon on one chromosome even
 when a loaded window crosses a boundary. Rows without two following bases on
 that chromosome are removed before translation.
 
-The forward and reverse views each assemble a codon and look up its amino acid
-in the standard genetic code. Reverse codons concatenate the three complements
-in reverse order. Their lanes use the absolute genomic position modulo three,
-which keeps reading-frame assignments stable even when a lazy reload begins at
-a different position.
+For each position, the translation view assembles a forward codon from the
+three bases and a reverse codon from their complements in reverse order.
+`fold` turns these two columns into two rows. Each row carries the strand
+and the codon, so both strands share the same genetic code lookup, arrows
+and labels. The strand sets the arrow direction. The genomic position modulo
+three selects the reading frame, keeping it stable as the window moves.
 
-Start codons are green and stop codons are red. The amino-acid blocks use
-notched arrows with white outlines and 65-degree heads; their labels are placed
-over the three-base spans.
+Start codons are green and stop codons are red. Each arrow spans three bases
+and carries the one-letter amino acid label.
 
 ## GenomeSpy Features
 
@@ -51,8 +51,9 @@ This example combines several GenomeSpy capabilities in one track:
   codons through root-level lookup tables.
 - [`window`](../../grammar/transform/window.md) uses sorted `lead` values to
   create overlapping three-base windows without sequence-specific logic.
-- [Named templates](../../grammar/import.md#repeating-with-named-templates)
-  define the shared translation track, with each import supplying its strand.
+- [`fold`](../../grammar/transform/fold.md) creates one row per strand and
+  [`project`](../../grammar/transform/project.md) keeps just the coordinates,
+  strand and codon for translation.
 - [`vconcat`](../../grammar/composition/concat.md) keeps the reference sequence
   and translation tracks separate while sharing their x scale.
 - [`arrow`](../../grammar/mark/arrow.md) marks show the forward and reverse

@@ -1,7 +1,8 @@
 # Regex Fold
 
 The `"regexFold"` transform gathers columns into key-value pairs using a regular
-expression.
+expression. If you know the column names and want to specify their order, see
+[`fold`](fold.md).
 
 ## Parameters
 

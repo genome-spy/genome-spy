@@ -8,6 +8,7 @@ import {
     createFlatten,
     createFlattenCigar,
     createFlattenSequence,
+    createFold,
     createFormula,
     createIdentifier,
     createLinearizeGenomicCoordinate,
@@ -92,6 +93,8 @@ function buildTableRunner(recipe, initial, requests) {
                 return createFlattenCigar(spec);
             case "flattenSequence":
                 return createFlattenSequence(spec);
+            case "fold":
+                return createFold(spec);
             case "formula":
                 return createFormula(spec, compileExpression, facetBindings);
             case "identifier":

@@ -408,6 +408,29 @@ export interface RegexExtractParams extends TransformParamsBase {
     skipInvalidInput?: boolean;
 }
 
+/** Emits a key-value pair for each listed column and retains the original fields. */
+export interface FoldParams extends TransformParamsBase {
+    type: "fold";
+
+    /**
+     * Distinct, nonempty column names in output order. Names are literal,
+     * so dots and brackets are part of the name. Missing values yield
+     * `undefined` and nulls remain null.
+     * @minItems 1
+     * @uniqueItems true
+     */
+    fields: string[];
+
+    /**
+     * Names for the key and value columns. They overwrite existing columns
+     * after reading the inputs.
+     *
+     * __Default value:__ `["key", "value"]`
+     * @uniqueItems true
+     */
+    as?: [string, string];
+}
+
 export interface RegexFoldParams extends TransformParamsBase {
     type: "regexFold";
 
@@ -1519,6 +1542,7 @@ export type TransformParams =
     | PileupParams
     | ProjectParams
     | RegexExtractParams
+    | FoldParams
     | RegexFoldParams
     | SampleParams
     | SetIntersectionParams
