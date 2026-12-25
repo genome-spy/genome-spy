@@ -867,8 +867,8 @@ describe("Axis extent measurement", () => {
             }
         }
         const unregister = registerLazyDataSource(
-            (params) =>
-                /** @type {any} */ (params).type === "axisExtentPending",
+            /** @returns {params is {type: "axisExtentPending"}} */
+            (params) => params.type === "axisExtentPending",
             PendingSource
         );
         const context = createBroadcastingTestViewContext();

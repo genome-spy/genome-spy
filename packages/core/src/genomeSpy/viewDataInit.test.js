@@ -4,7 +4,6 @@ import { describe, expect, onTestFinished, test, vi } from "vitest";
 import UnitView from "../view/unitView.js";
 import ConcatView from "../view/concatView.js";
 import NamedSource from "../data/sources/namedSource.js";
-import { registerLazyDataSource } from "../data/sources/dataSourceFactory.js";
 import MockLazySource from "../data/sources/lazy/mockLazySource.js";
 
 import {
@@ -353,10 +352,7 @@ describe("viewDataInit", () => {
     });
 
     test("loads transformed coordinate lookup data for newly visible views", async () => {
-        const unregister = registerLazyDataSource(
-            (params) => /** @type {any} */ (params).type == "mockLazy",
-            MockLazySource
-        );
+        const unregister = MockLazySource.register();
         const loadSpy = vi.spyOn(MockLazySource.prototype, "load");
 
         try {

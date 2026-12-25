@@ -1409,7 +1409,11 @@ function registerControlledAsyncSource(loadPlans, loadCalls) {
     }
 
     return registerLazyDataSource(
-        (params) => /** @type {any} */ (params).type === "acidAsync",
+        /** @param {{type: string}} params @returns {params is {type: "acidAsync", sourceId: string}} */
+        (params) =>
+            params.type === "acidAsync" &&
+            "sourceId" in params &&
+            typeof params.sourceId === "string",
         ControlledAsyncSource
     );
 }
