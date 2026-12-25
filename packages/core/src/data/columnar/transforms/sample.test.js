@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test } from "vitest";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { packRows } from "../fromRows.js";
-import { readRows } from "../tests/fixtures.js";
+import { readRows, runRows } from "../tests/fixtures.js";
 import { createSample } from "./sample.js";
 
 test("samples independently per facet and preserves selected rows and files", () => {
@@ -45,4 +45,12 @@ test("resamples when a size expression's parameter changes", async () => {
     view.paramRuntime.setValue("limit", 4);
     await view.paramRuntime.whenPropagated();
     expect(rows()).toEqual([1, 2, 3, 4]);
+});
+
+test("defaults to 500 rows only when size is omitted", () => {
+    const rows = Array.from({ length: 501 }, (_, v) => ({ v }));
+    expect(runRows(createSample(), rows)).toHaveLength(500);
+    expect(() => runRows(createSample({ size: 0 }), rows)).toThrow(
+        "Sample size must be a positive integer."
+    );
 });

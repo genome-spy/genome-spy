@@ -9,8 +9,12 @@ import ReservoirSlots from "../kernels/reservoirSlots.js";
  * @param {() => number} [random]
  * @returns {import("../graph.js").Operator}
  */
-export function createSample({ size } = {}, compile, random = Math.random) {
-    const sampleSize = bindScalar(size || 500, compile);
+export function createSample(
+    { size = 500 } = {},
+    compile,
+    random = Math.random
+) {
+    const sampleSize = bindScalar(size, compile);
     return {
         name: "sample",
         fieldOrigin: () => "input",
