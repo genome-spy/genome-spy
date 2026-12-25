@@ -168,18 +168,15 @@ function isConstantKey(blocks, path) {
  */
 function orderedPairs(block, column, descending, values, reverseValues) {
     const label = bindDictionaryField(column);
+    const primary = descending ? -1 : 1;
+    const secondary = reverseValues ? -1 : 1;
     let previous = physicalIndex(block, 0);
     for (let i = 1, n = rowCount(block); i < n; i++) {
         const row = physicalIndex(block, i);
-        const c = ascending(label(previous), label(row));
-        if (c) {
-            if (descending ? c < 0 : c > 0) return false;
-        } else if (
-            reverseValues
-                ? values[previous] < values[row]
-                : values[previous] > values[row]
-        )
-            return false;
+        const delta =
+            primary * ascending(label(previous), label(row)) ||
+            secondary * (values[previous] - values[row]);
+        if (delta > 0) return false;
         previous = row;
     }
     return true;
@@ -201,23 +198,19 @@ function sortDictionary(facet, { path, descending }, secondary) {
         return;
 
     const length = rowCount(block);
+    /** @type {Uint32Array | undefined} */
     let permutation;
     if (secondary) {
         // Radix histogram setup costs more than comparing a small facet.
         if (length < 64) return;
-        const name = secondary.path[0];
+        const {
+            path: [name],
+            descending: reverse,
+        } = secondary;
         const values = getColumn(block, name);
         if (!(values instanceof Uint32Array) || values.length !== block.length)
             return;
-        if (
-            orderedPairs(
-                block,
-                column,
-                descending,
-                values,
-                secondary.descending
-            )
-        )
+        if (orderedPairs(block, column, descending, values, reverse))
             return facet;
 
         // Sort the less significant field first. Stable counting by label then
@@ -225,7 +218,7 @@ function sortDictionary(facet, { path, descending }, secondary) {
         // ties, without comparing strings per row or running radix per label.
         permutation = radixSortIntoLookupArray(
             radixKeys(facet.blocks, name),
-            secondary.descending
+            reverse
         );
     }
 
@@ -400,30 +393,28 @@ function compileSort(sort, locate, wholeFacet) {
     );
     const orders = sort.order === undefined ? [] : [sort.order].flat();
     const last = paths.length - 1;
-    const numericKey =
-        last >= 0 && paths[last].length === 1 && !fields[last].includes(".")
-            ? { path: paths[last], descending: orders[last] === "descending" }
-            : undefined;
 
-    const primary =
-        numericKey && last > 0 && paths[last - 1].length === 1
-            ? {
-                  path: paths[last - 1],
-                  descending: orders[last - 1] === "descending",
-              }
-            : undefined;
+    /** @param {number} i */
+    function flatKey(i) {
+        if (i >= 0 && paths[i].length === 1 && !fields[i].includes("."))
+            return { path: paths[i], descending: orders[i] === "descending" };
+    }
+    const numericKey = flatKey(last);
+    const penultimate = numericKey && flatKey(last - 1);
 
     return {
         paths,
-        numericKey,
         /** @param {readonly Block[]} blocks */
         forFacet(blocks) {
             let skip = 0;
             while (skip < last && isConstantKey(blocks, paths[skip])) skip++;
+            const numeric = skip === last ? numericKey : undefined;
+            const pair = skip === last - 1 ? penultimate : undefined;
             return {
                 skip,
-                numeric: skip === last ? numericKey : undefined,
-                dictionary: skip === last - 1 ? primary : undefined,
+                numeric,
+                dictionary: numeric || pair,
+                secondary: pair && numericKey,
             };
         },
         /** @param {Bind} bind @param {number} [skip] */
@@ -488,7 +479,7 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
             }
             if (!order) return table;
             return table.map((facet) => {
-                const { skip, numeric, dictionary } = order.forFacet(
+                const { skip, numeric, dictionary, secondary } = order.forFacet(
                     facet.blocks
                 );
                 if (numeric && hasNumericOrder(facet, numeric)) return facet;
@@ -496,16 +487,8 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                     numeric && radixKeys(facet.blocks, numeric.path[0]);
                 if (keys && orderedKeys(keys, numeric.descending)) return facet;
 
-                if (
-                    !keys &&
-                    (numeric || dictionary) &&
-                    facet.blocks.length === 1
-                ) {
-                    const sorted = sortDictionary(
-                        facet,
-                        numeric ?? dictionary,
-                        dictionary && order.numericKey
-                    );
+                if (!keys && dictionary && facet.blocks.length === 1) {
+                    const sorted = sortDictionary(facet, dictionary, secondary);
                     if (sorted) return sorted;
                 }
 

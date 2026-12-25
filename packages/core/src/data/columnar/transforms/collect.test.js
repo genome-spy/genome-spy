@@ -691,6 +691,7 @@ test("keeps descending chromosome runs with ascending positions that restart", (
         ["B", "A"]
     );
     const pos = Uint32Array.from({ length: 64 }, (_, i) => i % 32);
+    /** @type {import("../table.js").Facet} */
     const facet = {
         key: null,
         blocks: [{ length: 64, columns: { chrom, pos } }],
