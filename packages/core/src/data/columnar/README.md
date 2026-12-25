@@ -99,11 +99,20 @@ row order.
 The [view binding](../columnarViewBinding.js) nominates categorical scale
 fields. Operators nominate keys they can read as codes through `dictionaryKey`.
 During field planning the [graph](graph.js) traces nominations through aliases
-and combines sibling requests. A parameterized filter or formula that scans
-rows prefers plain inputs to avoid decoding on replay. This overrides a
-nomination. Expressions that can evaluate once per label leave the choice
-to other readers. Hints never require a field or invalidate a cached result.
-They also apply when readers need entire rows.
+and combines sibling requests. A parameterized filter or formula prefers plain
+inputs for fields it needs to decode per row on replay. This overrides a
+nomination. Hints never require a field or invalidate a cached result. They also
+apply when readers need entire rows.
+
+For example, in `datum.sample === keep && datum.x >= 0`, the filter leaves the
+choice for `sample` to other readers. It can compare `keep` with each dictionary
+entry once and use the row's code to look up the boolean result. The
+[compiler](expressions/compile.js) recognizes direct `isValid` checks, strict
+equality and inequality against literals or parameters, and loose equality and
+inequality against string literals. Any other read of the same field still
+requests plain values on replay. The generic loop handles validity bitmaps,
+sparse selections with too few rows to justify scanning the dictionary, and
+changes to which fields are encoded.
 
 [Source publication](../sources/sourcePublication.js) tries nominated flat
 string columns in first nomination order until the scan budget runs out.

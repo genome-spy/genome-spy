@@ -296,11 +296,12 @@ test("routes nominations through aliases and inherited window fields on the next
         vconcat: [
             {
                 name: "observer",
-                // The filter must read the same values before and after encoding.
+                // A numeric condition must not prevent reuse of label codes.
+                params: [{ name: "target", value: "a" }],
                 transform: [
                     {
                         type: "filter",
-                        expr: "isValid(datum.label) && datum.label === 'a'",
+                        expr: "isValid(datum.label) && datum.label === target && datum.position < 200",
                     },
                 ],
                 mark: "point",
@@ -309,14 +310,14 @@ test("routes nominations through aliases and inherited window fields on the next
         ],
     });
     onTestFinished(() => view.disposeSubtree());
-    const observer = view
+    const reader = view
         .getDescendants()
-        .find((child) => child.name === "observer")
-        .getDataReadout();
+        .find((child) => child.name === "observer");
+    const observer = reader.getDataReadout();
     assert(observer instanceof ColumnarReadout);
     const source = context.dataFlow.findNamedDataSource("points").dataSource;
     const column = () => observer.snapshot.facets[0].blocks[0].columns.label;
-    expect(observer.getItemCount()).toBe(128);
+    expect(observer.getItemCount()).toBe(100);
     const first = column();
     expect(isDictionaryColumn(first)).toBe(false);
 
@@ -346,9 +347,15 @@ test("routes nominations through aliases and inherited window fields on the next
     });
     expect(column()).toBe(first);
     source.updateDynamicData(rows);
-    expect(observer.getItemCount()).toBe(128);
+    expect(observer.getItemCount()).toBe(100);
     const encoded = column();
     expect(isDictionaryColumn(encoded)).toBe(true);
+    reader.paramRuntime.setValue("target", "b");
+    expect(observer.snapshot.readRow(0)).toMatchObject({
+        label: "b",
+        position: 1,
+    });
+    expect(column()).toBe(encoded);
     // Inspect the input through a sibling. The window outputs hide these columns.
     const { rank, total, note } = observer.snapshot.facets[0].blocks[0].columns;
     expect([rank, total, note].some(isDictionaryColumn)).toBe(false);
@@ -369,7 +376,7 @@ test("routes nominations through aliases and inherited window fields on the next
         transform: [
             {
                 type: "filter",
-                expr: "isValid(datum.label) && datum.label === target",
+                expr: "isValid(datum.label) && lower(datum.label) === target",
             },
         ],
     });

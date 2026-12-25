@@ -89,6 +89,54 @@ test("filters selected dictionary and plain columns in logical order", () => {
     expect(snapshot(output, 1).readRow(0)).toEqual({ label: "a", value: 5 });
 });
 
+test("rebinds compound filters across different dictionaries and plain columns", () => {
+    const codes = Uint8Array.of(0, 1, 0, 1);
+    const label = dictionaryColumn(codes, ["a", "b"]);
+    const kind = dictionaryColumn(Uint8Array.of(0, 0, 1, 0), ["x", "y"]);
+    // The same number of dictionaries can refer to different fields.
+    const blocks = [
+        { label, kind: ["x", "x", "y", "x"] },
+        { label: ["a", "b", "a", "b"], kind },
+        { label, kind },
+        {
+            label: dictionaryColumn(codes, ["b", "a"]),
+            kind: ["x", "x", "y", "x"],
+        },
+    ].map((columns) => ({ length: 4, columns }));
+    const filter = createFilter(
+        { expr: "target === datum.label || datum.kind == 'y'" },
+        compileExpression
+    );
+    const run = (/** @type {string} */ target) =>
+        filter
+            .run([{ key: null, blocks }], { target }, {})[0]
+            .blocks.map((block) => block.selection);
+
+    const even = Uint32Array.of(0, 2);
+    const oddOrY = Uint32Array.of(1, 2, 3);
+    expect(run("a")).toEqual([even, even, even, oddOrY]);
+    expect(run("b")).toEqual([oddOrY, oddOrY, oddOrY, even]);
+});
+
+test("short-circuits row expressions after a dictionary comparison", () => {
+    const block = {
+        length: 3,
+        columns: {
+            label: dictionaryColumn(Uint8Array.of(0, 1, 1), ["a", "b"]),
+            detail: [null, "", "ok"],
+        },
+    };
+    const filter = createFilter(
+        { expr: "datum.label === target || length(datum.detail) > 0" },
+        compileExpression
+    );
+    const run = (/** @type {string} */ target) =>
+        filter.run([{ key: null, blocks: [block] }], { target }, {});
+
+    expect(run("a")[0].blocks[0].selection).toEqual(Uint32Array.of(0, 2));
+    expect(() => run("b")).toThrow(/null/);
+});
+
 test("compares labels across dictionary codes, validity, and parameter replays", () => {
     const column = dictionaryColumn(
         Uint8Array.of(0, 1, 2, 0, 3),

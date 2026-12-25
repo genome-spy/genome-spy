@@ -204,3 +204,46 @@ no consistent startup advantage. The t-SNE TSV baseline, count and
 unique-ID-first controls passed, including domain, count and late-reader
 checks. Core production JavaScript now totals 34 fewer raw lines than
 `193a4cf74` and 107 more than producer-local selection.
+
+## 4. Evaluate filter predicates once per dictionary label
+
+Keep this optimization in Core's columnar expression compiler. Reuse its indexed
+slots and the existing block evaluator. At each eligible comparison or validity
+check, read a boolean mask in the original expression so logical operators still
+short-circuit. Other terms, including numeric conditions, continue to run per
+row. Only lift predicates that are safe even for unused labels. Preserve the
+plain preference for unhandled reads of a field and retain the current
+publication budgets. No grammar, worker protocol, or renderer changes.
+
+The prototype on 1,499,904 rows reduced median synchronous SampleView updates
+from 11.3 ms plain and 21.3 ms decoding per row to 9.4 ms using masks. Comparing
+a single matching code gave 9.2 ms and required a fallback for multiple matches.
+Prefer masks. Verify the implementation with selected rows, nulls, duplicate
+labels, different physical layouts, parameter replay and short circuits. Repeat
+the SampleView and local ONT comparisons and update the operator guide and
+release note.
+
+Tentative commit
+`perf(core): evaluate filter predicates once per dictionary label`.
+
+### Results
+
+The compiler specializes one loop for the first eligible combination of
+dictionary fields. It rebuilds masks per block and parameter update. Different
+layouts, validity bitmaps and insufficient repetition use the generic loop. The
+implementation matched plain evaluation in 1,296 comparisons, including 13
+expected errors, and preserved short-circuit behavior.
+
+Six paired Chrome runs against `64ff57502` used 768 samples and 16 parameter
+changes per run with
+`isValid(datum.sample) && datum.sample === keep && datum.x >= 0`. Median
+synchronous updates fell from 11.3 to 9.5 ms. The prototype took 9.1 ms but
+could miss a dictionary field after a numeric condition. Startup fell from 298
+to 255 ms. Timings including two animation frames showed no clear change. Each
+update returned the expected 1,953 rows.
+
+Eight paired runs of `na12878-ont-pileup.json` used cached BAM ranges and a 200
+ms debounce. The worker used masks for six CIGAR expressions. Requests, transfer
+sizes, domains and mark counts matched. Median times to draw in ms were 703 →
+702 on load, 457 → 449 after panning 25 kb and 205 → 202 after setting minimum
+MAPQ to 30. All three paired 95% bootstrap intervals included zero.
