@@ -1,10 +1,5 @@
 import derivedFields from "../derivedFields.js";
-import {
-    compactSparseBlock,
-    mapBlocks,
-    rowCount,
-    separateRepeatedRows,
-} from "../block.js";
+import { mapBlocks, rowCount, prepareRowOutputs } from "../block.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { markDenseColumn } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
@@ -31,9 +26,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
         plainFields: expression.plainFields,
         run(input, values) {
             const output = mapBlocks(input, (source, facet) => {
-                const block = separateRepeatedRows(
-                    compactSparseBlock(source, 1)
-                );
+                const block = prepareRowOutputs(source, 1);
                 const count = rowCount(block);
                 const prepared = count
                     ? expression.prepareBlock(block, values, facet.metadata)

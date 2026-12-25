@@ -58,10 +58,11 @@ the block **before** binding readers or allocating buffers.
   Allocating `block.length` values per run can make memory grow quadratically.
   [`compactSparseBlock(input, outputCount)`](block.js) gathers the selection
   when this costs fewer slots than leaving the gaps in the new columns.
-- If two occurrences of the same row can get different answers, also call
-  `separateRepeatedRows` on the prepared block.
-  [Identifier](transforms/identifier.js) shows both steps. A value computed
-  solely from the physical row can share its result across occurrences.
+- If two occurrences of the same row can get different answers, use
+  [`prepareRowOutputs(input, outputCount)`](block.js) instead. It compacts
+  sparse runs and separates repeated rows, as in
+  [Identifier](transforms/identifier.js). A value computed solely from the
+  physical row can share its result across occurrences.
 - Iterate to `rowCount(block)` and use `physicalIndex(block, i)` for reads and
   writes. If you wrote every selected cell in a new plain array, use
   [`markDenseColumn(output, block.selection)`](nestedColumns.js). Omitting the

@@ -108,6 +108,16 @@ export function compactSparseBlock(block, outputs) {
         : block;
 }
 
+/**
+ * Prepare one writable slot per logical occurrence when repeated rows can
+ * receive different values. Bind readers against the returned block.
+ * @param {Block} block
+ * @param {number} outputs
+ */
+export function prepareRowOutputs(block, outputs) {
+    return separateRepeatedRows(compactSparseBlock(block, outputs));
+}
+
 /** @param {Block} block @param {Uint32Array} selection @returns {Block} */
 export function gatherBlock(block, selection) {
     const { root } = block;

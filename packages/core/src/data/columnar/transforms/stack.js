@@ -1,6 +1,6 @@
 import { sum } from "d3-array";
 import { accessor, compare } from "vega-util";
-import { compactSparseBlock, separateRepeatedRows } from "../block.js";
+import { prepareRowOutputs } from "../block.js";
 import {
     blockRows,
     bindBlockRowField,
@@ -50,9 +50,7 @@ export function createStack(
                 /** @type {Map<Block, {output: Block, lower: Float64Array, upper: Float64Array}>} */
                 const blocks = new Map();
                 const source = facet.blocks.map((input) => {
-                    let block = separateRepeatedRows(
-                        compactSparseBlock(input, 2)
-                    );
+                    let block = prepareRowOutputs(input, 2);
                     // Each occurrence needs its own writable coordinates.
                     if (blocks.has(block)) block = { ...block };
                     const lower = new Float64Array(block.length);
