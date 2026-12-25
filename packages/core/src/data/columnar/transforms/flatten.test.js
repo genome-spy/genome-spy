@@ -54,15 +54,13 @@ test("flatten after sorting preserves holes in both ordinary and packed lists", 
         { x: 1, items: [1, 3], meta: { labels: new Array(2) }, item: 1 },
         { x: 1, items: [1, 3], meta: { labels: new Array(2) }, item: 3 },
     ]);
-    const project = createProject({ fields: ["label"] });
-    expect(() => project.run(result, {}, {})).toThrow('Invalid field "label"');
 });
 
 test("expands packed lists and ordinary arrays in selected parent order with null padding", () => {
     const presence = new Array(3);
     presence[0] = presence[2] = true;
     const raw = packRows([
-        { id: "A", items: [{ name: "a" }], labels: ["first", "ignored"] },
+        { id: "A", items: [{ name: "a" }], labels: [undefined, "ignored"] },
         { id: "B", labels: [] },
         { id: "C", items: [{ name: "c" }, { name: "d" }], labels: ["second"] },
     ]);
@@ -76,7 +74,7 @@ test("expands packed lists and ordinary arrays in selected parent order with nul
                 { presence }
             ),
             labels: listColumn(Uint32Array.of(0, 2, 2, 3), [
-                "first",
+                undefined,
                 "ignored",
                 "second",
             ]),
@@ -103,12 +101,28 @@ test("expands packed lists and ordinary arrays in selected parent order with nul
         ).toStrictEqual([
             { id: "C", item: "c", label: "second", index: 0 },
             { id: "C", item: "d", label: null, index: 1 },
-            { id: "A", item: "a", label: "first", index: 0 },
+            { id: "A", item: "a", label: undefined, index: 0 },
         ]);
         expect(snapshot(input, 1).readRow(0).items).toEqual([
             { name: "c" },
             { name: "d" },
         ]);
+    }
+});
+
+test("keeps a hole distinct from an explicitly undefined child", () => {
+    const items = new Array(2);
+    items[0] = undefined;
+    const flatten = createFlatten({ fields: "items" });
+    const project = createProject({ fields: ["items"] });
+
+    for (const column of [[items], listColumn(Uint32Array.of(0, 2), items)]) {
+        const block = { length: 1, columns: { items: column } };
+        const result = flatten.run([{ key: null, blocks: [block] }], {}, {});
+        expect(rows(result)).toStrictEqual([{ items: undefined }, {}]);
+        expect(() => project.run(result, {}, {})).toThrow(
+            'Invalid field "items"'
+        );
     }
 });
 
