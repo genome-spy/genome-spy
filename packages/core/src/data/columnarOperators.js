@@ -20,6 +20,7 @@ import {
     createFlattenCompressedExons,
     createFlattenDelimited,
     createFlattenSequence,
+    createFold,
     createFormula,
     createIdentifier,
     createJoinAggregate,
@@ -230,6 +231,8 @@ function createOperator(
                 compile
             );
         }
+        case "fold":
+            return createFold(spec);
         case "formula":
             return createFormula(spec, compile, facetBindings);
         case "collect":

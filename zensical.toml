@@ -57,6 +57,7 @@ nav = [
             { "FlattenCompressedExons" = "grammar/transform/flatten-compressed-exons.md" },
             { "FlattenDelimited" = "grammar/transform/flatten-delimited.md" },
             { "FlattenSequence" = "grammar/transform/flatten-sequence.md" },
+            "grammar/transform/fold.md",
             "grammar/transform/formula.md",
             "grammar/transform/identifier.md",
             "grammar/transform/joinaggregate.md",
