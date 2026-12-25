@@ -157,6 +157,47 @@ function isConstantKey(blocks, path) {
 }
 
 /**
+ * Count logical occurrences by label. Equal dictionary entries share a bucket,
+ * as do explicit nulls and invalid codes. Visiting the selection in input order
+ * keeps ties stable even when a physical row occurs more than once.
+ * @param {import("../table.js").Facet} facet
+ * @param {import("../ordering.js").NumericOrder} key
+ */
+function sortDictionary(facet, { path, descending }) {
+    const [block] = facet.blocks;
+    const column = getRepeatedDictionaryColumn(block, path[0]);
+    // Numeric and string labels can compare equal despite occupying different buckets.
+    if (!column || column.dictionary.some((label) => typeof label === "number"))
+        return;
+
+    const length = rowCount(block);
+    /** @type {Map<string | null, {offset:number}>} */
+    const buckets = new Map();
+    const bucketAt = bindDictionaryGroup(column, buckets, () => ({
+        offset: 0,
+    }));
+    for (let i = 0; i < length; i++) bucketAt(physicalIndex(block, i)).offset++;
+    if (buckets.size < 2) return facet;
+
+    const labels = Array.from(buckets.keys()).sort(ascending);
+    if (descending) labels.reverse();
+    let next = 0;
+    for (const label of labels) {
+        const bucket = buckets.get(label);
+        const count = bucket.offset;
+        bucket.offset = next;
+        next += count;
+    }
+
+    const selection = new Uint32Array(length);
+    for (let i = 0; i < length; i++) {
+        const row = physicalIndex(block, i);
+        selection[bucketAt(row).offset++] = row;
+    }
+    return { ...facet, blocks: [{ ...block, selection }] };
+}
+
+/**
  * Gather one unsigned radix key per logical occurrence, preserving selections.
  * @param {readonly Block[]} blocks
  * @param {string} name
@@ -381,6 +422,11 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                 const keys =
                     numeric && radixKeys(facet.blocks, numeric.path[0]);
                 if (keys && orderedKeys(keys, numeric.descending)) return facet;
+
+                if (!keys && numeric && facet.blocks.length === 1) {
+                    const sorted = sortDictionary(facet, numeric);
+                    if (sorted) return sorted;
+                }
 
                 const input = indexRows(facet.blocks, !keys);
                 if (!keys && input.rows.length < 2) return facet;
