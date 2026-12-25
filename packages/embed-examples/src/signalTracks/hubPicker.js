@@ -199,6 +199,10 @@ export default function hubPicker(assembly, add) {
         const inspection = inspections.get(track);
         const resolved = inspection?.result ?? track;
         const isBed = "bed" in track;
+        const action =
+            "preset" in resolved && resolved.unfiltered
+                ? "Add unfiltered"
+                : "Add";
         const url = "url" in track ? track.url : undefined;
         const file = url && new URL(url).pathname.split("/").at(-1);
         const path = track.groups.map((group) => group.title);
@@ -248,10 +252,10 @@ const result = resolveBigBed(track, schema);`;
                 </div>
                 <button
                     ?disabled=${"reason" in resolved || inspection?.pending}
-                    aria-label=${"Add " + track.title}
+                    aria-label=${action + " " + track.title}
                     @click=${() => select(track)}
                 >
-                    Add
+                    ${action}
                 </button>
             </div>
             <details>

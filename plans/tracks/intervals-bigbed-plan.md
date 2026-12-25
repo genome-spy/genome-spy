@@ -28,9 +28,8 @@ themes, legibility and inspectable specs.
   UCSC settings outside Core. A generator must still work without any hub code.
 - [`loadHub()`](../../packages/tracks/src/ucsc.js) resolves ancestry and
   [`trackPreset()`](../../packages/tracks/src/ucscTrack.js) translates settings.
-  Today every plain BigBed becomes a span, including BED12. The adapter ignores
-  item RGB and checks a literal `filter` key while many UCSC filters are
-  named `filter.<field>`.
+  Today every plain BigBed becomes a span, including BED12. The adapter
+  uses confirmed item colors and reports common unapplied filter defaults.
 - The [survey](journal.md#public-hg38-hub-survey) measures the reach of each
   setting. It cannot establish the binary schema or whether a file is usable.
   Use the [embed example](../../packages/embed-examples/src/signalTracks/hubPicker.js)
@@ -112,9 +111,9 @@ try a bounded initial range or request a public main-header read upstream.
 
 Verify field names **as delivered** by the fast scalar path and the BED parser
 for arrays or absent AutoSQL. Include [placeholder handling](../../packages/core/src/data/formats/bedFields.js),
-numeric and symbolic strands, and RGB declared as an integer. Test both
-RGB triples and nonzero packed integers before enabling automatic item
-colors. The latter currently fail in `bedColor()`. Preserve typed
+numeric and symbolic strands, and RGB declared as an integer.
+[`bedColor()`](../../packages/core/src/data/formats/bedColor.js) accepts
+triples and packed 24-bit values through the same encoding. Preserve typed
 numeric columns and the existing integer fast path. Keep eager BED and
 indexed BigBed aligned where they expose the same fields. A future alternate
 input can reuse the geometry without expanding the initial URL contract.
@@ -247,19 +246,16 @@ consumer or a concrete reader limitation before widening its API.
 
 ### 1. Resolve fields and render colors
 
-The inspector and preset resolver now cover declared and bare BigBed,
-standard labels, strand colors and the existing specialized generators.
-Generic BED12 still uses spans with a warning. Item colors, custom label
-settings and filter diagnostics remain open.
+The picker resolves standard labels, strand and item colors and the existing
+specialized generators. [Offline tests](../../packages/tracks/src/ucsc.test.js)
+cover inherited settings, compact counts, extra columns and omitted filters.
+[SVG tests](../../packages/tracks/src/bigBedTracks.test.js) check interval
+fills and label styling. See the [live file checks](journal.md#bigbed-item-colors).
 
-- Update [hub translation](../../packages/tracks/src/ucscTrack.js) and its
-  [tests](../../packages/tracks/src/ucsc.test.js). Cover inherited type and
-  colors across includes, bare BED, compact counts, BED6+ extras, BED9 color
-  and incompatible declarations. Report ignored active filters and lossy
-  layout choices. Test resolution independently of network access.
-- Compare refTSS, CTA and a local BED9+ fixture through hub and direct calls.
-  Confirm no data file opens during discovery. Document manual field
-  selection, color precedence and unsupported settings in the tracks guide.
+Without AutoSQL the resolver leaves file colors unset because the decoded
+field name can vary. Generic BED12 still uses spans with a warning. Custom
+label settings and applying filters remain open.
+
 - Tentative commit `feat(tracks): resolve BigBed fields and item colors`
 
 ### 2. Render blocks and emphasized ranges
@@ -306,6 +302,6 @@ both the rendered view and the expanded spec. Record any deliberate visual
 differences with the example.
 
 Open questions for the first two milestones are the smallest field mapping
-that covers real AutoSQL variants, how to handle packed item colors, and
+that covers real AutoSQL variants and
 whether malformed block arrays can be diagnosed precisely with existing
 transforms. Resolve each against a fixture before adding public options.

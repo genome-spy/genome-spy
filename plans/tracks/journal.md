@@ -125,8 +125,8 @@ outside the survey. Large ENCODE and Roadmap catalogues dominate the totals.
 - 60,364 BigBed entries omitted a standard field count. The
   [ENCODE integrative hub](https://storage.googleapis.com/gcp.wenglab.org/hubs/integrative52/hub.txt)
   declared 1,683 entries as `bigBed 9+`. The initial prototype lost
-  the count when parsing `9+`. Compact counts now work. The CTA preset
-  still warns about ignored item RGB.
+  the count when parsing `9+`. Compact counts now work. The [color check](#bigbed-item-colors)
+  covers the CTA preset.
 - Counting returned settings with a nonempty value other than `off` found
   `itemRgb` on 8,264 entries across 29 hubs and `labelFields` on 3,860 across
   four. The response can omit inherited settings. Neither count establishes
@@ -168,7 +168,7 @@ The two counts are `definedFieldCount` (standard BED columns) and `fieldCount`
   exposed the ninth field as `field8`. Both cCRE files and GENCODE declare
   `uint reserved`. The cCRE rows contained RGB triples, while a GENCODE row
   contained `16646144`, which [bedColor](../../packages/core/src/data/formats/bedColor.js)
-  rejects. A field type alone cannot decide color handling.
+  originally rejected. A field type alone cannot decide color handling.
 - [BBI](https://github.com/GMOD/bbi-js/blob/main/src/bbi.ts) also loads
   the chromosome index. Repeating the call on one reader reused its header.
   In Chromium, inspected each file once, then inserted two scoped copies
@@ -199,3 +199,24 @@ first showed a warning and exported two copies with name labels. The second
 stayed uninserted. An ignored range response allowed retry. Switching hubs
 canceled a pending inspection. The picker still draws generic BED12 as a
 span and reports that approximation.
+
+## BigBed item colors
+
+Checked [UCSC's precedence rules](https://genome.ucsc.edu/goldenPath/help/trackDb/trackDbHub.html#itemRgb)
+against the integrative hub's CTA track (`itemRgb On`) and a fixture with
+both item and fixed colors. The adapter accepts either capitalization and
+resolves the ninth column only when the header and AutoSQL agree. When
+both strand and file colors are requested, explicit item colors win with a
+warning. An explicit caller encoding still replaces the preset color.
+
+At chr11:5222000–5239000 the Core reader and generated color expression
+produced the same five colors for nine rows each from CTA and the combined
+cCRE file. The 15 GENCODE rows produced four colors, including `#fe0000`
+from `16646144`. The conversion belongs in the existing Core expression.
+It also works for eager BED text and leaves both BigBed decoders intact.
+
+Chromium inserted CTA and refTSS. A local hub pointed at the combined cCRE
+file and GENCODE. Both exported views retained the color expression.
+With `filter.score 450`, the picker required an explicit unfiltered choice.
+The reader recognizes common numeric, text and categorical defaults. It
+does not evaluate predicates or reproduce all trackDb settings.

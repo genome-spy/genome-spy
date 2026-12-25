@@ -288,7 +288,7 @@ bigDataUrl bad.bb`,
     const { preset, warnings } = resolveBigBed(bare, schema);
     expect(preset.label).toBe("name");
     expect(preset.color.scale.range).toEqual(["#ff0000", "#0000ff", "#010203"]);
-    expect(warnings).toEqual(["Ignored itemRgb"]);
+    expect(warnings).toEqual(["No confirmed BED item color in column 9"]);
 });
 
 test("inspects named columns before enabling narrowPeak summits", async () => {
@@ -331,4 +331,89 @@ test("cancels ignored range responses without consuming a whole file", async () 
     );
     await expect(inspectBigBed(hubUrl)).rejects.toThrow("range request");
     expect(cancel).toHaveBeenCalledOnce();
+});
+
+test("uses a confirmed ninth column unless the hub selects another color", async () => {
+    serve({
+        "/hub.txt":
+            header +
+            `track group
+compositeTrack on
+type bigBed 9 +
+itemRgb On
+color 1,2,3
+
+track inherited
+parent group
+bigDataUrl regions.bb
+
+track disabled
+parent group
+itemRgb off
+bigDataUrl regions.bb
+
+track fixed
+type bigBed
+color 1,2,3
+bigDataUrl regions.bb
+
+track automatic
+type bigBed
+bigDataUrl regions.bb`,
+    });
+    const { tracks } = await loadHub(hubUrl, "hg38");
+    const fields = new BED().autoSql.fields.slice(0, 9);
+    const schema = { definedFieldCount: 9, fieldCount: 9, fields };
+    const [inherited, disabled, fixed, automatic] = tracks.map(
+        (track) => resolveBigBed(track, schema).preset.color
+    );
+    expect(inherited.expr).toContain("datum.itemRgb");
+    expect(disabled).toBe("#010203");
+    expect(fixed).toBe("#010203");
+    expect(automatic.expr).toContain("datum.itemRgb");
+    // A name alone cannot turn the third extra column of a BED6+ into RGB.
+    const extra = resolveBigBed(tracks[0], { ...schema, definedFieldCount: 6 });
+    expect(extra.preset.color).toBe("#010203");
+    expect(extra.warnings.join(" ")).toContain("column 9");
+});
+
+test("distinguishes inherited filter defaults from controls with no restriction", async () => {
+    serve({
+        "/hub.txt":
+            header +
+            `track group
+compositeTrack on
+type bigBed 9 +
+visibility full
+filterValues.class first,second
+filterText.name *
+filter.score 0
+filterLimits.score 0:1000
+
+track all
+parent group
+bigDataUrl all.bb
+
+track subset
+parent group
+filter.score 400
+filterValuesDefault.class first
+bigDataUrl subset.bb`,
+    });
+    const {
+        tracks: [all, subset],
+    } = await loadHub(hubUrl, "hg38");
+    expect(all.unfiltered).toBeFalsy();
+    expect(all.warnings.join(" ")).toContain("packed lanes");
+    expect(subset.unfiltered).toBe(true);
+    const resolved = resolveBigBed(subset, {
+        definedFieldCount: 9,
+        fieldCount: 9,
+        fields: new BED().autoSql.fields.slice(0, 9),
+    });
+    expect(resolved.unfiltered).toBe(true);
+    expect(resolved.warnings.join(" ")).toContain("filter.score 400");
+    expect(resolved.warnings.join(" ")).toContain(
+        "filterValuesDefault.class first"
+    );
 });

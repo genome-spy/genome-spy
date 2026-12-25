@@ -5,6 +5,8 @@ import { expect, test } from "vitest";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
 import { bedIntervals, genes } from "./index.js";
+import { resolveBigBed } from "./ucsc.js";
+import BED from "@gmod/bed";
 
 const coding = {
     chrom: "chr1",
@@ -333,24 +335,40 @@ test("a bare color expression sets the interval color without a scale", async ()
     expect(block.closest("[fill]").getAttribute("fill")).toBe("#cc3333");
 });
 
-test("BED item colors apply to intervals independently of their labels", async () => {
-    const track = bedIntervals({
-        url: "regions.bb",
-        label: "encodeLabel",
-        color: { expr: "bedColor(datum.reserved)", scale: null },
-    });
-    const svg = await renderTrack(track, [
+test("hub item colors survive JSON export and leave label styling to the host", async () => {
+    const { preset } = resolveBigBed(
         {
-            chrom: "chr1",
-            chromStart: 10,
-            chromEnd: 20,
-            encodeLabel: "PLS",
-            reserved: "255,0,0",
+            type: "bigBed 9+",
+            url: "regions.bb",
+            title: "Regions",
+            visibility: "pack",
+            bed: { itemRgb: "On", color: "1,2,3" },
         },
+        {
+            definedFieldCount: 9,
+            fieldCount: 9,
+            fields: new BED({ type: "bigGenePred" }).autoSql.fields.slice(0, 9),
+        }
+    );
+    const track = bedIntervals(preset);
+    const svg = await renderTrack(
+        track,
+        ["255,0,0", 0x0011ff, 0, null].map((reserved, i) => ({
+            chrom: "chr1",
+            chromStart: i * 20,
+            chromEnd: i * 20 + 10,
+            name: "PLS",
+            reserved,
+        }))
+    );
+    const blocks = svg.querySelectorAll('[data-name="features"] rect');
+    expect(Array.from(blocks, (block) => block.getAttribute("fill"))).toEqual([
+        "#ff0000",
+        "#0011ff",
+        "#000000",
+        "#010203",
     ]);
-    const block = svg.querySelector('[data-name="features"] rect');
     const label = svg.querySelector('[data-name="labels"] text');
-    expect(block.getAttribute("fill")).toBe("#ff0000");
     expect(label.textContent).toBe("PLS");
     expect(label.closest("[fill]").getAttribute("fill")).toBe("#155149");
 });

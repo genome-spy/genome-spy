@@ -326,6 +326,7 @@ if ("bed" in track) {
     const schema = await inspectBigBed(track.url);
     const result = resolveBigBed(track, schema);
     if ("reason" in result) throw new Error(result.reason);
+    if (result.unfiltered) throw new Error(result.warnings.join(", "));
     if (result.preset.kind === "bedIntervals") {
         const view = bedIntervals({ ...result.preset, layout: "pack" });
     }
@@ -337,8 +338,8 @@ It returns the standard BED column count (`definedFieldCount`) and total
 column count (`fieldCount`). The `fields` array lists the AutoSQL columns in
 order. Without AutoSQL, `fields` is `null`. Inspection reads the header and
 chromosome index independently of the visible locus. Skip this step if you already
-know the fields. Calling a generator with `track.preset` directly trusts
-the hub declaration.
+know the fields. The provisional `track.preset` uses only the declaration.
+Resolve against the header to enable automatic item colors.
 
 The reader supports multi-file hubs and `useOneFile on`. It selects the
 requested assembly, follows nested `trackDb` includes, and resolves paths
@@ -356,10 +357,25 @@ track has a `reason` instead of a preset.
 | `bigNarrowPeak` | `bedIntervals()` | Inspection requires a numeric `peak` offset in column ten. |
 | `bigGenePred` | `genes()` | Inspection checks the transcript fields and selects `chromStarts` or `blockStarts`. Dense maps to squish. |
 
-The editor uses pack for full annotation tracks. It reports some display
-differences in `warnings`, including ignored `itemRgb` and signal transformations.
-It does not reproduce UCSC filters or combined multiWig plots. Hub metadata
-and track files must allow cross-origin requests from the embedding site.
+For ordinary BigBed intervals, the resolver checks for at least nine
+standard BED columns and a scalar AutoSQL field named `reserved` or
+`itemRgb` in column nine. With that field, [UCSC item colors](https://genome.ucsc.edu/goldenPath/help/trackDb/trackDbHub.html#itemRgb)
+work as follows.
+
+- `itemRgb on` uses the file's colors, even with a fixed `color`. Missing
+  colors use the fixed color or black. Zero means black.
+- `itemRgb off` disables file colors. A strand or fixed color still applies.
+- Without `itemRgb`, a strand or fixed color takes precedence. Otherwise
+  the resolver uses the file's colors.
+
+The editor packs tracks with `full` visibility and lists display differences
+in `warnings`. It does not apply UCSC record filters. When the reader detects
+a filter default such as `filter.score 400`, it sets `unfiltered: true` and
+the editor offers **Add unfiltered**. A list of available choices such as
+`filterValues.class` alone leaves **Add** unchanged. Check the original hub
+for other restrictions.
+
+Hub metadata and track files must allow cross-origin requests from the embedding site.
 An entry can be listed even if its data server blocks range requests.
 
 ### Run locally

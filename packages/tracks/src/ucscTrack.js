@@ -11,17 +11,43 @@ import { bedStrand } from "./bigBed.js";
  */
 
 const ignoredSettings = [
-    "itemRgb",
+    "spectrum",
     "useScore",
     "transformFunc",
     "windowingFunction",
     "smoothingWindow",
     "graphType",
     "negateValues",
-    "filter",
-    "scoreFilter",
 ];
-const bedKeys = ["color", "colorByStrand", ...ignoredSettings];
+const bedKeys = new Set([
+    "color",
+    "colorByStrand",
+    "itemRgb",
+    ...ignoredSettings,
+]);
+
+// A list of choices or limits alone does not filter records. Never interpret
+// remote text or regular expressions. Report the defaults we cannot apply.
+const filterKey =
+    /^(?:filter(?:Text|ValuesDefault)?\..+|filter|(?:score|pValue|qValue|signal)Filter)$/;
+
+/** @param {Record<string, string>} fields */
+function unappliedFilters(fields) {
+    const filters = [];
+    for (const key in fields) {
+        if (!filterKey.test(key)) continue;
+        const value = fields[key];
+        if (!value || (key === "filter" && value === "off")) continue;
+        if (key.startsWith("filterText.") && value === "*") continue;
+        if (
+            (key === "scoreFilter" || key === "filter.score") &&
+            /^0(?:\.0+)?(?::1000(?:\.0+)?)?$/.test(value)
+        )
+            continue;
+        filters.push(key + " " + value);
+    }
+    return filters;
+}
 
 /**
  * Keep the inherited settings needed to recompute a provisional preset.
@@ -31,8 +57,9 @@ const bedKeys = ["color", "colorByStrand", ...ignoredSettings];
 export function bedSettings(fields) {
     /** @type {Record<string, string>} */
     const settings = {};
-    for (const key of bedKeys) {
-        if (fields[key] !== undefined) settings[key] = fields[key];
+    for (const key in fields) {
+        if (bedKeys.has(key) || filterKey.test(key))
+            settings[key] = fields[key];
     }
     return settings;
 }
@@ -59,7 +86,7 @@ export function resolveBigBed(track, schema) {
  * @param {string | undefined} url
  * @param {string} visibility
  * @param {BigBedSchema} [schema]
- * @returns {{preset: HubPreset, warnings: string[]} | {reason: string}}
+ * @returns {{preset: HubPreset, warnings: string[], unfiltered?: boolean} | {reason: string}}
  */
 export function trackPreset(fields, url, visibility, schema) {
     const [format] = (fields.type || "unknown").split(/\s+/);
@@ -70,13 +97,19 @@ export function trackPreset(fields, url, visibility, schema) {
 
     // Report presentation and filtering options that would change interpretation.
     for (const key of ignoredSettings) {
-        if (fields[key] && fields[key] !== "off")
+        if (fields[key] && fields[key].toLowerCase() !== "off")
             warnings.push("Ignored " + key);
     }
 
     const color = rgb(fields.color);
     if (fields.color && !color) warnings.push("Invalid color");
     const type = format.toLowerCase();
+    const filters = type === "bigwig" ? [] : unappliedFilters(fields);
+    if (filters.length)
+        warnings.push("Filters omitted · " + filters.join(", "));
+    if (visibility === "full" && type !== "bigwig")
+        warnings.push("Using packed lanes for full visibility");
+
     switch (type) {
         case "bigwig": {
             /** @type {HubPreset} */
@@ -106,7 +139,8 @@ export function trackPreset(fields, url, visibility, schema) {
                 };
             if (visibility === "dense")
                 warnings.push("Showing individual transcripts");
-            if (color) warnings.push("Using the host gene colors");
+            if (color || fields.itemRgb?.toLowerCase() === "on")
+                warnings.push("Using the host gene colors");
             return {
                 preset: {
                     kind: "genes",
@@ -119,6 +153,7 @@ export function trackPreset(fields, url, visibility, schema) {
                             : "pack",
                 },
                 warnings,
+                ...(filters.length && { unfiltered: true }),
             };
         }
         case "bigbed":
@@ -157,30 +192,7 @@ export function trackPreset(fields, url, visibility, schema) {
                     : visibility === "squish"
                       ? "squish"
                       : "dense";
-            /** @type {BedIntervalsOptions["color"]} */
-            let fill = color;
-            if (fields.colorByStrand) {
-                const [plus, minus] = fields.colorByStrand
-                    .split(/\s+/)
-                    .map(rgb);
-                if (
-                    plus &&
-                    minus &&
-                    count >= 6 &&
-                    (!columns || textField(columns[5], "strand"))
-                ) {
-                    // Both BED decoders are supported. Keep hub values out of expressions.
-                    fill = {
-                        expr: bedStrand,
-                        type: "nominal",
-                        scale: {
-                            domain: [1, -1, 0],
-                            range: [plus, minus, color ?? "#888888"],
-                        },
-                        legend: null,
-                    };
-                } else warnings.push("Ignored colorByStrand");
-            }
+            const fill = intervalColor(fields, color, count, columns, warnings);
             return {
                 preset: {
                     kind: "bedIntervals",
@@ -193,11 +205,77 @@ export function trackPreset(fields, url, visibility, schema) {
                         : hasName && { label: "name" }),
                 },
                 warnings,
+                ...(filters.length && { unfiltered: true }),
             };
         }
         default:
             return { reason: "Unsupported track type: " + format };
     }
+}
+
+/**
+ * The hub controls when file colors apply. The schema controls whether
+ * Core exposes a usable ninth field. BED6+ extras have no standard RGB role.
+ * @param {Record<string, string>} settings
+ * @param {string | undefined} color Validated fixed color.
+ * @param {number} count Standard BED columns.
+ * @param {BigBedSchema["fields"] | undefined} columns Undefined before inspection.
+ * @param {string[]} warnings
+ * @returns {BedIntervalsOptions["color"]}
+ */
+function intervalColor(settings, color, count, columns, warnings) {
+    const itemRgb = settings.itemRgb?.toLowerCase();
+    const byStrand = settings.colorByStrand;
+    const field = columns?.[8];
+    const automatic = itemRgb === undefined && !color && !byStrand;
+    if (itemRgb === "on" || automatic) {
+        // Only these scalar names preserve RGB triples on both BigBed paths.
+        if (
+            count >= 9 &&
+            field &&
+            !field.isArray &&
+            /^(reserved|itemRgb)$/i.test(field.name)
+        ) {
+            if (byStrand)
+                warnings.push("Using itemRgb instead of colorByStrand");
+            return {
+                expr: `bedColor(datum.${field.name}, '${color ?? "#000000"}')`,
+                scale: null,
+            };
+        }
+        if (itemRgb === "on" || (count >= 9 && columns !== undefined)) {
+            warnings.push(
+                columns === undefined
+                    ? "Inspect the file to resolve itemRgb"
+                    : "No confirmed BED item color in column 9"
+            );
+        }
+    } else if (itemRgb !== undefined && itemRgb !== "off") {
+        warnings.push("Invalid itemRgb setting");
+    }
+
+    if (byStrand) {
+        const [plus, minus] = byStrand.split(/\s+/).map(rgb);
+        if (
+            plus &&
+            minus &&
+            count >= 6 &&
+            (!columns || textField(columns[5], "strand"))
+        ) {
+            return {
+                expr: bedStrand,
+                type: "nominal",
+                scale: {
+                    domain: [1, -1, 0],
+                    range: [plus, minus, color ?? "#888888"],
+                },
+                legend: null,
+            };
+        }
+        warnings.push("Ignored colorByStrand");
+    }
+
+    return color ?? (itemRgb === "off" && count >= 9 ? "#000000" : undefined);
 }
 
 /** @param {NonNullable<BigBedSchema["fields"]>[number]} field @param {string} name */
