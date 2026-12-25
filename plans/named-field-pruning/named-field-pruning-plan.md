@@ -1,0 +1,113 @@
+# Default to named public fields in GenomeSpy 1.x
+
+Related to [#815](https://github.com/genome-spy/genome-spy/issues/815).
+Base for the measurements and this plan is `193a4cf74` after #935, #936 and #938.
+
+## Decision and evidence
+
+Make the existing named policy the default for public records and eligible
+worker replies. Authors can use underscore-prefixed fields for intermediate
+results without sending every temporary column to the main thread. A public
+field guarantee applies even when a view runs synchronously or a worker has
+to send a wider table.
+
+On the NA12878 ONT example with both `copyFields` lists, the prototype reduced
+median load, pan and filter replay times from 506/250/207 ms to 473/234/179 ms.
+The comparison used 12 balanced blocks in Chrome on Apple M5, identical local
+BAM ranges and a 25 ms debounce. Without the lists, named took 597/332/250 ms.
+Keep both lists. Broader propagation alone made no measurable difference.
+
+The earlier offline audit found changed records in 3 of 246 sampled examples
+under named versus 131 under encoded-only. Named changed no visible tooltip
+keys in 477 comparable units. External API usage remains unknown. Reserve the
+larger migration for 2.0.
+
+## Public contract
+
+- Start from the unit's transformed record. Keep every non-underscore root
+  whole, including nested underscore keys. For an underscore root, keep the
+  paths directly encoded or requested via `encoding.retain`. A direct root
+  request keeps the whole value. Keep missing properties missing.
+- Use effective encodings after inheritance and locus rewriting. Include
+  `key`, `search`, explicit tooltip fields and normalized genomic coordinates.
+  Expressions can read private fields without publishing them. Preserve the
+  existing handling of internal picking IDs and stable selection keys.
+- `retain: "*"` requests the complete public row after transforms. It cannot
+  recover columns dropped upstream. Retention alone adds no tooltip rows.
+  Preserve default underscore hiding, genomic formatting, explicit rows and
+  swatches. A custom handler that reads `datum._batch` needs
+  `"encoding": { "retain": { "field": "_batch" } }` unless directly encoded.
+- Apply the same rule to clicks, picks, search results, selection snapshots,
+  custom tooltip data, view reads and analysis inputs. Keep internal data
+  for rendering, domains, expressions, identity and diagnostics independent
+  of what a caller can read.
+
+## Implementation and review
+
+One implementation milestone, with the compatibility note and tests in the
+same PR. Suggested commit title is
+`feat(core): prune unrequested underscore fields from public records`.
+
+1. Set the default in `packages/core/src/genomeSpy/viewContextFactory.js`,
+   shared by browser and headless bootstraps. Preserve the internal
+   `experimentalEncodedPublicFields: true` override in `genomeSpyBase.js`.
+   Confirm omitted and false options agree. No new schema or embed option.
+2. Keep `data/copyDatum.js` responsible for per-unit public fields. Inspect
+   selection origins, detached records and the click and tooltip paths for
+   changes caused by switching from live or shallow records to structured
+   clones. Check supported nested values and raster cells. Avoid cloning
+   entire datasets for a bounded read. Keep internal hover and expression
+   data separate from returned snapshots.
+3. Reuse `data/worker/placement.js` and `data/worker/fieldRequirements.js`.
+   Combine all consumers of a worker output, including shared and hidden
+   branches. Preserve whole-row fallbacks for unknown dependencies, record
+   selections and wildcard requests. Project each unit's public record even
+   when a sibling needs more. Keep the encoded-only collector path in
+   `data/columnarViewBinding.js` gated. A finite list of encoded roots cannot
+   represent “all ordinary roots”. No new source or graph optimization.
+4. Review the integrations and examples for public reads of private fields.
+   Check App sample labels, selection expansion, Playground, CLI, agent
+   search and embed examples. Revisit `interval_points.json`,
+   `displace2d-labels.json` and `pileup-projected-labels.json`. Add retention
+   only for demonstrated dependencies. Keep examples independent of test flags.
+5. Update the Dataflow guide, non-visual channels, view API and any stale
+   generated API or architecture descriptions. Show a targeted migration
+   and the wildcard escape hatch. Review the complete diff independently,
+   address findings and trim redundant code and tests. Measure production
+   SLOC before and after trimming. Remove obsolete unrestricted paths only
+   where no valid caller remains. Keep conservative physical fallbacks.
+
+## Acceptance checks
+
+- Adapt `view/publicRecords.test.js` and `data/worker/tableWorker.test.js`
+  to exercise the actual default alongside encoded-only. Replace duplicate
+  explicit named cases. Check worker and synchronous results for siblings
+  with different retention, expression-only inputs, private keys, restored
+  selections, wildcard retention and missing-field diagnostics. Include a
+  case where the worker actually omits an unused column. Confirm browser
+  and headless entry points use the same default.
+- Run focused Vitest cases, then the full suite, workspace TypeScript,
+  lint, strict docs build and release checks. Verify visible tooltip rows
+  and custom handler data separately. Preserve error messages listing
+  available fields even if a reader skips loading their values.
+- Replay the ONT comparison against the real production build and the base
+  with the same requests, viewport and timing boundaries. Compare all three
+  phases, worker buffers, first reply access, settled screenshots, domains,
+  data counts, picks and explicit tooltip rows. Inspect expected differences
+  in public keys. Investigate regressions before proposing merge.
+
+## Release and follow-up
+
+This deliberately revises the 1.x decision in #815. It breaks callers that
+read unrequested underscore fields. The repository currently requires a major
+bump for breaking API changes across the fixed release group. For a 1.x
+release, document a narrow maintainer-approved exception and clearly label the
+migration. Do not silently classify the change as compatible or trigger 2.0.
+Update the unreleased `.changeset/retain-encoding-fields.md`, which currently
+promises unchanged defaults. Preserve its separate tooltip fix. Check the
+resulting bump and migration text before merge.
+
+At PR preparation, reconcile #815 and track the 2.0 transition separately.
+Defer encoded-only defaults, the tooltip wildcard, integration migrations,
+removing the testing flag and reconsidering `copyFields` to that work.
+Archive this plan in branch history and retire it before merge.
