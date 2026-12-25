@@ -11,7 +11,7 @@ const example = {
         style: {
             "gene-feature": { color: "#75849c" },
             "track-interval": { color: "#7fbfb3" },
-            "track-summit": { color: "#163c51", size: 2 },
+            "track-summit": { color: "#163c51", thickness: 2 },
         },
     },
     scales: {

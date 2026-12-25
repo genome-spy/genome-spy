@@ -1,5 +1,7 @@
 /** @import { ExprRef } from "@genome-spy/core/spec/parameter.js" */
 
+import { checkUrl, trackTitle } from "./shared.js";
+
 /**
  * @typedef {object} SignalOptions
  * @property {string} url BigWig file for the host assembly.
@@ -26,9 +28,7 @@ export function signal({
     negativeColor,
     domain,
 }) {
-    if (typeof url !== "string" || !url.trim()) {
-        throw new Error("A BigWig URL is required.");
-    }
+    checkUrl(url, "BigWig");
     if (
         domain &&
         (domain.length !== 2 ||
@@ -46,7 +46,7 @@ export function signal({
     const view = {
         description:
             "Bars extend from zero to the BigWig score. At broad zoom levels the score can be a mean over bases with data.",
-        ...(title && { title: { text: title, style: "track-title" } }),
+        ...trackTitle(title),
         height,
         data: { lazy: { type: "bigwig", url } },
         mark: { type: "rect", style: "track-signal", clip: true },

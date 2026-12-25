@@ -1,7 +1,9 @@
 /** @import { ColorDef, TooltipDef } from "@genome-spy/core/spec/channel.js" */
+/** @import { ExprRef } from "@genome-spy/core/spec/parameter.js" */
 /** @import { LayerSpec, MultiscaleSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
 
-import { bigBedTrack, packedBigBed } from "./bigBed.js";
+import { bedDirection, bigBedTrack, packedBigBed } from "./bigBed.js";
+import { formula } from "./shared.js";
 
 /**
  * @typedef {object} IntervalsOptions
@@ -11,7 +13,7 @@ import { bigBedTrack, packedBigBed } from "./bigBed.js";
  * @property {string} [label] Field to show beside each interval in pack mode. Omit for unlabeled intervals.
  * @property {string} [summitOffset] Field containing a zero-based summit offset from chromStart, e.g. `peak` in bigNarrowPeak. Missing or out-of-range summits are skipped.
  * @property {boolean} [strand=false] Draw arrows using the BED strand column.
- * @property {string | ColorDef} [color] CSS color or GenomeSpy color encoding for the intervals. Defaults to the theme.
+ * @property {string | ExprRef | ColorDef} [color] CSS color, reactive color value or GenomeSpy color encoding for the intervals. Defaults to the theme.
  * @property {TooltipDef} [tooltip] Fields to show on hover. Omit to use the default tooltip.
  * @property {number} [windowSize=1000000] Largest visible span to load, in bases (default 1 Mb).
  */
@@ -28,7 +30,7 @@ export function intervals(options) {
     /** @type {UnitSpec[]} */
     const layer = [{ name: "features", ...body }];
     if (summitOffset !== undefined) {
-        layer.push(summits(summitOffset, layout === "dense"));
+        layer.push(summits(summitOffset));
     }
 
     if (layout === "dense") {
@@ -56,6 +58,7 @@ export function intervals(options) {
                 pos: ["chromStart", "chromEnd"],
                 as: ["_start", "_end"],
             },
+            // Keep tied intervals in the same order when switching to squish.
             tieBreaker: options.label,
             tooltip,
             layer,
@@ -67,10 +70,9 @@ export function intervals(options) {
  * Filter only the marker layer. A peak without a valid summit still takes
  * part in packing and has its usual tooltip.
  * @param {string} field
- * @param {boolean} dense
  * @returns {UnitSpec}
  */
-function summits(field, dense) {
+function summits(field) {
     const offset = /^[A-Za-z_]\w*$/.test(field)
         ? "datum." + field
         : `datum[${JSON.stringify(field)}]`;
@@ -81,22 +83,16 @@ function summits(field, dense) {
                 type: "filter",
                 expr: `isNumber(${offset}) && ${offset} >= 0 && ${offset} < datum.chromEnd - datum.chromStart && ${offset} % 1 == 0`,
             },
-            {
-                type: "formula",
-                expr: `datum.chromStart + ${offset}`,
-                as: "_summit",
-            },
+            formula("_summit", `datum.chromStart + ${offset}`),
         ],
-        mark: { type: "rule", style: "track-summit", clip: true },
-        encoding: {
-            x: { chrom: "chrom", pos: "_summit", type: "locus" },
-            // A tick would span the whole view on an index scale.
-            // Limit the rule to the band already assigned to this peak.
-            ...(!dense && {
-                y: { field: "_lane", type: "index", band: 0 },
-                y2: { field: "_lane", band: 1 },
-            }),
+        // Inherit the packed lane, or span the row in dense mode.
+        mark: {
+            type: "tick",
+            orient: "vertical",
+            style: "track-summit",
+            clip: true,
         },
+        encoding: { x: { chrom: "chrom", pos: "_summit", type: "locus" } },
     };
 }
 
@@ -141,26 +137,21 @@ function features({ layout, strand, color }) {
     };
     if (color !== undefined) {
         view.encoding.color =
-            typeof color === "string" ? { value: color } : color;
+            typeof color === "string" ||
+            ("expr" in color && !("scale" in color) && !("type" in color))
+                ? { value: color }
+                : color;
     }
     if (strand) {
         // BigBed's fast reader returns symbols and the BED parser returns
         // numeric strands. Unknown strands get a flat-ended stem.
         view.transform = [
-            {
-                type: "formula",
-                expr: "datum.strand == '+' || datum.strand == 1 ? 1 : datum.strand == '-' || datum.strand == -1 ? -1 : 0",
-                as: "_strand",
-            },
+            formula(
+                "_strand",
+                "datum.strand == '+' || datum.strand == 1 ? 1 : datum.strand == '-' || datum.strand == -1 ? -1 : 0"
+            ),
         ];
-        view.encoding.direction = {
-            field: "_strand",
-            type: "nominal",
-            scale: {
-                domain: [-1, 0, 1],
-                range: ["reverse", "none", "forward"],
-            },
-        };
+        view.encoding.direction = bedDirection("_strand");
     }
     return view;
 }
