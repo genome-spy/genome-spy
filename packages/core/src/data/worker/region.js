@@ -6,7 +6,7 @@ import { isSelfLookup } from "../transforms/auxiliaryData.js";
 /** @typedef {import("../../spec/transform.js").TransformParams} Spec */
 /** @typedef {Extract<Spec, {type:"lookup"}>} Lookup */
 /** @typedef {Extract<Spec, {type:"linearizeGenomicCoordinate"}>} Linearize */
-/** @typedef {ReturnType<typeof portableTransform> | Extract<Spec, {type:"filter"}> | {type:"identifier", preserveExisting:boolean} | (Linearize & {assembly: import("../columnar/transforms/linearizeGenomicCoordinate.js").LinearizationAssembly}) | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
+/** @typedef {ReturnType<typeof portableTransform> | {type:"identifier", preserveExisting:boolean} | (Linearize & {assembly: import("../columnar/transforms/linearizeGenomicCoordinate.js").LinearizationAssembly}) | (Omit<Lookup,"from"> & {self:boolean})} WorkerSpec */
 /** @typedef {ReadonlyMap<symbol, import("../columnarViewBinding.js").TransformOrigin>} Origins */
 /** @typedef {Readonly<Record<string,string>>} FacetBindings */
 /** @typedef {{named:boolean, fields:Set<string>}} Projection */
@@ -25,6 +25,7 @@ export function portableTransform(spec) {
         case "bin":
         case "collect":
         case "coverage":
+        case "filter":
         case "flatten":
         case "flattenCigar":
         case "flattenSequence":
@@ -67,18 +68,17 @@ export function workerRecipe(
                 parameters: { blocks: parameterCount++ },
             };
         }
-        // The side slot already carries the bound data. Leave inline rows
-        // and source descriptors on the host.
-        if (spec.type !== "lookup") {
-            const operation =
-                spec.type === "filter" ? spec : portableTransform(spec);
-            if (!operation)
-                throw new Error("Unsupported worker transform " + spec.type);
-            return { ...step, operation, facetBindings };
+        if (spec.type === "lookup") {
+            // The side slot carries the data. Keep source descriptors on the host.
+            const operation = { ...spec, self: isSelfLookup(spec) };
+            delete operation.from;
+            return { ...step, operation };
         }
-        const operation = { ...spec, self: isSelfLookup(spec) };
-        delete operation.from;
-        return { ...step, operation };
+
+        const operation = portableTransform(spec);
+        if (!operation)
+            throw new Error("Unsupported worker transform " + spec.type);
+        return { ...step, operation, facetBindings };
     });
     return {
         steps: operations,

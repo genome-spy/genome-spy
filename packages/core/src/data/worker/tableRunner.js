@@ -131,19 +131,16 @@ function buildTableRunner(recipe, initial, requests) {
                     /** @type {import("../../types/selectionTypes.js").Selection} */ (
                         initial.get(slots[spec.param])
                     );
-                if (!isIntervalSelection(selection))
-                    throw Error("Unsupported table worker operation " + type);
+                if (!isIntervalSelection(selection)) break;
                 return createFilter(
                     selectionFilterOptions(spec, selection),
                     compileExpression
                 );
             }
             default:
-                throw Error(
-                    "Unsupported table worker operation " +
-                        /** @satisfies {never} */ (type)
-                );
+                void (/** @satisfies {never} */ (type));
         }
+        throw Error("Unsupported table worker operation " + type);
     });
 }
 
