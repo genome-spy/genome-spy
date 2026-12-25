@@ -68,7 +68,7 @@ vi.mock("@genome-spy/figwig", () => ({
             });
         }
 
-        /** @param {any[]} regions @param {any} options */
+        /** @param {import("@genome-spy/figwig").Region[]} regions @param {any} options */
         async getBinsMulti(regions, options) {
             queries.push({ regions, options });
             if (failQuery) throw new Error("Broken chunk");
@@ -101,7 +101,7 @@ vi.mock("@genome-spy/figwig", () => ({
                                     this.url === "other.fw" ? 4 : 0,
                                     NaN,
                                     Infinity,
-                                    -1,
+                                    region.refName === "chr2" ? -2 : -1,
                                     track.name === "A" ? 2 : 3,
                                 ][
                                     (Math.floor(
@@ -627,8 +627,8 @@ describe("FigWigSource", () => {
 
         expect(queries).toHaveLength(1);
         const { regions } = queries[0];
-        const chr1 = regions.filter((region) => region.chromosome === "chr1");
-        const chr2 = regions.filter((region) => region.chromosome === "chr2");
+        const chr1 = regions.filter((region) => region.refName === "chr1");
+        const chr2 = regions.filter((region) => region.refName === "chr2");
         expect(chr1[0].start).toBeLessThanOrEqual(1400);
         expect(chr1.at(-1).end).toBe(1500);
         expect(chr2[0].start).toBe(0);
@@ -893,6 +893,21 @@ describe("FigWigSource", () => {
         }
     );
 
+    it("keeps cached scores separate at identical positions on different chromosomes", async () => {
+        const { create } = createFixture();
+        const { source, rows } = create({ mode: "exact", pixelsPerBin: 1 });
+        for (const offset of [0, 2000, 0]) {
+            await source.requestWindow([offset, offset + 100]);
+            expect(rows().find((row) => row.start === 3)).toMatchObject(
+                offset === 0
+                    ? { chrom: "chr1", score: -1 }
+                    : { chrom: "chr2", score: -2 }
+            );
+        }
+        expect(queries).toHaveLength(2);
+        source.dispose();
+    });
+
     it("downsamples only entering blocks and reuses them when panning back", async () => {
         const { create, setAxisLength } = createFixture();
         setAxisLength(128);
@@ -1084,7 +1099,7 @@ describe("FigWigSource", () => {
             missing: "zero",
             requireSummaries: true,
         });
-        expect(regions.map((r) => r.chromosome)).toEqual(["chr1", "chr2"]);
+        expect(regions.map((r) => r.refName)).toEqual(["chr1", "chr2"]);
         expect(regions.every((r) => r.start % options.binSize === 0)).toBe(
             true
         );
@@ -1110,7 +1125,7 @@ describe("FigWigSource", () => {
         await source.requestWindow([1600, 2400]);
 
         expect(queries[0].regions).toEqual([
-            { chromosome: "chr2", start: 0, end: 1000 },
+            { refName: "chr2", start: 0, end: 1000 },
         ]);
         expect(rows().map((row) => row.chrom)).toEqual(["chr2", "chr2"]);
         source.dispose();

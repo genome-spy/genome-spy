@@ -262,10 +262,9 @@ export default class FigWigSource extends IntervalUrlSource {
         const request = this.#planWindow(interval, window);
         const regions = request.plan.flatMap(({ regions }) => regions);
         const midpoint = (domain[0] + domain[1]) / 2;
-        const distances = regions.map(({ chromosome, start, end }) =>
+        const distances = regions.map(({ refName, start, end }) =>
             Math.abs(
-                this.genome.toContinuous(chromosome, (start + end) / 2) -
-                    midpoint
+                this.genome.toContinuous(refName, (start + end) / 2) - midpoint
             )
         );
         request.prefetchOrder = Array.from(regions.keys()).sort(
@@ -306,7 +305,7 @@ export default class FigWigSource extends IntervalUrlSource {
             const regions = [];
             for (let pos = first; pos < last; pos += step) {
                 regions.push({
-                    chromosome: chrom,
+                    refName: chrom,
                     start: pos,
                     end: Math.min(pos + step, last),
                 });

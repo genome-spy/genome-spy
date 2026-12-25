@@ -44,7 +44,12 @@ try {
         const cases = reference.cases.filter(
             (test) => test.binSize === binSize
         );
-        const results = await reader.getBinsMulti(cases, {
+        const regions = cases.map(({ chromosome, start, end }) => ({
+            refName: chromosome,
+            start,
+            end,
+        }));
+        const results = await reader.getBinsMulti(regions, {
             tracks: reference.samples,
             binSize,
             aggregation: "mean",

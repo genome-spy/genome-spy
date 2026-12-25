@@ -127,9 +127,9 @@ export default class FigWigBinCache {
 }
 
 /** @param {Region} region @param {BinOptions} options */
-function blockKey({ chromosome, start, end }, { binSize, requireSummaries }) {
+function blockKey({ refName, start, end }, { binSize, requireSummaries }) {
     // FigWigSource requests means with a fixed missing policy for each mode.
-    return JSON.stringify([chromosome, start, end, binSize, requireSummaries]);
+    return JSON.stringify([refName, start, end, binSize, requireSummaries]);
 }
 
 /** @param {string} key @param {number} scoreBytes */

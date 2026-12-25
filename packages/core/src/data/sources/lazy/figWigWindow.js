@@ -173,7 +173,7 @@ function packBins(plan, batches, binSize, fields) {
 
     const chrom = allocateDictionaryColumn(
         length,
-        chromosomes.map((chunks) => chunks[0].batch.chromosome)
+        chromosomes.map((chunks) => chunks[0].batch.refName)
     );
     const start = new Uint32Array(length);
     const end = new Uint32Array(length);
