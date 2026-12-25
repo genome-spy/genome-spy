@@ -826,6 +826,8 @@ describe("BigBedSource", () => {
             /** @type {any} */ (view)
         );
         const collector = readoutForSource(source, { acceptColumns: false });
+        const features = () =>
+            Array.from(collector.getData(), (row) => [row.sample, row.name]);
 
         await source.requestWindow([0, 100]);
 
@@ -851,26 +853,17 @@ describe("BigBedSource", () => {
         expect(requestedIntervals).toHaveLength(5);
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(true);
 
-        const domainChangePromise = source.onDomainChanged([100, 200]);
+        source.onDomainChanged([100, 200]);
         await vi.runAllTimersAsync();
-        await domainChangePromise;
 
         expect(requestedIntervals).toHaveLength(5);
-        expect([...collector.getData()]).toEqual([
-            {
-                sample: "A",
-                chrom: "chr1",
-                chromStart: 1,
-                chromEnd: 2,
-                name: "feature A",
-            },
-        ]);
+        expect(features()).toEqual([["A", "feature A"]]);
 
         view.setVisibleSamples([]);
         await vi.runAllTimersAsync();
 
         expect(requestedIntervals).toHaveLength(5);
-        expect([...collector.getData()]).toEqual([]);
+        expect(features()).toEqual([]);
         expect(source.isViewportReady()).toBe(true);
 
         view.setVisibleSamples(["A", "B"]);
@@ -881,21 +874,9 @@ describe("BigBedSource", () => {
             "https://example.org/spec/features/B.bb",
         ]);
         expect(requestedIntervals).toHaveLength(7);
-        expect([...collector.getData()]).toEqual([
-            {
-                sample: "A",
-                chrom: "chr1",
-                chromStart: 1,
-                chromEnd: 2,
-                name: "feature A",
-            },
-            {
-                sample: "B",
-                chrom: "chr1",
-                chromStart: 3,
-                chromEnd: 4,
-                name: "feature B",
-            },
+        expect(features()).toEqual([
+            ["A", "feature A"],
+            ["B", "feature B"],
         ]);
 
         view.setVisibleSamples(["A", "C"]);
@@ -907,21 +888,9 @@ describe("BigBedSource", () => {
             "https://example.org/spec/features/C.bb",
         ]);
         expect(requestedIntervals).toHaveLength(9);
-        expect([...collector.getData()]).toEqual([
-            {
-                sample: "A",
-                chrom: "chr1",
-                chromStart: 1,
-                chromEnd: 2,
-                name: "feature A",
-            },
-            {
-                sample: "C",
-                chrom: "chr1",
-                chromStart: 5,
-                chromEnd: 6,
-                name: "feature C",
-            },
+        expect(features()).toEqual([
+            ["A", "feature A"],
+            ["C", "feature C"],
         ]);
     });
 

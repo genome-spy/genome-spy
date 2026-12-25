@@ -627,22 +627,17 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         const { interval } = loaded;
         this.#processingWindow = false;
         this._lastLoadedDomain = Array.from(interval);
-        try {
-            if ("data" in loaded) {
-                this.#lastWindowSize = loaded.windowSize ?? windowSize;
-                this.publishWindow(loaded.data, interval, handles);
-            } else {
-                this.#lastWindowSize = windowSize;
-                this.reset();
-                this.completeWindow(
-                    this.params.metadataParam === undefined
-                        ? undefined
-                        : initialMetadata(this.params.type)
-                );
-            }
-        } catch (e) {
-            this._lastLoadedDomain = undefined;
-            throw e;
+
+        if ("data" in loaded) {
+            this.#lastWindowSize = loaded.windowSize ?? windowSize;
+            this.publishWindow(loaded.data, interval, handles);
+        } else {
+            const { type, metadataParam } = this.params;
+            this.#lastWindowSize = windowSize;
+            this.reset();
+            this.completeWindow(
+                metadataParam === undefined ? undefined : initialMetadata(type)
+            );
         }
     }
 }
