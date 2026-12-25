@@ -1,5 +1,5 @@
 import { sum } from "d3-array";
-import { accessor, compare } from "vega-util";
+import { compare } from "../kernels/compare.js";
 import { prepareRowOutputs } from "../block.js";
 import {
     blockRows,
@@ -151,11 +151,11 @@ function bindSortField(path) {
     /** @type {ReturnType<typeof bind>} */
     let read;
 
-    return accessor((/** @type {BlockRow} */ { block, index }) => {
+    return (/** @type {BlockRow} */ { block, index }) => {
         if (block.columns !== columns) {
             read = bind(block);
             columns = block.columns;
         }
         return read(index);
-    });
+    };
 }

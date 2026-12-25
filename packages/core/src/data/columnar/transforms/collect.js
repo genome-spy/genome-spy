@@ -1,4 +1,4 @@
-import { accessor, ascending, compare } from "vega-util";
+import { ascending, compare } from "../kernels/compare.js";
 import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedField, orderedOutput } from "../blockRows.js";
 import {
@@ -364,7 +364,7 @@ function compileSort(sort, locate, wholeFacet) {
                 );
 
             const compareRows = compare(
-                readers.slice(skip).map((reader) => accessor(bind(reader), [])),
+                readers.slice(skip).map(bind),
                 orders.slice(skip)
             );
             return (/** @type {number[]} */ rows) => rows.sort(compareRows);
