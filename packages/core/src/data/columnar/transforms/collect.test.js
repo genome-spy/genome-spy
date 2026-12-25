@@ -101,35 +101,64 @@ test.each(
         { order: "descending", nullRows: [3, 3, 2], letterRows: [1, 0, 0, 4] },
     ])
 )(
-    "groups nullable dictionary labels in encounter order and sorts rows within each group ($order)",
+    "groups nullable labels in encounter order and sorts within each group ($order)",
     ({ order, nullRows, letterRows }) => {
-        const columns = {
-            label: dictionaryColumn(
-                Uint8Array.of(0, 2, 1, 3, 0),
-                ["a", null, "a", "b"],
-                Uint8Array.of(23)
-            ),
-            position: Uint32Array.of(10, 10, 1, 2, 3),
-        };
+        const encoded = dictionaryColumn(
+            Uint8Array.of(0, 2, 1, 3, 0),
+            ["a", null, "a", "b"],
+            Uint8Array.of(23)
+        );
         // A selected row can repeat, and distinct rows can have the same position.
         const selection = Uint32Array.of(3, 1, 0, 2, 3, 4, 0);
         const collect = createCollect({
             groupby: ["label"],
             sort: order && { field: "position", order },
         });
-        const [nulls, letters] = collect.run(
-            [{ key: null, blocks: [{ length: 5, columns, selection }] }],
-            {},
-            {}
-        );
-        expect([nulls.key, letters.key]).toEqual([[null], ["a"]]);
-        expect(nulls.blocks[0].selection).toEqual(Uint32Array.from(nullRows));
-        expect(letters.blocks[0].selection).toEqual(
-            Uint32Array.from(letterRows)
-        );
-        expect(letters.blocks[0].columns).toBe(columns);
+        for (const label of [encoded, ["a", "a", null, null, "a"]]) {
+            const columns = {
+                label,
+                position: Uint32Array.of(10, 10, 1, 2, 3),
+            };
+            const groups = collect.run(
+                [{ key: null, blocks: [{ length: 5, columns, selection }] }],
+                {},
+                {}
+            );
+            expect(groups.map(({ key }) => key)).toEqual([[null], ["a"]]);
+            expect(groups.map(({ blocks }) => blocks[0].selection)).toEqual([
+                Uint32Array.from(nullRows),
+                Uint32Array.from(letterRows),
+            ]);
+            expect(groups[1].blocks[0].columns).toBe(columns);
+        }
     }
 );
+
+test("keeps the first logical group key before sorting signed zeros and equal dates", () => {
+    const firstDate = new Date(0);
+    const block = {
+        length: 4,
+        columns: {
+            group: [0, new Date(0), -0, firstDate],
+            rank: [1, 1, 2, 2],
+        },
+        selection: Uint32Array.of(2, 3, 2, 0, 1),
+    };
+    const collect = createCollect({
+        groupby: ["group"],
+        sort: { field: "rank" },
+    });
+    const [zeros, dates] = collect.run(
+        [{ key: null, blocks: [block] }],
+        {},
+        {}
+    );
+
+    expect(zeros.key[0]).toBe(-0);
+    expect(zeros.blocks[0].selection).toEqual(Uint32Array.of(0, 2, 2));
+    expect(dates.key[0]).toBe(firstDate);
+    expect(dates.blocks[0].selection).toEqual(Uint32Array.of(1, 3));
+});
 
 test("groups in tuple encounter order and sorts descending across files without copying the source columns", () => {
     const a = packRows(

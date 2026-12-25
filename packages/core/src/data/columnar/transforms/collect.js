@@ -101,23 +101,39 @@ function indexRows(blocks, includeOrdinals = true) {
 /**
  * Group and sort physical row indices directly when all rows share a block.
  * @param {Block} block
- * @param {import("../dictionaryColumn.js").DictionaryColumn} column
+ * @param {string} field
+ * @param {(block: Block) => Read} reader
  * @param {ReturnType<typeof compileSort>} [order]
  */
-function collectDictionaryGroups(block, column, order) {
+function collectBlockGroups(block, field, reader, order) {
+    const column = getRepeatedDictionaryColumn(block, field);
+    const read = column ? undefined : internDates([reader(block)])[0];
     const sortGroup = order && bindGroupSort(order, (reader) => reader(block));
     /** @type {Map<unknown, number[]>} */
     const groups = new Map();
-    const groupAt = bindDictionaryGroup(column, groups, Array);
+    const groupAt = column
+        ? bindDictionaryGroup(column, groups, Array)
+        : plainGroup;
+
+    /** @param {number} row */
+    function plainGroup(row) {
+        const key = read(row);
+        let rows = groups.get(key);
+        if (!rows) groups.set(key, (rows = []));
+        return rows;
+    }
 
     for (let i = 0, length = rowCount(block); i < length; i++) {
         const row = physicalIndex(block, i);
         groupAt(row).push(row);
     }
+
     return Array.from(groups, ([label, rows]) => {
+        // Map normalizes -0 to +0. Keep the first logical key before sorting.
+        const key = read ? read(rows[0]) : label;
         sortGroup?.(rows);
         return {
-            key: [label],
+            key: [key],
             blocks: [{ ...block, selection: Uint32Array.from(rows) }],
         };
     });
@@ -377,12 +393,13 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
         run(table) {
             if (groupReaders.length) {
                 const blocks = table.flatMap(({ blocks }) => blocks);
-                const column =
-                    blocks.length === 1 &&
-                    dictionaryKey !== undefined &&
-                    getRepeatedDictionaryColumn(blocks[0], dictionaryKey);
-                if (column)
-                    return collectDictionaryGroups(blocks[0], column, order);
+                if (blocks.length === 1 && dictionaryKey !== undefined)
+                    return collectBlockGroups(
+                        blocks[0],
+                        dictionaryKey,
+                        groupReaders[0],
+                        order
+                    );
 
                 const input = indexRows(blocks);
                 const groupKeys = internDates(groupReaders.map(input.bind));

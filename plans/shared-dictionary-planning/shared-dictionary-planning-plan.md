@@ -261,3 +261,32 @@ runs was 1.85 ms plain, 6.40 ms decoding per row and 0.90 ms with masks.
 In four paired SampleView runs against `6c5614747`, median synchronous updates
 fell from 12.0 to 10.1 ms. Including two animation frames, medians were 63.2
 and 66.2 ms respectively. The runs show no improvement in frame latency.
+
+## 5. Group single-block rows directly
+
+Extend Collect's physical row loop to plain single-field keys. Bind a field
+reader with date interning when repeated dictionary codes are unavailable.
+Keep the first logical key before sorting, including signed zero. Leave tuple
+and multi-block grouping, source budgets and dictionary hints unchanged.
+Check repeated selections, sort order, missing values, dates and key identity.
+Compare plain and encoded grouping, wide SampleView startup and ChromHMM
+against `ed48771b9`. Update the Core release note. No API or migration changes.
+
+Tentative commit
+`perf(core): group single-block rows directly in Collect`.
+
+### Results
+
+The new path matched `ed48771b9` in 504 comparisons, including 168 matching
+errors. Twelve paired Chrome runs on 2,304,000 plain rows reduced median
+publication and grouping time from 60.0 to 37.9 ms. With 70,000 unique values
+at the end, it fell from 55.8 to 33.0 ms. Selecting only 1,536 rows took
+0.1 ms in both versions. The existing dictionary path on 1,499,904 rows took
+16.5 and 15.9 ms including publication.
+
+Median wide SampleView startup fell from 670 to 614 ms in six paired runs.
+On local ChromHMM data, twelve paired runs matched facet keys and complete
+selections. Publication through sorted grouping took 2.1 ms in both versions
+at the authored 4 Mb window. At 32 and 64 Mb it fell from 16.9 to 13.7 ms
+and from 26.1 to 21.4 ms respectively. The stress windows exceed the lazy
+publication budget and use plain sample labels.
