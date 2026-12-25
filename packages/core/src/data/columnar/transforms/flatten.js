@@ -7,17 +7,16 @@ import {
     markDenseColumn,
 } from "../fields.js";
 import {
+    bindCellReader,
     composeColumns,
     gatherColumn,
     gatherFields,
-    hasCell,
     isIndexed,
     isList,
     isStruct,
     listIndex,
     listSize,
     readCell,
-    structColumn,
 } from "../nestedColumns.js";
 import { packRows } from "../fromRows.js";
 import { expansionFields } from "./expandBlock.js";
@@ -38,24 +37,17 @@ function flattenRoot(block, index) {
             childIndices.push(j);
         }
     }
-    const packed =
-        isStruct(root.values) && !root.values.presence
-            ? root.values
-            : structColumn(
-                  childRows.length,
-                  packRows(
-                      childRows.map(
-                          (row) =>
-                              /** @type {Record<string, unknown>} */ (
-                                  readCell(root.values, row)
-                              )
-                      )
-                  ).columns
-              );
     const columns =
-        packed === root.values
-            ? gatherFields(packed.fields, childRows)
-            : packed.fields;
+        isStruct(root.values) && !root.values.presence
+            ? gatherFields(root.values.fields, childRows)
+            : packRows(
+                  childRows.map(
+                      (row) =>
+                          /** @type {Record<string, unknown>} */ (
+                              readCell(root.values, row)
+                          )
+                  )
+              ).columns;
     return {
         length: childRows.length,
         file: block.file,
@@ -72,7 +64,9 @@ function flattenRoot(block, index) {
 function expansion(block, path) {
     const column = findColumnPath(block, path);
     const indexed = isIndexed(column) ? column : undefined;
-    const read = bindField(block, path);
+    // Missing lists in a known column are empty. Resolve other paths with
+    // the field reader to keep nested access and unknown-field diagnostics.
+    const read = column ? bindCellReader(column) : bindField(block, path);
     /** @type {unknown[]} */
     const values = [];
     let dense = true;
@@ -92,10 +86,7 @@ function expansion(block, path) {
                 for (let i = 0; i < limit; i++)
                     order.push(i < size ? listIndex(source, parent, i) : -1);
             } else {
-                // A missing list in a known column is empty. Unknown paths
-                // still go through the field reader for diagnostics.
-                const array =
-                    column && !hasCell(column, row) ? undefined : read(row);
+                const array = read(row);
                 const size = array?.length ?? 0;
                 limit ??= size;
                 for (let i = 0; i < limit; i++) {
