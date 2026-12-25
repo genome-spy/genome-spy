@@ -32,39 +32,33 @@ describe("RegexExtractTransform", () => {
         ]);
     });
 
-    test("Invalid config", () => {
-        /** @type {RegexExtractParams} */
-        const config2 = {
-            type: "regexExtract",
-            regex: "^(\\d+)-(\\d+)$",
-            field: "a",
-            as: ["b", "c", "d"],
-        };
-
-        expect(() => transform(config2, rows)).toThrow();
+    test("rejects a capture count mismatch even when skipping invalid input", () => {
+        expect(() =>
+            transform({ ...params, as: "only", skipInvalidInput: true }, rows)
+        ).toThrow(/number of RegEx groups/);
     });
 
-    test("Invalid data", () => {
-        const rows2 = [{ a: "12--34" }];
-
-        expect(() => transform(params, rows2)).toThrow();
-    });
-
-    test("Invalid, non-string data", () => {
-        const rows2 = [{ a: 123 }];
-
-        expect(() => transform(params, rows2)).toThrow();
-    });
-
-    test("Skip invalid or non-string data", () => {
-        const rows2 = [{ a: 123 }, { a: "xyzzy" }, { a: "12-34" }];
-
-        expect(transform({ ...params, skipInvalidInput: true }, rows2)).toEqual(
-            [
-                { a: 123, b: undefined, c: undefined },
-                { a: "xyzzy", b: undefined, c: undefined },
-                { a: "12-34", b: "12", c: "34" },
-            ]
+    test("rejects malformed or non-string input by default", () => {
+        expect(() => transform(params, [{ a: "12--34" }])).toThrow(
+            /does not match/
         );
+        expect(() => transform(params, [{ a: 123 }])).toThrow(/string field/);
+    });
+
+    test("writes undefined for every skipped capture, including overwritten fields", () => {
+        const data = [
+            { a: 123 },
+            { a: 456, b: "stale" },
+            { a: "xyzzy" },
+            { a: "12-34" },
+        ];
+        expect(
+            transform({ ...params, skipInvalidInput: true }, data)
+        ).toStrictEqual([
+            { a: 123, b: undefined, c: undefined },
+            { a: 456, b: undefined, c: undefined },
+            { a: "xyzzy", b: undefined, c: undefined },
+            { a: "12-34", b: "12", c: "34" },
+        ]);
     });
 });
