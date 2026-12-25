@@ -40,7 +40,7 @@ export function isMarkedDense(column, selection) {
 
 /** @param {Column | undefined} column @returns {column is Indexed} */
 export function isIndexed(column) {
-    return /** @type {Indexed|undefined} */ (column)?.kind === "indexed";
+    return column?.kind === "indexed";
 }
 
 /**
@@ -185,14 +185,14 @@ export function rootListBlock(root, file) {
     return { length: root.length, columns: {}, root, file };
 }
 
-/** @param {Column} column @returns {column is List} */
+/** @param {Column | undefined} column @returns {column is List} */
 export function isList(column) {
-    return /** @type {List | undefined} */ (column)?.kind === "list";
+    return column?.kind === "list";
 }
 
-/** @param {Column} column @returns {column is Struct} */
+/** @param {Column | undefined} column @returns {column is Struct} */
 export function isStruct(column) {
-    return /** @type {Struct | undefined} */ (column)?.kind === "struct";
+    return column?.kind === "struct";
 }
 
 /** @param {Column} column @param {string} name @returns {Column | undefined} */

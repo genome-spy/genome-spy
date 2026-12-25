@@ -62,12 +62,9 @@ export function dictionaryColumn(codes, dictionary, validity) {
     };
 }
 
-/** @param {import("./block.js").Column} column @returns {column is DictionaryColumn} */
+/** @param {import("./block.js").Column | undefined} column @returns {column is DictionaryColumn} */
 export function isDictionaryColumn(column) {
-    return (
-        /** @type {DictionaryColumn | undefined} */ (column)?.kind ===
-        "dictionary"
-    );
+    return column?.kind === "dictionary";
 }
 
 /**
