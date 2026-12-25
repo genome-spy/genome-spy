@@ -917,7 +917,7 @@ export default class ColumnarViewBinding {
         const sort =
             x.type === "nominal" || x.type === "ordinal"
                 ? undefined
-                : { field: x.field, numeric: true };
+                : { field: x.field };
         const locate = locateCollectField(view, {
             x,
             sample: view.dataParent?.getEncoding().sample,

@@ -1,3 +1,4 @@
+import { ascending } from "vega-util";
 import { expect, test } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
@@ -53,7 +54,7 @@ test("sorting interleaved reads leaves sequences and packed qualities deferred",
     expect(readCell(columns.qual, 57)).toEqual([57]);
     // A second sort must cache keys instead of decoding on every comparison.
     const [bySequence] = createCollect({
-        sort: { field: "seq", numeric: false },
+        sort: { field: "seq" },
     }).run(sorted, {}, {});
     expect(reads).toBeLessThanOrEqual(128);
     expect(
@@ -400,7 +401,48 @@ test.each(/** @type {const} */ (["ascending", "descending"]))(
     }
 );
 
-test("keeps numeric comparison for mixed key types and Float32 NaNs", () => {
+test.each(/** @type {const} */ (["ascending", "descending"]))(
+    "sorts text %s with or without a constant leading key",
+    (order) => {
+        const block = packRows(
+            ["B", "2", "A", "10", "A"].map((g, id) => ({ g, t: 1, id }))
+        );
+        const expected =
+            order === "ascending" ? [3, 1, 2, 4, 0] : [0, 2, 4, 1, 3];
+        /** @type {import("../table.js").Table} */
+        const table = [{ key: null, blocks: [block] }];
+        for (const sort of [
+            { field: "g", order },
+            { field: ["g"], order },
+            { field: ["t", "g"], order: [order, order] },
+        ]) {
+            const [result] = createCollect({ sort }).run(table, {}, {});
+            expect(
+                Array.from(materializeRows(result.blocks), (row) => row.id)
+            ).toEqual(expected);
+        }
+    }
+);
+
+test("checks each group for non-numeric keys even after an inversion", () => {
+    const block = packRows(
+        [2, "2", 1, "10", null, "3", -1].map((key, i) => ({ key, g: i % 2 }))
+    );
+    const result = createCollect({
+        groupby: ["g"],
+        sort: { field: "key" },
+    }).run([{ key: null, blocks: [block] }], {}, {});
+    expect(
+        result.map((f) =>
+            Array.from(materializeRows(f.blocks), (row) => row.key)
+        )
+    ).toEqual([
+        [null, -1, 1, 2],
+        ["10", "2", "3"],
+    ]);
+});
+
+test("orders mixed typed columns and Float32 NaNs like multi-key sorts", () => {
     const sort = createCollect({ sort: { field: "key" } });
     const first = new Float32Array(100).fill(1.25);
     for (const last of [Uint32Array.of(2), Float32Array.of(NaN, -1)]) {
@@ -411,7 +453,7 @@ test("keeps numeric comparison for mixed key types and Float32 NaNs", () => {
         const [result] = sort.run([{ key: null, blocks }], {}, {});
         expect(
             Array.from(materializeRows(result.blocks), (row) => row.key)
-        ).toEqual([...first, ...last].sort((a, b) => a - b));
+        ).toEqual([...first, ...last].sort(ascending));
     }
 });
 
