@@ -47,11 +47,12 @@ Paths below are relative to `packages/core/src/` unless indicated.
    `data/columnarOperators.js`. Accept the same spec in
    `data/worker/placement.js` and reconstruct it in
    `data/worker/tableRunner.js`.
-2. In `data/columnar/transforms/fold.js`, follow `flattenSequence.js`. Bind
-   `bindCellReader(getColumn(block, name))` once per field per block. Use
-   `expandBlock` to emit each name and value and gather inherited columns.
-   Declare `generatedFields` directly on the operator so a downstream `project`
-   prunes the expansion under the default policy, as with `flatten`. Use
+2. In `data/columnar/transforms/fold.js`, bind
+   `bindCellReader(getColumn(block, name))` once per field per block. Write
+   keys, values and parent indices directly in field order. Gather inherited
+   columns with `gatherFields` and `completeProjection`. Declare
+   `generatedFields` directly on the operator so a downstream `project` prunes
+   the expansion under the default policy, as with `flatten`. Use
    `collectorProjection` for upstream pruning in encoded mode, with
    `expansionFields(generatedFields, [])` and `preserveFields: new Set(fields)`.
    These reads are optional. Preserve available inputs even when overwritten,
@@ -63,11 +64,11 @@ Paths below are relative to `packages/core/src/` unless indicated.
    two aliases are outputs and every other field is inherited, so the binding
    can check `encoding.retain` even with no rows.
 3. Keep the existing graph, worker protocol and renderers unchanged. Reusing the
-   expansion helper keeps removal local to the operator, registrations and
-   public grammar. Leave the bounded `ViewHandle.data.transform()` subset
-   unchanged. Sharing the specialized `regexFold` loop would couple this feature
-   to schema discovery, multi-measure grouping and dictionary coding. Revisit
-   only with evidence of a bottleneck.
+   projection and gather helpers keeps removal local to the operator,
+   registrations and public grammar. Leave the bounded
+   `ViewHandle.data.transform()` subset unchanged. Sharing the specialized
+   `regexFold` loop would couple this feature to schema discovery, multi-measure
+   grouping and dictionary coding. Revisit only with evidence of a bottleneck.
 4. Add a runnable example in `docs/grammar/transform/fold.md`, link from
    `regex-fold.md`, register in `zensical.toml` and add a Core minor changeset.
    Explain when to use fold, regexFold or flatten. No migration is required.
@@ -161,3 +162,19 @@ chromosome, coordinates, strand, lane, codon, amino acid and color category. The
 regression test covers repeated selections, holes and explicit undefined values.
 The Core data suite covers the other expansions and worker execution. These
 local measurements exclude rendering and I/O.
+
+## Fold storage
+
+Measure three changes independently on the same inputs. Use Uint32 parent
+indices for fixed-size expansion, retain matching complete typed inputs in the
+value column, then encode repeated keys using the regexFold thresholds. Keep
+optional, mixed and sparse inputs on the ordinary reader path. Check selected
+physical rows, aliases, grouping, and worker transport. Compare 100,000-base
+updates and folding 25,000 rows of 32 Float32 columns followed by a sum per key.
+Verify logical results outside the timed sections.
+
+Changing just the parent buffer in the shared emitter slowed the numeric fold
+from 17.1 to 26.7 ms. The fixed-size loop now lives in fold, where it writes the
+parent index and both outputs together. Other expansions keep their
+variable-size emitter. The dedicated loop with Uint32 parents took 10.0 ms. This
+measures the loop and storage change together.

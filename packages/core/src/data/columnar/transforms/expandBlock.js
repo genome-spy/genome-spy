@@ -16,34 +16,28 @@ import {
  * @param {string} name
  * @param {readonly (string | undefined)[]} names
  * @param {(block: Block) => (row: number, emit: (...values: unknown[]) => void) => void} bind
- * @param {number} [rowsPerInput] Fixed expansion factor. Variable outputs grow from zero.
  * @returns {import("../graph.js").Operator}
  */
-export function expandBlock(name, names, bind, rowsPerInput = 0) {
+export function expandBlock(name, names, bind) {
     return {
         name,
         run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
                 const expand = bind(block);
-                const count = rowCount(block);
-                const length = count * rowsPerInput;
                 /** @type {number[]} */
-                const order = new Array(length);
+                const order = [];
                 /** @type {unknown[][]} */
-                const values = names.map(() => new Array(length));
-
-                let out = 0;
+                const values = names.map(() => /** @type {unknown[]} */ ([]));
                 let row = -1;
                 const emit = (/** @type {unknown[]} */ ...columns) => {
                     for (let i = 0; i < columns.length; i++)
-                        values[i][out] = columns[i];
-                    order[out++] = row;
+                        values[i][order.length] = columns[i];
+                    order.push(row);
                 };
-                for (let i = 0; i < count; i++) {
+                for (let i = 0, count = rowCount(block); i < count; i++) {
                     row = physicalIndex(block, i);
                     expand(row, emit);
                 }
-
                 const fields = completeProjection(block, projection);
                 const result = {
                     ...gatherFields(block.columns, order, fields),

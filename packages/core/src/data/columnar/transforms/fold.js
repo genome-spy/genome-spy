@@ -1,7 +1,8 @@
-import { getColumn } from "../fields.js";
+import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
-import { bindCellReader } from "../nestedColumns.js";
-import { expandBlock, expansionFields } from "./expandBlock.js";
+import { bindCellReader, gatherFields } from "../nestedColumns.js";
+import { expansionFields } from "./expandBlock.js";
 
 const reservedOutputs = new Set([UNIQUE_ID_KEY, "__proto__"]);
 
@@ -30,21 +31,7 @@ export function createFold({ fields, as = ["key", "value"] }) {
     }
 
     return {
-        ...expandBlock(
-            "fold",
-            as,
-            (block) => {
-                const readers = fields.map((name) =>
-                    bindCellReader(getColumn(block, name))
-                );
-                return (row, emit) => {
-                    for (let i = 0; i < fields.length; i++) {
-                        emit(fields[i], readers[i](row));
-                    }
-                };
-            },
-            fields.length
-        ),
+        name: "fold",
         outputFields: as,
         fieldOrigin: (field) =>
             generatedFields.has(field) ? "output" : "input",
@@ -54,6 +41,42 @@ export function createFold({ fields, as = ["key", "value"] }) {
             ...expansionFields(generatedFields, []),
             // Missing cells yield undefined, so the inputs are optional.
             preserveFields,
+        },
+        run(table, _values, _sides, projection) {
+            return mapBlocks(table, (block) => {
+                const count = rowCount(block);
+                const length = count * fields.length;
+                const parents = new Uint32Array(length);
+                const keys = new Array(length);
+                const values = new Array(length);
+                const readers = fields.map((name) =>
+                    bindCellReader(getColumn(block, name))
+                );
+
+                let out = 0;
+                for (let i = 0; i < count; i++) {
+                    const row = physicalIndex(block, i);
+                    for (let j = 0; j < fields.length; j++) {
+                        parents[out] = row;
+                        keys[out] = fields[j];
+                        values[out] = readers[j](row);
+                        out++;
+                    }
+                }
+
+                const retained = completeProjection(block, projection);
+                markDenseColumn(keys);
+                markDenseColumn(values);
+                return {
+                    length,
+                    file: block.file,
+                    columns: {
+                        ...gatherFields(block.columns, parents, retained),
+                        [as[0]]: keys,
+                        [as[1]]: values,
+                    },
+                };
+            });
         },
     };
 }
