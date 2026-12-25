@@ -62,3 +62,17 @@ here. The script checks source and readout counts, revision changes, file
 identity, logical row count, final row values and shared table identity. A
 headless regression checks that an observer sees its sibling's new snapshot and
 that old snapshots still resolve the original rows.
+
+## Review and scope
+
+Independent review confirmed that shared source owners still resolve to the
+first live view and that disposing the final owner drops both source entries.
+Only the frozen ready state is shared, keyed by publication identity for the
+duration of a settlement. Validation errors, provisional status and observers
+belong to each readout. A later attachment creates a new snapshot so the host
+can track its loader context separately.
+
+The source index retains one additional reference to each binding for the
+lifetime of that source. The release note describes the reduction in temporary
+allocations during updates. These measurements do not establish a reduction in
+retained memory.
