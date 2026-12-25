@@ -1,4 +1,4 @@
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import { finishFilter, mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { coversDomain } from "../domainCoverage.js";
 import { bindField, fieldPath } from "../fields.js";
 import { createLookup } from "./lookup.js";
@@ -97,9 +97,7 @@ export function createCoordinateLookup(
                     if (lo <= position && position <= hi)
                         selected[size++] = row;
                 }
-                return size === count
-                    ? block
-                    : { ...block, selection: selected.subarray(0, size) };
+                return finishFilter(block, selected, size);
             });
             return lookup.run(clipped, values, sides);
         },

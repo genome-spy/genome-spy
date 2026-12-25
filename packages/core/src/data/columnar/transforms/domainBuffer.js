@@ -1,4 +1,4 @@
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import { finishFilter, mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { bindField, fieldPath } from "../fields.js";
 import { bindChromosomeOffsets } from "./linearizeGenomicCoordinate.js";
 import { preserveOrdering } from "../ordering.js";
@@ -67,9 +67,7 @@ export function createDomainBuffer(spec, locate = fieldPath) {
                     if (pastLeft && offset + a < window.hi)
                         positions[size++] = row;
                 }
-                return size === count
-                    ? block
-                    : { ...block, selection: positions.slice(0, size) };
+                return finishFilter(block, positions, size, { compact: true });
             });
             return preserveOrdering(input, output, { filtered: true });
         },

@@ -63,3 +63,26 @@ not quantify retained heap, isolate formula allocation or measure every
 transient gap during rapid asynchronous navigation. Delayed worker replies and
 small-pan request reuse have focused automated coverage. Leave deeper memory
 profiling and padding changes for a demonstrated bottleneck.
+
+## Sharing filtering work after the rebase
+
+On Node 26.8.1 compare the rebased baseline (192b39c19), a shared per-row
+predicate loop and a shared selection finalizer. Use the same 61,314 retained
+Pfam rows. Cycle through all three operators for six warmup rounds and 21
+measured rounds of 16 calls each. Slide 300 kb windows from 900 kb by 80 kb per
+call. For buffering, assign synthetic contig offsets in 300 Mb steps. For
+coordinate lookup use raw starts and a one-row side table. For expression
+filtering disable generated block loops and compare starts to a threshold
+beginning at 60 Mb. All variants returned the same total row count.
+
+| Median ms per call  | Baseline | Shared predicate | Shared finalizer |
+| ------------------- | -------: | ---------------: | ---------------: |
+| Domain buffer       |    0.590 |            0.737 |            0.590 |
+| Coordinate lookup   |    0.194 |            0.360 |            0.200 |
+| Expression fallback |    0.395 |            0.348 |            0.400 |
+
+The shared predicate slowed both coordinate scans in this mixed workload. Keep
+the loops inline. Share only full-block reuse and selection storage. The
+retained domain window still copies its indices so it can release the unused
+capacity. These timings describe CPU work in this microbenchmark. The browser
+measurements above predate the rebase.

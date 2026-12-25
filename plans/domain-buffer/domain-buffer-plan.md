@@ -99,21 +99,22 @@ All paths below are relative to [Core source](../../packages/core/src/).
    internal until traces justify tuning.
 3. In `data/columnar/transforms/`, implement a pure selection over logical rows
    using bound field readers and physical indices. Begin with a linear scan per
-   refresh. Reuse `linearizationAssembly` and the chromosome lookup semantics of
-   `linearizeGenomicCoordinate`. Keep source coverage metadata separate from the
-   selection. Avoid building a second index until boundary profiles show the
-   scan dominates. A start-only binary search misses long overlaps. A rendering
-   x index acts too late to reduce geometry preparation.
-4. In `data/worker/placement.js`, admit the transform and reconstruct it in
-   `tableRunner.js` using the same factory. Send the derived window as a
-   captured `\0domainBufferWindow` parameter. Bind assembly metadata separately
-   as a stable signal like authored `linearizeGenomicCoordinate`. The existing
-   `region.js` recipe can carry both slots. Keep this an authored member because
-   placement treats generated origins as a separate tail. Resolve maxSpan on the
-   host. Never send live scales. Preserve field dependencies under projection.
-   Check `packTable.js` since small blocks and shared backings can transfer more
-   than the selected rows. Verify retained graph revisions reuse expansion. As
-   in `data/columnar/deferredWork.js`, allow intermediate progress for parameter
+   refresh. Share `bindChromosomeOffsets` with `linearizeGenomicCoordinate` and
+   finish each selection with `finishFilter`. Keep source coverage metadata
+   separate from the selection. Avoid building a second index until boundary
+   profiles show the scan dominates. A start-only binary search misses long
+   overlaps. A rendering x index acts too late to reduce geometry preparation.
+4. Register the transform in `portableTransform` in `data/worker/region.js`.
+   Reconstruct it in `tableRunner.js` with the same factory and the worker field
+   locator. Send the derived window as a captured `\0domainBufferWindow`
+   parameter. Bind assembly metadata separately as a stable signal like authored
+   `linearizeGenomicCoordinate`. The existing `region.js` recipe can carry both
+   slots. Keep this an authored member because placement treats generated
+   origins as a separate tail. Resolve maxSpan on the host. Never send live
+   scales. Preserve field dependencies under projection. Check `packTable.js`
+   since small blocks and shared backings can transfer more than the selected
+   rows. Verify retained graph revisions reuse expansion. As in
+   `data/columnar/deferredWork.js`, allow intermediate progress for parameter
    changes, require convergence to the latest window and discard replies for
    replaced input.
 
