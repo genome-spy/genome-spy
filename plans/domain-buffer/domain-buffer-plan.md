@@ -5,6 +5,12 @@ The goal is to bound downstream work while retaining upstream data. This plan
 covers an opt-in Core transform and a worker experiment. It leaves source
 caching to [#890](https://github.com/genome-spy/genome-spy/issues/890).
 
+Both milestones are implemented on this branch. See the
+[experiment journal](journal.md) for measurements and verification limits. The
+worker uses a stable chromosome offset map, as in coordinate lookup. The
+comparison supported enabling buffering in the ONT example. No extra index or
+sparse compaction path was needed.
+
 ## Workloads and placement
 
 - **Pfam.** At e815d1bf3 I ran Core's columnar pileup on the local hg38 TSV in

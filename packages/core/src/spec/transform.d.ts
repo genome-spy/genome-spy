@@ -245,6 +245,30 @@ export interface SelectionFilterParams
 
 export type FilterParams = ExprFilterParams | SelectionFilterParams;
 
+/** Keep rows in a padded window around an independently defined index or locus domain. */
+export interface DomainBufferParams extends TransformParamsBase {
+    type: "domainBuffer";
+
+    /**
+     * Positional scale to follow.
+     *
+     * __Default value:__ `"x"`
+     */
+    channel?: PrimaryPositionalChannel;
+
+    /** Field containing a point position or the inclusive start of an interval. */
+    start: Field;
+
+    /** Exclusive end field. Omit for points. */
+    end?: Field;
+
+    /** Chromosome field for zero-based positions relative to a chromosome on a locus scale. */
+    chrom?: Field;
+
+    /** Maximum visible span in scale units. Zero disables output. Omit for no limit. */
+    maxSpan?: number | ExprRef;
+}
+
 export interface FormulaParams
     extends TransformParamsBase, ReactiveTransformParams {
     type: "formula";
@@ -1525,6 +1549,7 @@ export type TransformParams =
     | FlattenDelimitedParams
     | FormulaParams
     | LookupParams
+    | DomainBufferParams
     | FilterParams
     | AxisLabelLayoutParams
     | FilterScoredLabelsParams

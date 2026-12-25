@@ -1,3 +1,8 @@
+import { isExprRef } from "../paramRuntime/exprRef.js";
+import {
+    windowInput,
+    offsetsInput,
+} from "./columnar/transforms/domainBuffer.js";
 import { getResolvedTriangleDirection } from "../view/triangleProjection.js";
 import {
     createAggregate,
@@ -13,6 +18,7 @@ import {
     createDendrogram,
     createDisplace1D,
     createDisplace2D,
+    createDomainBuffer,
     createFilter,
     createFilterScoredLabels,
     createFlatten,
@@ -255,6 +261,9 @@ function createOperator(
             return createValues(spec, locate);
         case "identifier":
             return createIdentifier(identifierPool);
+        case "domainBuffer":
+            bindDomainBuffer(spec, view, refs);
+            return createDomainBuffer(spec, locate);
         case "linearizeGenomicCoordinate": {
             const input = "\0assembly";
             refs.set(
@@ -341,6 +350,90 @@ function createOperator(
                 `Columnar transform "${spec.type}" is not bound yet.`
             );
     }
+}
+
+/**
+ * Publish a new graph parameter only when the old window runs short of
+ * padding or the zoom level has changed substantially.
+ * @param {import("../spec/transform.js").DomainBufferParams} spec
+ * @param {import("../view/view.js").default} view
+ * @param {Map<string, ParamRef>} refs
+ */
+function bindDomainBuffer({ channel = "x", chrom, maxSpan }, view, refs) {
+    const resolution = view.getScaleResolution(channel);
+    if (!resolution || (channel !== "x" && channel !== "y")) {
+        throw new Error("domainBuffer requires an x or y scale.");
+    }
+    const scale = resolution.getScale();
+    const { zoom } = scale.props;
+    if (scale.type !== "index" && scale.type !== "locus") {
+        throw new Error("domainBuffer requires an index or locus scale.");
+    }
+    if (
+        (scale.type === "index" && !resolution.isDomainDefinedExplicitly()) ||
+        resolution.domainSources.some(({ domain }) => !Array.isArray(domain)) ||
+        (typeof zoom === "object" && zoom.extent === "data")
+    ) {
+        throw new Error(
+            "domainBuffer requires an independent scale domain and zoom extent. Set a fixed domain for index scales."
+        );
+    }
+
+    const runtime = view.paramRuntime;
+    if (chrom !== undefined) {
+        if (scale.type !== "locus")
+            throw new Error("domainBuffer with chrom requires a locus scale.");
+        refs.set(
+            offsetsInput,
+            runtime.signal(
+                offsetsInput,
+                getLocusGenome(view, channel).cumulativeChromPositions
+            )
+        );
+    }
+
+    const domain = resolution.getDomainRef();
+    const limit = isExprRef(maxSpan)
+        ? runtime.createExpression(maxSpan)
+        : undefined;
+    /** @type {import("./columnar/transforms/domainBuffer.js").BufferWindow | null} */
+    let previous = null;
+
+    function updateWindow() {
+        const cap = limit ? limit() : maxSpan;
+        if (maxSpan !== undefined && (!Number.isFinite(cap) || cap < 0)) {
+            throw new Error(
+                "domainBuffer maxSpan must be finite and nonnegative."
+            );
+        }
+
+        const [a, b] = /** @type {number[]} */ (domain.get());
+        const lo = Math.min(a, b);
+        const hi = Math.max(a, b);
+        const span = hi - lo;
+        if (
+            !Number.isFinite(span) ||
+            !span ||
+            (maxSpan !== undefined && span > cap)
+        ) {
+            previous = null;
+        } else if (
+            !previous ||
+            span < previous.span / 2 ||
+            span > previous.span * 2 ||
+            lo - previous.lo < span / 4 ||
+            previous.hi - hi < span / 4
+        ) {
+            previous = { lo: lo - span, hi: hi + span, span };
+        }
+        return previous;
+    }
+
+    const dependencies = [domain, ...(limit?.dependencies ?? [])];
+    refs.set(
+        windowInput,
+        runtime.computed(windowInput, dependencies, updateWindow)
+    );
 }
 
 /**

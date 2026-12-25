@@ -4,6 +4,7 @@ import {
     createBin,
     createCollect,
     createCoverage,
+    createDomainBuffer,
     createFilter,
     createFlatten,
     createFlattenCigar,
@@ -88,6 +89,8 @@ function buildTableRunner(recipe, initial, requests) {
                 return createCollect(spec, locate);
             case "coverage":
                 return createCoverage(spec, locate);
+            case "domainBuffer":
+                return createDomainBuffer(spec, locate);
             case "flatten":
                 return createFlatten(spec, locate);
             case "flattenCigar":
