@@ -1,3 +1,4 @@
+import { coversDomain } from "../../columnar/domainCoverage.js";
 import DataSource from "../dataSource.js";
 
 /** @typedef {import("../../columnar/block.js").Block} Block */
@@ -297,17 +298,20 @@ export default class SingleAxisLazySource extends DataSource {
      */
     isDataReadyForDomain(request) {
         const domain = request[this.channel];
-        if (!domain || !this._lastLoadedDomain) {
-            return false;
-        }
+        return !!domain && this.covers(domain);
+    }
 
-        const [min, max] =
-            domain[0] <= domain[1] ? domain : [domain[1], domain[0]];
-        const [loadedMin, loadedMax] =
-            this._lastLoadedDomain[0] <= this._lastLoadedDomain[1]
-                ? this._lastLoadedDomain
-                : [this._lastLoadedDomain[1], this._lastLoadedDomain[0]];
-        return min >= loadedMin && max <= loadedMax;
+    /** @returns {number | undefined} Assembly bound for genomic interval reads. */
+    get coverageGenomeSize() {
+        return undefined;
+    }
+
+    /** @param {number[]} domain @param {number[]} [coverage] @protected */
+    covers(domain, coverage = this._lastLoadedDomain) {
+        return (
+            !!coverage &&
+            coversDomain(coverage, domain, this.coverageGenomeSize)
+        );
     }
 }
 

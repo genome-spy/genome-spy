@@ -9,10 +9,10 @@ test("waits for the target window before publishing clipped primary rows", () =>
     const graph = new Graph();
     const primary = graph.source("primary");
     const foreign = graph.source("foreign");
-    const targetDomain = graph.parameter("targetDomain", [0, 2]);
+    const targetDomain = graph.parameter("targetDomain", [-1, 3]);
     const operator = createCoordinateLookup(
         { key: "pos", values: ["score"] },
-        { coverageSide: "lookup" }
+        { coverageSide: "lookup", genomeSize: 2 }
     );
     const view = graph.collect(
         graph.transform(primary, operator, {

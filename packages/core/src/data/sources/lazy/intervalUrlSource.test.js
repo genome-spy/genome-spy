@@ -224,9 +224,14 @@ describe("IntervalUrlSource", () => {
         await vi.runAllTimersAsync();
         expect(calls.loads).toHaveBeenNthCalledWith(1, [0, 20]);
 
+        expect(source.isViewportReady({ x: [-5, 5] })).toBe(true);
+        expect(source.isViewportReady({ x: [15, 25] })).toBe(false);
+
         source.onDomainChanged([95, 105]);
         await vi.runAllTimersAsync();
         expect(calls.loads).toHaveBeenNthCalledWith(2, [80, 100]);
+
+        expect(source.isViewportReady({ x: [95, 105] })).toBe(true);
 
         source.onDomainChanged([-25, 5]);
         await vi.runAllTimersAsync();

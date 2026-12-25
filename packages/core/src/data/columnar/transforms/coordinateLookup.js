@@ -1,4 +1,5 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import { coversDomain } from "../domainCoverage.js";
 import { bindField, fieldPath } from "../fields.js";
 import { createLookup } from "./lookup.js";
 
@@ -8,7 +9,7 @@ import { createLookup } from "./lookup.js";
  * The host publishes the loaded domain with the side table and supplies the
  * current target domain. The assembly mapping is only needed for chrom/pos.
  * @param {Parameters<typeof createLookup>[0]} spec
- * @param {{side?: string, coverage?: string, coverageSide?: string, target?: string, assembly?: string}} [binding]
+ * @param {{side?: string, coverage?: string, coverageSide?: string, target?: string, assembly?: string, genomeSize?: number}} [binding]
  * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../graph.js").Operator}
  */
@@ -20,6 +21,7 @@ export function createCoordinateLookup(
         coverageSide,
         target = "targetDomain",
         assembly = "chromosomeOffsets",
+        genomeSize,
     } = {},
     locate = fieldPath
 ) {
@@ -63,9 +65,7 @@ export function createCoordinateLookup(
             const viewport = /** @type {Domain | undefined} */ (values[target]);
             return (
                 !!loaded &&
-                (!viewport ||
-                    (Math.min(...loaded) <= Math.min(...viewport) &&
-                        Math.max(...loaded) >= Math.max(...viewport)))
+                (!viewport || coversDomain(loaded, viewport, genomeSize))
             );
         },
         run(table, values, sides) {
