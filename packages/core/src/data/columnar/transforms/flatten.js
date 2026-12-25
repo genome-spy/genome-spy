@@ -179,24 +179,29 @@ export function createFlatten(
                 }
 
                 const fields = completeProjection(block, projection);
-                const order =
-                    fields?.size === 0 ? undefined : new Uint32Array(length);
+                /** @type {Record<string, import("../block.js").Column>} */
+                const columns = Object.create(null);
                 const indices = index ? new Uint32Array(length) : undefined;
-                if (order || indices) {
+                if (fields?.size !== 0 || indices) {
+                    const order = new Uint32Array(length);
                     for (let i = 0, out = 0; i < count; i++) {
                         const row = physicalIndex(block, i);
                         for (let child = 0; child < sizes[i]; child++, out++) {
-                            if (order) order[out] = row;
+                            order[out] = row;
                             if (indices) indices[out] = child;
                         }
                     }
+
+                    // Keep overwritten keys in place without gathering their old values.
+                    for (const name of Object.keys(block.columns)) {
+                        if (fields && !fields.has(name)) continue;
+                        const source = block.columns[name];
+                        columns[name] = generatedFields.has(name)
+                            ? source
+                            : gatherColumn(source, order);
+                    }
                 }
 
-                /** @type {Record<string, import("../block.js").Column>} */
-                const columns = Object.assign(
-                    Object.create(null),
-                    order && gatherFields(block.columns, order, fields)
-                );
                 for (let i = 0; i < inputs.length; i++)
                     columns[names[i]] = expand(block, inputs[i], sizes, length);
                 if (index) columns[index] = indices;
