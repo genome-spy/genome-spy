@@ -1,10 +1,6 @@
-import {
-    compactSparseBlock,
-    mapBlocks,
-    physicalIndex,
-    rowCount,
-} from "../block.js";
-import { bindField, fieldPath } from "../fields.js";
+import { physicalIndex, rowCount } from "../block.js";
+import { fieldPath } from "../fields.js";
+import { mapBlockField } from "../mapBlockField.js";
 import { truncateText, DEFAULT_ELLIPSIS } from "../kernels/truncateText.js";
 
 /** @param {import("../../../spec/transform.js").TruncateTextParams} spec @param {import("./measureText.js").TextMeasure} measure @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
@@ -14,31 +10,23 @@ export function createTruncateText(
     locate = fieldPath
 ) {
     const path = locate(field, "field");
+
+    /** @param {unknown} text */
+    const truncate = (text) =>
+        text == null
+            ? ""
+            : truncateText(String(text), limit, measure, fontSize, ellipsis);
+
     return {
         name: "truncateText",
         run(table) {
-            return mapBlocks(table, (input) => {
-                const block = compactSparseBlock(input, 1);
-                const read = bindField(block, path);
+            return mapBlockField(table, path, as, (block, read) => {
                 const output = new Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
-                    const text = read(row);
-                    output[row] =
-                        text == null
-                            ? ""
-                            : truncateText(
-                                  String(text),
-                                  limit,
-                                  measure,
-                                  fontSize,
-                                  ellipsis
-                              );
+                    output[row] = truncate(read(row));
                 }
-                return {
-                    ...block,
-                    columns: { ...block.columns, [as]: output },
-                };
+                return output;
             });
         },
     };
