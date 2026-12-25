@@ -4,7 +4,7 @@ import {
     activateExprRefProps,
     withoutExprRef,
 } from "../../../paramRuntime/exprRef.js";
-import { debounce } from "../../../utils/debounce.js";
+import createTileScheduler from "./tileScheduler.js";
 import { resolveUrl } from "../../../utils/url.js";
 import { getResolvedTriangleDirection } from "../../../view/triangleProjection.js";
 import {
@@ -38,14 +38,10 @@ export default class HiGlassTileSource extends DataSource {
     /** @type {string | undefined} */
     #publishedKey;
 
-    #listening = false;
-    #refreshOnFrame = () => {
-        void this.#refresh(true);
-    };
-    #scheduleFetch = debounce(
-        () => this.#refresh(),
-        () => withoutExprRef(this.params.debounce),
-        false
+    #scheduler = createTileScheduler(
+        this,
+        (deferFetch) => this.#refresh(deferFetch),
+        () => withoutExprRef(this.params.debounce)
     );
 
     /**
@@ -76,8 +72,6 @@ export default class HiGlassTileSource extends DataSource {
             throw new Error("HiGlass needs a locus scale on each matrix axis.");
         }
         this.registerDisposer(() => {
-            this.view.context.animator.cancelTransition(this.#refreshOnFrame);
-            this.#scheduleFetch.cancel();
             this.#metadataRequest.abort();
             this.#pending?.controller.abort();
             this.#cache.clear();
@@ -93,19 +87,7 @@ export default class HiGlassTileSource extends DataSource {
     }
 
     activate() {
-        if (this.#listening) return;
-        this.#listening = true;
-        const refresh = () => this.ensureViewportData();
-        for (const scale of this.scales) {
-            scale.addEventListener("domain", refresh);
-            this.registerDisposer(() =>
-                scale.removeEventListener("domain", refresh)
-            );
-        }
-        this.view.context.addBroadcastListener("layoutComputed", refresh);
-        this.registerDisposer(() =>
-            this.view.context.removeBroadcastListener("layoutComputed", refresh)
-        );
+        this.#scheduler.activate(this.scales);
     }
 
     async load() {
@@ -219,9 +201,7 @@ export default class HiGlassTileSource extends DataSource {
     }
 
     ensureViewportData() {
-        if (!this.#metadata || this.disposed) return;
-        this.#scheduleFetch.cancel();
-        this.view.context.animator.requestTransition(this.#refreshOnFrame);
+        if (this.#metadata) this.#scheduler.requestFrame();
     }
 
     async #refresh(deferFetch = false) {
@@ -239,7 +219,7 @@ export default class HiGlassTileSource extends DataSource {
         // Debounce misses to avoid requests for short-lived windows during zoom.
         // Cached windows stay responsive during the same gesture.
         if (deferFetch && missing.size) {
-            void this.#scheduleFetch();
+            void this.#scheduler.fetch();
             return;
         }
 
