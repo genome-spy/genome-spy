@@ -1,5 +1,4 @@
-const MULTI_KEY_SEPARATOR = "|";
-const MULTI_KEY_ESCAPE = "\\";
+import { encodeKeyPart } from "./columnar/facetKey.js";
 
 /** @typedef {import("../spec/channel.js").Scalar} Scalar */
 /** @typedef {(row: number, field: number) => unknown} KeyPartReader */
@@ -83,7 +82,6 @@ function readKey(fields, readPart, row) {
     }
     let key = "";
     for (let field = 0; field < fields.length; field++) {
-        if (field > 0) key += MULTI_KEY_SEPARATOR;
         key += encodeKeyPart(
             validateKeyComponent(readPart(row, field), fields[field])
         );
@@ -120,41 +118,4 @@ function validateKeyComponent(value, fieldName) {
     }
 
     return value;
-}
-
-/**
- * @param {string} value
- * @returns {string}
- */
-function escapeKeyString(value) {
-    const needsEscaping =
-        value.indexOf(MULTI_KEY_ESCAPE) !== -1 ||
-        value.indexOf(MULTI_KEY_SEPARATOR) !== -1;
-
-    if (!needsEscaping) {
-        return value;
-    }
-
-    let escaped = "";
-    for (let i = 0; i < value.length; i++) {
-        const char = value[i];
-        if (char === MULTI_KEY_ESCAPE || char === MULTI_KEY_SEPARATOR) {
-            escaped += MULTI_KEY_ESCAPE;
-        }
-        escaped += char;
-    }
-
-    return escaped;
-}
-
-/**
- * @param {import("../spec/channel.js").Scalar} scalar
- * @returns {string}
- */
-function encodeKeyPart(scalar) {
-    if (typeof scalar === "string") {
-        return escapeKeyString(scalar);
-    }
-
-    return String(scalar);
 }
