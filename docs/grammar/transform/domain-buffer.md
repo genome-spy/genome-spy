@@ -35,10 +35,12 @@ substantial zoom. In this example, zooming out beyond 1 Mb empties the output.
 
 SCHEMA DomainBufferParams
 
-Use a fixed domain on an index scale. A locus scale can also use its assembly
-extent. The driving scale must be independent of the buffered rows, so
-data-derived zoom extents and linked domains are unsupported. Positions must be
-finite numbers and intervals must have positive length.
+Use a literal domain on an index scale. A locus scale can also use its assembly
+extent. If layers can be removed, declare the shared domain on a parent that
+stays in the view hierarchy. The driving scale must remain independent of the
+buffered rows. Domain expressions, linked domains and data-derived zoom extents
+are unsupported. Positions must be finite numbers and intervals must have
+positive length.
 
 Downstream summaries and inferred scales see the padded subset. Compute
 whole-dataset summaries before buffering or on a separate branch. The transform

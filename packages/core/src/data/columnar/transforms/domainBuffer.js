@@ -1,8 +1,11 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { bindField, fieldPath } from "../fields.js";
+import { bindChromosomeOffsets } from "./linearizeGenomicCoordinate.js";
 import { preserveOrdering } from "../ordering.js";
 
 /** @typedef {{lo:number, hi:number, span:number}} BufferWindow */
+
+/** @typedef {import("./linearizeGenomicCoordinate.js").LinearizationAssembly["chromosomeOffsets"]} Offsets */
 
 export const windowInput = "\0domainBufferWindow";
 export const offsetsInput = "\0domainBufferOffsets";
@@ -31,9 +34,10 @@ export function createDomainBuffer(spec, locate = fieldPath) {
             const window = /** @type {BufferWindow | null} */ (
                 values[windowInput]
             );
-            const offsets =
-                /** @type {ReadonlyMap<string | number, number>} */ (
-                    values[offsetsInput]
+            const getOffset =
+                chrom &&
+                bindChromosomeOffsets(
+                    /** @type {Offsets} */ (values[offsetsInput])
                 );
 
             const output = mapBlocks(input, (block) => {
@@ -48,34 +52,20 @@ export function createDomainBuffer(spec, locate = fieldPath) {
                 let size = 0;
                 for (let i = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
-                    let offset = 0;
-                    if (readChrom) {
-                        const name = readChrom(row);
-                        offset = offsets.get(name);
-                        if (offset === undefined)
-                            throw new Error(
-                                'Unknown chromosome/contig "' + name + '".'
-                            );
-                    }
+                    const offset = readChrom ? getOffset(readChrom(row)) : 0;
                     const a = readStart(row);
                     const b = readEnd ? readEnd(row) : a;
-                    if (
-                        !Number.isFinite(a) ||
-                        !Number.isFinite(b) ||
-                        (readEnd && b <= a)
-                    ) {
+                    const finite = Number.isFinite(a) && Number.isFinite(b);
+                    if (!finite || (readEnd && b <= a))
                         throw new Error(
                             "domainBuffer requires finite positions and nonempty intervals."
                         );
-                    }
-                    if (
-                        offset + a < window.hi &&
-                        (readEnd
-                            ? offset + b > window.lo
-                            : offset + a >= window.lo)
-                    ) {
+
+                    const pastLeft = readEnd
+                        ? offset + b > window.lo
+                        : offset + a >= window.lo;
+                    if (pastLeft && offset + a < window.hi)
                         positions[size++] = row;
-                    }
                 }
                 return size === count
                     ? block

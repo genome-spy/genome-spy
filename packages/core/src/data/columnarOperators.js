@@ -1,8 +1,6 @@
 import { isExprRef } from "../paramRuntime/exprRef.js";
-import {
-    windowInput,
-    offsetsInput,
-} from "./columnar/transforms/domainBuffer.js";
+import { collectConfiguredDomainExprRefs } from "../scales/domainExpressions.js";
+import { isIndexLikeDomainType } from "../scales/indexLikeDomainUtils.js";
 import { getResolvedTriangleDirection } from "../view/triangleProjection.js";
 import {
     createAggregate,
@@ -19,6 +17,8 @@ import {
     createDisplace1D,
     createDisplace2D,
     createDomainBuffer,
+    windowInput,
+    offsetsInput,
     createFilter,
     createFilterScoredLabels,
     createFlatten,
@@ -76,12 +76,15 @@ export function getLocusGenome(
     }
     const scale = resolution.getScale();
     const genome = "genome" in scale ? scale.genome() : undefined;
-    if (!genome) {
-        throw new Error(
-            "LinearizeGenomicCoordinate transform requires a locus scale!"
-        );
-    }
+    if (!genome)
+        throw new Error("Chromosome coordinates require a locus scale.");
     return genome;
+}
+
+/** @param {import("../view/view.js").default} view @param {"x" | "y"} channel */
+function chromosomeOffsetsRef(view, channel) {
+    const offsets = getLocusGenome(view, channel).cumulativeChromPositions;
+    return view.paramRuntime.signal("chromosome offsets", offsets);
 }
 
 /** @param {ReturnType<typeof getLocusGenome>} genome */
@@ -361,37 +364,32 @@ function createOperator(
  */
 function bindDomainBuffer({ channel = "x", chrom, maxSpan }, view, refs) {
     const resolution = view.getScaleResolution(channel);
-    if (!resolution || (channel !== "x" && channel !== "y")) {
+    if (!resolution || (channel !== "x" && channel !== "y"))
         throw new Error("domainBuffer requires an x or y scale.");
-    }
-    const scale = resolution.getScale();
-    const { zoom } = scale.props;
-    if (scale.type !== "index" && scale.type !== "locus") {
+
+    const { type, props } = resolution.getScale();
+    if (!isIndexLikeDomainType(type))
         throw new Error("domainBuffer requires an index or locus scale.");
-    }
+
+    const fixed = resolution.domainSources.every(
+        ({ domain }) =>
+            Array.isArray(domain) &&
+            !collectConfiguredDomainExprRefs(domain).length
+    );
     if (
-        (scale.type === "index" && !resolution.isDomainDefinedExplicitly()) ||
-        resolution.domainSources.some(({ domain }) => !Array.isArray(domain)) ||
-        (typeof zoom === "object" && zoom.extent === "data")
+        !fixed ||
+        (type === "index" && !resolution.isDomainDefinedExplicitly()) ||
+        (typeof props.zoom === "object" && props.zoom.extent === "data")
     ) {
         throw new Error(
-            "domainBuffer requires an independent scale domain and zoom extent. Set a fixed domain for index scales."
+            "domainBuffer requires an independent scale domain and zoom extent. Use a literal domain or the locus assembly extent."
         );
     }
+
+    if (chrom !== undefined)
+        refs.set(offsetsInput, chromosomeOffsetsRef(view, channel));
 
     const runtime = view.paramRuntime;
-    if (chrom !== undefined) {
-        if (scale.type !== "locus")
-            throw new Error("domainBuffer with chrom requires a locus scale.");
-        refs.set(
-            offsetsInput,
-            runtime.signal(
-                offsetsInput,
-                getLocusGenome(view, channel).cumulativeChromPositions
-            )
-        );
-    }
-
     const domain = resolution.getDomainRef();
     const limit = isExprRef(maxSpan)
         ? runtime.createExpression(maxSpan)
@@ -401,21 +399,16 @@ function bindDomainBuffer({ channel = "x", chrom, maxSpan }, view, refs) {
 
     function updateWindow() {
         const cap = limit ? limit() : maxSpan;
-        if (maxSpan !== undefined && (!Number.isFinite(cap) || cap < 0)) {
+        if (maxSpan !== undefined && (!Number.isFinite(cap) || cap < 0))
             throw new Error(
                 "domainBuffer maxSpan must be finite and nonnegative."
             );
-        }
 
         const [a, b] = /** @type {number[]} */ (domain.get());
         const lo = Math.min(a, b);
         const hi = Math.max(a, b);
         const span = hi - lo;
-        if (
-            !Number.isFinite(span) ||
-            !span ||
-            (maxSpan !== undefined && span > cap)
-        ) {
+        if (!Number.isFinite(span) || !span || span > (cap ?? Infinity)) {
             previous = null;
         } else if (
             !previous ||
@@ -574,15 +567,8 @@ function bindCoordinateLookup(spec, view, source, refs, locate) {
     const target = "\0targetDomain";
     const assembly = "\0assembly";
     refs.set(target, resolution.getDomainRef());
-    if ([spec.fields ?? spec.key].flat().length === 2) {
-        refs.set(
-            assembly,
-            view.paramRuntime.signal(
-                assembly,
-                getLocusGenome(view, channel).cumulativeChromPositions
-            )
-        );
-    }
+    if ([spec.fields ?? spec.key].flat().length === 2)
+        refs.set(assembly, chromosomeOffsetsRef(view, channel));
     return createCoordinateLookup(
         spec,
         {
