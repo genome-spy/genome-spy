@@ -1,5 +1,6 @@
 import { expect, onTestFinished, test } from "vitest";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
+import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { packRows } from "../fromRows.js";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { createSample } from "./sample.js";
@@ -50,7 +51,11 @@ test("resamples when a size expression's parameter changes", async () => {
 test("defaults to 500 rows only when size is omitted", () => {
     const rows = Array.from({ length: 501 }, (_, v) => ({ v }));
     expect(runRows(createSample(), rows)).toHaveLength(500);
-    expect(() => runRows(createSample({ size: 0 }), rows)).toThrow(
-        "Sample size must be a positive integer."
-    );
+
+    for (const size of [0, { expr: "0" }]) {
+        const sample = createSample({ size }, compileExpression);
+        expect(() => runRows(sample, rows)).toThrow(
+            "Sample size must be a positive integer."
+        );
+    }
 });
