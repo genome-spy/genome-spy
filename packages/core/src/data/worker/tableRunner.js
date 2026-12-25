@@ -65,14 +65,8 @@ function workerIdentifier(requests, slot, preserveExisting) {
  * arguments alongside the cause so Core can resolve the original declaration.
  * @type {import("../columnar/fields.js").LocateField}
  */
-const locate = (field, property, index, declaration) =>
-    locatedFieldPath(field, (cause) => ({
-        field,
-        property,
-        index,
-        declaration,
-        cause,
-    }));
+const locate = (...fieldArgs) =>
+    locatedFieldPath(fieldArgs[0], (cause) => ({ fieldArgs, cause }));
 
 /** The table worker entry chooses the available operators. Reconstruct them
  * with the same columnar factories as the host, without a view or scales.

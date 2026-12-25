@@ -141,16 +141,15 @@ export function createTableClient(
                     for (const result of outcome) {
                         if (
                             result.status !== "failed" ||
-                            result.error?.field === undefined
+                            !result.error?.fieldArgs
                         )
                             continue;
-                        const { field, property, index, declaration, cause } =
-                            result.error;
                         const locate = locators[result.step - 1];
+                        /** @type {{fieldArgs: Parameters<typeof locate>, cause: unknown}} */
+                        const { fieldArgs, cause } = result.error;
                         result.error = annotateSpecError(
                             cause,
-                            locate?.(field, property, index, declaration)
-                                .diagnostic
+                            locate?.(...fieldArgs).diagnostic
                         );
                     }
                 }

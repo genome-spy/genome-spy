@@ -17,15 +17,6 @@ import { renderToLayout } from "../../view/testUtils.js";
 /** @type {FieldErrorCase[]} */
 const cases = [
     {
-        transform: {
-            type: "aggregate",
-            fields: ["value", "missing"],
-            ops: ["sum", "sum"],
-        },
-        data: [{ value: 1 }],
-        path: ["fields", 1],
-    },
-    {
         transform: { type: "aggregate", groupby: ["missing"] },
         data: [{ value: 1 }],
         path: ["groupby", 0],
@@ -118,11 +109,6 @@ const cases = [
         transform: { type: "pileup", start: "start", end: "missing" },
         data: [{ start: 0 }],
         path: ["end"],
-    },
-    {
-        transform: { type: "project", fields: ["value", "missing"] },
-        data: [{ value: 1 }],
-        path: ["fields", 1],
     },
     {
         transform: {

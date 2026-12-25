@@ -56,29 +56,38 @@ test.each(
         const sort = transform.type === "collect" && transform.sort;
         const declaration = sort || transform;
         const origin = sort ? "/transform/1/sort" : "/transform/1";
+
         /** @param {object} fragment */
         const getSpecOrigin = (fragment) =>
             fragment === declaration ? origin : undefined;
+
         /** @type {import("../../spec/root.js").RootSpec} */
         const spec = {
             data: { values: [{ value: 1 }, { value: 1 }] },
             transform: [{ type: "project", fields: ["value"] }, transform],
             mark: "point",
         };
-        const expected = {
-            message:
-                'Invalid field "missing". Available fields or properties: value',
-            specLocation: { origin, path: [sort ? "field" : "fields", 1] },
-        };
+
+        /** @param {Error} error */
+        function checkError(error) {
+            expect(error.message).toBe(
+                'Invalid field "missing". Available fields or properties: value'
+            );
+            expect(getSpecErrorLocation(error)).toEqual({
+                origin,
+                path: [sort ? "field" : "fields", 1],
+            });
+            return true;
+        }
 
         await expect(
             createHeadlessEngine(spec, { contextOptions: { getSpecOrigin } })
-        ).rejects.toMatchObject(expected);
+        ).rejects.toSatisfy(checkError);
         const { reportError } = await launch(
             { ...spec, execution: "worker" },
             getSpecOrigin
         );
-        expect(reportError.mock.calls[0][0]).toMatchObject(expected);
+        checkError(reportError.mock.calls[0][0]);
     }
 );
 
