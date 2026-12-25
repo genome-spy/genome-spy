@@ -437,6 +437,58 @@ describe("BigWigSource", () => {
         source.dispose();
     });
 
+    it("matches a fresh read when only one file changes resolution in the same window", async () => {
+        const { view } = createViewStub();
+        view.getScaleResolution().getScale().genome().totalSize = 10_000;
+        const create = () =>
+            new BigWigSource(
+                { type: "bigwig", url: ["signals/A.bw", "signals/B.bw"] },
+                /** @type {any} */ (view)
+            );
+        const scales = () =>
+            waitForFeatures.mock.calls.map(([options]) => options.scale);
+
+        // At 100 px, only A has a summary level below 20 bp per pixel.
+        const source = create();
+        await source.requestWindow([0, 2000]);
+        expect(scales()).toEqual([1 / 40, 1 / 4]);
+        waitForFeatures.mockClear();
+
+        await source.requestWindow([0, 100]);
+        await source.requestWindow([10, 110]);
+        const zoomed = scales();
+        source.dispose();
+        waitForFeatures.mockClear();
+
+        const fresh = create();
+        await fresh.requestWindow([0, 100]);
+        expect(scales()).toEqual([1 / 4, 1 / 4]);
+        expect(zoomed).toEqual(scales());
+        fresh.dispose();
+    });
+
+    it("keeps the accepted resolution when a finer read is superseded", async () => {
+        const { view } = createViewStub();
+        const source = new BigWigSource(
+            { type: "bigwig", url: "signals/A.bw" },
+            /** @type {any} */ (view)
+        );
+        await source.requestWindow([0, 2000]);
+
+        const gate = Promise.withResolvers();
+        waitForFeatures.mockImplementationOnce(() => gate.promise);
+        const zoom = source.requestWindow([0, 100]);
+        await vi.waitFor(() =>
+            expect(waitForFeatures).toHaveBeenCalledTimes(2)
+        );
+
+        await source.requestWindow([0, 2000]);
+        gate.resolve();
+        await zoom;
+        expect(waitForFeatures).toHaveBeenCalledTimes(2);
+        source.dispose();
+    });
+
     it("reloads when layout changes the effective window size", async () => {
         const { view, setAxisLength } = createViewStub(["A"]);
         const source = new BigWigSource(
