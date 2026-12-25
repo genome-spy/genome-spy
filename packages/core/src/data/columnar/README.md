@@ -111,11 +111,16 @@ entry once and use the row's code to look up the boolean result. The
 equality and inequality against literals or parameters, and loose equality and
 inequality against string literals or parameters. Loose comparisons keep
 JavaScript's coercion rules. If a parameter in a loose comparison holds an
-object or function, the filter evaluates rows in order so coercion happens
-only when the comparison is reached. Any other read of the same field still
-requests plain values on replay. The generic loop also handles validity
-bitmaps, sparse selections with too few rows to justify scanning the
-dictionary, and changes to which fields are encoded.
+object or function, the filter evaluates rows in order so coercion happens only
+when the comparison is reached. Any other read of the same field still requests
+plain values on replay.
+
+The compiler checks each predicate independently for each block. For example, if
+`x` contains dictionary-encoded bin edges, the filter can still compare `sample`
+once per label while reading the numeric edges per row. A validity bitmap or too
+few selected rows to justify scanning a dictionary also affects only the
+predicates on that column. One fallback loop handles all combinations of
+available masks without compiling a new loop for each layout.
 
 [Source publication](../sources/sourcePublication.js) tries nominated flat
 string columns in first nomination order until the scan budget runs out.

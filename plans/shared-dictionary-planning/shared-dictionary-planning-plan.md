@@ -290,3 +290,40 @@ selections. Publication through sorted grouping took 2.1 ms in both versions
 at the authored 4 Mb window. At 32 and 64 Mb it fell from 16.9 to 13.7 ms
 and from 26.1 to 21.4 ms respectively. The stress windows exceed the lazy
 publication budget and use plain sample labels.
+
+## 6. Evaluate dictionary predicates independently
+
+Keep the plain-field preference and existing mask eligibility rules. A numeric
+bin, a validity bitmap or an object operand should only affect the reads that
+need it. Reuse the indexed expression for both direct mask lookups and a
+fallback that chooses per predicate. Bound compilation independently of the
+number of input layouts. Check row order, coercion and label reads, then compare
+simple and mixed filters against `8c7587961` in Chrome and SampleView.
+
+Tentative commit
+`perf(core): evaluate dictionary predicates independently in mixed filters`.
+
+### Results
+
+Checking for a mask inside the row loop slowed simple equality from about 1 to
+2.8 ms in the first prototype. Keep direct lookups when all candidates qualify
+and lazily compile one fallback for partial masks. Both variants use the same
+traversal of the indexed expression. No change to encoding budgets or consumer
+preferences.
+
+The compiler matched plain evaluation in 2,640 comparisons, including 110
+expected errors. With identical warmups on 1,499,904 rows, 24 paired Chrome
+rounds reduced median filter time from 5.15 to 1.25 ms for a sample comparison
+followed by a numeric bin condition. Reversing the terms took 4.2 and 2.0 ms.
+Loose equality alone took 1.6 and 1.45 ms. Counts and selection hashes matched
+for all 18 cases.
+
+Each SampleView run used 768 samples and 16 parameter changes, selecting 1,953
+rows per change. In four paired runs, the median synchronous update for
+`datum.sample === keep && datum.bin0 >= 0` fell from 14.78 to 9.55 ms. Including
+two animation frames it went from 59.0 to 61.3 ms. For the control with
+`isValid`, sample equality and a plain numeric condition, ten paired runs gave
+9.6 and 9.9 ms synchronously and 58.2 and 62.6 ms with frames. The control's
+median per-run mean including frames was 54.7 ms in both versions. The
+measurements show a gain in synchronous work for the bin filter, with no
+demonstrated improvement in time to display.

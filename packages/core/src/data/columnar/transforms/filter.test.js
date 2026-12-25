@@ -118,6 +118,30 @@ test("rebinds compound filters across different dictionaries and plain columns",
     expect(run("b")).toEqual([oddOrY, oddOrY, oddOrY, even]);
 });
 
+test("compares each sample label once alongside a numeric bin condition", () => {
+    const readLabel = vi.fn(() => "a");
+    const labels = ["a", "b"];
+    Object.defineProperty(labels, 0, { get: readLabel });
+    const block = {
+        length: 4,
+        columns: {
+            sample: dictionaryColumn(Uint8Array.of(0, 0, 1, 0), labels),
+            bin0: dictionaryColumn(Uint8Array.of(0, 1, 1, 1), [0, 10]),
+        },
+    };
+    const filter = createFilter(
+        { expr: "datum.sample === keep && datum.bin0 >= 10" },
+        compileExpression
+    );
+    const result = filter.run(
+        [{ key: null, blocks: [block] }],
+        { keep: "a" },
+        {}
+    );
+    expect(result[0].blocks[0].selection).toEqual(Uint32Array.of(1, 3));
+    expect(readLabel).toHaveBeenCalledOnce();
+});
+
 test("rechecks loose comparison operands when a parameter changes type", () => {
     const block = {
         length: 5,

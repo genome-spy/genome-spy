@@ -20,7 +20,6 @@ import { hasCell } from "../nestedColumns.js";
 /** @typedef {import("estree").MemberExpression} MemberExpression */
 /** @typedef {import("../block.js").Block} Block */
 /** @typedef {import("../block.js").Column} Column */
-/** @typedef {import("../dictionaryColumn.js").DictionaryColumn} DictionaryColumn */
 /** @typedef {import("../graph.js").Values} Values */
 /** @typedef {import("../../../types/embedApi.js").SpecLocation} SpecLocation */
 /** @typedef {{path: readonly string[]} | {parameter: string}} ColumnRead */
@@ -35,14 +34,12 @@ import { hasCell } from "../nestedColumns.js";
  */
 
 /**
- * Only lift boolean tests that are safe even for unused dictionary entries.
- * Strict equality never coerces parameters. Record loose operands so we
- * can check their types each time the filter runs.
+ * Lift only boolean tests that are safe even for unused dictionary entries.
+ * Loose comparisons need to guard against object coercion at binding.
  * @param {Node} node
- * @param {Set<string>} looseParameters
- * @returns {MemberExpression | undefined}
+ * @returns {{field: MemberExpression, parameter?: string} | undefined}
  */
-function predicateInput(node, looseParameters) {
+function predicateInput(node) {
     if (
         node.type === "CallExpression" &&
         node.callee.type === "Identifier" &&
@@ -50,25 +47,21 @@ function predicateInput(node, looseParameters) {
         node.arguments.length === 1 &&
         node.arguments[0].type === "MemberExpression"
     )
-        return node.arguments[0];
+        return { field: node.arguments[0] };
 
     if (node.type !== "BinaryExpression") return;
     const { left, right, operator } = node;
     const [field, other] =
         left.type === "MemberExpression" ? [left, right] : [right, left];
     if (field.type !== "MemberExpression") return;
-    if (
-        (operator === "===" || operator === "!==") &&
-        (other.type === "Literal" || other.type === "Identifier")
-    )
-        return field;
-    if (operator === "==" || operator === "!=") {
-        if (other.type === "Identifier") {
-            looseParameters.add(other.name);
-            return field;
-        }
+    if (operator === "===" || operator === "!==") {
+        if (other.type === "Identifier" || other.type === "Literal")
+            return { field };
+    } else if (operator === "==" || operator === "!=") {
+        if (other.type === "Identifier")
+            return { field, parameter: other.name };
         if (other.type === "Literal" && typeof other.value === "string")
-            return field;
+            return { field };
     }
 }
 
@@ -183,18 +176,17 @@ export function compileColumnExpression(
     const computedReads = new Map();
     /** @type {Identifier[]} */
     const datumIdentifiers = [];
-    /** @type {Map<MemberExpression, Node>} */
+    /** @type {Map<MemberExpression, {node: Node, parameter?: string}>} */
     const predicates = new Map();
-    /** @type {Set<string>} */
-    const looseParameters = new Set();
     const syntax = new WeakSet();
     const nestedReads = new WeakSet();
     const identifiers = new Set();
     const calls = new Set();
     tree.visit((node) => {
         if (kind === "filter") {
-            const field = predicateInput(node, looseParameters);
-            if (field) predicates.set(field, node);
+            const test = predicateInput(node);
+            if (test)
+                predicates.set(test.field, { node, parameter: test.parameter });
         }
         if (node.type === "Identifier") {
             identifiers.add(node.name);
@@ -313,76 +305,85 @@ export function compileColumnExpression(
             ? evaluator.createBlockEvaluator?.(kind)
             : undefined;
 
-    // Reuse a single mixed loop across batches and parameter changes. The
-    // generated slot names are private. Field names and labels stay data.
-    /** @type {typeof evaluateBlock} */
-    let evaluateMixed;
-    function compileMixedLoop() {
-        const mixed = /** @type {typeof tree} */ (
-            parseExpression(indexedSource)
-        );
-        mixed.visit((node) => {
-            if (
-                node.type !== "MemberExpression" ||
-                node.object.type !== "Identifier" ||
-                !internal.has(node.object.name)
-            )
-                return;
-            const slot = node.object.name;
+    /** @type {ReturnType<typeof compileMixedLoops>} */
+    let bindMixed;
+    function compileMixedLoops() {
+        /** @type {Array<(block: Block, globals: Record<string, unknown>) => boolean>} */
+        const bindMasks = [];
+        const fallbacks = [];
+        for (const [member, read] of fieldReads) {
+            if (nestedReads.has(member)) continue;
+            const slot = /** @type {Identifier} */ (member.object).name;
+            const test =
+                "path" in read &&
+                read.path.length === 1 &&
+                predicates.get(member);
+            // The label loop uses the indexed read. The row loop needs the
+            // logical value whenever a mask is unavailable for this read.
+            const labelTest = test && serialize(test.node).code;
             const value = `${slot}.dictionary[${slot}.codes[datum]]`;
             const valid = `(${slot}.validity[datum >>> 3] & (1 << (datum & 7)))`;
-            Object.assign(node, {
+            Object.assign(member, {
                 type: "Literal",
                 raw: `(${slot}.kind === 'dictionary'
                     ? (!${slot}.validity || ${valid} ? ${value} : null)
                     : ${slot}[datum])`,
             });
-        });
-        return evaluator.createBlockEvaluator(kind, serialize(mixed).code);
-    }
+            if (!test) continue;
 
-    // Specialize once for the first eligible layout. Other layouts keep
-    // using the generic mixed loop without compiling per block or parameter.
-    /** @type {typeof evaluateBlock} */
-    let evaluateMasked;
-    /** @type {Set<string>} */
-    const maskedSlots = new Set();
-    /** @type {Array<(globals: Record<string, unknown>) => void>} */
-    const bindMasks = [];
-
-    /** @param {Values} globals */
-    function compileMaskedLoop(globals) {
-        for (const [member, predicate] of predicates) {
-            const read = fieldReads.get(member);
-            if (!read || !("path" in read) || read.path.length !== 1) continue;
-            const slot = /** @type {Identifier} */ (member.object).name;
-            if (!isDictionaryColumn(/** @type {Column} */ (globals[slot])))
-                continue;
-            maskedSlots.add(slot);
+            const { node, parameter } = test;
             const mask = allocateSlot();
-            const matchingCodes = evaluator.createBlockEvaluator(
-                "filter",
-                serialize(predicate).code
-            );
-            Object.assign(predicate, {
+            const matches = evaluator.createBlockEvaluator("filter", labelTest);
+            const fallback = serialize(node).code;
+            const lookup = `(${mask}[${slot}.codes[datum]] !== 0)`;
+            const literal = Object.assign(node, {
                 type: "Literal",
-                raw: `(${mask}[${slot}.codes[datum]] !== 0)`,
+                raw: lookup,
             });
-            bindMasks.push((values) => {
-                const { dictionary } = /** @type {DictionaryColumn} */ (
-                    values[slot]
-                );
-                const matches = matchingCodes(
-                    { ...values, [slot]: dictionary },
+            fallbacks.push({
+                literal,
+                raw: `(${mask} ? ${lookup} : ${fallback})`,
+            });
+            bindMasks.push((block, globals) => {
+                const column = getRepeatedDictionaryColumn(block, read.path[0]);
+                if (
+                    !column ||
+                    column.validity ||
+                    (parameter && !isPrimitive(globals[parameter]))
+                ) {
+                    globals[mask] = undefined;
+                    return false;
+                }
+                const { dictionary } = column;
+                const flags = new Uint8Array(dictionary.length);
+                for (const code of matches(
+                    { ...globals, [slot]: dictionary },
                     dictionary.length,
                     undefined
-                );
-                const flags = new Uint8Array(dictionary.length);
-                for (const code of matches) flags[code] = 1;
-                values[mask] = flags;
+                ))
+                    flags[code] = 1;
+                globals[mask] = flags;
+                return true;
             });
         }
-        return evaluator.createBlockEvaluator(kind, serialize(tree).code);
+
+        // Keep the mask check outside the row loop when all predicates qualify.
+        // One fallback handles every other combination of columns and parameters.
+        const compileLoop = () =>
+            evaluator.createBlockEvaluator(kind, serialize(tree).code);
+        const direct = compileLoop();
+        for (const { literal, raw } of fallbacks) literal.raw = raw;
+        /** @type {typeof evaluateBlock} */
+        let mixed;
+        return (
+            /** @type {Block} */ block,
+            /** @type {Record<string, unknown>} */ globals
+        ) => {
+            let allMasked = true;
+            for (const bind of bindMasks)
+                if (!bind(block, globals)) allMasked = false;
+            return allMasked ? direct : (mixed ??= compileLoop());
+        };
     }
 
     const fieldCall =
@@ -464,8 +465,7 @@ export function compileColumnExpression(
         const complete =
             !observesRecord && required.values().every(completeColumn);
         const loop = useBlockLoop && evaluateBlock;
-        let dictionaries = 0;
-        let maskable = kind === "filter";
+        let mixed = false;
         const indexed =
             complete &&
             columns.values().every((read) => {
@@ -476,35 +476,14 @@ export function compileColumnExpression(
                 const storage = decodedStringValues(column) ?? column;
                 if (!Array.isArray(storage) && !ArrayBuffer.isView(storage)) {
                     if (!loop || !isDictionaryColumn(storage)) return false;
-                    dictionaries++;
-                    maskable &&=
-                        "path" in read &&
-                        read.path.length === 1 &&
-                        !plainFields.has(read.path[0]) &&
-                        !storage.validity &&
-                        (!evaluateMasked || maskedSlots.has(read.slot)) &&
-                        !!getRepeatedDictionaryColumn(block, read.path[0]);
+                    mixed = true;
                 }
                 globals[read.slot] = storage;
                 return true;
             });
         if (indexed && loop) {
-            let run = loop;
-            if (dictionaries) {
-                if (
-                    maskable &&
-                    (!evaluateMasked || maskedSlots.size === dictionaries) &&
-                    // Coercing objects can throw or have side effects per row.
-                    looseParameters
-                        .values()
-                        .every((name) => isPrimitive(globals[name]))
-                ) {
-                    run = evaluateMasked ??= compileMaskedLoop(globals);
-                    for (const bind of bindMasks) bind(globals);
-                } else {
-                    run = evaluateMixed ??= compileMixedLoop();
-                }
-            }
+            if (mixed) bindMixed ??= compileMixedLoops();
+            const run = mixed ? bindMixed(block, globals) : loop;
             return { run: () => run(globals, block.length, block.selection) };
         }
         if (indexed) return { evaluate: evaluator.createEvaluator(globals) };
