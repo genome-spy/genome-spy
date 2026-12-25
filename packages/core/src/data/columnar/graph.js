@@ -4,31 +4,14 @@ import { snapshot } from "./collector.js";
 /** @typedef {import("./block.js").Table} Table */
 /** @typedef {import("./collector.js").Snapshot} Snapshot */
 /** @typedef {symbol} Handle */
-/** @typedef {ReadonlySet<string> | "*"} FieldDemand */
-/** @typedef {{required: ReadonlySet<string>, retained: ReadonlySet<string>}} ColumnProjection */
+/** @typedef {import("./operator.js").Operator} Operator */
+/** @typedef {import("./operator.js").Projection} Projection */
+/** @typedef {import("./operator.js").FieldDemand} FieldDemand */
+/** @typedef {import("./operator.js").ColumnProjection} ColumnProjection */
+/** @typedef {import("./operator.js").Values} Values */
+/** @typedef {import("./operator.js").ValueOutput} ValueOutput */
 /** @typedef {ColumnProjection | "*"} Demand */
 /** @typedef {Readonly<Record<string, Handle>>} Bindings */
-/** @typedef {Readonly<Record<string, unknown>>} Values */
-/** @typedef {{initial: unknown, read: (table: Table) => unknown, equals: (previous: any, next: any) => boolean}} ValueOutput */
-/**
- * Parameters listed in readinessParameters are used only by ready().
- * Changing them rechecks readiness. Reuse a result that stays ready when
- * the execution inputs are unchanged.
- * fieldOrigin distinguishes an unchanged input, a declared output (including
- * aliases) and a removed field even on empty tables. Omit it for unknown schemas.
- * Projection is optional. Without inputFields the entire input is required.
- * collectorProjection overrides the rule during collector-aware planning.
- * addedFields lists guaranteed outputs, even if inherited names are unknown.
- * closedFields lists the entire schema, including an empty one.
- * Only expansions that honor the fourth run argument set generatedFields.
- * A missing projection means full width. See the operator guide in README.md.
- * preserveFields adds names whose presence matters even when absent values
- * are valid. Only required roots participate in missing-field diagnostics.
- * inputField maps a single output to the unchanged input that supplies it.
- * A missing mapping stops preferences even when inputFields requests all fields.
- * @typedef {{addedFields?: readonly string[] | ReadonlySet<string>, inputField?: (field: string) => string | undefined, preserveFields?: ReadonlySet<string>, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection
- * @typedef {Projection & {name: string, collectorProjection?: Projection, fieldOrigin?: (field: string) => "input" | "output" | "absent", closedFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, plainFields?: ReadonlySet<string>, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ColumnProjection) => Table}} Operator
- */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
 /** @typedef {Readonly<{status: "failed", origin: Handle, error: unknown, revision: number}>} Failure */
