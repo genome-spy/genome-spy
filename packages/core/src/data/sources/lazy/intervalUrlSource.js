@@ -53,7 +53,8 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     }
 
     get coverageGenomeSize() {
-        return this.genome.totalSize;
+        const scale = this.scaleResolution.getScale();
+        return "genome" in scale ? scale.genome().totalSize : undefined;
     }
 
     #abortController = new AbortController();
