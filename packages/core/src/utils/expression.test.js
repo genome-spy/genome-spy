@@ -258,12 +258,8 @@ describe("expression helpers", () => {
 
     test("sorts a copy with nulls before NaN and numbers", () => {
         const values = Object.freeze([10, NaN, 2, null]);
-        expect(createFunction("sort(datum.values)")({ values })).toEqual([
-            null,
-            NaN,
-            2,
-            10,
-        ]);
+        const sort = createFunction("sort(datum.values)");
+        expect(sort({ values })).toEqual([null, NaN, 2, 10]);
     });
 
     test("matches Vega null and undefined handling for sequence helpers", () => {
