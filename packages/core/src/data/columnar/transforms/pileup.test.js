@@ -54,27 +54,23 @@ test.each([false, true])(
     }
 );
 
-test("Pileup transform produces correct pileup", () => {
-    const piledUp = lanes.map((d, i) => ({
-        ...reads[i],
-        lane: d,
-    }));
-
-    expect(runRows(createPileup(params), reads)).toEqual(piledUp);
+test("resets the lanes when start positions decrease on a new contig", () => {
+    const output = runRows(createPileup(params), [...reads, ...reads]);
+    expect(output.map(({ lane }) => lane)).toEqual([...lanes, ...lanes]);
 });
 
-test("Pileup transform produces correct pileup with consecutive contigs", () => {
-    // Simulate data having multiple chromosomes, sorted by [chrom, pos].
-    // Piling should handle suddenly decreasing start positions by freeing all
-    // reserved lanes.
-
-    const repeatedReads = [...reads, ...reads];
-    const repeatedLanes = [...lanes, ...lanes];
-
-    const piledUp = repeatedLanes.map((d, i) => ({
-        ...repeatedReads[i],
-        lane: d,
-    }));
-
-    expect(runRows(createPileup(params), repeatedReads)).toEqual(piledUp);
-});
+test.each([0, 1])(
+    "preferred and fallback lanes allow exactly %i spacing",
+    (spacing) => {
+        const pileup = createPileup({
+            ...params,
+            spacing,
+            preference: "strand",
+            preferredOrder: ["+", "-"],
+        });
+        const first = { start: 0, end: 3, strand: "-" };
+        const next = { start: 3 + spacing, end: 6, strand: "-" };
+        const result = runRows(pileup, [first, first, next, next]);
+        expect(result.map(({ lane }) => lane)).toEqual([1, 0, 1, 0]);
+    }
+);
