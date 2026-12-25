@@ -33,7 +33,7 @@ afterEach(() => {
 
 /**
  * Real lazy publication with test-controlled completion order, without timers
- * or remote data. The inherited startup load still emits its dummy completion.
+ * or remote data. The source stays pending until the test publishes a window.
  */
 /** @extends {IntervalUrlSource<object, import("../data/dataReadout.js").Datum[][]>} */
 class ControlledSource extends IntervalUrlSource {

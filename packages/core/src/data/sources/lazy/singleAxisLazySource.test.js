@@ -72,8 +72,8 @@ describe("SingleAxisLazySource", () => {
         const { view, scaleListeners, broadcastListeners, domain } =
             createViewStub();
         const source = new TestLazySource(view);
-
         const publications = captureSource(source);
+
         // Layout can be computed while view initialization is still waiting for
         // fonts. Lazy loading must not start before loadDataSourceOnce starts
         // the source-loading lifecycle.
@@ -88,6 +88,33 @@ describe("SingleAxisLazySource", () => {
 
         broadcastListeners.get("layoutComputed")?.();
         expect(source.calls.map((call) => call.domain)).toEqual([domain]);
+    });
+
+    test("honors positional completion options from custom sources", () => {
+        class EncodingSource extends TestLazySource {
+            get supportsDictionaryEncoding() {
+                return true;
+            }
+        }
+        const source = new EncodingSource(createViewStub().view);
+        const publications = captureSource(source);
+        source.setLoadedDomain([0, 10]);
+        source.complete();
+        expect(publications.at(-1)).toMatchObject({ encodeCategories: true });
+
+        source.reset();
+        source.complete(true, undefined, false);
+        expect(publications.at(-1)).toEqual({
+            status: "ready",
+            files: [],
+            loadedDomain: [0, 10],
+        });
+
+        const error = new Error("Custom load failed");
+        source.reset();
+        source.complete(false, error);
+        expect(publications.at(-1)).toEqual({ status: "failed", error });
+        expect(source.resultError).toBe(error);
     });
 
     test("keeps coverage during a source reload", async () => {

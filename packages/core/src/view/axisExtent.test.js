@@ -863,7 +863,7 @@ describe("Axis extent measurement", () => {
             }
 
             onDomainChanged() {
-                // Leave the real lazy source pending after its dummy completion.
+                // Keep the source pending while the shared axis measures labels.
             }
         }
         const unregister = registerLazyDataSource(
