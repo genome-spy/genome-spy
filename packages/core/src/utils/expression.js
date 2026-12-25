@@ -209,6 +209,19 @@ function createExpressionCodegen(scaleCall) {
                 fn[kind] = (/** @type {any[]} */ args) =>
                     scaleCall(visit, kind, args);
             }
+
+            fn.unitsPerPixel = (/** @type {any[]} */ args) => {
+                const channel = getLiteralString(args[0]);
+                if (args.length !== 1 || (channel !== "x" && channel !== "y")) {
+                    throw new Error(
+                        'Expected unitsPerPixel("x") or unitsPerPixel("y").'
+                    );
+                }
+
+                const size = channel === "x" ? "width" : "height";
+                const expr = `abs(span(domain('${channel}'))) / max(${size}, 1)`;
+                return visit(parseExpression(expr));
+            };
             return fn;
         },
     });

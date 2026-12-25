@@ -18,6 +18,7 @@ const costlyCalls = new Map([
     ["hypot", "cache"],
     ["tickStep", "cache"],
     ["zoomLevel", "cache"],
+    ["unitsPerPixel", "cache"],
     ["bandwidth", "cache"],
     ["bandstep", "cache"],
     ["domain", "snapshot"],

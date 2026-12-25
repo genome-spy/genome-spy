@@ -244,6 +244,12 @@ Pass the actual pixel extent when the scale has grouping gaps: `bandstep('x', wi
 or `bandstep('y', height)`. This keeps fixed gap widths consistent during resize.
 A zero extent returns zero while the view is being arranged.
 
+<a name="unitsPerPixel" href="#unitsPerPixel">#</a>
+<b>unitsPerPixel</b>(<i>channel</i>)<br/>
+`unitsPerPixel('x')` is shorthand for `abs(span(domain('x'))) / max(width, 1)`.
+For `'y'`, it uses the y domain and `height`. On nonlinear scales, the result
+is an average across the plot.
+
 <a name="zoomLevel" href="#zoomLevel">#</a>
 <b>zoomLevel</b>()<br/>
 Returns the geometric zoom level of the zoomable x and y scales that are
