@@ -118,8 +118,11 @@ function snapshotColumnarDataflow(
                 loaded: [...names],
             }))
             .toArray();
+        const operator = node.kind === "transform" ? node.operator : undefined;
         const declared =
-            node.outputFields ??
+            operator?.closedFields ??
+            operator?.addedFields ??
+            operator?.collectorProjection?.addedFields ??
             files?.flatMap((file) => file.declared ?? []) ??
             [];
         const { view } = node;
@@ -145,7 +148,7 @@ function snapshotColumnarDataflow(
                 available: [...new Set([...declared, ...loaded])],
                 loaded: [...loaded],
                 complete:
-                    node.outputFields !== undefined ||
+                    operator?.closedFields !== undefined ||
                     (!!files?.length && files.every((file) => !!file.declared)),
                 ...(node.kind === "source" && {
                     requested:

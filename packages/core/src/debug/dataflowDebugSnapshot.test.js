@@ -103,6 +103,30 @@ describe("createDataflowDebugSnapshot", () => {
         });
     });
 
+    test("distinguishes added fields from a closed schema on empty input", async () => {
+        const { root } = await createTestEmbed({
+            data: { values: [] },
+            transform: [
+                { type: "fold", fields: ["x", "y"] },
+                { type: "aggregate", groupby: ["key"] },
+            ],
+            mark: "point",
+        });
+        const { nodes } = inspectDataflow(root);
+        expect(
+            nodes.find((node) => node.label === "fold").fields
+        ).toMatchObject({
+            available: ["key", "value"],
+            complete: false,
+        });
+        expect(
+            nodes.find((node) => node.label === "aggregate").fields
+        ).toMatchObject({
+            available: ["key", "count"],
+            complete: true,
+        });
+    });
+
     test("inspects published columns without materializing first rows", async () => {
         const { root } = await createTestEmbed({
             data: { values: [{ x: 1 }, { x: 2, extra: "later" }] },

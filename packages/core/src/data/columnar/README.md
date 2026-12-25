@@ -216,8 +216,13 @@ Keep field information on the operator. Three independent questions matter.
 
 - **Which fields exist?** For a row filter or sort, use
   `fieldOrigin: () => "input"`. For a fixed output schema, use
-  [`closedSchema(names)`](fields.js). This lets Core check `encoding.retain`
-  even on empty tables. Omit `fieldOrigin` for unknown schemas.
+  [`...closedSchema(names)`](fields.js) to declare every field and check
+  `encoding.retain` even on empty tables. For additions or replacements, use
+  `addedFields: names`. The debug snapshot includes these names without assuming
+  that it knows all inherited fields. `derivedFields` and `expansionFields`
+  already declare their additions. List only unconditional outputs. Leave
+  optional columns to the published blocks and omit `fieldOrigin` when the
+  origin is unknown.
 - **Which fields must be read?** Pass the output and input names to
   [`derivedFields`](derivedFields.js). For a transform that writes `score` from
   `calls[0].depth`, use

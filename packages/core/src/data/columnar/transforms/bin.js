@@ -235,7 +235,7 @@ export function createBin(
     return {
         name: "bin",
         parameters,
-        outputFields: as,
+        addedFields: as,
         fieldOrigin: (field) => (as.includes(field) ? "output" : "input"),
         run(input, values) {
             const { fixedGrid, step, maxbins } =

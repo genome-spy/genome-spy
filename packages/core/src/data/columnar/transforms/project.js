@@ -43,8 +43,7 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
     return {
         name: "project",
         inputFields: () => new Set(paths.map((p) => p[0])),
-        outputFields: names,
-        fieldOrigin: closedSchema(names),
+        ...closedSchema(names),
         inputField(field) {
             const path = paths[names.lastIndexOf(field)];
             return path?.length === 1 ? path[0] : undefined;
