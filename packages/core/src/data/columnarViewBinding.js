@@ -61,8 +61,8 @@ import {
 /** @typedef {{handle: Handle, source: DataSource, owners: Set<View>, initialLoad?: Promise<void>}} SourceBinding */
 /** @typedef {{view: View, worker?: View, handles: Set<Handle>, sources: Set<SourceBinding>, subscriptions: (() => void)[], relation?: Handle, sourceDependencies?: readonly SourceBinding[], linearizedX?: import("../spec/channel.js").Encoding["x"], dataSource?: DataSource, readout?: ColumnarReadout, binding: boolean}} BoundView */
 /** @typedef {{delay: number, timer?: ReturnType<typeof setTimeout>}} ReplayTimer */
-/** @typedef {{assembly?:ReturnType<typeof linearizationAssembly>, preserveExisting?:boolean, locate?:import("./columnar/fields.js").LocateField}} GeneratedStep */
-/** @typedef {{location?: import("../types/embedApi.js").SpecLocation, spec?:Transform, generated?:GeneratedStep, facetBindings?:Readonly<Record<string,string>>}} TransformOrigin */
+/** @typedef {{assembly?:ReturnType<typeof linearizationAssembly>, preserveExisting?:boolean}} GeneratedStep */
+/** @typedef {{location?: import("../types/embedApi.js").SpecLocation, spec?:Transform, generated?:GeneratedStep, locate?:import("./columnar/fields.js").LocateField, facetBindings?:Readonly<Record<string,string>>}} TransformOrigin */
 
 /**
  * Generated operators can read encoding fields before the mark is evaluated.
@@ -547,9 +547,9 @@ export default class ColumnarViewBinding {
          * and inspection of generated grouping.
          * @param {Transform} spec
          * @param {import("./columnar/graph.js").Operator} operator
-         * @param {GeneratedStep} [generated]
+         * @param {GeneratedStep & Pick<TransformOrigin, "locate">} [options]
          */
-        const append = (spec, operator, generated = {}) => {
+        const append = (spec, operator, { locate, ...generated } = {}) => {
             relation = this.#own(
                 owner,
                 this.#graph.transform(relation, operator)
@@ -559,7 +559,11 @@ export default class ColumnarViewBinding {
                 spec.type === "linearizeGenomicCoordinate" ||
                 (spec.type === "collect" && spec.groupby?.length)
             )
-                this.#transformOrigins.set(relation, { spec, generated });
+                this.#transformOrigins.set(relation, {
+                    spec,
+                    generated,
+                    locate,
+                });
         };
 
         if (isFacetSpec(view.spec)) {
@@ -829,13 +833,14 @@ export default class ColumnarViewBinding {
                     (spec.type === "filter" && "expr" in spec)
                         ? this.#facetBindings(relation, view)
                         : undefined;
-                const { operator, refs, debounce } = bindColumnarOperator(
-                    spec,
-                    view,
-                    this.#identifierPool,
-                    sideSource,
-                    facetBindings
-                );
+                const { operator, refs, debounce, locate } =
+                    bindColumnarOperator(
+                        spec,
+                        view,
+                        this.#identifierPool,
+                        sideSource,
+                        facetBindings
+                    );
                 const sides = auxiliary && {
                     [spec.type]: this.#bindTransforms(
                         input.handle,
@@ -861,6 +866,7 @@ export default class ColumnarViewBinding {
                 this.#transformOrigins.set(relation, {
                     location,
                     spec,
+                    locate,
                     facetBindings,
                 });
                 if (spec.type === "identifier")

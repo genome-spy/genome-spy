@@ -60,6 +60,20 @@ function workerIdentifier(requests, slot, preserveExisting) {
     };
 }
 
+/**
+ * Structured cloning drops custom Error properties. Send the locator's
+ * arguments alongside the cause so Core can resolve the original declaration.
+ * @type {import("../columnar/fields.js").LocateField}
+ */
+const locate = (field, property, index, declaration) =>
+    locatedFieldPath(field, (cause) => ({
+        field,
+        property,
+        index,
+        declaration,
+        cause,
+    }));
+
 /** The table worker entry chooses the available operators. Reconstruct them
  * with the same columnar factories as the host, without a view or scales.
  * @param {import("./region.js").Region} recipe
@@ -70,29 +84,21 @@ function buildTableRunner(recipe, initial, requests) {
     return buildRunner(recipe, (spec, slots, facetBindings) => {
         switch (spec.type) {
             case "aggregate":
-                return createAggregate(spec);
+                return createAggregate(spec, locate);
             case "alignmentMismatches":
-                return createAlignmentMismatches(spec);
+                return createAlignmentMismatches(spec, locate);
             case "bin":
-                return createBin(spec, compileExpression);
+                return createBin(spec, compileExpression, locate);
             case "collect":
-                // Structured cloning strips custom Error properties. Keep
-                // the field context alongside the original error instead.
-                return createCollect(spec, (field, property) =>
-                    locatedFieldPath(field, (cause) => ({
-                        collectField: field,
-                        property,
-                        cause,
-                    }))
-                );
+                return createCollect(spec, locate);
             case "coverage":
-                return createCoverage(spec);
+                return createCoverage(spec, locate);
             case "flatten":
-                return createFlatten(spec);
+                return createFlatten(spec, locate);
             case "flattenCigar":
-                return createFlattenCigar(spec);
+                return createFlattenCigar(spec, locate);
             case "flattenSequence":
-                return createFlattenSequence(spec);
+                return createFlattenSequence(spec, locate);
             case "fold":
                 return createFold(spec);
             case "formula":
@@ -104,19 +110,23 @@ function buildTableRunner(recipe, initial, requests) {
                     spec.preserveExisting
                 );
             case "linearizeGenomicCoordinate":
-                return createLinearizeGenomicCoordinate(spec, spec.assembly);
+                return createLinearizeGenomicCoordinate(
+                    spec,
+                    spec.assembly,
+                    locate
+                );
             case "lookup":
-                return createLookup(spec, { self: spec.self });
+                return createLookup(spec, { self: spec.self }, locate);
             case "pileup":
-                return createPileup(spec);
+                return createPileup(spec, locate);
             case "project":
-                return createProject(spec);
+                return createProject(spec, locate);
             case "publish":
                 return createPublish(spec);
             case "stack":
-                return createStack(spec);
+                return createStack(spec, locate);
             case "window":
-                return createWindow(spec);
+                return createWindow(spec, locate);
             case "filter": {
                 if ("expr" in spec)
                     return createFilter(spec, compileExpression, facetBindings);

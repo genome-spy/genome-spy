@@ -23,7 +23,7 @@ export { markDenseColumn };
 /** @typedef {import("./block.js").Block} Block */
 /** @typedef {import("../../utils/specError.js").ErrorContext} ErrorContext */
 /** @typedef {readonly string[] & {diagnostic?: ErrorContext}} FieldPath */
-/** @typedef {(field: string, property: string, index?: number, declaration?: object) => FieldPath} LocateField */
+/** @typedef {(field: string, property: string, index?: number, declaration?: string) => FieldPath} LocateField */
 
 /**
  * A transform with a complete output schema replaces all input fields.

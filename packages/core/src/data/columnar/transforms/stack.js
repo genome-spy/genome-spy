@@ -38,7 +38,7 @@ export function createStack(
         ? bindBlockRowField(locate(baseField, "baseField"))
         : undefined;
     const sortPaths = sort
-        ? [sort.field].flat().map((name, i) => locate(name, "field", i, sort))
+        ? [sort.field].flat().map((name, i) => locate(name, "field", i, "sort"))
         : [];
     return {
         name: "stack",
