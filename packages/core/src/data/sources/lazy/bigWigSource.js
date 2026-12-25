@@ -1,14 +1,18 @@
 import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
+import { shallowArrayEquals } from "../../../utils/arrayUtils.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import { windowReaderHandles } from "./windowReader.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { createBigWigReader } from "./bigWigWindow.js";
 
 /** @typedef {import("./bigWigWindow.js").BigWigHeader & {id:number}} BigWigHandle */
-/** @typedef {import("./bigWigWindow.js").WindowResult | []} BigWigPublication */
+/** @typedef {(import("./bigWigWindow.js").WindowResult & {levels:number[]}) | []} BigWigPublication */
 
 /** @extends {IntervalUrlSource<BigWigHandle, BigWigPublication>} */
 export default class BigWigSource extends IntervalUrlSource {
+    /** @type {number[]} */
+    #publishedLevels = [];
+
     windowReader = createBigWigReader();
 
     /**
@@ -76,7 +80,13 @@ export default class BigWigSource extends IntervalUrlSource {
             5000
         );
 
-        const interval = this.getChangedWindow(domain, windowSize);
+        // The minimum window size can hide a change in one file's resolution.
+        const interval = shallowArrayEquals(
+            this.#publishedLevels,
+            selectedReductionLevels
+        )
+            ? this.getChangedWindow(domain, windowSize)
+            : this.quantizeWindow(domain, windowSize);
         if (!interval) return;
         const intervals =
             this.genome.continuousToDiscreteChromosomeIntervals(interval);
@@ -94,7 +104,11 @@ export default class BigWigSource extends IntervalUrlSource {
             { regions, scales },
             { signal, ...progress }
         );
-        return { interval, windowSize, data };
+        return {
+            interval,
+            windowSize,
+            data: { ...data, levels: selectedReductionLevels },
+        };
     }
 
     /**
@@ -113,6 +127,7 @@ export default class BigWigSource extends IntervalUrlSource {
                       summaryFileCount: loaded?.summaryFileCount ?? 0,
                   };
         this.publishData(loaded?.block ?? [], interval, metadata);
+        this.#publishedLevels = loaded?.levels ?? [];
     }
 }
 
