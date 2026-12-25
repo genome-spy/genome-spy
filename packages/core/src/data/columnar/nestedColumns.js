@@ -1,3 +1,4 @@
+import createIndexer from "../../utils/indexer.js";
 import {
     bindDictionaryField,
     gatherDictionaryColumn,
@@ -60,8 +61,7 @@ export function composeColumns(
     const rows = new Uint32Array(order.length);
     /** @type {Column} */
     const padding = [null, undefined];
-    /** @type {Map<Column, number>} */
-    const indices = new Map();
+    const index = createIndexer();
     for (let i = 0; i < order.length; i++) {
         let column = inputs[owners ? owners[i] : 0];
         let row = order[i];
@@ -73,11 +73,10 @@ export function composeColumns(
             row = column.rows[row];
             column = source;
         }
-        if (!indices.has(column)) indices.set(column, indices.size);
-        slots[i] = indices.get(column);
+        slots[i] = index(column);
         rows[i] = row;
     }
-    return indexedColumn(Array.from(indices.keys()), slots, rows);
+    return indexedColumn(index.domain(), slots, rows);
 }
 
 /** @param {Column} source @param {number} length */
