@@ -1,9 +1,4 @@
-import {
-    compactSparseBlock,
-    physicalIndex,
-    rowCount,
-    separateRepeatedRows,
-} from "./block.js";
+import { physicalIndex, rowCount, prepareRowOutputs } from "./block.js";
 import { bindField } from "./fields.js";
 
 /** @typedef {(path: readonly string[], factor?: number) => Float64Array} NumericReader */
@@ -38,9 +33,7 @@ export function mapFacetColumns(table, compute) {
 
         let offset = 0;
         const blocks = facet.blocks.map((input) => {
-            const block = separateRepeatedRows(
-                compactSparseBlock(input, entries.length)
-            );
+            const block = prepareRowOutputs(input, entries.length);
             const end = offset + rowCount(block);
             const { selection, length } = block;
             const columns = Object.assign(Object.create(null), block.columns);

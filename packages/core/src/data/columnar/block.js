@@ -101,11 +101,21 @@ export function separateRepeatedRows(block) {
  */
 export function compactSparseBlock(block, outputs) {
     const { selection, columns } = block;
-    if (!selection) return block;
+    if (!selection || selection.length >= block.length) return block;
     const holes = (block.length - selection.length) * outputs;
     return selection.length * Object.keys(columns).length < holes
         ? gatherBlock(block, selection)
         : block;
+}
+
+/**
+ * Prepare one writable slot per logical occurrence when repeated rows can
+ * receive different values. Bind readers against the returned block.
+ * @param {Block} block
+ * @param {number} outputs
+ */
+export function prepareRowOutputs(block, outputs) {
+    return separateRepeatedRows(compactSparseBlock(block, outputs));
 }
 
 /** @param {Block} block @param {Uint32Array} selection @returns {Block} */

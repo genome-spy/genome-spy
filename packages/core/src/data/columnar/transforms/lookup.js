@@ -1,7 +1,12 @@
 import derivedFields from "../derivedFields.js";
 import { hasCell } from "../nestedColumns.js";
 import { preserveOrdering } from "../ordering.js";
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import {
+    compactSparseBlock,
+    mapBlocks,
+    physicalIndex,
+    rowCount,
+} from "../block.js";
 import {
     bindBlockRowField,
     bindSharedFields,
@@ -133,6 +138,7 @@ export function createLookup(
     ) {
         const count = rowCount(block);
         if (!count || !names.length) return block;
+        block = compactSparseBlock(block, names.length);
 
         if (!(self && !values)) {
             for (const name of names) {

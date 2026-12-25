@@ -1,11 +1,10 @@
 import derivedFields from "../derivedFields.js";
 import { getColumn } from "../fields.js";
 import {
-    compactSparseBlock,
     mapBlocks,
     physicalIndex,
     rowCount,
-    separateRepeatedRows,
+    prepareRowOutputs,
 } from "../block.js";
 import IdentifierAllocator, {
     UNIQUE_ID_KEY,
@@ -47,9 +46,7 @@ export function createIdentifier(pool, preserveExisting = false) {
             allocator.reset();
             return mapBlocks(table, (input) => {
                 if (inherited(input)) return input;
-                const block = separateRepeatedRows(
-                    compactSparseBlock(input, 1)
-                );
+                const block = prepareRowOutputs(input, 1);
                 const ids = new Uint32Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     ids[physicalIndex(block, i)] = allocator.next();

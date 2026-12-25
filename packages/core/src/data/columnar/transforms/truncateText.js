@@ -1,4 +1,9 @@
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import {
+    compactSparseBlock,
+    mapBlocks,
+    physicalIndex,
+    rowCount,
+} from "../block.js";
 import { bindField, fieldPath } from "../fields.js";
 import { truncateText, DEFAULT_ELLIPSIS } from "../kernels/truncateText.js";
 
@@ -12,7 +17,8 @@ export function createTruncateText(
     return {
         name: "truncateText",
         run(table) {
-            return mapBlocks(table, (block) => {
+            return mapBlocks(table, (input) => {
+                const block = compactSparseBlock(input, 1);
                 const read = bindField(block, path);
                 const output = new Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {

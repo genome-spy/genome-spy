@@ -6,10 +6,50 @@ import { materializeRows } from "../block.js";
 import { dictionaryColumn, isDictionaryColumn } from "../dictionaryColumn.js";
 import { getContiguousGroups, withOrdering } from "../ordering.js";
 import { createCategoricalCoverage } from "./categoricalCoverage.js";
+import { createCollect } from "./collect.js";
 import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
 import { createLookup } from "./lookup.js";
 import { createStack } from "./stack.js";
+
+test.each([16, 64])(
+    "bounds stack storage after sorting two interleaved files of %i rows",
+    (length) => {
+        const blocks = [0, 1].map((file) =>
+            packRows(
+                Array.from({ length }, (_, group) => ({
+                    x: 2 * group + file,
+                    group,
+                })),
+                file
+            )
+        );
+        const collect = createCollect({ sort: { field: "x" } });
+        const sorted = collect.run([{ key: null, blocks }], {}, {});
+        const stack = createStack({ type: "stack", groupby: ["group"] });
+        const [result] = stack.run(sorted, {}, {});
+
+        // Every change of file starts a run, each with a single selected row.
+        const rows = Array.from(materializeRows(result.blocks));
+        expect(rows).toEqual(
+            Array.from({ length: 2 * length }, (_, x) => ({
+                x,
+                group: Math.floor(x / 2),
+                y0: x % 2,
+                y1: (x % 2) + 1,
+            }))
+        );
+        expect(result.blocks.map((block) => block.file)).toEqual(
+            rows.map((_, x) => x % 2)
+        );
+        const slots = result.blocks.reduce(
+            (total, { columns }) =>
+                total + columns.y0.length + columns.y1.length,
+            0
+        );
+        expect(slots).toBeLessThanOrEqual(rows.length * 2);
+    }
+);
 
 test("gathers interleaved dictionary batches with their computed stack coordinates", () => {
     const file = {};

@@ -1,4 +1,9 @@
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import {
+    compactSparseBlock,
+    mapBlocks,
+    physicalIndex,
+    rowCount,
+} from "../block.js";
 import { bindField, fieldPath } from "../fields.js";
 import { bindScalar } from "../expressions/scalar.js";
 
@@ -17,7 +22,8 @@ export function createMeasureText(
         parameters: size.parameters,
         run(table, values) {
             const font = size.read(values);
-            return mapBlocks(table, (block) => {
+            return mapBlocks(table, (input) => {
+                const block = compactSparseBlock(input, 1);
                 const text = bindField(block, path);
                 const lengths = new Float64Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {

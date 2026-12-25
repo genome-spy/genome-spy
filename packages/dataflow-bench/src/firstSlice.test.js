@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { rowCount } from "../../core/src/data/columnar/index.js";
 import { firstSlice, firstSliceInput, ready } from "./firstSlice.js";
 
 test("publishes ordered detail columns and facet summaries through parameter replay", () => {
@@ -29,9 +30,9 @@ test("publishes ordered detail columns and facet summaries through parameter rep
         { total: 12 },
         { total: 10 },
     ]);
-    expect(
-        ready(threshold.get(detail)).facets[0].blocks[0].selection
-    ).toHaveLength(0);
+    // Compaction can represent an empty selection as a zero-length block.
+    const filtered = ready(threshold.get(detail)).facets[0].blocks;
+    expect(filtered.map(rowCount)).toEqual([0, 1]);
 
     const { collectors: scaled } = graph.settle({
         parameters: new Map([[gain, 3]]),
