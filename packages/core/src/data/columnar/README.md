@@ -156,12 +156,12 @@ facet index, to publish previously computed positions.
    [auxiliary data binding](../transforms/auxiliaryData.js) to declare a side
    relation. The [one-shot analysis API](../runDataTransforms.js) has its own
    supported transform set.
-4. For worker support, check [placement](../worker/placement.js) and
-   [operator reconstruction](../worker/tableRunner.js). Placement validates
-   authored steps before loading. The worker recreates the operator from a
-   cloneable recipe without access to the view. Follow
-   [Fold](transforms/fold.js) for a portable operator. Keep steps that require
-   host services on the host unless those inputs can be supplied explicitly.
+4. If the authored spec can travel unchanged, add its case to
+   [`portableTransform`](../worker/region.js) and implement
+   [worker reconstruction](../worker/tableRunner.js) like Fold or Project. Type
+   checking flags a missing case. [Placement](../worker/placement.js) checks
+   branches and selection filters before loading. Keep steps that need host
+   services on the host unless the recipe supplies those inputs.
 
 ## Adding a data source
 

@@ -1066,17 +1066,20 @@ test("invalid worker requests fail before dispatch", async () => {
         })
     ).rejects.toThrow(/dataflowWorkerFactory/);
     const dataflowWorkerFactory = vi.fn();
-    await expect(
-        createHeadlessEngine(
-            {
-                data,
-                execution: "worker",
-                transform: [{ type: "identifier" }],
-                mark: "point",
-            },
-            { contextOptions: { dataflowWorkerFactory } }
-        )
-    ).rejects.toThrow(/Unsupported worker transform "identifier"/);
+    // Generated identifiers can run in workers, authored ones cannot.
+    for (const type of /** @type {const} */ (["identifier", "sample"])) {
+        await expect(
+            createHeadlessEngine(
+                {
+                    data,
+                    execution: "worker",
+                    transform: [{ type: "branch", transform: [{ type }] }],
+                    mark: "point",
+                },
+                { contextOptions: { dataflowWorkerFactory } }
+            )
+        ).rejects.toThrow(`Unsupported worker transform "${type}"`);
+    }
     expect(dataflowWorkerFactory).not.toHaveBeenCalled();
 });
 
