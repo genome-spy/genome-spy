@@ -132,8 +132,14 @@ export function trackPreset(fields, url, visibility, schema) {
             return { preset, warnings };
         }
         case "biggenepred": {
-            const offsets = schema ? geneOffsets(schema) : "chromStarts";
-            if (!offsets)
+            const offsets = schema ? blockOffsets(schema) : "chromStarts";
+            if (
+                !offsets ||
+                (schema &&
+                    (!hasThickRange(schema) ||
+                        !textField(schema.fields[3], "name") ||
+                        !textField(schema.fields[5], "strand")))
+            )
                 return {
                     reason: "Missing required bigGenePred transcript fields",
                 };
@@ -179,8 +185,19 @@ export function trackPreset(fields, url, visibility, schema) {
                 return {
                     reason: "Expected bigNarrowPeak with a numeric peak offset in column 10",
                 };
-            if (count === 12)
-                warnings.push("Showing spans without BED12 blocks");
+            // Only a checked file can select geometry. In particular, a
+            // gappedPeak label or a BED12 declaration alone is insufficient.
+            const blocks = schema && blockOffsets(schema);
+            const thick = schema && hasThickRange(schema);
+            if (count === 12 && !blocks) {
+                if (schema)
+                    return {
+                        reason: "BED12 requires paired blockSizes and blockStarts or chromStarts arrays",
+                    };
+                warnings.push("Inspect the file to resolve BED12 blocks");
+            }
+            if (schema && count >= 8 && !thick)
+                warnings.push("Missing numeric thickStart or thickEnd");
 
             const hasName =
                 count >= 4 && (!columns || textField(columns[3], "name"));
@@ -199,6 +216,8 @@ export function trackPreset(fields, url, visibility, schema) {
                     title,
                     url,
                     layout,
+                    ...(blocks && { blocks }),
+                    ...(thick && { thick }),
                     ...(fill && { color: fill }),
                     ...(peak
                         ? { summitOffset: "peak" }
@@ -284,16 +303,22 @@ function textField(field, name) {
 }
 
 /** @param {BigBedSchema} schema */
-function geneOffsets({ definedFieldCount, fields }) {
-    if (definedFieldCount !== 12 || !fields) return;
-    const offsets = fields[11].name;
-    if (
-        textField(fields[3], "name") &&
-        textField(fields[5], "strand") &&
+function hasThickRange({ definedFieldCount, fields }) {
+    return (
+        definedFieldCount >= 8 &&
+        !!fields &&
         fields[6].name === "thickStart" &&
         fields[6].isNumeric &&
         fields[7].name === "thickEnd" &&
-        fields[7].isNumeric &&
+        fields[7].isNumeric
+    );
+}
+
+/** @param {BigBedSchema} schema */
+function blockOffsets({ definedFieldCount, fields }) {
+    if (definedFieldCount !== 12 || !fields) return;
+    const offsets = fields[11].name;
+    if (
         fields[9].name === "blockCount" &&
         fields[9].isNumeric &&
         fields[10].name === "blockSizes" &&

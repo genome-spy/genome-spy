@@ -1,7 +1,12 @@
 /** @import { LayerSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
 
-import { bedDirection, packedBigBed } from "./bigBed.js";
-import { formula } from "./shared.js";
+import {
+    bedCoordinates,
+    bedDirection,
+    expandBlocks,
+    packedBigBed,
+    splitAtThickRange,
+} from "./bigBed.js";
 
 /**
  * @typedef {object} GenesOptions
@@ -27,12 +32,7 @@ export function genes({ label = "name", offsets = "blockStarts", ...options }) {
             name: "transcripts",
             description:
                 "Transcript models with strand arrows, thin untranslated regions and thick coding regions.",
-            coordinates: {
-                type: "linearizeGenomicCoordinate",
-                chrom: "chrom",
-                pos: ["chromStart", "chromEnd", "thickStart", "thickEnd"],
-                as: ["_start", "_end", "_cdsStart", "_cdsEnd"],
-            },
+            coordinates: bedCoordinates(true),
             tieBreaker: "name",
             tooltip: [
                 ...(label === "name" ? [] : [{ field: label, title: "Label" }]),
@@ -93,28 +93,14 @@ function exonBlocks(offsets) {
     return {
         name: "exons",
         transform: [
-            {
-                type: "flatten",
-                fields: [offsets, "blockSizes"],
-                as: ["_offset", "_size"],
-            },
-            formula("_exonStart", "datum._start + datum._offset"),
-            formula("_exonEnd", "datum._exonStart + datum._size"),
-            // Keep a noncoding exon whole even if the empty CDS lies inside it.
-            formula(
-                "_codingStart",
-                "datum._cdsStart == datum._cdsEnd ? datum._exonEnd : clamp(datum._cdsStart, datum._exonStart, datum._exonEnd)"
-            ),
-            formula(
-                "_codingEnd",
-                "clamp(datum._cdsEnd, datum._codingStart, datum._exonEnd)"
-            ),
+            ...expandBlocks(offsets),
+            ...splitAtThickRange("_blockStart", "_blockEnd", "thin"),
         ],
         // Left and right refer to genomic position on either strand.
         layer: [
-            exonSegment("untranslatedLeft", "_exonStart", "_codingStart"),
-            exonSegment("coding", "_codingStart", "_codingEnd"),
-            exonSegment("untranslatedRight", "_codingEnd", "_exonEnd"),
+            exonSegment("untranslatedLeft", "_blockStart", "_middleStart"),
+            exonSegment("coding", "_middleStart", "_middleEnd"),
+            exonSegment("untranslatedRight", "_middleEnd", "_blockEnd"),
         ],
     };
 }

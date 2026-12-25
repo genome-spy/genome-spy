@@ -52,14 +52,14 @@ SNIPPET tracks/genes-options.md.inc
 ## Inspect regulatory elements
 
 `bedIntervals({ url })` reads a BigBed file. It requires only the three BED
-coordinate fields `chrom`, `chromStart` and `chromEnd`. Each record draws
-one block. Set `strand: true` to draw arrows
+coordinate fields `chrom`, `chromStart` and `chromEnd`. By default, each
+record draws one continuous interval. Set `strand: true` to draw arrows
 when the file includes strand information.
 
 Choose a layout based on how much the intervals overlap.
 
 - `pack` (default) places overlapping intervals in separate lanes. Set
-  `label` to reserve space beside each block for a field such as `name`.
+  `label` to reserve space beside each interval for a field such as `name`.
 - `squish` keeps overlaps separate in shorter lanes and hides the labels.
 - `dense` draws a single row without labels. It works well for mostly
   disjoint intervals such as regulatory elements or chromatin states.
@@ -105,6 +105,28 @@ bedIntervals({
     },
 });
 ```
+
+### Show blocks and emphasized ranges
+
+Set `thick: true` to draw the part from `thickStart` up to but excluding
+`thickEnd` at full height, with thin flanks. This works from BED8 onward.
+Set `blocks: true` to draw BED12 blocks from `blockStarts` and `blockSizes`.
+If the file calls the offsets `chromStarts`, use `blocks: "chromStarts"`.
+You can use either option on its own.
+
+The two synthetic tracks below cover the same region. Compare the thick
+part of the BED8 interval with **Blocks**. The gaps stay empty even where
+the thick range crosses them. Hover over any block to inspect its parent
+record. Packing, labels and summit positions use the whole record.
+
+SNIPPET tracks/blocks.js
+
+GENERATED_EXAMPLE examples/docs/tracks/blocks.json height=auto spechidden
+
+**Peak** has an empty thick range, so all three blocks stay at full height.
+Use `genes()` for transcripts when an empty coding range means the exons
+should be thin and you want strand arrows across introns. Both generators
+expect one relative start and one size per block.
 
 SNIPPET tracks/bedIntervals-options.md.inc
 
@@ -339,7 +361,10 @@ column count (`fieldCount`). The `fields` array lists the AutoSQL columns in
 order. Without AutoSQL, `fields` is `null`. Inspection reads the header and
 chromosome index independently of the visible locus. Skip this step if you already
 know the fields. The provisional `track.preset` uses only the declaration.
-Resolve against the header to enable automatic item colors.
+Resolve against the header to enable automatic item colors, blocks and thick
+ranges. If the file declares BED12 but its AutoSQL schema is missing or
+lacks paired block arrays, the resolver returns a reason. You can still
+call `bedIntervals()` directly when you know the fields.
 
 The reader supports multi-file hubs and `useOneFile on`. It selects the
 requested assembly, follows nested `trackDb` includes, and resolves paths
@@ -353,7 +378,7 @@ track has a `reason` instead of a preset.
 | UCSC type | Generator | Display |
 | --- | --- | --- |
 | `bigWig` | `signal()` | RGB `color` and `altColor`. Fixed `viewLimits` must include zero. Automatic limits apply to each track separately. |
-| `bigBed` | `bedIntervals()` | Dense, pack or squish. BED4 or wider can show `name` labels in pack mode. BED6 or wider can use `colorByStrand`. BED12 displays the whole span. |
+| `bigBed` | `bedIntervals()` | Dense, pack or squish. BED4 or wider can show `name` labels in pack mode. BED6 or wider can use `colorByStrand`. BED8 or wider can emphasize a range. BED12 shows disjoint blocks. |
 | `bigNarrowPeak` | `bedIntervals()` | Inspection requires a numeric `peak` offset in column ten. |
 | `bigGenePred` | `genes()` | Inspection checks the transcript fields and selects `chromStarts` or `blockStarts`. Dense maps to squish. |
 

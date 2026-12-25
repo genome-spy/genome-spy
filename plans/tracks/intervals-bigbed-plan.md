@@ -20,16 +20,17 @@ themes, legibility and inspectable specs.
 - [`bedIntervals()`](../../packages/tracks/src/bedIntervals.js) works with BED3,
   packed or squished lanes, a dense row, labels, arrows, color encodings,
   tooltips and optional narrowPeak summits. [`genes()`](../../packages/tracks/src/genes.js)
-  handles directed introns, exon blocks and a coding range. Today only the
-  latter renders blocks. Preserve the existing direct-call defaults.
+  handles directed introns, exon blocks and a coding range. Both generators
+  use the same block expansion and split geometry. Direct interval calls
+  still default to continuous spans.
 - [Shared layout](../../packages/tracks/src/bigBed.js) owns window limits,
   zoom hints, scrolling, text measurement and pileup. Core owns source
   lifetime, transforms, scales, picking and drawing. Keep track types and
   UCSC settings outside Core. A generator must still work without any hub code.
 - [`loadHub()`](../../packages/tracks/src/ucsc.js) resolves ancestry and
   [`trackPreset()`](../../packages/tracks/src/ucscTrack.js) translates settings.
-  Today every plain BigBed becomes a span, including BED12. The adapter
-  uses confirmed item colors and reports common unapplied filter defaults.
+  The adapter uses confirmed block arrays, thick ranges and item colors.
+  It reports common unapplied filter defaults.
 - The [survey](journal.md#public-hg38-hub-survey) measures the reach of each
   setting. It cannot establish the binary schema or whether a file is usable.
   Use the [embed example](../../packages/embed-examples/src/signalTracks/hubPicker.js)
@@ -37,9 +38,8 @@ themes, legibility and inspectable specs.
 
 ## Authoring target
 
-Sketches below show the intended size of a call. `blocks` and `thick` are
-proposals. Keep the existing color and tooltip vocabulary. Try these against
-hand-authored ideal views before freezing option names.
+The prototype accepts `blocks` and `thick` independently. Keep the existing
+color and tooltip vocabulary.
 
 ```js
 // BED3 stays cheap. No labels, strand, scores or header probe required.
@@ -169,10 +169,9 @@ in generated expressions. Test malicious labels, field names and URLs.
    Dense skips lane assignment and sorting. Preserve the BED3 fast path.
 3. Fork the block layer **after** lane assignment. Pair relative starts and
    sizes by index, add `chromStart` once and retain the original fields for
-   picking. Check count agreement, positive sizes, bounds, order and overlap.
-   Verify that the first offset is zero and the last block ends at `chromEnd`.
-   Report invalid geometry instead of truncating mismatched arrays. Test
-   reverse strands without reversing genomic positions.
+   picking. Check the array definitions during hub inspection and assume
+   well-formed BED12 records. Keep genomic positions in ascending order
+   on both strands.
 4. Paint exactly the blocks. Draw a thin connector across gaps only when the
    presentation calls for it. Keep direction independent of color and avoid
    transcript arrows for unstranded peaks. For an emphasized range, split
@@ -253,25 +252,23 @@ cover inherited settings, compact counts, extra columns and omitted filters.
 fills and label styling. See the [live file checks](journal.md#bigbed-item-colors).
 
 Without AutoSQL the resolver leaves file colors unset because the decoded
-field name can vary. Generic BED12 still uses spans with a warning. Custom
-label settings and applying filters remain open.
+field name can vary. Custom label settings and applying filters remain open.
 
 - Tentative commit `feat(tracks): resolve BigBed fields and item colors`
 
 ### 2. Render blocks and emphasized ranges
 
-- Hand-author a gapped peak and a BED8 example. Extend the interval generator
-  and reuse the proven parts of gene geometry. Preserve each transcript's
-  lane, thin UTRs, semantic styles and the existing summit convention.
-- Extend [headless SVG coverage](../../packages/tracks/src/bigBedTracks.test.js)
-  for a gap, reverse strand, repeated names, clipping, adjacent blocks,
-  subpixel ranges and one label per item. Include a real small indexed file
-  through Core because the existing SVG helper substitutes decoded rows.
-  Exercise both scalar and array decoding. Check picking in the embed.
-- Add a runnable example and explain the choice between generic blocks and
-  genes. Existing direct calls need no migration. Document the changed hub
-  rendering for verified BED12 records.
-- Tentative commit `feat(tracks): display BED blocks and thick ranges`
+The [example](../../examples/docs/tracks/blocks.js) compares BED8 and
+BED12+3. Hub presets enable geometry after inspecting AutoSQL. Unverified
+BED12 array definitions produce a diagnostic. Both generators use
+[shared transforms](../../packages/tracks/src/bigBed.js) to flatten the
+paired arrays and split at clamped boundaries. Each record keeps
+one lane, label and optional summit. The [journal](journal.md#bed12-blocks-and-thick-ranges)
+records the validation decision and browser checks.
+
+[SVG coverage](../../packages/tracks/src/bigBedTracks.test.js) includes
+both indexed fixtures and exercises gap boundaries, reverse arrows,
+adjacent blocks and empty ranges.
 
 ### 3. Match labels, scores and feature selection
 
@@ -301,7 +298,5 @@ Export JSON and reopen it in Playground without the tracks package. Inspect
 both the rendered view and the expanded spec. Record any deliberate visual
 differences with the example.
 
-Open questions for the first two milestones are the smallest field mapping
-that covers real AutoSQL variants and
-whether malformed block arrays can be diagnosed precisely with existing
-transforms. Resolve each against a fixture before adding public options.
+For additional AutoSQL variants, verify the decoded fields against a
+fixture before extending the field mapping.

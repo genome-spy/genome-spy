@@ -220,3 +220,30 @@ file and GENCODE. Both exported views retained the color expression.
 With `filter.score 450`, the picker required an explicit unfiltered choice.
 The reader recognizes common numeric, text and categorical defaults. It
 does not evaluate predicates or reproduce all trackDb settings.
+
+## BED12 blocks and thick ranges
+
+The [flatten transform](../../packages/core/src/data/columnar/transforms/flatten.js)
+uses the first array's length, so malformed records can lose an unmatched
+size. We tried a Core expression to check each record before expansion.
+[UCSC's converter](https://github.com/ucscGenomeBrowser/kent/blob/master/src/lib/basicBed.c#L1624-L1698)
+already checks both lengths against `blockCount` and can allow a one-base
+overlap that the prototype rejected. We found no length mismatches in
+13,732 GENCODE v49 records from the first 10 Mb of chr1, chr11, chr19 and
+chrX. This sample covers one file. We kept the hub schema checks and
+removed the per-record validator. Ordinary `flatten` and two formulas
+suffice for both generators and avoid an intermediate array of starts.
+
+The [indexed example](../../examples/docs/tracks/blocks.js) exercises
+the scalar BED8 reader and BED12+3 array reader. In Chromium, hovering
+over individual blocks showed the parent and hovering in an empty gap
+showed no tooltip. For arrows, use the mark's band-relative size to
+thin the flanks. Moving the endpoints vertically can tilt the arrow.
+Only the outer piece at the strand tip gets an arrowhead.
+
+At chr11:5222000–5239000, the embed example displayed GENCODE v49
+as both transcripts and ordinary BED12 intervals through a test hub.
+The blocks aligned. Generic intervals retained the file colors and
+left intron gaps empty. Explicit transcript rendering retained strand
+connectors and thin noncoding exons. The hub requires AutoSQL to verify
+block arrays. A direct call can select the offsets field explicitly.

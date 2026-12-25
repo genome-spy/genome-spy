@@ -28,6 +28,19 @@ If a local fixture is adapted from an external public dataset, document the
 provenance in the consuming example or docs page instead of treating it as an
 opaque vendor drop.
 
+## BED intervals
+
+`bed8.bb` and `bed12.bb` contain synthetic records on hg38 chr1 (248,956,422
+bases). Biopython 1.88's `Bio.Align.bigbed.AlignmentWriter` wrote both with
+`blockSize=2` and the corresponding `bedN`. The BED12 file adds three float
+columns for signal, p-value and q-value.
+
+| File | Name | Span | Thick range | Block offsets | Sizes |
+| --- | --- | --- | --- | --- | --- |
+| bed8.bb | Interval | [10, 90) | [28, 67) | | |
+| bed12.bb | Blocks | [10, 90) | [28, 67) | 0, 33, 50, 75 | 24, 12, 20, 5 |
+| bed12.bb | Peak | [20, 73) | [0, 0) | 0, 15, 33 | 7, 12, 20 |
+
 ## Synthetic GWAS
 
 `gwas-manhattan.tsv` contains 5,000 unique zero-based positions sampled

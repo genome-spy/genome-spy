@@ -317,6 +317,13 @@ explicit domain keeps all five classes visible in the legend while panning.
 Keep the channel title so collected legends identify their tracks. This
 example needs no cCRE-specific generator.
 
+The [blocks example](../../examples/docs/tracks/blocks.js) combines
+`blocks` for BED12 with `thick` for BED8 and wider. Both options are
+independent. Each record occupies one lane across gaps. An empty thick
+range keeps generic features at full height and leaves noncoding exons
+thin. Both generators pair offsets and sizes with `flatten` and compute
+the block boundaries with ordinary formulas.
+
 A file with only provider RGB values can use `bedColor(datum.reserved)`
 and `scale: null`. RGB alone cannot tell a reader what the colors mean.
 [The proposed `scale.labelRange`](https://github.com/genome-spy/genome-spy/issues/912)

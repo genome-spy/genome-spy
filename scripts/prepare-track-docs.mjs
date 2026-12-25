@@ -5,13 +5,14 @@ import { format } from "prettier";
 import ts from "typescript";
 import * as tracks from "@genome-spy/tracks";
 import bedIntervals from "../examples/docs/tracks/bedIntervals.js";
+import blocks from "../examples/docs/tracks/blocks.js";
 import genes from "../examples/docs/tracks/genes.js";
 import peaks from "../examples/docs/tracks/peaks.js";
 import sequence from "../examples/docs/tracks/sequence.js";
 import signal from "../examples/docs/tracks/signal.js";
 import { preparePublishedExample } from "./schema-workflow.mjs";
 
-const examples = { bedIntervals, genes, peaks, sequence, signal };
+const examples = { bedIntervals, blocks, genes, peaks, sequence, signal };
 
 /**
  * Expand the explicitly imported examples. The live view and Playground

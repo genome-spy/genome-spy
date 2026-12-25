@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import "@genome-spy/core/data/sources/lazy/registerCoreLazySources.js";
+import BigBedSource from "@genome-spy/core/data/sources/lazy/bigBedSource.js";
 import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { readFile } from "node:fs/promises";
+import blocks from "../../../examples/docs/tracks/blocks.js";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
-import { bedIntervals, genes } from "./index.js";
+import { bedIntervals, genes, inspectBigBed } from "./index.js";
 import { resolveBigBed } from "./ucsc.js";
 import BED from "@gmod/bed";
 
@@ -17,6 +20,7 @@ const coding = {
     strand: 1,
     thickStart: 20,
     thickEnd: 65,
+    blockCount: 2,
     blockStarts: [0, 50],
     blockSizes: [25, 20],
 };
@@ -154,6 +158,7 @@ test("a subpixel coding exon is painted only once", async () => {
         thickStart: 5000,
         thickEnd: 5001,
         blockStarts: [0],
+        blockCount: 1,
         blockSizes: [1],
     };
     const rects = exonRects(await renderGenes([short], 10000));
@@ -170,6 +175,7 @@ test("pack reserves space after the transcript while squish reuses the lane", as
         thickStart: 81,
         thickEnd: 81,
         blockStarts: [0],
+        blockCount: 1,
         blockSizes: [18],
     };
     /** @param {SVGSVGElement} svg */
@@ -279,6 +285,7 @@ test("dense intervals share one row and keep the full legend", async () => {
         url: "regions.bb",
         layout: "dense",
         label: "name",
+        thick: true,
         color: {
             field: "category",
             title: "Element class",
@@ -297,6 +304,8 @@ test("dense intervals share one row and keep the full legend", async () => {
             chromEnd: 40,
             name: "A",
             category: "Enhancer",
+            thickStart: 0,
+            thickEnd: 0,
         },
         {
             chrom: "chr1",
@@ -304,6 +313,8 @@ test("dense intervals share one row and keep the full legend", async () => {
             chromEnd: 30,
             name: "B",
             category: "Promoter",
+            thickStart: 20,
+            thickEnd: 30,
         },
     ]);
     const rects = Array.from(
@@ -358,6 +369,8 @@ test("hub item colors survive JSON export and leave label styling to the host", 
             chromStart: i * 20,
             chromEnd: i * 20 + 10,
             name: "PLS",
+            thickStart: 0,
+            thickEnd: 0,
             reserved,
         }))
     );
@@ -396,11 +409,168 @@ test("strand arrows accept both BigBed readers and carry score colors", async ()
         svg.querySelectorAll('[data-name="features"] path')
     );
     // The paths start at the tip. A flat end has a vertical first edge.
-    const tips = arrows.map((path) => {
-        const [, x, , , nextX] = path.getAttribute("d").split(" ");
-        return Math.sign(+x - +nextX);
-    });
+    const tips = arrows.map(arrowTip);
     expect(tips).toEqual([1, -1, 0]);
     expect(arrows[0].getAttribute("fill")).toBe("rgb(0, 0, 255)");
     expect(arrows[2].getAttribute("fill")).toBe("rgb(255, 0, 0)");
+});
+
+/** @param {SVGPathElement} path */
+function arrowTip(path) {
+    const [, x, , , nextX] = path.getAttribute("d").split(" ");
+    return Math.sign(+x - +nextX);
+}
+
+test("a reverse arrow has no internal heads at thick boundaries", async () => {
+    const track = bedIntervals({
+        url: "example.bb",
+        layout: "dense",
+        thick: true,
+        strand: true,
+    });
+    const svg = await renderTrack(track, [{ ...coding, strand: "-" }]);
+    const arrows = svg.querySelectorAll('[data-name="intervals"] path');
+    expect(Array.from(arrows, arrowTip)).toEqual([-1, 0, 0]);
+});
+
+/** @param {SVGSVGElement} svg */
+function pieces(svg) {
+    return Array.from(
+        svg.querySelectorAll('[data-name="intervals"] rect'),
+        (rect) => {
+            const x = +rect.getAttribute("x");
+            return [
+                // SVG seam compensation can put the first edge just below zero.
+                Math.round(x / 5) + 0,
+                Math.round((x + +rect.getAttribute("width")) / 5),
+                Math.round(+rect.getAttribute("height")),
+            ];
+        }
+    ).sort((a, b) => a[0] - b[0]);
+}
+
+test("BED8 partitions a dense row at both thick boundaries", async () => {
+    const track = bedIntervals({
+        url: "example.bb",
+        layout: "dense",
+        thick: true,
+    });
+    const svg = await renderTrack(track, [coding]);
+    expect(pieces(svg)).toEqual([
+        [10, 20, 9],
+        [20, 65, 16],
+        [65, 80, 9],
+    ]);
+});
+
+test("disjoint blocks share a parent lane and leave one summit and label per item", async () => {
+    const track = bedIntervals({
+        url: "example.bb",
+        blocks: true,
+        thick: true,
+        label: "name",
+        summitOffset: "peak",
+    });
+    const svg = await renderTrack(track, [
+        { ...coding, peak: 10 },
+        { ...noncoding, name: "tx1", peak: 0 },
+    ]);
+    expect(pieces(svg)).toEqual([
+        [10, 20, 7],
+        [10, 35, 13],
+        [20, 35, 13],
+        [60, 65, 13],
+        [60, 80, 13],
+        [65, 80, 7],
+    ]);
+    expect(svg.querySelectorAll('[data-name="labels"] text')).toHaveLength(2);
+    expect(svg.querySelectorAll('[data-name="summits"] line')).toHaveLength(2);
+});
+
+test("a thick range entirely inside a gap leaves both blocks thin", async () => {
+    const track = bedIntervals({
+        url: "example.bb",
+        layout: "dense",
+        blocks: true,
+        thick: true,
+    });
+    const svg = await renderTrack(track, [
+        { ...coding, thickStart: 36, thickEnd: 55 },
+    ]);
+    expect(pieces(svg)).toEqual([
+        [10, 35, 9],
+        [60, 80, 9],
+    ]);
+});
+
+test("indexed BED8 and BED12+3 resolve hub geometry and render the docs example", async ({
+    onTestFinished,
+}) => {
+    // Serve only the byte ranges requested by the real BBI reader.
+    const fetchResource = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url, init) => {
+        if (url.startsWith("data:")) return fetchResource(url, init);
+        const bytes = await readFile(
+            new URL(
+                "../../../examples/data/" + url.split("/").at(-1),
+                import.meta.url
+            )
+        );
+        const [, start, end] = /bytes=(\d+)-(\d+)/.exec(
+            new Headers(init.headers).get("range")
+        );
+        return new Response(bytes.subarray(+start, +end + 1), { status: 206 });
+    });
+    onTestFinished(() => vi.unstubAllGlobals());
+    for (const [url, geometry] of [
+        ["data/bed8.bb", { thick: true }],
+        ["data/bed12.bb", { blocks: "chromStarts", thick: true }],
+    ]) {
+        const schema = await inspectBigBed(url);
+        const { preset } = resolveBigBed(
+            { type: "bigBed", url, title: "Test", visibility: "pack", bed: {} },
+            schema
+        );
+        expect(preset).toMatchObject(geometry);
+    }
+
+    const { view, context } = await createHeadlessEngine(
+        structuredClone(blocks),
+        { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
+    );
+    onTestFinished(() => view.disposeSubtree());
+    for (const source of context.dataFlow.dataSources) {
+        if (source instanceof BigBedSource)
+            await source.requestWindow([0, 100]);
+    }
+    const { svg } = createSvg({
+        viewRoot: view,
+        logicalWidth: 500,
+        logicalHeight: 160,
+    });
+    // Three BED8 pieces, six pieces across four blocks and three whole peak blocks.
+    expect(pieces(svg)).toHaveLength(12);
+});
+
+test("BED12 can draw adjacent blocks without a thick range or a connector", async () => {
+    const track = bedIntervals({
+        url: "example.bb",
+        layout: "squish",
+        blocks: true,
+    });
+    const svg = await renderTrack(track, [
+        {
+            chrom: "chr1",
+            chromStart: 0,
+            chromEnd: 100,
+            blockCount: 3,
+            blockStarts: [0, 1, 86],
+            blockSizes: [1, 10, 14],
+        },
+    ]);
+    expect(pieces(svg)).toEqual([
+        [0, 1, 7],
+        [1, 11, 7],
+        [86, 100, 7],
+    ]);
 });

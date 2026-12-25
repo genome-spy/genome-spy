@@ -192,6 +192,15 @@ bigDataUrl starts.bb`,
         "blockStarts"
     );
     expect(resolveBigBed(calls, bed12).reason).toContain("peak");
+    // A BED12 header alone cannot identify the decoded offset field.
+    expect(resolveBigBed(regions, { ...bed12, fields: null }).reason).toContain(
+        "blockSizes"
+    );
+    expect(resolveBigBed(regions, bed12).preset).toMatchObject({
+        kind: "bedIntervals",
+        blocks: "blockStarts",
+        thick: true,
+    });
     expect(
         resolveBigBed(transcripts, { ...bed12, fields: null }).reason
     ).toContain("bigGenePred");

@@ -2,7 +2,7 @@
 /** @import { LinearizeGenomicCoordinateParams, TransformParams } from "@genome-spy/core/spec/transform.js" */
 /** @import { TooltipDef } from "@genome-spy/core/spec/channel.js" */
 
-import { checkUrl, trackTitle, zoomHint } from "./shared.js";
+import { checkUrl, formula, trackTitle, zoomHint } from "./shared.js";
 
 /**
  * Keep the zoom hint and lazy source on the same window limit. Attach
@@ -232,4 +232,62 @@ export function bedDirection(field) {
             range: ["reverse", "none", "forward"],
         },
     };
+}
+
+/** @param {boolean} thick @returns {LinearizeGenomicCoordinateParams} */
+export function bedCoordinates(thick) {
+    return {
+        type: "linearizeGenomicCoordinate",
+        chrom: "chrom",
+        pos: thick
+            ? ["chromStart", "chromEnd", "thickStart", "thickEnd"]
+            : ["chromStart", "chromEnd"],
+        as: thick
+            ? ["_start", "_end", "_thickStart", "_thickEnd"]
+            : ["_start", "_end"],
+    };
+}
+
+/**
+ * Expand paired arrays only on the feature layer, after assigning the
+ * parent's lane. Offsets always run left to right, even on the minus strand.
+ * @param {string} offsets
+ * @returns {TransformParams[]}
+ */
+export function expandBlocks(offsets) {
+    if (offsets !== "blockStarts" && offsets !== "chromStarts") {
+        throw new Error(
+            "Expected blockStarts or chromStarts for BED12 offsets."
+        );
+    }
+    return [
+        {
+            type: "flatten",
+            fields: [offsets, "blockSizes"],
+            as: ["_offset", "_size"],
+        },
+        formula("_blockStart", "datum._start + datum._offset"),
+        formula("_blockEnd", "datum._blockStart + datum._size"),
+    ];
+}
+
+/**
+ * Partition a block (or the whole interval) without overpainting it. Empty
+ * CDS means a thin exon, but a peak with no emphasis stays full height.
+ * @param {string} start
+ * @param {string} end
+ * @param {"thin" | "thick"} empty
+ */
+export function splitAtThickRange(start, end, empty) {
+    const valid = "datum._thickStart < datum._thickEnd";
+    return [
+        formula(
+            "_middleStart",
+            `${valid} ? clamp(datum._thickStart, datum.${start}, datum.${end}) : datum.${empty === "thin" ? end : start}`
+        ),
+        formula(
+            "_middleEnd",
+            `${valid} ? clamp(datum._thickEnd, datum.${start}, datum.${end}) : datum.${end}`
+        ),
+    ];
 }
