@@ -103,6 +103,39 @@ describe("createDataflowDebugSnapshot", () => {
         });
     });
 
+    test("reports only guaranteed fields before any blocks arrive", async () => {
+        await createTestEmbed(
+            {
+                data: { values: [] },
+                transform: [
+                    { type: "alignmentMismatches", copyFields: [] },
+                    { type: "fold", fields: ["base", "refBase"] },
+                    { type: "aggregate", groupby: ["key"] },
+                ],
+                mark: "point",
+            },
+            {
+                onDataFlowBuilt(flow) {
+                    const { nodes } = inspectDataflow(flow.dataSources[0].view);
+                    /** @param {string} label */
+                    const fields = (label) =>
+                        nodes.find((node) => node.label === label).fields;
+                    const { available } = fields("alignmentMismatches");
+                    expect(available).toContain("base");
+                    expect(available).not.toContain("baseQuality");
+                    expect(fields("fold")).toMatchObject({
+                        available: ["key", "value"],
+                        complete: false,
+                    });
+                    expect(fields("aggregate")).toMatchObject({
+                        available: ["key", "count"],
+                        complete: true,
+                    });
+                },
+            }
+        );
+    });
+
     test("inspects published columns without materializing first rows", async () => {
         const { root } = await createTestEmbed({
             data: { values: [{ x: 1 }, { x: 2, extra: "later" }] },

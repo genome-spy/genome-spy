@@ -18,14 +18,16 @@ import { snapshot } from "./collector.js";
  * aliases) and a removed field even on empty tables. Omit it for unknown schemas.
  * Projection is optional. Without inputFields the entire input is required.
  * collectorProjection overrides the rule during collector-aware planning.
+ * addedFields lists guaranteed outputs, even if inherited names are unknown.
+ * closedFields lists the entire schema, including an empty one.
  * Only expansions that honor the fourth run argument set generatedFields.
  * A missing projection means full width. See the operator guide in README.md.
  * preserveFields adds names whose presence matters even when absent values
  * are valid. Only required roots participate in missing-field diagnostics.
  * inputField maps a single output to the unchanged input that supplies it.
  * A missing mapping stops preferences even when inputFields requests all fields.
- * @typedef {{inputField?: (field: string) => string | undefined, preserveFields?: ReadonlySet<string>, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection
- * @typedef {Projection & {name: string, collectorProjection?: Projection, fieldOrigin?: (field: string) => "input" | "output" | "absent", outputFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, plainFields?: ReadonlySet<string>, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ColumnProjection) => Table}} Operator
+ * @typedef {{addedFields?: readonly string[] | ReadonlySet<string>, inputField?: (field: string) => string | undefined, preserveFields?: ReadonlySet<string>, inputFields?: (demand: FieldDemand) => FieldDemand, generatedFields?: ReadonlySet<string>}} Projection
+ * @typedef {Projection & {name: string, collectorProjection?: Projection, fieldOrigin?: (field: string) => "input" | "output" | "absent", closedFields?: readonly string[], parameters?: readonly string[], readinessParameters?: readonly string[], output?: ValueOutput, dictionaryKey?: string, plainFields?: ReadonlySet<string>, ready?: (values: Values, sides: Readonly<Record<string, Table>>, primary: Table) => boolean, run: (input: Table, values: Values, sides: Readonly<Record<string, Table>>, projection?: ColumnProjection) => Table}} Operator
  */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
 /** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
@@ -388,10 +390,6 @@ export class Graph {
                 kind: node.kind,
                 parent: node.kind === "transform" ? node.primary : undefined,
                 operator: node.kind === "transform" ? node.operator : undefined,
-                outputFields:
-                    node.kind === "transform"
-                        ? node.operator.outputFields
-                        : undefined,
                 table: result?.status === "ready" ? result.table : undefined,
             };
         }
@@ -401,9 +399,6 @@ export class Graph {
                 identity: endpoint,
                 kind: /** @type {const} */ ("collector"),
                 parent: endpoint.input,
-                outputFields: /** @type {readonly string[] | undefined} */ (
-                    undefined
-                ),
                 table:
                     endpoint.state.status === "ready"
                         ? endpoint.state.snapshot.facets

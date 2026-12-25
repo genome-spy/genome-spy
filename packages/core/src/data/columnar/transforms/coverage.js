@@ -122,12 +122,7 @@ export function createCoverage(
         name: "coverage",
         inputFields: () =>
             new Set(paths.filter((p) => p !== undefined).map((p) => p[0])),
-        fieldOrigin: closedSchema([
-            asStart,
-            asEnd,
-            as,
-            ...(asChrom ? [asChrom] : []),
-        ]),
+        ...closedSchema([asStart, asEnd, as, ...(asChrom ? [asChrom] : [])]),
         run(table) {
             return table.map((facet) => ({
                 ...facet,

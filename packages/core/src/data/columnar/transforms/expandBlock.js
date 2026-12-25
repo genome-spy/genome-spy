@@ -69,7 +69,7 @@ export function expandBlock(name, names, bind) {
  * @returns {import("../graph.js").Projection}
  */
 export function expansionFields(generatedFields, paths, copyFields) {
-    if (copyFields) return {};
+    if (copyFields) return { addedFields: generatedFields };
     return {
         generatedFields,
         ...derivedFields(

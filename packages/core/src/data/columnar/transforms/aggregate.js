@@ -410,7 +410,7 @@ export function createAggregate(
     return {
         name: "aggregate",
         inputFields: () => new Set([...keys, ...paths].map((p) => p[0])),
-        fieldOrigin: closedSchema(fieldNames),
+        ...closedSchema(fieldNames),
         dictionaryKey,
         run: (table) => table.map(aggregateFacet),
     };

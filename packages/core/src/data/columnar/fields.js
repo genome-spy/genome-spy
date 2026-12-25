@@ -28,10 +28,13 @@ export { markDenseColumn };
 /**
  * A transform with a complete output schema replaces all input fields.
  * @param {readonly string[]} names
- * @returns {(field: string) => "output" | "absent"}
+ * @returns {Pick<import("./graph.js").Operator, "closedFields" | "fieldOrigin">}
  */
 export function closedSchema(names) {
-    return (field) => (names.includes(field) ? "output" : "absent");
+    return {
+        closedFields: names,
+        fieldOrigin: (field) => (names.includes(field) ? "output" : "absent"),
+    };
 }
 
 const ordinaryRecord = Object.freeze({});

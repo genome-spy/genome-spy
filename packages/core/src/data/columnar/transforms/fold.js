@@ -38,7 +38,6 @@ export function createFold({ fields: inputFields, as = ["key", "value"] }) {
 
     return {
         name: "fold",
-        outputFields: as,
         fieldOrigin: (field) => (as.includes(field) ? "output" : "input"),
         // An explicit project can narrow the expansion under either public field policy.
         generatedFields,
