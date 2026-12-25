@@ -9,10 +9,7 @@ import { decodedStringValues, isLazyStringColumn } from "./lazyStringColumn.js";
 import {
     bindCellReader,
     hasCell,
-    isIndexed,
-    isList,
     isMarkedDense,
-    isStruct,
     markDenseColumn,
     readCell,
     structField,
@@ -110,6 +107,11 @@ export function getRepeatedDictionaryColumn(block, name) {
     if (levels <= limit) return column;
 }
 
+/** @param {import("./block.js").Column | undefined} column @returns {column is import("./block.js").FlatColumn} */
+function isFlatColumn(column) {
+    return !!column && column.kind === undefined;
+}
+
 /** @param {import("./block.js").Column} column @param {number} length */
 function isDenseColumn(column, length) {
     return (
@@ -126,6 +128,7 @@ function isDenseColumn(column, length) {
  * Typed arrays guarantee presence by length. Plain arrays need certification.
  * @param {Block} block
  * @param {string} name
+ * @returns {import("./block.js").FlatColumn | undefined}
  */
 export function getDenseFlatColumn(block, name) {
     const column = getColumn(block, name);
@@ -134,12 +137,7 @@ export function getDenseFlatColumn(block, name) {
             ? decodedStringValues(column)
             : undefined;
     }
-    return column &&
-        !isIndexed(column) &&
-        !isList(column) &&
-        !isStruct(column) &&
-        !isDictionaryColumn(column) &&
-        isDenseColumn(column, block.length)
+    return isFlatColumn(column) && isDenseColumn(column, block.length)
         ? column
         : undefined;
 }
@@ -186,12 +184,7 @@ function resolveField(block, path, wrapError) {
     if (specialized && !nested.length && column.length === block.length)
         return bindCellReader(column);
 
-    const ordinary =
-        column &&
-        !specialized &&
-        !isIndexed(column) &&
-        !isList(column) &&
-        !isStruct(column);
+    const ordinary = isFlatColumn(column);
     const dense = ordinary && isDenseColumn(column, block.length);
     if (ordinary && !nested.length) {
         if (dense) return (row) => column[row];

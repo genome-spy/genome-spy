@@ -1,7 +1,7 @@
 /** @typedef {readonly (string | null | undefined)[]} StringValues */
 /** @typedef {{read: (row: number) => string | null, decodeAll: () => StringValues}} StringDecoder */
 /** @typedef {{data: StringDecoder | StringValues}} StringBacking */
-/** @typedef {ArrayLike<unknown> & Readonly<{kind: "lazyString", length: number, backing: StringBacking, selection?: ArrayLike<number>}>} LazyStringColumn */
+/** @typedef {Readonly<{kind: "lazyString", length: number, backing: StringBacking, selection?: ArrayLike<number>}>} LazyStringColumn */
 
 /**
  * @param {number} length
@@ -14,10 +14,7 @@ export function lazyStringColumn(length, data) {
 
 /** @param {import("./block.js").Column | undefined} column @returns {column is LazyStringColumn} */
 export function isLazyStringColumn(column) {
-    return (
-        /** @type {LazyStringColumn | undefined} */ (column)?.kind ===
-        "lazyString"
-    );
+    return column?.kind === "lazyString";
 }
 
 /** @param {LazyStringColumn} column @param {number} row */

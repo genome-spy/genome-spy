@@ -19,7 +19,6 @@ test("publishes ordered detail columns and facet summaries through parameter rep
     expect(blocks.map(({ file }) => file)).toEqual(["A", "B", "C"]);
     expect(blocks[0].columns.signal).toBe(table[0].blocks[0].columns.signal);
     expect(blocks[0].selection).toEqual(Uint32Array.of(1));
-    expect(blocks[0].columns.score[1]).toBe(6);
     expect(details.readRow(1)).toEqual({ signal: 6, score: 12 });
 
     const { collectors: threshold } = graph.settle({

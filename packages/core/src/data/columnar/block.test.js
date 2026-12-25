@@ -1,6 +1,24 @@
 import { expect, test } from "vitest";
 import { separateRepeatedRows } from "./block.js";
+import { dictionaryColumn } from "./dictionaryColumn.js";
+import { bindField, getDenseFlatColumn } from "./fields.js";
 import { packRows } from "./fromRows.js";
+
+test("only flat columns support direct reads of logical values", () => {
+    const flat = packRows([{ label: "b" }, { label: "a" }]);
+    /** @type {import("./block.js").Block} */
+    const encoded = {
+        length: 2,
+        columns: { label: dictionaryColumn(Uint8Array.of(1, 0), ["a", "b"]) },
+    };
+    // @ts-expect-error A block column can be a descriptor without numeric cells.
+    expect(encoded.columns.label[0]).toBeUndefined();
+    expect(getDenseFlatColumn(encoded, "label")).toBeUndefined();
+
+    const direct = getDenseFlatColumn(flat, "label");
+    const read = bindField(encoded, ["label"]);
+    expect([read(0), read(1)]).toEqual([direct[0], direct[1]]);
+});
 
 test.each([17, 512])(
     "validates each selection independently over %i shared rows",

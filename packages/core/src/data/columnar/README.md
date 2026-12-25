@@ -74,10 +74,11 @@ the block **before** binding readers or allocating buffers.
   [`markDenseColumn(output, block.selection)`](nestedColumns.js). Omitting the
   selection certifies every physical slot.
 
-Direct indexing works only on flat storage. Use the field readers for indexed,
-dictionary, lazy string and packed columns. If profiling justifies a fast path,
-[`getDenseFlatColumn`](fields.js) can establish that a flat column covers the
-whole block. Keep the general reader as the fallback.
+Every `Column` has a length, but only a `FlatColumn` supports `column[row]`. Use
+[`bindField(block, path)`](fields.js) for a reader that handles every
+representation. If profiling justifies a fast path, index the result of
+[`getDenseFlatColumn(block, name)`](fields.js) directly when available. Fall
+back to the bound reader when it returns `undefined`.
 
 Reuse untouched columns and retain the file identity. For corresponding facets
 whose row order stays the same, [`preserveOrdering`](ordering.js) can transfer

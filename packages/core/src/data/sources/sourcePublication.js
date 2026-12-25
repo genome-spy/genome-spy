@@ -49,7 +49,11 @@ export function toSourceUpdate(publication, dictionaryHints) {
                     for (const [field, encode] of dictionaryHints) {
                         if (!encode) continue;
                         const values = getColumn(block, field);
-                        if (values?.length !== block.length) continue;
+                        if (
+                            !Array.isArray(values) ||
+                            values.length !== block.length
+                        )
+                            continue;
                         const encoded = encodeStringColumn(values, budget);
                         if (encoded) {
                             columns ??= Object.assign(

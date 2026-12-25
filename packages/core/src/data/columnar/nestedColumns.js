@@ -13,12 +13,13 @@ import {
 } from "./lazyStringColumn.js";
 
 /** @typedef {import("./block.js").Column} Column */
+/** @typedef {import("./block.js").TypedColumn} TypedColumn */
 /** @typedef {import("./block.js").Columns} Columns */
 /** @typedef {ReadonlyArray<true | null | undefined>} Presence */
-/** @typedef {ArrayLike<unknown> & Readonly<{kind: "struct", fields: Columns, presence?: Presence}>} Struct */
-/** @typedef {ArrayLike<unknown> & Readonly<{kind: "list", offsets: Uint32Array, values: Column, indices?: Uint32Array, selection?: Uint32Array, presence?: Presence}>} List */
+/** @typedef {Readonly<{kind: "struct", length: number, fields: Columns, presence?: Presence}>} Struct */
+/** @typedef {Readonly<{kind: "list", length: number, offsets: Uint32Array, values: Column, indices?: Uint32Array, selection?: Uint32Array, presence?: Presence}>} List */
 
-/** @typedef {ArrayLike<unknown> & Readonly<{kind: "indexed", length: number, sources: readonly Column[], slots: Uint32Array, rows: Uint32Array}>} Indexed */
+/** @typedef {Readonly<{kind: "indexed", length: number, sources: readonly Column[], slots: Uint32Array, rows: Uint32Array}>} Indexed */
 
 // Published columns and selections are immutable. Only true covers every physical row.
 /** @type {WeakMap<Column, true | Uint32Array>} */
@@ -39,7 +40,7 @@ export function isMarkedDense(column, selection) {
 
 /** @param {Column | undefined} column @returns {column is Indexed} */
 export function isIndexed(column) {
-    return /** @type {Indexed|undefined} */ (column)?.kind === "indexed";
+    return column?.kind === "indexed";
 }
 
 /**
@@ -79,12 +80,11 @@ export function composeColumns(
     return indexedColumn(index.domain(), slots, rows);
 }
 
-/** @param {Column} source @param {number} length */
+/** @param {TypedColumn} source @param {number} length */
 export function allocateTypedColumn(source, length) {
-    const Typed =
-        /** @type {new(length:number)=>{[key:number]:unknown,length:number}} */ (
-            source.constructor
-        );
+    const Typed = /** @type {new(length:number)=>TypedColumn} */ (
+        source.constructor
+    );
     return new Typed(length);
 }
 
@@ -105,7 +105,10 @@ export function combineColumns(sources, slots, rows) {
     }
     if (
         ArrayBuffer.isView(first) &&
-        sources.every((c) => c.constructor === first.constructor)
+        sources.every(
+            /** @returns {c is TypedColumn} */ (c) =>
+                c.constructor === first.constructor
+        )
     ) {
         const values = allocateTypedColumn(first, length);
         for (let i = 0; i < length; i++) values[i] = sources[slots[i]][rows[i]];
@@ -182,14 +185,14 @@ export function rootListBlock(root, file) {
     return { length: root.length, columns: {}, root, file };
 }
 
-/** @param {Column} column @returns {column is List} */
+/** @param {Column | undefined} column @returns {column is List} */
 export function isList(column) {
-    return /** @type {List | undefined} */ (column)?.kind === "list";
+    return column?.kind === "list";
 }
 
-/** @param {Column} column @returns {column is Struct} */
+/** @param {Column | undefined} column @returns {column is Struct} */
 export function isStruct(column) {
-    return /** @type {Struct | undefined} */ (column)?.kind === "struct";
+    return column?.kind === "struct";
 }
 
 /** @param {Column} column @param {string} name @returns {Column | undefined} */
@@ -380,7 +383,7 @@ export function gatherColumn(column, order, missingAsUndefined = false) {
     return gatherArray(column, order, missingAsUndefined);
 }
 
-/** @param {Column} column @param {ArrayLike<number>} order @param {boolean} missingAsUndefined */
+/** @param {import("./block.js").FlatColumn} column @param {ArrayLike<number>} order @param {boolean} missingAsUndefined */
 function gatherArray(column, order, missingAsUndefined) {
     const values = new Array(order.length);
     let dense = true;

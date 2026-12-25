@@ -1,7 +1,7 @@
 /** @typedef {Int8Array | Uint8Array | Int16Array | Uint16Array | Int32Array | Uint32Array} DictionaryCodes */
 /** @typedef {string | number | null} DictionaryValue */
 /** @typedef {readonly DictionaryValue[]} Dictionary */
-/** @typedef {ArrayLike<unknown> & Readonly<{kind: "dictionary", codes: DictionaryCodes, dictionary: Dictionary, validity?: Uint8Array}>} DictionaryColumn */
+/** @typedef {Readonly<{kind: "dictionary", length: number, codes: DictionaryCodes, dictionary: Dictionary, validity?: Uint8Array}>} DictionaryColumn */
 /** @typedef {{ remaining: number }} DictionaryBudget */
 
 /** @type {WeakMap<DictionaryColumn, Dictionary>} */
@@ -62,12 +62,9 @@ export function dictionaryColumn(codes, dictionary, validity) {
     };
 }
 
-/** @param {import("./block.js").Column} column @returns {column is DictionaryColumn} */
+/** @param {import("./block.js").Column | undefined} column @returns {column is DictionaryColumn} */
 export function isDictionaryColumn(column) {
-    return (
-        /** @type {DictionaryColumn | undefined} */ (column)?.kind ===
-        "dictionary"
-    );
+    return column?.kind === "dictionary";
 }
 
 /**
@@ -82,7 +79,7 @@ export function dictionaryLevelLimit(length) {
  * Bound total label text for publications. For transfer, compare the cost
  * of the codes with the repeated strings they replace.
  * A prefix buffer avoids allocating a full code lane for early rejections.
- * @param {ArrayLike<unknown>} values
+ * @param {readonly unknown[]} values
  * @param {DictionaryBudget & {transfer?: boolean}} budget
  * @returns {DictionaryColumn | undefined}
  */

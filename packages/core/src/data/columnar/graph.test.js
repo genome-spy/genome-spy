@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { packRows } from "./fromRows.js";
 import { createRegion } from "./deferredRegion.js";
+import { bindField } from "./fields.js";
 import { Graph } from "./graph.js";
 import { createFlattenSequence } from "./transforms/flattenSequence.js";
 import { createValues } from "./transforms/values.js";
@@ -311,7 +312,7 @@ test("a live parameter waits for its delayed counterpart through a cached projec
             parameters: ["brush"],
             run(table, params) {
                 sums.push(
-                    Number(table[0].blocks[0].columns.value[0]) +
+                    Number(bindField(table[0].blocks[0], ["value"])(0)) +
                         Number(params.brush)
                 );
                 return table;
