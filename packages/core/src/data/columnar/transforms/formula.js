@@ -23,7 +23,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
         collectorProjection: derivedFields([as], expression.datumRoots),
         fieldOrigin: (field) => (field === as ? "output" : "input"),
         parameters: expression.parameters,
-        indexedExpressionFields: expression.indexedFields,
+        plainFields: expression.plainFields,
         run(input, values) {
             const output = mapBlocks(input, (source, facet) => {
                 const block = separateRepeatedRows(source);

@@ -459,17 +459,11 @@ export function compileColumnExpression(
         parameters,
         // A computed lookup can select another root on a future parameter change.
         datumRoots: observesRecord || computedReads.size ? undefined : required,
-        // Prefer plain inputs when we cannot evaluate once per dictionary entry.
-        indexedFields:
-            evaluateBlock && !dictionaryRead
-                ? columns
-                      .values()
-                      .flatMap((read) =>
-                          "path" in read && read.path.length === 1
-                              ? [read.path[0]]
-                              : []
-                      )
-                      .toArray()
+        // Avoid decoding every row on parameter changes. A dictionary loop
+        // evaluates once per label instead, so it needs no such preference.
+        plainFields:
+            parameters.length && evaluateBlock && !dictionaryRead
+                ? required
                 : undefined,
         /** @param {Block} block @param {Values} values @param {Values} [facet] @param {SpecLocation} [location] */
         bind(block, values, facet = {}, location) {

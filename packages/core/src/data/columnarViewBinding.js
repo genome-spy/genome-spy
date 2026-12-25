@@ -1262,7 +1262,7 @@ export default class ColumnarViewBinding {
                 .flatMap((encoder) => encoder.branches);
             for (const { accessor } of branches) {
                 if (!isScaleAccessor(accessor)) continue;
-                const { fieldBinding, channelDef, scaleChannel } = accessor;
+                const { fieldBinding, scaleChannel } = accessor;
                 if (!fieldBinding || fieldBinding.normalize) continue;
 
                 const type = view
@@ -1272,12 +1272,7 @@ export default class ColumnarViewBinding {
                     continue;
 
                 const path = fieldPath(fieldBinding.field);
-                if (path.length !== 1) continue;
-                // Inferring the domain adds another pass over the column.
-                const inferred =
-                    !channelDef.domainInert &&
-                    channelDef.scale?.domain === undefined;
-                hints.add(relation, path[0], inferred ? 2 : 1);
+                if (path.length === 1) hints.add(relation, path[0]);
             }
         }
         this.#graph.planFields({ hints, project });

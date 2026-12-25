@@ -237,8 +237,7 @@ export function createBin(
         parameters,
         outputFields: as,
         fieldOrigin: (field) => (as.includes(field) ? "output" : "input"),
-        dictionaryOutputs: as,
-        run(input, values, _sides, _projection, preferPlain) {
+        run(input, values) {
             const { fixedGrid, step, maxbins } =
                 staticOptions ?? readGridOptions(values);
             const output = input.map((facet) => {
@@ -250,11 +249,10 @@ export function createBin(
                 const grid =
                     fixedGrid ??
                     (observed && createGrid(observed, step, maxbins));
-                const compact = !preferPlain && blocks.length === 1;
                 return {
                     ...facet,
                     blocks: blocks.map((block) =>
-                        writeEdges(block, grid, compact)
+                        writeEdges(block, grid, blocks.length === 1)
                     ),
                 };
             });

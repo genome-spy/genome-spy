@@ -282,7 +282,7 @@ test("groups, filters and sorts hundreds of samples using shared 16-bit codes", 
     });
 });
 
-test("routes preferences through aliases and inherited window fields on the next publication", async () => {
+test("routes nominations through aliases and inherited window fields on the next publication", async () => {
     const rows = Array.from({ length: 256 }, (_, position) => ({
         position,
         label: position % 2 ? "b" : "a",
@@ -296,6 +296,13 @@ test("routes preferences through aliases and inherited window fields on the next
         vconcat: [
             {
                 name: "observer",
+                // The filter must read the same values before and after encoding.
+                transform: [
+                    {
+                        type: "filter",
+                        expr: "isValid(datum.label) && datum.label === 'a'",
+                    },
+                ],
                 mark: "point",
                 encoding: { retain: "*" },
             },
@@ -309,6 +316,7 @@ test("routes preferences through aliases and inherited window fields on the next
     assert(observer instanceof ColumnarReadout);
     const source = context.dataFlow.findNamedDataSource("points").dataSource;
     const column = () => observer.snapshot.facets[0].blocks[0].columns.label;
+    expect(observer.getItemCount()).toBe(128);
     const first = column();
     expect(isDictionaryColumn(first)).toBe(false);
 
@@ -338,6 +346,7 @@ test("routes preferences through aliases and inherited window fields on the next
     });
     expect(column()).toBe(first);
     source.updateDynamicData(rows);
+    expect(observer.getItemCount()).toBe(128);
     const encoded = column();
     expect(isDictionaryColumn(encoded)).toBe(true);
     // Inspect the input through a sibling. The window outputs hide these columns.
@@ -355,12 +364,12 @@ test("routes preferences through aliases and inherited window fields on the next
     ]);
 
     const filter = await views.insert("root", {
-        name: "filtered",
         mark: "point",
+        params: [{ name: "target", value: "b" }],
         transform: [
             {
                 type: "filter",
-                expr: "isValid(datum.label) && datum.label === 'a'",
+                expr: "isValid(datum.label) && datum.label === target",
             },
         ],
     });
@@ -368,63 +377,11 @@ test("routes preferences through aliases and inherited window fields on the next
     source.updateDynamicData(rows);
     expect(isDictionaryColumn(column())).toBe(false);
     await views.remove(filter);
-    expect(isDictionaryColumn(column())).toBe(false);
     source.updateDynamicData(rows);
     expect(isDictionaryColumn(column())).toBe(true);
     await views.remove(labels);
     source.updateDynamicData(rows);
     expect(isDictionaryColumn(column())).toBe(false);
-});
-
-test("RegexFold resumes encoding after its last plain reader detaches", async () => {
-    const rows = Array.from({ length: 128 }, (_, i) => ({ a_v: i, b_v: i }));
-    const { view, context } = await createHeadlessEngine({
-        datasets: { points: rows },
-        data: { name: "points" },
-        transform: [
-            {
-                type: "regexFold",
-                columnRegex: "^(.+)_v$",
-                asKey: "label",
-                asValue: "value",
-            },
-        ],
-        vconcat: [
-            {
-                name: "labels",
-                mark: "point",
-                transform: [{ type: "filter", expr: "'a' === datum.label" }],
-                encoding: { retain: "*" },
-            },
-        ],
-    });
-    onTestFinished(() => view.disposeSubtree());
-    const labels = view
-        .getDescendants()
-        .find((child) => child.name === "labels")
-        .getDataReadout();
-    assert(labels instanceof ColumnarReadout);
-    const column = () => labels.snapshot.facets[0].blocks[0].columns.label;
-    expect(isDictionaryColumn(column())).toBe(true);
-    expect(labels.getItemCount()).toBe(128);
-
-    const views = createViewMutationApi({ viewRoot: view });
-    const filter = await views.insert("root", {
-        mark: "point",
-        transform: [
-            {
-                type: "filter",
-                expr: "isValid(datum.label) && datum.label === 'a'",
-            },
-        ],
-    });
-    const source = context.dataFlow.findNamedDataSource("points").dataSource;
-    source.updateDynamicData(rows);
-    expect(isDictionaryColumn(column())).toBe(false);
-    expect(labels.getItemCount()).toBe(128);
-    await views.remove(filter);
-    source.updateDynamicData(rows);
-    expect(isDictionaryColumn(column())).toBe(true);
 });
 
 test("updates the category domain and counts for a shared Formula result", async () => {

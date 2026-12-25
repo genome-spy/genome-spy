@@ -97,13 +97,20 @@ dictionaries, and derive inferred scale domains from the values used in logical
 row order.
 
 The [view binding](../columnarViewBinding.js) nominates categorical scale
-fields. The [graph](graph.js) combines these preferences with grouping keys
-and indexed expression inputs during field planning. An expression that
-prefers plain values takes precedence over sibling requests. Preferences
-never require a field or invalidate a cached result. They also apply when
-readers need entire rows.
-[Source publication](../sources/sourcePublication.js) can encode nominated flat
-string columns when they fit the encoding budget. Ordinary field reads through
+fields. Operators nominate keys they can read as codes through `dictionaryKey`.
+During field planning the [graph](graph.js) traces nominations through aliases
+and combines sibling requests. A parameterized filter or formula that scans
+rows prefers plain inputs to avoid decoding on replay. This overrides a
+nomination. Expressions that can evaluate once per label leave the choice
+to other readers. Hints never require a field or invalidate a cached result.
+They also apply when readers need entire rows.
+
+[Source publication](../sources/sourcePublication.js) tries nominated flat
+string columns in first nomination order until the scan budget runs out.
+Transforms such as bin and regexFold decide locally whether to encode their
+own outputs.
+
+Ordinary field reads through
 `bindField` still return logical values. For a code-based fast path, use
 `getDictionaryColumn` from the [field helpers](fields.js) and handle validity,
 repeated selections, and multiple codes for the same label where they affect the

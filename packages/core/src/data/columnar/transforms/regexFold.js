@@ -77,9 +77,8 @@ export function createRegexFold({
     }
     return {
         name: "regexFold",
-        dictionaryOutputs: keyFields,
         generatedFields: keyFields && new Set(keyFields),
-        run(table, _values, _sides, projection, preferPlain) {
+        run(table, _values, _sides, projection) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */
             const schemas = new Map();
             return mapBlocks(table, (block) => {
@@ -103,7 +102,7 @@ export function createRegexFold({
                 // The captured labels are already ordered by the file layout.
                 // Emit their indices directly when each label will be reused.
                 const codes =
-                    keyFields && length >= 128 && count >= 8 && !preferPlain
+                    keyFields && length >= 128 && count >= 8
                         ? allocateDictionaryCodes(length, layout.samples.size)
                         : undefined;
                 const columns = fields.map((_, i) =>

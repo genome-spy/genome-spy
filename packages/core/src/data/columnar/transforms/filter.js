@@ -113,7 +113,7 @@ export function createFilter(
         inputFields: (demand) =>
             !roots || demand === "*" ? "*" : demand.union(roots),
         parameters: expression.parameters,
-        indexedExpressionFields: expression.indexedFields,
+        plainFields: expression.plainFields,
         run(input, values) {
             if (acceptsAllRows?.(values)) return input;
 

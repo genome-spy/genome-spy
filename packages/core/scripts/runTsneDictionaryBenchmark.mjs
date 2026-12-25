@@ -508,11 +508,10 @@ async function run(browser, arm, renderer, round) {
             assert.deepEqual(
                 startup.tsv.nominated,
                 arm === "baseline"
-                    ? {}
-                    : {
-                          sample: 3,
-                          ...(arm === "rejected-id" ? { rowId: 4 } : {}),
-                      }
+                    ? []
+                    : arm === "rejected-id"
+                      ? ["rowId", "sample"]
+                      : ["sample"]
             );
             assert.equal(
                 startup.tsv.sampleCodeBytes,

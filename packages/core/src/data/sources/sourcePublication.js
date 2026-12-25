@@ -16,21 +16,16 @@ import { getColumn } from "../columnar/fields.js";
 /**
  * Convert an accepted publication, preserving order and physical file identity.
  * @param {SourcePublication} publication
- * @param {ReadonlyMap<string, number>} [dictionaryHints] Positive weights nominate fields.
+ * @param {ReadonlyMap<string, boolean>} [dictionaryHints]
  * @returns {import("../columnar/graph.js").SourceUpdate}
  */
 export function toSourceUpdate(publication, dictionaryHints) {
     if (publication.status !== "ready") return publication;
     const { files, loadedDomain } = publication;
-    const fields =
-        publication.encodeCategories &&
-        dictionaryHints &&
-        [...dictionaryHints.entries().filter(([, uses]) => uses > 0)].sort(
-            (a, b) => b[1] - a[1]
-        );
-    const budget = fields?.length
-        ? dictionaryBudget(!!loadedDomain)
-        : undefined;
+    const budget =
+        publication.encodeCategories && dictionaryHints?.size
+            ? dictionaryBudget(!!loadedDomain)
+            : undefined;
     return {
         status: "ready",
         table: [
@@ -43,7 +38,8 @@ export function toSourceUpdate(publication, dictionaryHints) {
 
                     /** @type {Record<string, import("../columnar/block.js").Column> | undefined} */
                     let columns;
-                    for (const [field] of fields) {
+                    for (const [field, encode] of dictionaryHints) {
+                        if (!encode) continue;
                         const values = getColumn(block, field);
                         if (values?.length !== block.length) continue;
                         const encoded = encodeStringColumn(values, budget);

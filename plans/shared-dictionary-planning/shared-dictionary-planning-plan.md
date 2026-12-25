@@ -9,7 +9,7 @@ planning.
 [StarRocks](https://github.com/StarRocks/starrocks/blob/main/fe/fe-core/src/main/java/com/starrocks/sql/optimizer/rule/tree/lowcardinality/DecodeCollector.java#L603-L613)
 likewise attributes alias uses to the source.
 
-## 1. Share the reverse traversal
+## 1. Share the reverse traversal (initial weighted policy)
 
 In [Core data](../../packages/core/src/data/), keep scale knowledge in
 `columnarViewBinding.js` and replace its per-use primary walks with a sparse
@@ -50,9 +50,10 @@ Tentative commit
 `Graph.planFields` walks relations once in reverse attachment order. A
 `DictionaryHints` map starts with scale uses. Each operator consumes its output
 preferences before contributing its own input reads to the primary relation.
-Only sources keep map entries. For bin and regexFold the graph passes a single
-plain-output preference to each run. Replanning clears it when the last reader
-that needs plain values detaches.
+Only sources keep map entries. The final implementation uses boolean hints.
+A parameterized expression that scans rows can request plain source values.
+Bin and regexFold decide locally how to store generated fields. Section 3
+describes the measurements behind those choices.
 
 A mapper returning `undefined` is final. Schema origin is a fallback only for
 operators without a mapper. This distinction protects overwritten fields even on
@@ -67,7 +68,7 @@ that the graph both encodes the inherited aggregate key and drops an unused
 field. The t-SNE baseline retains width planning when preferences are disabled.
 The benchmark now times the whole planning call.
 
-## Paired results
+## Paired results for the initial weighted policy
 
 The field planner keeps a useful key eligible even if unused columns would
 exhaust the scan budget. The cost is additional code and more retained memory on
@@ -149,3 +150,57 @@ SampleView tests, Core type checking, lint and the release check passed. The
 updated t-SNE runner also passed the projection-only baseline, normal and
 unique-ID-first controls, including the late reader check. Retire this plan
 before merge.
+
+## 3. Test unweighted nominations
+
+Compare against `2b9a40877`. Keep scale and grouping nominations, field
+lineage and the existing reverse walk. Try set union in dictionaryHints.js,
+publication in nomination order and local decisions for bin and regexFold.
+Remove expression metadata and the extra run argument if replay measurements
+support that choice. Verify compound filter replay separately from startup,
+MCCA, t-SNE and a wide source with a late sample column. Check what happens
+when nominated columns themselves exhaust the budget. Retain the source
+budget and existing logical values. No public API or migration changes.
+
+### Decision
+
+Use one boolean per nominated source field. Remove scale weights, sorting,
+the generated-output metadata and the fifth operator argument. Preserve a
+plain preference only for parameterized expressions with an indexed loop
+that cannot evaluate once per dictionary entry. Reuse the compiler's existing
+set of input roots. A fixed filter no longer prevents a sibling from using
+codes. A plain request still wins regardless of sibling order.
+
+The set-only experiment used the same Chrome setup as above. Eight pairs
+with 768 samples repeated 512 times showed that codes helped when a compound
+filter restored all rows (median synchronous update 17.4 → 10.7 ms) but hurt
+when narrowing to one sample (3.1 → 5.5 ms). Switching between two individual
+samples repeatedly also cost more. The two-frame wait obscured that difference.
+
+At 1,499,904 rows, five pairs alternating between two sample IDs with
+`isValid(datum.sample) && datum.sample === keep` gave 11.2–11.3 ms plain
+and 20.2–20.8 ms coded across the two directions. Startup improved from
+299 to 263 ms with codes. The final policy favors repeated interaction here.
+Five fresh pairs against the weighted planner gave 11.1–11.3 ms for the
+final policy and 10.8–11.2 ms for the weighted planner. These are medians
+of synchronous parameter updates, excluding presentation.
+
+Unused columns cannot exhaust the scan budget. Nominated columns can.
+In a stress case five filtered sibling views nominated five different
+two-level color fields ahead of the sample view. The weighted planner
+encoded the sample key and four color fields. With unweighted nominations
+the five color fields used 1,966,080 units and the key stayed plain.
+Median startup over eight pairs was 232 vs 237 ms. The paired median
+difference was +6.5 ms (approximate 95% bootstrap interval −0.4 to +10.9).
+This is a tradeoff of using nomination order. Revisit ranking if real
+workloads routinely exceed the budget with useful columns.
+
+Five final paired runs against `2b9a40877` matched App mark counts before
+and after interactions. Median startup in ms (weighted → final) was
+470 → 456 for MCCA, 481 → 500 for TSV and 500 → 506 for the G score variant.
+Median interactions including two frames were 32.9–33.3 ms. Both wide
+column orders encoded all 768 sample labels. These small runs establish
+no consistent startup advantage. The t-SNE TSV baseline, count and
+unique-ID-first controls passed, including domain, count and late-reader
+checks. Core production JavaScript now totals 34 fewer raw lines than
+`193a4cf74` and 107 more than producer-local selection.
