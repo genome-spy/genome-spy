@@ -4,14 +4,10 @@
  * Used to keep categorical GPU encodings stable: once a value gets an index,
  * it must never change for the lifetime of the owning scale.
  *
- * TODO: What about undefined?
- *
  * @template T
  */
 export default function createIndexer() {
-    let counter = 0;
-
-    /** @type {any} */
+    /** @type {T | undefined} */
     let previousValue;
     let index = 0;
 
@@ -20,13 +16,13 @@ export default function createIndexer() {
 
     /** @param {T} value */
     const indexer = (value) => {
-        if (value === previousValue) {
+        if (value === previousValue && values.size > 0) {
             return index;
         }
 
         index = values.get(value);
         if (index === undefined) {
-            index = counter++;
+            index = values.size;
             values.set(value, index);
         }
         previousValue = value;

@@ -36,14 +36,11 @@ test("Indexer inverts index numbers", () => {
     expect(indexer.invert(3)).toBeUndefined();
 });
 
-test("Indexer return correct domain", () => {
+test("includes an initial undefined in first-encounter order", () => {
     const indexer = createIndexer();
 
-    expect(indexer("a")).toEqual(0);
-    expect(indexer("b")).toEqual(1);
-    expect(indexer("c")).toEqual(2);
-    expect(indexer("a")).toEqual(0);
-    expect(indexer("c")).toEqual(2);
-
-    expect(indexer.domain()).toEqual(["a", "b", "c"]);
+    expect(indexer(undefined)).toBe(0);
+    expect(indexer("a")).toBe(1);
+    expect(indexer(undefined)).toBe(0);
+    expect(indexer.domain()).toEqual([undefined, "a"]);
 });
