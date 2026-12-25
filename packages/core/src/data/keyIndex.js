@@ -1,3 +1,4 @@
+import { shallowArrayEquals } from "../utils/arrayUtils.js";
 import { encodeKeyPart } from "./columnar/facetKey.js";
 
 /** @typedef {import("../spec/channel.js").Scalar} Scalar */
@@ -38,11 +39,7 @@ export default class KeyIndex {
             );
         }
 
-        if (
-            !this.#index ||
-            this.#keyFields.length !== keyFields.length ||
-            this.#keyFields.some((field, index) => field !== keyFields[index])
-        ) {
+        if (!this.#index || !shallowArrayEquals(this.#keyFields, keyFields)) {
             this.#index = this.#buildIndex(keyFields, batches);
             this.#keyFields = keyFields.slice();
         }
@@ -92,18 +89,12 @@ function readKey(fields, readPart, row) {
 /**
  * @param {unknown} value
  * @param {string} fieldName
- * @returns {import("../spec/channel.js").Scalar}
+ * @returns {Scalar}
  */
 function validateKeyComponent(value, fieldName) {
-    if (value === undefined) {
+    if (value == null) {
         throw new Error(
-            `Key field "${fieldName}" is undefined. Ensure all key fields are present in the data.`
-        );
-    }
-
-    if (value === null) {
-        throw new Error(
-            `Key field "${fieldName}" is null. Ensure all key fields are present in the data.`
+            `Key field "${fieldName}" is ${value}. Ensure all key fields are present in the data.`
         );
     }
 
