@@ -21,6 +21,65 @@ const baseConfig = resolveBaseConfig({
 });
 
 describe("SVG example exports", () => {
+    test.each(
+        /** @type {const} */ ([
+            ["vertical", true, [37.5, 95, 37.5, 55]],
+            ["horizontal", true, [25, 75, 50, 75]],
+            ["vertical", false, [37.5, 100, 37.5, 0]],
+        ])
+    )("renders a %s tick with lanes=%s", async (orient, lanes, expected) => {
+        const { view } = await createHeadlessEngine(
+            {
+                padding: 0,
+                genomes: { test: { contigs: [{ name: "chr1", size: 100 }] } },
+                assembly: "test",
+                data: { values: [{ chrom: "chr1", summit: 1, lane: 0 }] },
+                encoding: lanes
+                    ? {
+                          y: {
+                              field: "lane",
+                              type: "index",
+                              scale: {
+                                  domain: [0, 1],
+                                  paddingInner: 0.2,
+                                  paddingOuter: 0.1,
+                              },
+                              axis: null,
+                          },
+                      }
+                    : {},
+                layer: [
+                    {
+                        mark: { type: "tick", orient },
+                        encoding: {
+                            x: {
+                                chrom: "chrom",
+                                pos: "summit",
+                                type: "locus",
+                                scale: { domain: [0, 3] },
+                                axis: null,
+                            },
+                        },
+                    },
+                ],
+            },
+            { contextOptions: { baseConfig } }
+        );
+        try {
+            const { svg } = createSvg({
+                viewRoot: view,
+                logicalWidth: 100,
+                logicalHeight: 100,
+            });
+            const line = svg.querySelector("line");
+            expect(
+                ["x1", "y1", "x2", "y2"].map((key) => +line.getAttribute(key))
+            ).toEqual(expected);
+        } finally {
+            view.disposeSubtree();
+        }
+    });
+
     test("isolates direct interval endpoints from a layer's shared scale", async () => {
         const { view } = await createHeadlessEngine({
             padding: 0,

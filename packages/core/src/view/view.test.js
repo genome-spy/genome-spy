@@ -274,13 +274,13 @@ describe("Trivial creations and initializations", () => {
         expect(view.mark.getCursor()).toBe("crosshair");
     });
 
-    test("Normalizes tick mark encoding from center position and properties", async () => {
+    test("Infers a vertical tick for a locus within an ordinal band", async () => {
         const view = await create(
             {
                 mark: "tick",
                 encoding: {
-                    x: { field: "Horsepower", type: "quantitative" },
-                    y: { field: "Cylinders", type: "ordinal" },
+                    x: { field: "position", type: "locus" },
+                    y: { field: "sample", type: "ordinal" },
                     size: { value: 10 },
                 },
             },
@@ -289,12 +289,12 @@ describe("Trivial creations and initializations", () => {
 
         expect(view.mark.encoding.x2).toEqual(view.mark.encoding.x);
         expect(view.mark.encoding.y).toEqual({
-            field: "Cylinders",
+            field: "sample",
             type: "ordinal",
             band: 0,
         });
         expect(view.mark.encoding.y2).toEqual({
-            field: "Cylinders",
+            field: "sample",
             type: "ordinal",
             band: 1,
         });

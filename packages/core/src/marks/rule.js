@@ -101,11 +101,11 @@ function inferTickOrient(encoding) {
         return HORIZONTAL;
     }
 
-    const xBand = isBandChannelDef(encoding.x);
-    const yBand = isBandChannelDef(encoding.y);
-    if (!xBand && yBand) {
+    const xCategorical = isCategoricalChannelDef(encoding.x);
+    const yCategorical = isCategoricalChannelDef(encoding.y);
+    if (!xCategorical && yCategorical) {
         return VERTICAL;
-    } else if (xBand && !yBand) {
+    } else if (xCategorical && !yCategorical) {
         return HORIZONTAL;
     } else {
         return undefined;
@@ -119,7 +119,7 @@ function inferTickOrient(encoding) {
 function applyTickSpan(encoding, orient) {
     if (orient == VERTICAL) {
         encoding.x2 = encoding.x;
-        if (isBandChannelDef(encoding.y)) {
+        if (isTickSpanChannelDef(encoding.y)) {
             [encoding.y, encoding.y2] = createBandCoverage(encoding.y);
         } else {
             encoding.y = { value: 0 };
@@ -127,7 +127,7 @@ function applyTickSpan(encoding, orient) {
         }
     } else {
         encoding.y2 = encoding.y;
-        if (isBandChannelDef(encoding.x)) {
+        if (isTickSpanChannelDef(encoding.x)) {
             [encoding.x, encoding.x2] = createBandCoverage(encoding.x);
         } else {
             encoding.x = { value: 0 };
@@ -138,12 +138,24 @@ function applyTickSpan(encoding, orient) {
 
 /**
  * @param {import("../spec/channel.js").ChannelDef} channelDef
- * @returns {channelDef is import("../spec/channel.js").ChannelDefWithScale}
  */
-function isBandChannelDef(channelDef) {
+function isCategoricalChannelDef(channelDef) {
     return (
         isChannelDefWithScale(channelDef) &&
         (channelDef.type == "ordinal" || channelDef.type == "nominal")
+    );
+}
+
+/**
+ * Index and locus bands can determine the span without implying an orientation.
+ * @param {import("../spec/channel.js").ChannelDef} channelDef
+ * @returns {channelDef is import("../spec/channel.js").ChannelDefWithScale}
+ */
+function isTickSpanChannelDef(channelDef) {
+    return (
+        isCategoricalChannelDef(channelDef) ||
+        (isChannelDefWithScale(channelDef) &&
+            (channelDef.type == "index" || channelDef.type == "locus"))
     );
 }
 

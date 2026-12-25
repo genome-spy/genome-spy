@@ -575,10 +575,10 @@ export interface TickProps extends MarkPropsBase, StrokeStyleProps {
     /**
      * The orientation of the tick mark.
      *
-     * If omitted, GenomeSpy infers the orientation when one positional channel
-     * uses a band-like scale and the other does not, or when the orthogonal
-     * channel is omitted. Specify `orient` explicitly when both `x` and `y`
-     * use band-like scales.
+     * GenomeSpy infers the orientation when exactly one of `x` and `y` is
+     * `nominal` or `ordinal`. The tick spans that channel's band. Specify
+     * `orient` explicitly in other cases, including to span an `index` or
+     * `locus` band.
      *
      * **Default value:** inferred
      */
