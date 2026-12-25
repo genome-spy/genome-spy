@@ -3,6 +3,8 @@ import { sequence, translation } from "@genome-spy/tracks";
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
+    // Shorten the arrowheads without changing the start and stop colors.
+    config: { style: { "translation-codon": { headAngle: 65 } } },
     params: [
         {
             name: "showTranslation",

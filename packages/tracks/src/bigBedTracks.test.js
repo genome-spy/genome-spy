@@ -62,6 +62,7 @@ async function renderTrack(track, values, span = 100, labelSize) {
                     "gene-utr": { color: "#ad9dca" },
                     "track-label": { color: "#155149", size: labelSize },
                     "track-interval": { color: "#32746e" },
+                    "track-summit": { thickness: 2 },
                     "zoom-hint": { opacity: 0.4 },
                 },
             },
@@ -252,6 +253,9 @@ test.each(["pack", "squish", "dense"])(
         // The 500 px view spans 100 bases.
         for (const [i, x] of [52.5, 122.5].entries()) {
             const line = summits[i];
+            expect(
+                line.closest("[stroke-width]").getAttribute("stroke-width")
+            ).toBe("2");
             expect(+line.getAttribute("x1")).toBeCloseTo(x);
             expect(+line.getAttribute("x2")).toBeCloseTo(x);
             const y = +bodies[i].getAttribute("y");
@@ -313,6 +317,16 @@ test("dense intervals share one row and keep the full legend", async () => {
         "Enhancer",
         "Insulator",
     ]);
+});
+
+test("a bare color expression sets the interval color without a scale", async () => {
+    const track = intervals({ url: "regions.bb", color: { expr: "tint" } });
+    track.params.push({ name: "tint", value: "#cc3333" });
+    const svg = await renderTrack(track, [
+        { chrom: "chr1", chromStart: 10, chromEnd: 20 },
+    ]);
+    const block = svg.querySelector('[data-name="features"] rect');
+    expect(block.closest("[fill]").getAttribute("fill")).toBe("#cc3333");
 });
 
 test("BED item colors apply to intervals independently of their labels", async () => {

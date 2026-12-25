@@ -11,7 +11,10 @@ test("shared chunks preserve case and translate complete codons in chromosome-lo
     spec.data = {
         values: [
             { chrom: "chr1", start: 248956418, sequence: "aTgA" },
-            { chrom: "chr2", start: 0, sequence: "CATN" },
+            { chrom: "chr2", start: 0, sequence: "CA" },
+            { chrom: "chr2", start: 2, sequence: "TN" },
+            // A gap separates this partial codon from the preceding bases.
+            { chrom: "chr2", start: 10, sequence: "AC" },
         ],
     };
     const { view } = await createHeadlessEngine(spec);
@@ -23,28 +26,24 @@ test("shared chunks preserve case and translate complete codons in chromosome-lo
                 bases.getDataReadout().getData(),
                 (row) => row.base
             ).join("")
-        ).toBe("aTgACATN");
+        ).toBe("aTgACATNAC");
 
         // TGA is a stop, CAT reads ATG on the reverse strand, and the
         // ambiguous triplet survives the lookup in both directions.
-        const labels = units.filter((unit) => unit.name === "aminoAcids");
-        expect(
-            labels.flatMap((unit) => {
-                const field = unit.getEncoding().text.field;
-                return Array.from(unit.getDataReadout().getData(), (row) => [
-                    row.lane,
-                    row[field],
-                ]);
-            })
-        ).toEqual([
-            ["forward 2", "M"],
-            ["forward 0", "*"],
-            ["forward 0", "H"],
-            ["forward 1", "?"],
-            ["reverse 2", "H"],
-            ["reverse 0", "S"],
-            ["reverse 0", "M"],
-            ["reverse 1", "?"],
+        const labels = units.find((unit) => unit.name === "aminoAcids");
+        const readings = Array.from(
+            labels.getDataReadout().getData(),
+            (row) => [row.pos, row.lane, row.aminoAcid]
+        );
+        expect(readings).toEqual([
+            [248956418, "forward 2", "M"],
+            [248956418, "reverse 2", "H"],
+            [248956419, "forward 0", "*"],
+            [248956419, "reverse 0", "S"],
+            [0, "forward 0", "H"],
+            [0, "reverse 0", "M"],
+            [1, "forward 1", "?"],
+            [1, "reverse 1", "?"],
         ]);
     } finally {
         view.disposeSubtree();

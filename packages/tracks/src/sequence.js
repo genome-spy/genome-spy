@@ -1,5 +1,8 @@
 /** @import { LayerSpec, MultiscaleSpec } from "@genome-spy/core/spec/view.js" */
 
+import geneticCode from "./geneticCode.js";
+import { checkUrl, formula, trackTitle, zoomHint } from "./shared.js";
+
 /**
  * @typedef {object} SequenceOptions
  * @property {string} url Reference sequence file for the host assembly.
@@ -16,11 +19,12 @@
  */
 export function sequence(options) {
     return referenceTrack(options, "bases", {
+        description: "Reference bases with lowercase letters for soft masking.",
         height: 20,
         encoding: { x: { chrom: "chrom", pos: "pos", type: "locus" } },
         layer: [
             {
-                mark: { type: "rect", tooltip: null },
+                mark: { type: "rect", style: "sequence-base", tooltip: null },
                 encoding: {
                     color: {
                         // Only the background treats lowercase and uppercase alike.
@@ -44,6 +48,7 @@ export function sequence(options) {
                 name: "baseLabels",
                 mark: {
                     type: "text",
+                    style: "sequence-label",
                     fitToBand: true,
                     flushX: false,
                     tooltip: null,
@@ -62,33 +67,42 @@ export function sequence(options) {
  */
 export function translation(options) {
     return referenceTrack(options, "translation", {
+        description:
+            "All six reading frames of the reference sequence using the standard genetic code.",
         // Six 17 px lanes collapse to a single hint when zoomed out.
-        height: { expr: "span(domain('x')) < width ? 102 : 20" },
+        height: { expr: "unitsPerPixel('x') < 1 ? 102 : 20" },
         transform: [
-            // A single fetch may cover the end of one chromosome and the
-            // start of another. Never borrow bases across that boundary.
+            // Never join chromosomes or bridge gaps between inherited chunks.
             {
                 type: "window",
                 groupby: ["chrom"],
                 sort: { field: "pos" },
-                ops: ["lead", "lead"],
-                fields: ["base", "base"],
-                params: [1, 2],
-                as: ["base1", "base2"],
+                ops: ["lead", "lead", "lead"],
+                fields: ["base", "base", "pos"],
+                params: [1, 2, 2],
+                as: ["base1", "base2", "lastPos"],
             },
-            { type: "filter", expr: "isValid(datum.base2)" },
-            { type: "formula", expr: "datum.pos + 3", as: "end" },
-            {
-                type: "formula",
-                expr: "upper(datum.base + datum.base1 + datum.base2)",
-                as: "codon",
-            },
+            { type: "filter", expr: "datum.lastPos == datum.pos + 2" },
+            formula("end", "datum.pos + 3"),
+            formula("codon", "upper(datum.base + datum.base1 + datum.base2)"),
             {
                 type: "lookup",
                 from: { values: geneticCode() },
                 key: "codon",
                 default: "?",
             },
+            // Each lookup yields both readings. Expand only what the marks use.
+            {
+                type: "fold",
+                fields: ["forward", "reverse"],
+                as: ["strand", "aminoAcid"],
+            },
+            {
+                type: "project",
+                fields: ["chrom", "pos", "end", "strand", "aminoAcid"],
+            },
+            // Anchor both strands to the leftmost genomic base, independent of panning.
+            formula("lane", "datum.strand + ' ' + (datum.pos % 3)"),
         ],
         encoding: {
             x: { chrom: "chrom", pos: "pos", type: "locus", band: 0 },
@@ -114,42 +128,22 @@ export function translation(options) {
                 },
             },
         },
-        layer: [strand("forward"), strand("reverse")],
-    });
-}
-
-/**
- * Place each triplet in the lane of its leftmost genomic base on either
- * strand. The lane stays the same when panning changes the loaded window.
- * @param {"forward" | "reverse"} direction
- * @returns {LayerSpec}
- */
-function strand(direction) {
-    return {
-        name: direction,
-        transform: [
-            {
-                type: "formula",
-                expr: `'${direction} ' + (datum.pos % 3)`,
-                as: "lane",
-            },
-        ],
+        // Named styles on the host can override the default outline.
+        config: { arrow: { stroke: "#C0C0C0" } },
         layer: [
             {
                 mark: {
                     type: "arrow",
-                    style: "arrow-block-notch",
-                    stroke: "#C0C0C0",
+                    style: ["arrow-block-notch", "translation-codon"],
                     strokeWidth: {
-                        expr: "1 - smoothstep(0.2, 1, span(domain('x')) / width)",
+                        expr: "1 - smoothstep(0.2, 1, unitsPerPixel('x'))",
                     },
-                    headAngle: 65,
                     tooltip: null,
                 },
                 encoding: {
-                    direction: { value: direction },
+                    direction: { field: "strand", type: "nominal" },
                     color: {
-                        expr: `indexof('M*?', datum.${direction}) >= 0 ? datum.${direction} : 'other'`,
+                        expr: "indexof('M*?', datum.aminoAcid) >= 0 ? datum.aminoAcid : 'other'",
                         type: "nominal",
                         scale: {
                             domain: ["M", "*", "other", "?"],
@@ -163,16 +157,17 @@ function strand(direction) {
                 name: "aminoAcids",
                 mark: {
                     type: "text",
+                    style: "translation-label",
                     paddingX: 1.5,
                     tooltip: null,
                     opacity: {
-                        expr: "1 - smoothstep(0.2, 0.4, span(domain('x')) / width)",
+                        expr: "1 - smoothstep(0.2, 0.4, unitsPerPixel('x'))",
                     },
                 },
-                encoding: { text: { field: direction } },
+                encoding: { text: { field: "aminoAcid" } },
             },
         ],
-    };
+    });
 }
 
 /**
@@ -183,12 +178,10 @@ function strand(direction) {
  * @param {LayerSpec} detail
  * @returns {MultiscaleSpec}
  */
-function referenceTrack(options, name, { height, ...detail }) {
+function referenceTrack(options, name, { description, height, ...detail }) {
     if (options !== undefined) {
         const { url, format = "indexedFasta", indexUrl } = options;
-        if (typeof url !== "string" || !url.trim()) {
-            throw new Error("A reference sequence URL is required.");
-        }
+        checkUrl(url, "reference sequence");
         if (format !== "indexedFasta" && format !== "twobit") {
             throw new Error("Expected indexedFasta or twobit.");
         }
@@ -205,86 +198,26 @@ function referenceTrack(options, name, { height, ...detail }) {
     }
 
     return {
-        ...(options?.title && {
-            title: { text: options.title, style: "track-title" },
-        }),
+        description,
+        ...trackTitle(options?.title),
         height,
         // A short spatial fade keeps the detail and hint from overlapping
         // through a long stretch of the zoom range.
         stops: { channel: "x", values: [1], fade: 0.02 },
         multiscale: [
-            {
-                data: { values: [{}] },
-                mark: {
-                    type: "text",
-                    style: "zoom-hint",
-                    text: "Zoom in to see " + name + ".",
-                },
-            },
+            zoomHint("Zoom in to see " + name + "."),
             {
                 name,
                 ...detail,
                 transform: [
                     {
                         type: "flattenSequence",
-                        field: "sequence",
-                        as: ["offset", "base"],
-                    },
-                    {
-                        type: "formula",
-                        expr: "datum.start + datum.offset",
-                        as: "pos",
+                        start: "start",
+                        as: ["pos", "base"],
                     },
                     ...(detail.transform ?? []),
                 ],
             },
         ],
     };
-}
-
-/**
- * Build one lookup row per triplet. Its reverse reading is fixed, so the
- * view needs only one window and one lookup for all six frames.
- */
-function geneticCode() {
-    const codons = {
-        F: "TTT TTC",
-        L: "TTA TTG CTT CTC CTA CTG",
-        I: "ATT ATC ATA",
-        M: "ATG",
-        V: "GTT GTC GTA GTG",
-        S: "TCT TCC TCA TCG AGT AGC",
-        P: "CCT CCC CCA CCG",
-        T: "ACT ACC ACA ACG",
-        A: "GCT GCC GCA GCG",
-        Y: "TAT TAC",
-        "*": "TAA TAG TGA",
-        H: "CAT CAC",
-        Q: "CAA CAG",
-        N: "AAT AAC",
-        K: "AAA AAG",
-        D: "GAT GAC",
-        E: "GAA GAG",
-        C: "TGT TGC",
-        W: "TGG",
-        R: "CGT CGC CGA CGG AGA AGG",
-        G: "GGT GGC GGA GGG",
-    };
-    /** @type {Map<string, string>} */
-    const code = new Map();
-    for (const [acid, triplets] of Object.entries(codons)) {
-        for (const triplet of triplets.split(" ")) code.set(triplet, acid);
-    }
-    const complement = new Map([
-        ["A", "T"],
-        ["C", "G"],
-        ["G", "C"],
-        ["T", "A"],
-    ]);
-    return Array.from(code, ([codon, forward]) => {
-        const reverse = Array.from(codon, (base) => complement.get(base))
-            .reverse()
-            .join("");
-        return { codon, forward, reverse: code.get(reverse) };
-    });
 }

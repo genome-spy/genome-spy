@@ -25,7 +25,7 @@ defaults are still experimental. The status below describes the tracks branch.
 | Milestone | Status | What remains |
 | --- | --- | --- |
 | 1. BigWig and the authoring workflow | Working | Keep the editor and docs usable as the library grows. |
-| 2. Genes, intervals and peaks | Working | Revisit index-band tick spans in Core. |
+| 2. Genes, intervals and peaks | Working | Simplify the zoom threshold when Core supports domain span. |
 | 3. JSON authoring | Expanded JSON works | Decide whether to support compact generator imports. |
 | 4. UCSC hubs | Proposed | Load an unfamiliar hub without per-URL code. |
 | 5. More track families | Reference sequence draft | Test the two tracks in a larger browser stack. |
@@ -320,7 +320,8 @@ with three limitations worth revisiting in Core if they recur.
 - Stops use units per pixel. The BigBed limit is a span in bases, inclusive,
   whereas a transitioned detail stage uses a strict comparison. The generator
   converts units and adjusts the stop on the detail side of the boundary.
-  A span metric with explicit boundary semantics would simplify the spec.
+  A [span metric](https://github.com/genome-spy/genome-spy/issues/944) with
+  explicit boundary semantics would simplify the spec.
 - Stages share layout. The generator must collapse content and viewport
   height together above the limit, or the hint can be outside the scrolled
   viewport. Check whether other uses need independent stage sizing.
@@ -365,11 +366,8 @@ occupies its lane. The summit is at the center of the base at
 `chromStart + peak`, even when the displayed BigWig signal uses summaries.
 SVG tests exercise both ends of a peak in all three layouts.
 
-A vertical rule uses the edges of the assigned lane. Core's
-[`tick` mark](../../packages/core/src/marks/rule.js) currently spans the whole
-view for index lanes. Revisit this in Core separately. Supporting index and
-locus bands for an explicit tick orientation should preserve existing
-orientation inference for mixed genomic and categorical axes.
+An explicitly vertical [tick](../../docs/grammar/mark/tick.md) inherits the
+packed lane or spans the dense row. One marker layer covers all three layouts.
 
 ### 3. Decide how JSON authors invoke generators
 
@@ -425,22 +423,19 @@ Use the same indexed FASTA or twoBit source options for standalone views.
 When composed, let both views inherit one lazy source on the parent. Keep
 assembly, domain, view names and visibility controls in the host.
 
-Adapt the [six-frame example](../../examples/docs/examples/genomic-data/indexed-fasta-six-frame-translation.json).
-Preserve soft masking in labels, anchor the six lanes to chromosome positions
-and keep codons within chromosome boundaries. Use one lookup with forward
-and reverse readings for each triplet in the standard genetic code. Distinguish
-starts, stops and ambiguous triplets. Keep all transformations in the existing
-grammar.
+Both views use `flattenSequence.start` to emit chromosome positions. The
+translation uses `unitsPerPixel('x')` for height, outlines and label opacity.
+The translation window groups bases by chromosome and checks the distance
+to the third base. A single lookup gives both readings. Folding them into
+`strand` and `aminoAcid` lets one arrow and one label layer draw all six lanes.
+See the [generator comparison](journal.md) for the visual checks.
 
 The [runnable example](../../examples/docs/tracks/sequence.js) controls
 translation with a checkbox. An embedder using visibility overrides must omit
 the expression on `visible`. The two mechanisms are mutually exclusive.
 The [headless test](../../packages/tracks/src/sequence.test.js) covers both
-strands, incomplete codons and a chromosome boundary. In Chromium, hiding
+strands, gaps, adjacent chunks and a chromosome boundary. In Chromium, hiding
 and restoring translation reclaimed the space without another FASTA request.
-The draft uses a narrow spatial fade. With a timed transition,
-`awaitVisibleLazyData()` can remain pending after zooming beyond the shared
-FASTA window ([#927](https://github.com/genome-spy/genome-spy/issues/927)).
 
 ## Decisions to revisit
 

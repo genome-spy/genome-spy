@@ -2,6 +2,8 @@
 /** @import { LinearizeGenomicCoordinateParams, TransformParams } from "@genome-spy/core/spec/transform.js" */
 /** @import { TooltipDef } from "@genome-spy/core/spec/channel.js" */
 
+import { checkUrl, trackTitle, zoomHint } from "./shared.js";
+
 /**
  * Keep the zoom hint and lazy source on the same window limit. Attach
  * data only to the detail view so the hint can render without any records.
@@ -20,9 +22,7 @@ export function bigBedTrack(
     { url, title, windowSize = 1000000 },
     { name, description, detail, size }
 ) {
-    if (typeof url !== "string" || !url.trim()) {
-        throw new Error("A BigBed URL is required.");
-    }
+    checkUrl(url, "BigBed");
     if (!Number.isSafeInteger(windowSize) || windowSize < 1) {
         throw new Error("windowSize must be a positive number of whole bases.");
     }
@@ -30,7 +30,7 @@ export function bigBedTrack(
     const { params = [], ...dimensions } = size;
     return {
         description,
-        ...(title && { title: { text: title, style: "track-title" } }),
+        ...trackTitle(title),
         params: [
             { name: "windowSize", value: windowSize },
             { name: "spanBp", expr: "abs(span(domain('x')))" },
@@ -50,17 +50,9 @@ export function bigBedTrack(
             transition: { type: "lerp", halfLife: 50 },
         },
         multiscale: [
-            {
-                name: "zoomHint",
-                data: { values: [{}] },
-                mark: {
-                    type: "text",
-                    style: "zoom-hint",
-                    text: {
-                        expr: `'Zoom in to ' + formatUnit(windowSize, 'bp') + (width < 240 ? ' or closer.' : ' or closer to see ${name}.')`,
-                    },
-                },
-            },
+            zoomHint({
+                expr: `'Zoom in to ' + formatUnit(windowSize, 'bp') + (width < 240 ? ' or closer.' : ' or closer to see ${name}.')`,
+            }),
             {
                 name,
                 data: {
@@ -222,6 +214,18 @@ function labels(label) {
         encoding: {
             x: { field: "_end", type: "locus", band: 0 },
             text: { field: label },
+        },
+    };
+}
+
+/** @param {string} field @returns {import("@genome-spy/core/spec/channel.js").DirectionDef} */
+export function bedDirection(field) {
+    return {
+        field,
+        type: "nominal",
+        scale: {
+            domain: [-1, 0, 1],
+            range: ["reverse", "none", "forward"],
         },
     };
 }

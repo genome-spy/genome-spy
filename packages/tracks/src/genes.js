@@ -1,7 +1,7 @@
 /** @import { LayerSpec, MultiscaleSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
-/** @import { FormulaParams } from "@genome-spy/core/spec/transform.js" */
 
-import { packedBigBed } from "./bigBed.js";
+import { bedDirection, packedBigBed } from "./bigBed.js";
+import { formula } from "./shared.js";
 
 /**
  * @typedef {object} GenesOptions
@@ -78,14 +78,7 @@ function transcriptBodies(packed) {
             },
             x2: { field: "_end", band: 0 },
             // The BED decoder returns numeric strands.
-            direction: {
-                field: "strand",
-                type: "nominal",
-                scale: {
-                    domain: [-1, 0, 1],
-                    range: ["reverse", "none", "forward"],
-                },
-            },
+            direction: bedDirection("strand"),
         },
     };
 }
@@ -158,13 +151,4 @@ function exonSegment(name, start, end) {
             },
         },
     };
-}
-
-/**
- * @param {string} as
- * @param {string} expr
- * @returns {FormulaParams}
- */
-function formula(as, expr) {
-    return { type: "formula", expr, as };
 }

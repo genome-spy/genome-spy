@@ -85,9 +85,13 @@ To hide track legend titles, set `config.legendTrack.title` to `null`.
 To use the file's RGB triples directly without a legend, set
 `color: { expr: "bedColor(datum.reserved)", scale: null }`.
 
-You can also pass a CSS color or map a field to color. For example, to
-shade elements by their score on the BED scale from 0 to 1000, replace
-the `color` option in the example above.
+Both `intervals()` and `signal()` accept a CSS color or a reactive value
+such as `color: { expr: "trackColor" }` for a parameter named `trackColor`.
+For a per-record expression, give `intervals()` a color encoding with a
+data type or use `scale: null` for direct colors.
+
+To shade elements by their BED score from 0 to 1000, replace the `color`
+option in the example above.
 
 ```js
 intervals({
@@ -149,8 +153,10 @@ GENERATED_EXAMPLE examples/docs/tracks/sequence.json height=auto spechidden
     mirrored from UCSC.
 
 With no arguments, both generators inherit [sequence chunks](../grammar/data/lazy/sequence.md)
-from their parent. This gives them one reader. To show either track alone,
-pass the file directly, for example `sequence({ url })` or
+from their parent. This gives them one reader. Codons can span adjacent chunks
+on the same chromosome. A gap or a chromosome boundary breaks the sequence.
+
+To show either track alone, pass the file directly with `sequence({ url })` or
 `translation({ url, format: "twobit" })`. Start with a narrow locus to see
 individual bases. At less than one pixel per base, each track shows a zoom hint.
 
@@ -217,12 +223,16 @@ generators work with any built-in theme.
 | `zoom-hint` | Messages shown when zoomed out |
 | `track-signal` | Signal bars |
 | `track-interval` | Interval rectangles and strand arrows |
-| `track-summit` | Summit lines within intervals |
+| `track-summit` | Summit ticks within intervals. Use `thickness` for the width in pixels. |
 | `gene-feature` | Transcript backbones and exon blocks |
 | `gene-transcript` | Transcript backbones and direction arrows |
 | `gene-exon` | All exon blocks |
 | `gene-cds` | Coding portions of exons |
 | `gene-utr` | Untranslated portions and noncoding exons |
+| `sequence-base` | Background rectangles behind the bases |
+| `sequence-label` | Nucleotide letters |
+| `translation-codon` | Arrows spanning each codon |
+| `translation-label` | Amino acid letters |
 
 Within one config, the more specific gene styles override shared properties.
 The [gene example](#inspect-gene-annotations) sets `gene-feature` to purple
@@ -231,7 +241,9 @@ without affecting the backbone.
 
 An explicit color or color encoding takes precedence over a style. In the
 [signal example](#compare-signals-at-the-same-locus), only GC content uses
-`track-signal` for its color.
+`track-signal` for its color. The [sequence example](#inspect-bases-and-reading-frames)
+sets `translation-codon.headAngle` to shorten the arrowheads. The color
+encodings still distinguish the four bases and highlight starts and stops.
 
 ### Resize packed labels
 
