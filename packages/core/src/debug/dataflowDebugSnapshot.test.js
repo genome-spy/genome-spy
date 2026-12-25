@@ -120,12 +120,9 @@ describe("createDataflowDebugSnapshot", () => {
                     /** @param {string} label */
                     const fields = (label) =>
                         nodes.find((node) => node.label === label).fields;
-                    expect(fields("alignmentMismatches").available).toContain(
-                        "base"
-                    );
-                    expect(
-                        fields("alignmentMismatches").available
-                    ).not.toContain("baseQuality");
+                    const { available } = fields("alignmentMismatches");
+                    expect(available).toContain("base");
+                    expect(available).not.toContain("baseQuality");
                     expect(fields("fold")).toMatchObject({
                         available: ["key", "value"],
                         complete: false,
