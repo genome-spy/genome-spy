@@ -77,26 +77,19 @@ approaches only when their rationale helps explain the selected design.
 
 ## Keep a project journal
 
-For large or exploratory projects, start `journal.md` beside the plan as
-implementation begins or when the work grows into a comparison of approaches.
-Routine changes and read-only reviews need no journal.
+For large projects or substantial experiments, keep `journal.md` beside the
+plan. Routine fixes and ordinary design discussions need no journal.
 
-Add short chronological entries as decisions are made, including failed
-experiments and changes of direction. Record the question, what was tried, what
-happened and why the result changed or confirmed the decision. Link relevant
-code, commits or issues. Correct earlier conclusions explicitly so readers can
-tell which advice still holds. Skip routine progress and raw logs. Include
-updates with the relevant milestone.
+Add brief entries as decisions change or experiments yield useful evidence.
+Capture what you tried, what worked or failed and why. Skip routine progress.
 
-- For benchmarks, identify the baseline and candidate revisions or describe
-  temporary prototypes. Record the workload, environment, command or steps,
-  metric, units, repetitions and variability. Check that results agree before
-  comparing speed. Keep regressions, inconclusive outcomes and limitations
-  alongside gains. Keep private data and sensitive details out of Git.
-- Record material findings outside the task as soon as they surface. Identify
-  the affected code, evidence, practical cost, any workaround and its limits,
-  why the underlying issue is deferred and a possible improvement. Distinguish
-  observations from hypotheses. Recording a finding does not expand scope.
+- For benchmarks, give enough context to interpret and repeat the comparison.
+  Identify the baseline and workload, check equivalent outputs and include
+  regressions or uncertainty that affect the decision. Keep private data out of
+  Git.
+- Record consequential problems outside the task as they surface. Point to the
+  affected code, explain the cost and any workaround, and note what could
+  improve without expanding scope.
 
 ## Review the plan
 
@@ -136,21 +129,18 @@ implementations change or be removed independently.
 
 ## Reconcile the project records
 
-Before retirement, reconcile the plan with the implementation. Complete
-outstanding tasks or explicitly mark them as discarded and explain why.
-Distinguish final results from intermediate experiments.
+If there are no project records, a brief PR or handoff note covers any important
+follow-up. Otherwise, reconcile the plan with the implementation. Complete
+remaining tasks or mark them discarded and explain why.
 
-Revisit each material out-of-scope finding, especially workarounds still in the
-code. Record the outcome and a reason or link in the journal or plan. Mark it
-resolved, tracked by an issue, proposed for follow-up, dismissed or accepted as
-a limitation. Check for existing issues before proposing new ones. Recommend
-worthwhile follow-ups and offer draft issue text. Create issues only with user
-authorization.
+Revisit material findings, especially workarounds still in use. Note the outcome
+once in the plan or journal, linking an existing issue when relevant.
+Distinguish proposed fixes from accepted limitations. Draft issues on request
+and create them only with user authorization.
 
-When readers would need to reconstruct the outcome from a long journal, write a
-separate `summary.md` beside it. Explain the final design, decisive evidence,
-rejected alternatives, remaining limitations and follow-ups. Link to entries for
-details. A short journal needs no separate summary.
+Write `summary.md` only when a long journal lacks a clear overview in the plan
+or a report. Explain the decision, evidence, rejected alternatives and open
+concerns. Link to the supporting entries.
 
 ## Retire the plan
 

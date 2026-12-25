@@ -52,25 +52,19 @@ publishing follow the [release workflow](../../../CONTRIBUTING.md#releases).
 
 ## Preserve project records for review
 
-- For performance PRs, compare the final implementation with the PR base on
-  representative workloads when feasible. Record the revisions, verify
-  equivalent results and distinguish this comparison from intermediate
-  experiments. If a direct comparison is missing, explain why and identify the
-  available baseline.
-- For draft PRs, link the active plan and any journal or supporting reports.
-  Keep these links current as the work evolves.
-- For direct commits and merge-ready PRs,
-  [reconcile the records](../plan-genomespy-change/SKILL.md#reconcile-the-project-records)
-  and follow the
-  [retirement rules](../plan-genomespy-change/SKILL.md#retire-the-plan). On a PR
-  branch, capture the full commit SHA containing the reconciled files before
-  deletion. If they were already retired, locate the snapshot in branch history.
-- In the final PR description, link the plans, journal, summary and benchmark
-  results that exist. Use
-  `https://github.com/<owner>/<repo>/blob/<full-sha>/<path>` with descriptive
-  labels and section anchors for specific findings. Verify each target in the
-  pushed repository, including after a rebase. Replace draft links and check
-  that temporary files are absent from the merge diff.
+For performance PRs, compare the final change with the PR base on representative
+workloads when feasible. Distinguish this from intermediate experiments.
+
+When project records exist, link the active plan or journal in draft PRs. For
+direct commits and merge-ready PRs,
+[reconcile existing records](../plan-genomespy-change/SKILL.md#reconcile-the-project-records)
+and follow the
+[retirement rules](../plan-genomespy-change/SKILL.md#retire-the-plan).
+
+In the final PR, link the reconciled records at the full commit SHA before
+deletion. One overview linking to the plans, journal and results is enough.
+Verify the links in the pushed repository and keep temporary files out of the
+merge diff.
 
 ## Draft pull request metadata
 

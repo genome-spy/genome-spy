@@ -57,26 +57,18 @@ governs writing, not permission to publish or resume paused work.
   use them as substitutes for that explanation.
 - Preserve failures, untested cases and uncertainty that affect review. Do not
   turn a partial proof into a general claim or describe a draft as ready.
-- Use measurements when the decision depends on them. Explain what was measured,
-  the comparison and its limits. Keep the few numbers needed for the decision;
-  link the full results. Do not claim a speedup when the outputs differ.
+- For performance claims, give representative results with units, workload and
+  baseline. Explain any missing comparison with the PR base. Separate isolated
+  gains from end-to-end effects and mention regressions. Only claim a speedup
+  for equivalent outputs.
 - Keep local verification distinct from CI, and distinguish completed work from
   planned work. Do not infer either from an old description or recording.
-
-## Connect PR conclusions to the evidence
-
-- Make the PR understandable on its own. For performance work, summarize
-  representative results against the PR base, with units and workload size. If
-  that comparison is unavailable, state the gap and identify any other baseline.
-  Separate isolated improvements from end-to-end effects and mention
-  regressions.
-- Surface consequential out-of-scope findings, especially workarounds that
-  future changes must account for. Explain the impact and what remains. Link
-  tracked issues and distinguish proposed follow-ups from commitments.
-- Use
-  [descriptive links to the project records](../prepare-genomespy-change/SKILL.md#preserve-project-records-for-review)
-  near the claims they support or in a short section for further reading. Prefer
-  a summary as the starting point when available.
+- Explain important workarounds and their consequences. Link tracked issues and
+  distinguish suggestions from commitments. A brief note suffices for incidental
+  findings on a small fix.
+- Keep the PR self-contained and
+  [link supporting records](../prepare-genomespy-change/SKILL.md#preserve-project-records-for-review)
+  when available.
 
 ## Keep the text proportional
 
