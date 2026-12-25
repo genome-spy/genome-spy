@@ -1,6 +1,6 @@
 import derivedFields from "../derivedFields.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { completeProjection, markDenseColumn } from "../fields.js";
+import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
 import {
     gatherColumn,
     gatherFields,
@@ -39,9 +39,7 @@ export function expandBlock(name, names, bind) {
                     expand(row, emit);
                 }
                 const fields = completeProjection(block, projection);
-                const result = {
-                    ...gatherFields(block.columns, order, fields),
-                };
+                const result = gatherFields(block.columns, order, fields);
                 for (let i = 0; i < names.length; i++) {
                     const field = names[i];
                     if (field === undefined) continue;
@@ -119,15 +117,24 @@ export function createFieldGatherer(copyFields, projection) {
             }
             fields = projectFields(fields, projection, optional);
         }
-        return Object.fromEntries(
-            fields.map((name) => {
-                const column = block.columns[name];
-                const copied = column
-                    ? gatherColumn(column, order, true)
-                    : new Array(order.length).fill(undefined);
-                if (Array.isArray(copied)) markDenseColumn(copied);
-                return [name, copied];
-            })
-        );
+        return gatherPresentFields(block, fields, order);
     };
+}
+
+/**
+ * A file's first row establishes the output fields. Fill later gaps with undefined.
+ * @param {Block} block
+ * @param {string[]} fields
+ * @param {ArrayLike<number>} order
+ */
+export function gatherPresentFields(block, fields, order) {
+    return Object.fromEntries(
+        fields.map((name) => {
+            const column = getColumn(block, name);
+            if (column) return [name, gatherColumn(column, order, true)];
+            const empty = new Array(order.length).fill(undefined);
+            markDenseColumn(empty);
+            return [name, empty];
+        })
+    );
 }

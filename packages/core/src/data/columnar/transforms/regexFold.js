@@ -1,15 +1,8 @@
+import { gatherPresentFields } from "./expandBlock.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import {
-    allocateRepeatedCodes,
-    dictionaryColumn,
-} from "../dictionaryColumn.js";
+import { repeatedDictionary } from "../dictionaryColumn.js";
 import { getColumn, markDenseColumn } from "../fields.js";
-import {
-    bindCellReader,
-    hasCell,
-    hasNestedValues,
-    projectFields,
-} from "../nestedColumns.js";
+import { bindCellReader, hasCell, projectFields } from "../nestedColumns.js";
 
 /**
  * @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec
@@ -67,12 +60,10 @@ export function createRegexFold({
             measures = measures.filter((i) => selected.has(names[i]));
         }
         return {
-            samples,
+            sources: Array.from(samples.values()),
             retained,
             measures,
-            fields: [...retained, asKey, ...measures.map((i) => names[i])],
-            /** @type {import("../dictionaryColumn.js").Dictionary | undefined} */
-            dictionary: undefined,
+            labels: Object.freeze(Array.from(samples.keys())),
         };
     }
     return {
@@ -96,79 +87,48 @@ export function createRegexFold({
                     );
                     schemas.set(file, layout);
                 }
-                const length = count * layout.samples.size;
-                const { fields } = layout;
-                const sampleIndex = layout.retained.length;
-                // The captured labels are already ordered by the file layout.
-                // Emit their indices directly when each label will be reused.
-                const codes =
-                    keyFields &&
-                    allocateRepeatedCodes(length, layout.samples.size);
-                const columns = fields.map((_, i) =>
-                    i === sampleIndex && codes ? undefined : new Array(length)
-                );
-                if (codes)
-                    layout.dictionary ??= Object.freeze(
-                        Array.from(layout.samples.keys())
-                    );
-                const sampleValues = codes ?? columns[sampleIndex];
-                /** @type {{values: unknown[], read: (row: number) => unknown}[]} */
-                const retained = [];
-                /** @type {typeof retained} */
-                const nested = [];
-                for (const [i, field] of layout.retained.entries()) {
-                    const column = getColumn(block, field);
-                    const target = hasNestedValues(column) ? nested : retained;
-                    target.push({
-                        values: columns[i],
-                        read: bindCellReader(column),
-                    });
-                }
-                const samples = Array.from(
-                    layout.samples,
-                    ([sample, sources], code) => ({
-                        key: codes ? code : sample,
-                        reads: layout.measures.map((i) =>
-                            bindCellReader(getColumn(block, sources[i]))
-                        ),
-                    })
+                const length = count * layout.labels.length;
+                const parents = layout.retained.length
+                    ? new Uint32Array(length)
+                    : undefined;
+                const encoded =
+                    keyFields && repeatedDictionary(length, layout.labels);
+                const keys = encoded?.codes ?? new Array(length);
+                const values = layout.measures.map(() => new Array(length));
+                const readers = layout.sources.map((sources) =>
+                    layout.measures.map((i) =>
+                        bindCellReader(getColumn(block, sources[i]))
+                    )
                 );
 
                 let out = 0;
                 for (let i = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
-                    const end = out + samples.length;
-                    for (const { values, read } of retained) {
-                        const value = read(row);
-                        for (let index = out; index < end; index++) {
-                            values[index] = value;
-                        }
-                    }
-                    for (const { values, read } of nested) {
-                        for (let index = out; index < end; index++) {
-                            values[index] = read(row);
-                        }
-                    }
-                    for (const { key, reads } of samples) {
-                        sampleValues[out] = key;
+                    for (let k = 0; k < readers.length; k++) {
+                        if (parents) parents[out] = row;
+                        keys[out] = encoded ? k : layout.labels[k];
+                        const reads = readers[k];
                         for (let j = 0; j < reads.length; j++)
-                            columns[sampleIndex + 1 + j][out] = reads[j](row);
+                            values[j][out] = reads[j](row);
                         out++;
                     }
                 }
-                for (const column of columns)
-                    if (column) markDenseColumn(column);
+
+                if (!encoded) markDenseColumn(keys);
+                for (const column of values) markDenseColumn(column);
+                const inherited =
+                    parents &&
+                    gatherPresentFields(block, layout.retained, parents);
                 return {
                     length,
-                    columns: Object.fromEntries(
-                        fields.map((field, i) => [
-                            field,
-                            i === sampleIndex && codes
-                                ? dictionaryColumn(codes, layout.dictionary)
-                                : columns[i],
-                        ])
-                    ),
                     file: block.file,
+                    columns: {
+                        ...inherited,
+                        [asKey]: encoded ?? keys,
+                        ...Object.fromEntries(
+                            layout.measures.map((m, i) => [names[m], values[i]])
+                        ),
+                    },
                 };
             });
         },

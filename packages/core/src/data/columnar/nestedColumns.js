@@ -209,17 +209,6 @@ export function structField(column, name) {
         return column.fields[name];
 }
 
-/**
- * Packed records and lists produce a fresh object on every read.
- * @param {Column} column
- * @returns {boolean}
- */
-export function hasNestedValues(column) {
-    return isIndexed(column)
-        ? column.sources.some(hasNestedValues)
-        : isList(column) || isStruct(column);
-}
-
 /** @param {Column} column @param {number} row @returns {boolean} */
 export function hasCell(column, row) {
     if (isIndexed(column))
@@ -422,7 +411,7 @@ export function projectFields(fields, projection, optional) {
         : fields;
 }
 
-/** @param {Columns} columns @param {ArrayLike<number>} order @param {ReadonlySet<string>} [projection] @returns {Columns} */
+/** @param {Columns} columns @param {ArrayLike<number>} order @param {ReadonlySet<string>} [projection] @returns {Record<string, Column>} */
 export function gatherFields(columns, order, projection) {
     const names = Object.keys(columns);
     const selected = projection

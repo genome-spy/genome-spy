@@ -66,9 +66,9 @@ Paths below are relative to `packages/core/src/` unless indicated.
 3. Keep the existing graph, worker protocol and renderers unchanged. Reusing the
    projection and gather helpers keeps removal local to the operator,
    registrations and public grammar. Leave the bounded
-   `ViewHandle.data.transform()` subset unchanged. Sharing the specialized
-   `regexFold` loop would couple this feature to schema discovery, multi-measure
-   grouping and dictionary coding. Revisit only with evidence of a bottleneck.
+   `ViewHandle.data.transform()` subset unchanged. Share dictionary allocation
+   with `regexFold`. Keep separate loops for a single typed output and a
+   variable number of measures.
 4. Add a runnable example in `docs/grammar/transform/fold.md`, link from
    `regex-fold.md`, register in `zensical.toml` and add a Core minor changeset.
    Explain when to use fold, regexFold or flatten. No migration is required.
@@ -196,3 +196,22 @@ matched across stages. The template control ranged from 47.4 to 49.3 ms, so the
 change in full translation time is comparable to run-to-run variation. The
 numeric result used Float32 values and Uint8 key codes. A worker check also
 verified all 10,000 rows after folding and projecting two columns.
+
+## Consolidation
+
+Both folds allocate repeated keys through the same helper. Fold and expandBlock
+can add outputs directly to its freshly gathered columns. Fold preserves holes
+in inherited fields. RegexFold shares the fixed file shape gatherer with other
+expansions, filling gaps with explicit undefined values. It now allocates a
+temporary Uint32 parent index per output row only when it inherits fields. This
+replaces separate copying paths for scalar and nested data.
+
+Compared with 715f2f40d, regexFold took 8.82 ms versus 15.88 ms for one measure
+and 12.77 ms versus 24.30 ms for two. Each case used 25,000 rows, 32 samples,
+Float32 measures and two inherited columns (a Uint32 ID and a string label).
+These are medians of 28 runs after eight warmups. All 800,000 rows matched.
+
+The numeric fold and sum took 17.63 ms versus 18.86 ms. The translation update
+took 49.38 ms versus 50.39 ms with an identical checksum. The template control
+also fell from 49.24 ms to 47.81 ms, so the translation difference is within
+run-to-run variation.

@@ -1,8 +1,5 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import {
-    allocateRepeatedCodes,
-    dictionaryColumn,
-} from "../dictionaryColumn.js";
+import { repeatedDictionary } from "../dictionaryColumn.js";
 import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import {
@@ -42,8 +39,7 @@ export function createFold({ fields: inputFields, as = ["key", "value"] }) {
     return {
         name: "fold",
         outputFields: as,
-        fieldOrigin: (field) =>
-            generatedFields.has(field) ? "output" : "input",
+        fieldOrigin: (field) => (as.includes(field) ? "output" : "input"),
         // An explicit project can narrow the expansion under either public field policy.
         generatedFields,
         collectorProjection: {
@@ -56,8 +52,8 @@ export function createFold({ fields: inputFields, as = ["key", "value"] }) {
                 const count = rowCount(block);
                 const length = count * fields.length;
                 const parents = new Uint32Array(length);
-                const codes = allocateRepeatedCodes(length, fields.length);
-                const keys = codes ?? new Array(length);
+                const encoded = repeatedDictionary(length, fields);
+                const keys = encoded?.codes ?? new Array(length);
                 const sources = fields.map((name) => getColumn(block, name));
                 const readers = sources.map(bindCellReader);
 
@@ -78,24 +74,19 @@ export function createFold({ fields: inputFields, as = ["key", "value"] }) {
                     const row = physicalIndex(block, i);
                     for (let j = 0; j < fields.length; j++) {
                         parents[out] = row;
-                        keys[out] = codes ? j : fields[j];
+                        keys[out] = encoded ? j : fields[j];
                         values[out] = readers[j](row);
                         out++;
                     }
                 }
 
                 const retained = completeProjection(block, projection);
-                if (!codes) markDenseColumn(keys);
+                const columns = gatherFields(block.columns, parents, retained);
+                if (!encoded) markDenseColumn(keys);
                 markDenseColumn(values);
-                return {
-                    length,
-                    file: block.file,
-                    columns: {
-                        ...gatherFields(block.columns, parents, retained),
-                        [as[0]]: codes ? dictionaryColumn(codes, fields) : keys,
-                        [as[1]]: values,
-                    },
-                };
+                columns[as[0]] = encoded ?? keys;
+                columns[as[1]] = values;
+                return { length, file: block.file, columns };
             });
         },
     };
