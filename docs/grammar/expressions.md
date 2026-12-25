@@ -250,12 +250,6 @@ A zero extent returns zero while the view is being arranged.
 For `'y'`, it uses the y domain and `height`. On nonlinear scales, the result
 is an average across the plot.
 
-For example, with 1,000 bases across 500 pixels, `unitsPerPixel('x')` returns 2.
-To fade outlines as you zoom out, set `strokeWidth` to
-`{ "expr": "1 - smoothstep(0.2, 1, unitsPerPixel('x'))" }`. For individual band
-geometry in range units, see [`bandwidth()`](#bandwidth) and
-[`bandstep()`](#bandstep).
-
 <a name="zoomLevel" href="#zoomLevel">#</a>
 <b>zoomLevel</b>()<br/>
 Returns the geometric zoom level of the zoomable x and y scales that are
