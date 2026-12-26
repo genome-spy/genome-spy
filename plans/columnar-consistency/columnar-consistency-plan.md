@@ -428,15 +428,15 @@ the planning branch and retain the branch history so review links survive.
 
 ## Round 1 progress
 
-| Phase | Change                                | Status  |
-| ----- | ------------------------------------- | ------- |
-| 1     | Collect file partitions               | Planned |
-| 2     | Sparse Bin allocation                 | Planned |
-| 2     | Cross column types                    | Planned |
-| 2     | FlattenSequence positions             | Planned |
-| 2     | Missing cells in gathers and combines | Planned |
-| 2     | RegexFold facet layouts               | Planned |
-| 2     | Inspector storage details             | Planned |
+| Phase | Change                                | Status           |
+| ----- | ------------------------------------- | ---------------- |
+| 1     | Collect file partitions               | Ready for review |
+| 2     | Sparse Bin allocation                 | In progress      |
+| 2     | Cross column types                    | Planned          |
+| 2     | FlattenSequence positions             | Planned          |
+| 2     | Missing cells in gathers and combines | Planned          |
+| 2     | RegexFold facet layouts               | Planned          |
+| 2     | Inspector storage details             | Planned          |
 
 ## Delivery order
 

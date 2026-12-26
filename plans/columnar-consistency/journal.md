@@ -164,3 +164,22 @@ current implementation gap.
   [worker transform list](../../docs/api/worker-execution.md#transforms) for
   Fold and FilterViewport. Check debounced worker transforms during placement so
   the error identifies the authored constraint.
+
+## Round 1 · 2026-12-27
+
+All comparisons below use Node 26.8.1 and the master baseline `9f2450400` on the
+same Mac. Check materialized values first for equivalent workloads. Alternate
+baseline and candidate, warm up for four batches, then measure twelve batches
+with collection before each batch. Times are median milliseconds per operation,
+with third and tenth ordered samples in brackets. These are isolated probes.
+Production deltas count non-comment JavaScript lines under packages, excluding
+tests and declarations.
+
+### Collect file partitions
+
+An identity permutation on the comparison path now keeps empty file runs. The
+new test failed on ordinary and Float64 keys before the fix. Collect and Window
+tests cover Uint32 parity, real reordering and a keyed facet after review.
+Production +7/−0. On 64 blocks of 1,024 fractional keys, 12 sorts per batch,
+ordered runs took 0.384 [0.372–0.401] → 0.389 [0.376–0.418] and reversed block
+order took 1.435 [1.431–1.450] → 1.419 [1.414–1.432].
