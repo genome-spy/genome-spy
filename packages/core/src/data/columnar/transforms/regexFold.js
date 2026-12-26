@@ -5,8 +5,8 @@ import { getColumn, markDenseColumn } from "../fields.js";
 import { bindCellReader, hasCell, projectFields } from "../nestedColumns.js";
 
 /**
- * @param {{columnRegex: string | string[], asValue: string | string[], skipRegex?: string, asKey?: string}} spec
- * @returns {import("../graph.js").Operator}
+ * @param {Omit<import("../../../spec/transform.js").RegexFoldParams, "type">} spec
+ * @returns {import("../operator.js").Operator}
  */
 export function createRegexFold({
     columnRegex,

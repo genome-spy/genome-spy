@@ -6,9 +6,9 @@ import { gatherFields } from "../nestedColumns.js";
 import { expansionFields } from "./expandBlock.js";
 
 /**
- * @param {{field?: string, start?: string, as?: [string, string]}} [spec]
+ * @param {Omit<import("../../../spec/transform.js").FlattenSequenceParams, "type">} [spec]
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createFlattenSequence(
     { field = "sequence", start, as = ["pos", "sequence"] } = {},

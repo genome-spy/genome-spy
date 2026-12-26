@@ -1,8 +1,8 @@
 /**
  * Give a table its own relation handle. The spec host binds that handle in the
  * named-data scope and checks source eligibility during elaboration.
- * @param {{dataset: string}} spec
- * @returns {import("../graph.js").Operator}
+ * @param {Pick<import("../../../spec/transform.js").PublishParams, "dataset">} spec
+ * @returns {import("../operator.js").Operator}
  */
 export function createPublish({ dataset }) {
     return {

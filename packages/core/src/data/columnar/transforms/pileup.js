@@ -2,7 +2,7 @@ import FlatQueue from "flatqueue";
 import { physicalIndex, rowCount, prepareRowOutputs } from "../block.js";
 import { bindField, fieldPath } from "../fields.js";
 
-/** @param {{start: string, end: string, spacing?: number, as?: string, preference?: string, preferredOrder?: unknown[]}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {Omit<import("../../../spec/transform.js").PileupParams, "type">} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createPileup(
     { start, end, spacing = 1, as = "lane", preference, preferredOrder },
     locate = fieldPath
@@ -40,9 +40,10 @@ export function createPileup(
                         let lane;
                         if (laneEnds) {
                             if (start < lastStart) laneEnds.fill(-Infinity);
-                            const candidate = preferredOrder.indexOf(
-                                readPreference(row)
-                            );
+                            const candidate =
+                                /** @type {readonly unknown[]} */ (
+                                    preferredOrder
+                                ).indexOf(readPreference(row));
                             lane =
                                 candidate >= 0 && laneEnds[candidate] <= start
                                     ? candidate

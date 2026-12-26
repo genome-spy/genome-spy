@@ -7,7 +7,7 @@ import {
 } from "../block.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 
-/** @param {{field: string, regex: string, as: string | string[], skipInvalidInput?: boolean}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {Omit<import("../../../spec/transform.js").RegexExtractParams, "type">} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createRegexExtract(
     { field, regex, as, skipInvalidInput },
     locate = fieldPath
