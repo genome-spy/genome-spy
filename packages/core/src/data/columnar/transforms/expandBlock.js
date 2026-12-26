@@ -28,7 +28,6 @@ export function expandBlock(name, names, paths, bind) {
                 const expand = bind(block);
                 /** @type {number[]} */
                 const order = [];
-                /** @type {unknown[][]} */
                 const values = names.map(() => /** @type {unknown[]} */ ([]));
                 let row = -1;
                 const emit = (/** @type {unknown[]} */ ...columns) => {
@@ -44,15 +43,13 @@ export function expandBlock(name, names, paths, bind) {
                 const result = gatherFields(block.columns, order, fields);
                 for (let i = 0; i < names.length; i++) {
                     const field = names[i];
-                    if (field === undefined) continue;
-                    const column = values[i];
-                    if (!column.length && Object.hasOwn(result, field))
-                        continue;
+                    const value = values[i];
+                    if (!value.length && Object.hasOwn(result, field)) continue;
 
-                    markDenseColumn(column);
+                    markDenseColumn(value);
                     // A projected alias such as __proto__ may have no own slot.
                     Object.defineProperty(result, field, {
-                        value: column,
+                        value,
                         enumerable: true,
                         configurable: true,
                         writable: true,
