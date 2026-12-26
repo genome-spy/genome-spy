@@ -38,12 +38,8 @@ export function repeatFields(
 
     /** @param {string} name */
     function expand(name) {
-        const source = getColumn(block, name);
-        if (!source) {
-            const empty = new Array(length).fill(undefined);
-            markDenseColumn(empty);
-            return empty;
-        }
+        // A field from an earlier block of the same file can be entirely absent.
+        const source = getColumn(block, name) ?? [];
 
         // Per-row typed fills are more expensive than a gather on narrow folds.
         if (width >= 32 && source.length === block.length) {
@@ -67,17 +63,15 @@ export function repeatFields(
             let primitive = true;
             for (let i = 0; i < count; i++) {
                 const row = physicalIndex(block, i);
-                if (missingAsUndefined || Object.hasOwn(source, row)) {
-                    const value = source[row];
-                    if (
-                        value !== null &&
-                        (typeof value === "object" ||
-                            typeof value === "function")
-                    )
-                        primitive = false;
-                    for (let j = 0; j < width; j++)
-                        column[i * width + j] = value;
-                } else dense = false;
+                if (!missingAsUndefined && !Object.hasOwn(source, row)) {
+                    dense = false;
+                    continue;
+                }
+                const value = source[row];
+                const type = typeof value;
+                if (type === "function" || (value && type === "object"))
+                    primitive = false;
+                for (let j = 0; j < width; j++) column[i * width + j] = value;
             }
             if (dense) {
                 markDenseColumn(column);
@@ -88,9 +82,9 @@ export function repeatFields(
 
         if (!parents) {
             parents = new Uint32Array(length);
-            for (let i = 0; i < count; i++) {
+            for (let i = 0, out = 0; i < count; i++) {
                 const row = physicalIndex(block, i);
-                for (let j = 0; j < width; j++) parents[i * width + j] = row;
+                for (let j = 0; j < width; j++) parents[out++] = row;
             }
         }
         return gatherColumn(source, parents, missingAsUndefined);

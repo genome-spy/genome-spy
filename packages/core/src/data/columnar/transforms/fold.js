@@ -28,9 +28,7 @@ export function createFold(
     locate = fieldPath
 ) {
     if (!validNames(fields) || !fields.length)
-        throw new Error(
-            'Fold "fields" requires a nonempty list of field names.'
-        );
+        throw new Error('Fold "fields" requires at least one field name.');
     if (
         !validNames(as) ||
         as.length !== 2 ||
@@ -74,17 +72,12 @@ export function createFold(
                         ? getColumn(block, path[0])
                         : requireColumn(block, path)
                 );
-                const { length, keys, values } = foldBlock(
-                    block,
-                    labels,
-                    [sources],
-                    unique
-                );
+                const folded = foldBlock(block, labels, [sources], unique);
 
                 const columns = repeatFields(block, labels.length, inherited);
-                columns[as[0]] = keys;
-                columns[as[1]] = values[0];
-                return { length, file: block.file, columns };
+                columns[as[0]] = folded.keys;
+                columns[as[1]] = folded.values[0];
+                return { length: folded.length, file: block.file, columns };
             });
         },
     };

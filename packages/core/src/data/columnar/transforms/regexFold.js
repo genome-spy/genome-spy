@@ -17,7 +17,7 @@ export function createRegexFold({
     const patterns = [columnRegex].flat().map((pattern) => new RegExp(pattern));
     const names = [asValue].flat();
     // A value with the same name overwrites the key. Keep that layout intact.
-    const keyFields = names.includes(asKey) ? undefined : [asKey];
+    const hasKey = !names.includes(asKey);
     if (patterns.length !== names.length)
         throw new Error('Lengths of "columnRegex" and "asValue" must match.');
     for (const pattern of patterns) {
@@ -69,13 +69,14 @@ export function createRegexFold({
     }
     return {
         name: "regexFold",
-        generatedFields: keyFields && new Set(keyFields),
+        generatedFields: hasKey ? new Set([asKey]) : undefined,
         run(table, _values, _sides, projection) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */
             const schemas = new Map();
             return mapBlocks(table, (block) => {
-                const count = rowCount(block);
-                if (!count) return { length: 0, columns: {}, file: block.file };
+                if (!rowCount(block))
+                    return { length: 0, columns: {}, file: block.file };
+
                 const file = block.file ?? block;
                 let layout = schemas.get(file);
                 if (!layout) {
@@ -96,26 +97,19 @@ export function createRegexFold({
                 const inputs = measures.map((i) =>
                     sources.map((fields) => {
                         const field = fields[i];
-                        return field === undefined
-                            ? undefined
-                            : getColumn(block, field);
+                        if (field !== undefined) return getColumn(block, field);
                     })
                 );
-                const { length, keys, values } = foldBlock(
-                    block,
-                    labels,
-                    inputs,
-                    !!keyFields
-                );
+                const folded = foldBlock(block, labels, inputs, hasKey);
 
                 return {
-                    length,
+                    length: folded.length,
                     file: block.file,
                     columns: {
                         ...repeatFields(block, labels.length, retained, true),
-                        [asKey]: keys,
+                        [asKey]: folded.keys,
                         ...Object.fromEntries(
-                            measures.map((m, i) => [names[m], values[i]])
+                            measures.map((m, i) => [names[m], folded.values[i]])
                         ),
                     },
                 };
