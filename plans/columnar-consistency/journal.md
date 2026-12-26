@@ -288,3 +288,32 @@ exposed poor contrast and wrapping. Inheriting the panel font and color fixed
 both. The final table fit the detail pane without horizontal overflow.
 Production +72/−6 for the snapshot and UI. No throughput benchmark was needed
 because only Inspector refreshes do this work.
+
+### Combined verification before merge
+
+Each PR has separate implementation, review follow-up and simplification
+commits. Tested the seven changes together in a detached worktree. Applied the
+Bin branch once because it already contains the gather fix. No merge commit was
+made.
+
+| PR                                                                          | Tested revision | Production JS added | Removed |
+| --------------------------------------------------------------------------- | --------------- | ------------------: | ------: |
+| [Collect #1025](https://github.com/genome-spy/genome-spy/pull/1025)         | `0cc151a68`     |                   7 |       0 |
+| [Gather #1026](https://github.com/genome-spy/genome-spy/pull/1026)          | `8dba5f76a`     |                  21 |      12 |
+| [Bin #1027](https://github.com/genome-spy/genome-spy/pull/1027)             | `66d7eeeef`     |                   5 |       5 |
+| [Cross #1028](https://github.com/genome-spy/genome-spy/pull/1028)           | `fea1347aa`     |                  47 |      37 |
+| [FlattenSequence #1029](https://github.com/genome-spy/genome-spy/pull/1029) | `a9e86ad9a`     |                  29 |      12 |
+| [RegexFold #1030](https://github.com/genome-spy/genome-spy/pull/1030)       | `2454fe03b`     |                  33 |      15 |
+| [Inspector #1031](https://github.com/genome-spy/genome-spy/pull/1031)       | `7240c3c2f`     |                  72 |       6 |
+| Total                                                                       |                 |                 214 |      87 |
+
+The six runtime changes add 61 net production lines and three declaration lines.
+Inspector adds 66 production lines for the new snapshot and table.
+
+All 665 tests in 64 files passed across columnar dataflow, workers, reactive
+inputs and Inspector snapshots and rendering. Core type checking and release
+validation passed. A separate FlattenSequence → Collect → Window check used
+sequences A, empty, C from files a, b, a. Integer and fractional inputs both
+produced row numbers `[1, 1]` across the empty file. The Bin test with a short
+dictionary still reported the missing input. The planning branch remains
+separate. Recheck Bin against master after #1026 lands.

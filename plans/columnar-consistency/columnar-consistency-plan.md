@@ -1,6 +1,6 @@
 # Columnar consistency
 
-**Round 1 · implementation underway.** Design baseline
+**Round 1 · in review.** Design baseline
 [`9f2450400`](https://github.com/genome-spy/genome-spy/commit/9f245040001716d9dd76abd9693f3c4ad27d71eb).
 The [journal](journal.md) records the audit evidence, competing designs and
 counterexamples. Implementation PRs target `master` unless one needs another for
@@ -22,10 +22,10 @@ four decisions easier for authors.
 4. **Publish an accepted result once.** A source provides the ordered files or
    reader result, coverage and statistics. Core handles staging and acceptance.
 
-Start with the Collect → Window discrepancy and Bin's allocation growth. Both
-have small reproductions and an existing primitive or precedent. Make the first
-field migration restore empty-table validation without changing decoding or
-replay. Ship each change independently and stop at any compatibility gate
+Round 1 covers the Collect → Window discrepancy, sparse allocation in Bin,
+missing cells, typed storage, facet layouts and Inspector visibility. Make the
+first field migration restore empty-table validation without changing decoding
+or replay. Ship each change independently and stop at any compatibility gate
 without holding up the others.
 
 ### Scope and ownership
@@ -406,11 +406,10 @@ workload and any uncertainty needed to interpret measurements.
    Reconcile any missing outcomes before choosing the next slice.
 2. **Implement.** Start a fresh branch from current `master`. If a fix depends
    on another open fix, branch from it and name the dependency in both the plan
-   and the PR. After a squash merge, replay only the child commits on `master`,
-   retarget the PR and rerun checks. Commit the implementation, have a subagent
-   review it and commit any fixes. Then simplify, check production SLOC and
-   commit the cleanup. Verify the final change and benchmark plausible
-   performance risks against the PR base.
+   and the PR. Commit the implementation, have a subagent review it and commit
+   any fixes. Then simplify, check production SLOC and commit the cleanup.
+   Verify the final change and benchmark plausible performance risks against the
+   PR base.
 3. **Record.** In the planning worktree, reconcile the plan and journal with the
    verified change. Mark the slice ready for review and identify what remains
    open. Commit the records together and push the planning branch.
@@ -420,9 +419,10 @@ workload and any uncertainty needed to interpret measurements.
    review changes the design or results, push a new planning commit and refresh
    the links before merge.
 5. **Close the loop.** Once merged, mark the slice complete in the plan, record
-   the PR and resulting commit on `master`, and push the update. Keep the PR's
-   review links pinned to the reviewed snapshot. Carry unfinished work forward
-   explicitly.
+   the PR and resulting commit on `master`, and push the update. If a parent was
+   squash-merged, replay only the child commits on `master`, retarget the
+   dependent PR and rerun checks. Keep the PR's review links pinned to the
+   reviewed snapshot. Carry unfinished work forward explicitly.
 
 At project completion, reconcile deferred work, record cumulative SLOC and
 performance comparisons, and move durable guidance into the developer guide and
@@ -440,7 +440,7 @@ the planning branch and retain the branch history so review links survive.
 | 2     | FlattenSequence positions             | [PR #1029](https://github.com/genome-spy/genome-spy/pull/1029) open |
 | 2     | Missing cells in gathers and combines | [PR #1026](https://github.com/genome-spy/genome-spy/pull/1026) open |
 | 2     | RegexFold facet layouts               | [PR #1030](https://github.com/genome-spy/genome-spy/pull/1030) open |
-| 2     | Inspector storage details             | Ready for review                                                    |
+| 2     | Inspector storage details             | [PR #1031](https://github.com/genome-spy/genome-spy/pull/1031) open |
 
 Bin #1027 depends on the missing-cell fix in #1026. After #1026 lands, rebase
 Bin onto `master` and retarget it for CI. Land Collect #1025 before
@@ -459,16 +459,17 @@ the contract alongside its first supported example.
    with the smallest paired representation case for Collect → Filter → Collect →
    Window. Fix sort-only identity handling. Verify the partition oracle below
    plus actual reordering, grouped facets and duplicates. Document empty runs.
-   `fix(core): preserve file partitions across an unchanged sort`
+   `fix(core): preserve file boundaries across unchanged sorts`
 2. **Physical operations and storage.** Document the contracts in the helper
    guide and [table types](../../packages/core/src/data/columnar/table.d.ts).
    Deliver the following as separate changes.
 
-   - **Sparse storage and presence.** Fix Bin's sparse preparation first. Cover
-     repeated selections, sparse label writers, typed and dictionary gathers,
-     packed list padding, selection-sensitive binding and per-facet RegexFold
-     layouts in separate slices. Check dense controls.
-     `fix(core): bound bin output storage on sparse runs`
+   - **Sparse storage and presence.** Preserve missing cells when gathering
+     typed or dictionary columns before compacting sparse Bin inputs. Check
+     per-facet RegexFold layouts separately. Follow up on repeated selections,
+     sparse label writers, packed list padding and selection-sensitive binding
+     in separate slices. Check dense controls.
+     `perf(core): bound bin storage on sparse file runs`
    - **Inherited types.** Preserve homogeneous typed foreign fields in
      [Cross](../../packages/core/src/data/columnar/transforms/cross.js). Check
      both expansion and reuse after side replacements. Keep the existing mixed
