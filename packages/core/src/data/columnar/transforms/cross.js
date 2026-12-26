@@ -1,12 +1,12 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { blockRows } from "../blockRows.js";
-import { hasCell, readCell } from "../nestedColumns.js";
+import { allocateTypedColumn, hasCell, readCell } from "../nestedColumns.js";
 import { repeatFields, repeatValues } from "./repeatFields.js";
 
 /** @typedef {import("../table.js").Table} Table */
 /** @typedef {import("../table.js").Block} Block */
 /** @typedef {import("../table.js").Columns} Columns */
-/** @typedef {unknown[] | Float64Array} ForeignColumn */
+/** @typedef {unknown[] | import("../table.js").TypedColumn} ForeignColumn */
 /** @typedef {Record<string, ForeignColumn>} ForeignColumns */
 /** @typedef {{copies: number, columns: Columns, foreign?: {input: ForeignColumns, output: Columns}}} Expansion */
 
@@ -18,9 +18,8 @@ export function createCross(side = "cross") {
     const primaryCache = new WeakMap();
     /** @param {Table} table */
     function prepare(table) {
-        const rows = Array.from(
-            blockRows(table.flatMap(({ blocks }) => blocks))
-        );
+        const blocks = table.flatMap((facet) => facet.blocks).filter(rowCount);
+        const rows = Array.from(blockRows(blocks));
         if (!rows.length) return { size: 0, fields: {} };
         const first = rows[0];
         const names = Object.keys(first.block.columns).filter((name) =>
@@ -28,7 +27,22 @@ export function createCross(side = "cross") {
         );
         const expected = new Set(names);
         const fields = Object.fromEntries(
-            names.map((name) => [name, new Array(rows.length)])
+            names.map((name) => {
+                const source = first.block.columns[name];
+                const typed =
+                    ArrayBuffer.isView(source) &&
+                    blocks.every(
+                        (block) =>
+                            block.columns[name]?.constructor ===
+                            source.constructor
+                    );
+                return [
+                    name,
+                    typed
+                        ? allocateTypedColumn(source, rows.length)
+                        : new Array(rows.length),
+                ];
+            })
         );
         for (const [i, { block, index }] of rows.entries()) {
             const names = Object.keys(block.columns).filter((name) =>
@@ -47,6 +61,7 @@ export function createCross(side = "cross") {
         const prepared = Object.fromEntries(
             Object.entries(fields).map(([name, values]) => [
                 name,
+                Array.isArray(values) &&
                 values.every((value) => typeof value === "number")
                     ? Float64Array.from(values)
                     : values,
@@ -106,10 +121,11 @@ export function createCross(side = "cross") {
                             ) {
                                 const prior = previous.input[name];
                                 if (
-                                    values === prior ||
-                                    values.every((value, i) =>
-                                        Object.is(value, prior[i])
-                                    )
+                                    values.constructor === prior.constructor &&
+                                    (values === prior ||
+                                        values.every((value, i) =>
+                                            Object.is(value, prior[i])
+                                        ))
                                 ) {
                                     return [name, previous.output[name]];
                                 }

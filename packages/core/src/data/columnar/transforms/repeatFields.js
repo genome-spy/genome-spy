@@ -4,7 +4,7 @@ import {
     isDictionaryColumn,
 } from "../dictionaryColumn.js";
 import { getColumn, markDenseColumn, markPrimitiveRuns } from "../fields.js";
-import { gatherColumn } from "../nestedColumns.js";
+import { allocateTypedColumn, gatherColumn } from "../nestedColumns.js";
 
 /** @typedef {import("../table.js").DictionaryCodes | Float64Array} Numeric */
 
@@ -115,7 +115,7 @@ export function repeatFields(
 
 /**
  * Double the initialized prefix until the entire typed column is filled.
- * @param {Numeric} column
+ * @param {import("../table.js").TypedColumn} column
  * @param {number} width
  */
 export function repeatPattern(column, width) {
@@ -123,10 +123,10 @@ export function repeatPattern(column, width) {
         column.copyWithin(end, 0, end);
 }
 
-/** @param {readonly unknown[] | Float64Array} values @param {number} length */
+/** @param {readonly unknown[] | import("../table.js").TypedColumn} values @param {number} length */
 export function repeatValues(values, length) {
-    if (values instanceof Float64Array) {
-        const column = new Float64Array(length);
+    if (ArrayBuffer.isView(values)) {
+        const column = allocateTypedColumn(values, length);
         column.set(values);
         repeatPattern(column, values.length);
         return column;
