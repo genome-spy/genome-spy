@@ -35,14 +35,16 @@ an AutoSQL schema. GENCODE calls this field `chromStarts`, so the example
 sets `offsets` explicitly.
 
 To distinguish transcripts that share a symbol, combine both fields in a
-label expression. Both `genes()` and `bedIntervals()` accept a field name
+label expression. [`compact()`](../grammar/expressions.md#compact) skips
+missing values so the separator appears only when both fields have a value.
+Both `genes()` and `bedIntervals()` accept a field name
 or an expression that returns text. Set `label: null` to hide the labels
 without changing lane height.
 
 ```js
 genes({
     ...gencode,
-    label: { expr: "datum.geneName + ' / ' + datum.name" },
+    label: { expr: "join(compact([datum.geneName, datum.name]), ' / ')" },
 });
 ```
 

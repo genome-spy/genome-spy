@@ -1,7 +1,7 @@
 /** @import { BigBedSchema } from "./inspectBigBed.js" */
 /** @import { BedIntervalsOptions, GenesOptions, SignalOptions } from "./index.js" */
 
-import { bedStrand } from "./bigBed.js";
+import { bedStrand, bedStrandLabel, datumField } from "./bigBed.js";
 
 /**
  * @typedef {({kind:"signal", color?:string, negativeColor?:string} & Pick<SignalOptions, "url"|"domain">)
@@ -286,28 +286,19 @@ function hubLabel(
 
     if (!selected.length) return null;
     const [first] = selected;
-    // The BED reader may decode strand as a number even for a char column.
     if (selected.length === 1 && !first.isNumeric && first.name !== "strand")
         return first.name;
 
+    const parts = selected.map(({ name }) =>
+        name === "strand" ? bedStrandLabel.expr : datumField(name)
+    );
     const separator = (labelSeparator ?? "/").replace(/^"(.*)"$/, "$1");
-    return joinLabelFields(selected, selected.length === 1 ? "" : separator);
-}
-
-/**
- * Prefix each present value, then remove the first separator. This skips
- * missing parts without growing the expression quadratically. Quote both
- * field names and separators because they come from remote files.
- * @param {{ name: string }[]} fields
- * @param {string} separator
- */
-function joinLabelFields(fields, separator) {
-    const parts = fields.map(({ name }) => {
-        const field = `datum[${JSON.stringify(name)}]`;
-        return `(isValid(${field}) && ${field} !== '' && ${field} !== '.' ? ${JSON.stringify(separator)} + ${field} : '')`;
-    });
-    const text = parts.join(" + ");
-    return { expr: separator ? `slice(${text}, ${separator.length})` : text };
+    return {
+        ...(selected.some(({ name }) => name === "strand") && {
+            description: bedStrandLabel.description,
+        }),
+        expr: `join(compact([${parts.join(", ")}]), ${JSON.stringify(separator)})`,
+    };
 }
 
 /**
@@ -360,7 +351,7 @@ function intervalColor(settings, color, count, columns, warnings) {
             (!columns || textField(columns[5], "strand"))
         ) {
             return {
-                expr: bedStrand,
+                ...bedStrand,
                 type: "nominal",
                 scale: {
                     domain: [1, -1, 0],

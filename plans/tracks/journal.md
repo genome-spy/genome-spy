@@ -281,9 +281,12 @@ label change cannot reorder tied intervals.
 [UCSC's implementation](https://github.com/ucscGenomeBrowser/kent/blob/master/src/hg/lib/bigBedLabel.c#L53-L108)
 uses `labelFields` order even when `defaultLabelFields` specifies the
 selection in a different order. The adapter checks scalar fields after
-inspection and quotes names and separators as expression literals. It
-prefixes each present part with the separator and removes the first one.
-This keeps zero and avoids dangling separators for missing fields.
+inspection. With [compact()](https://github.com/genome-spy/genome-spy/pull/1016)
+and [normalized BigBed placeholders](https://github.com/genome-spy/genome-spy/pull/1019),
+`join(compact([...]), separator)` replaces the separator prefix and slice
+workaround. Strand still needs a conversion because the two readers return
+symbols and numeric codes respectively. Labels show `+` or `-` and omit
+unknown strands without dropping zero scores.
 
 In Chrome, switching among symbols, transcript IDs and both at the
 α-globin locus issued no additional BigBed requests. The SVG test checks

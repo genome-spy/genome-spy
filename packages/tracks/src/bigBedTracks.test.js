@@ -238,7 +238,7 @@ test("a gene label expression reserves space for the displayed text", async () =
         const track = genes({
             url: "genes.bb",
             label: {
-                expr: "combined ? datum.geneName + ' / ' + datum.name : datum.geneName",
+                expr: "combined ? join(compact([datum.geneName, datum.name]), ' / ') : datum.geneName",
             },
         });
         track.params.push({ name: "combined", value: combined });
@@ -255,42 +255,44 @@ test("a gene label expression reserves space for the displayed text", async () =
 test("hub labels preserve field order, omit missing parts and keep zero", async () => {
     const { preset } = resolveBigBed(
         {
-            type: "bigBed 5",
+            type: "bigBed 6",
             url: "regions.bb",
             title: "Regions",
             visibility: "pack",
             bed: {
-                labelFields: "name, score",
-                defaultLabelFields: "score,name",
+                labelFields: "name, strand, score",
+                defaultLabelFields: "score,name,strand",
                 labelSeparator: '" / "',
             },
         },
         {
-            definedFieldCount: 5,
-            fieldCount: 5,
-            fields: new BED().autoSql.fields.slice(0, 5),
+            definedFieldCount: 6,
+            fieldCount: 6,
+            fields: new BED().autoSql.fields.slice(0, 6),
         }
     );
     const svg = await renderTrack(
         bedIntervals(preset),
         [
-            ["A", 0],
-            [null, 7],
-            ["B", NaN],
-            [".", NaN],
-        ].map(([name, score], i) => ({
+            // Strand uses symbols in the fast reader and numbers in the fallback.
+            ["A", ".", 0],
+            [null, "+", 7],
+            ["B", -1, NaN],
+            [null, 0, NaN],
+        ].map(([name, strand, score], i) => ({
             chrom: "chr1",
             chromStart: i * 20,
             chromEnd: i * 20 + 10,
             name,
+            strand,
             score,
         }))
     );
     const labels = svg.querySelectorAll('[data-name="labels"] text');
     expect(Array.from(labels, (label) => label.textContent)).toEqual([
         "A / 0",
-        "7",
-        "B",
+        "+ / 7",
+        "B / -",
     ]);
 });
 

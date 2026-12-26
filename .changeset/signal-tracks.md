@@ -17,4 +17,4 @@ to edit in Playground.
 The BigBed comparison shows regulatory elements, CTCF peak summits and connected
 transcript blocks together at the α-globin locus. Switch between gene symbols,
 transcript IDs and both together. The hub editor also respects BigBed label
-fields and separators.
+fields and separators. Missing values leave no extra separators.

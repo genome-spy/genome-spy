@@ -7,6 +7,7 @@ import {
     bedDirection,
     bedStrand,
     bigBedTrack,
+    datumField,
     expandBlocks,
     packedBigBed,
     splitAtThickRange,
@@ -129,8 +130,12 @@ function backbone({ layout, connector, color }, preset) {
         encoding: {
             ...span("_start", "_end", preset.axis, layout === "dense"),
             ...featureColor(color),
-            // BED12 arrays use the BED parser, which returns numeric strands.
-            ...(arrow && { direction: bedDirection("strand") }),
+            ...(arrow && {
+                direction: {
+                    ...bedDirection("strand"),
+                    description: bedStrand.description,
+                },
+            }),
         },
     };
 }
@@ -178,9 +183,7 @@ function featureColor(color) {
  * @returns {UnitSpec}
  */
 function summits(field) {
-    const offset = /^[A-Za-z_]\w*$/.test(field)
-        ? "datum." + field
-        : `datum[${JSON.stringify(field)}]`;
+    const offset = datumField(field);
     return {
         name: "summits",
         transform: [
@@ -211,7 +214,8 @@ function features({ layout, strand, color, blocks, thick, connector }, preset) {
     const dense = layout === "dense";
     /** @type {import("@genome-spy/core/spec/transform.js").TransformParams[]} */
     const transform = [];
-    if (strand) transform.push(formula("_strand", bedStrand));
+    if (strand)
+        transform.push({ type: "formula", ...bedStrand, as: "_strand" });
 
     // Simple dense tracks use chromosome-local coordinates directly.
     // Other layouts already linearize the parent span for packing.

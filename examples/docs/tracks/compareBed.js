@@ -57,7 +57,7 @@ const example = {
             label: {
                 expr: `labelMode == 'symbol' ? datum.geneName
                      : labelMode == 'transcript' ? datum.name
-                     : datum.geneName + ' / ' + datum.name`,
+                     : join(compact([datum.geneName, datum.name]), ' / ')`,
             },
             color: "#7459ad",
             tooltip: [

@@ -169,7 +169,7 @@ function pileup(coordinates, label, tieBreaker) {
             field = label;
         } else {
             field = "_label";
-            transforms.push(formula(field, label.expr));
+            transforms.push({ type: "formula", ...label, as: field });
         }
         transforms.push({
             type: "measureText",
@@ -216,10 +216,29 @@ function labels(label) {
     };
 }
 
-// The fast reader returns symbols and the BED parser returns numbers.
-// Use the same strand values for arrow directions and strand colors.
-export const bedStrand =
-    "datum.strand == '+' || datum.strand == 1 ? 1 : datum.strand == '-' || datum.strand == -1 ? -1 : 0";
+/** Use dot notation for identifiers and quote other field names as literals.
+ * @param {string} field
+ */
+export function datumField(field) {
+    return /^[A-Za-z_]\w*$/.test(field)
+        ? "datum." + field
+        : `datum[${JSON.stringify(field)}]`;
+}
+
+const strandDescription =
+    "The fast BigBed reader returns +, - or . for strand. Files with array fields use a reader that returns 1, -1 or 0 instead. See https://github.com/genome-spy/genome-spy/issues/459";
+const forward = "datum.strand == '+' || datum.strand == 1";
+const reverse = "datum.strand == '-' || datum.strand == -1";
+export const bedStrand = {
+    description: "Use 0 for unknown strand. " + strandDescription,
+    expr: `${forward} ? 1 : ${reverse} ? -1 : 0`,
+};
+export const bedStrandLabel = {
+    description:
+        "Convert unknown strand to null so compact() omits it but keeps zero scores. " +
+        strandDescription,
+    expr: `${forward} ? '+' : ${reverse} ? '-' : null`,
+};
 
 /** @param {string} field @returns {import("@genome-spy/core/spec/channel.js").DirectionDef} */
 export function bedDirection(field) {
