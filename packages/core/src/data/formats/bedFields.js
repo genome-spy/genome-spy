@@ -15,17 +15,29 @@ export function parseBedRow(parser, fields, hasAutoSql = false) {
     const schema = parser.autoSql.fields;
     const end = hasAutoSql || row.blockSizes ? schema.length : 5;
     for (let i = 3; i < end && i < fields.length; i++) {
-        const { name, isNumeric } = schema[i];
+        const field = schema[i];
+        const { name, isNumeric } = field;
         if (!isBedPlaceholder(fields[i])) continue;
         if (i === 8 && isBedItemColor(name)) {
             row[name] = null;
         } else if (isNumeric) {
             row[name] = NaN;
-        } else if (name === "name") {
+        } else if (isBedText(field)) {
             row[name] = null;
         }
     }
     return row;
+}
+
+/** Strand has its own missing-value convention in each parser.
+ * @param {import("@gmod/bed").default["autoSql"]["fields"][number]} field
+ */
+export function isBedText(field) {
+    return (
+        !field.isArray &&
+        field.name !== "strand" &&
+        ["char", "string", "lstring"].includes(field.type)
+    );
 }
 
 /** Column 9 can contain RGB text even when declared as uint.

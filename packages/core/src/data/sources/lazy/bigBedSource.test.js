@@ -294,9 +294,18 @@ describe("BigBedSource", () => {
         }
     );
 
-    it.each([true, false])(
-        "distinguishes missing BigBed values from numbers (acceptColumns=%s)",
-        async (acceptColumns) => {
+    it.each([
+        { acceptColumns: true, array: false },
+        { acceptColumns: false, array: false },
+        { acceptColumns: true, array: true },
+    ])(
+        "preserves BigBed placeholders (columns=$acceptColumns, array=$array)",
+        async ({ acceptColumns, array }) => {
+            // An array selects the fallback parser regardless of the requested output.
+            const extra = array
+                ? 'int count; "Count" int[count] lengths; "Lengths"'
+                : "";
+            const suffix = array ? "\t2\t1,2," : "";
             const url = "https://example.org/scores.bb";
             autoSqlByUrl.set(
                 url,
@@ -309,13 +318,15 @@ describe("BigBedSource", () => {
                     string name; "Name"
                     int score; "Score"
                     float weight; "Weight"
+                    string geneName; "Symbol"
+                    ${extra}
                 )`
             );
             featuresByUrl.set(url, [
-                { start: 1, end: 2, rest: "a\t-2\t0.25" },
-                { start: 2, end: 3, rest: ".\t.\t" },
-                { start: 3, end: 4, rest: "\t\t." },
-                { start: 4, end: 5, rest: "b\t0\t-0.5" },
+                { start: 1, end: 2, rest: "a\t-2\t0.25\tHBB" + suffix },
+                { start: 2, end: 3, rest: ".\t.\t\t." + suffix },
+                { start: 3, end: 4, rest: "\t\t.\t" + suffix },
+                { start: 4, end: 5, rest: "b\t0\t-0.5\tHBA" + suffix },
             ]);
             const source = new BigBedSource(
                 { type: "bigbed", url },
@@ -324,10 +335,10 @@ describe("BigBedSource", () => {
             const readout = readoutForSource(source, { acceptColumns });
             await source.requestWindow([0, 100]);
             expect(Array.from(readout.getData())).toMatchObject([
-                { name: "a", score: -2, weight: 0.25 },
-                { name: null, score: NaN, weight: NaN },
-                { name: null, score: NaN, weight: NaN },
-                { name: "b", score: 0, weight: -0.5 },
+                { name: "a", score: -2, weight: 0.25, geneName: "HBB" },
+                { name: null, score: NaN, weight: NaN, geneName: null },
+                { name: null, score: NaN, weight: NaN, geneName: null },
+                { name: "b", score: 0, weight: -0.5, geneName: "HBA" },
             ]);
         }
     );
