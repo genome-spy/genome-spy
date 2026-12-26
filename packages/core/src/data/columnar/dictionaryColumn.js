@@ -183,15 +183,18 @@ export function usedDictionaryValues(column, selection) {
     return values;
 }
 
+/** @param {DictionaryColumn} column @param {number} row */
+export function readDictionaryCell({ codes, dictionary, validity }, row) {
+    if (validity && !isValidCode(validity, row))
+        return row < codes.length ? null : undefined;
+    return dictionary[codes[row]];
+}
+
 /** @param {DictionaryColumn} column */
-export function bindDictionaryField({ codes, dictionary, validity }) {
+export function bindDictionaryField(column) {
+    const { codes, dictionary, validity } = column;
     return validity
-        ? (/** @type {number} */ row) =>
-              row >= codes.length
-                  ? undefined
-                  : isValidCode(validity, row)
-                    ? dictionary[codes[row]]
-                    : null
+        ? (/** @type {number} */ row) => readDictionaryCell(column, row)
         : (/** @type {number} */ row) => dictionary[codes[row]];
 }
 

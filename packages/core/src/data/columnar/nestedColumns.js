@@ -3,7 +3,7 @@ import {
     bindDictionaryField,
     gatherDictionaryColumn,
     isDictionaryColumn,
-    isValidCode,
+    readDictionaryCell,
 } from "./dictionaryColumn.js";
 import {
     decodedStringValues,
@@ -299,12 +299,7 @@ export function readCell(column, row) {
             : undefined;
 
     if (isLazyStringColumn(column)) return readLazyString(column, row);
-    if (isDictionaryColumn(column)) {
-        if (row >= column.length) return undefined;
-        return !column.validity || isValidCode(column.validity, row)
-            ? column.dictionary[column.codes[row]]
-            : null;
-    }
+    if (isDictionaryColumn(column)) return readDictionaryCell(column, row);
     if (isList(column)) {
         if (column.presence && column.presence[row] !== true)
             return column.presence[row];
