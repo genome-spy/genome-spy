@@ -199,16 +199,11 @@ interface LookupMatchParams {
     default?: any;
 }
 
+/** Assign each row a unique identifier in the fixed field `__uniqueId`. */
 export interface IdentifierParams extends TransformParamsBase {
     type: "identifier";
-
-    /**
-     * The field where the identifier is stored.
-     *
-     * __Default value:__ `"_uniqueId"`
-     */
-    as?: string;
 }
+
 export interface ExprFilterParams
     extends TransformParamsBase, ReactiveTransformParams {
     type: "filter";

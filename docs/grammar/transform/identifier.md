@@ -1,7 +1,8 @@
 # Identifier
 
-The `"identifier"` transform gives each row a unique identifier (`__uniqueId`)
-within one visualization. Identifiers have no guaranteed order.
+The `"identifier"` transform writes a unique identifier for each row to the
+fixed field `__uniqueId`. Identifiers are unique within one visualization and
+have no guaranteed order.
 
 GenomeSpy uses these identifiers internally for picking, including tooltips and
 point selections. It inserts an identifier transform automatically when a mark
