@@ -52,31 +52,30 @@ import {
 /**
  * Group by representation because a field can change type between blocks.
  * Count each typed view once per field even when many runs select from it.
- * @param {string} field
- * @param {Set<Column>} columns
+ * @param {[string, Set<Column>]} entry
  */
-function describeStorage(field, columns) {
-    const groups = Map.groupBy(columns, (column) => {
-        if (column.kind === "dictionary")
-            return column.codes.constructor.name + " codes";
-        return (
-            column.kind ??
-            (ArrayBuffer.isView(column) ? column.constructor.name : "Array")
-        );
-    });
-    return Array.from(groups, ([type, group]) => {
-        const views = new Set(
-            group.map((column) =>
-                column.kind === "dictionary" ? column.codes : column
-            )
-        );
-        let bytes = 0;
-        for (const view of views) {
-            if (!ArrayBuffer.isView(view)) return { field, type };
-            bytes += view.byteLength;
-        }
-        return { field, type, bytes };
-    });
+function describeStorage([field, columns]) {
+    /** @type {Map<string, Set<ArrayBufferView>>} */
+    const types = new Map();
+    for (const column of columns) {
+        const dictionary = column.kind === "dictionary";
+        const view = dictionary ? column.codes : column;
+        const typed = ArrayBuffer.isView(view);
+        const type = typed
+            ? view.constructor.name + (dictionary ? " codes" : "")
+            : (column.kind ?? "Array");
+
+        if (!types.has(type)) types.set(type, new Set());
+        if (typed) types.get(type).add(view);
+    }
+
+    return Array.from(types, ([type, views]) => ({
+        field,
+        type,
+        bytes: views.size
+            ? views.values().reduce((sum, view) => sum + view.byteLength, 0)
+            : undefined,
+    }));
 }
 
 /**
@@ -185,12 +184,7 @@ function snapshotColumnarDataflow(
             fields: {
                 available: [...new Set([...declared, ...loaded.keys()])],
                 loaded: [...loaded.keys()],
-                storage: loaded
-                    .entries()
-                    .flatMap(([name, columns]) =>
-                        describeStorage(name, columns)
-                    )
-                    .toArray(),
+                storage: loaded.entries().flatMap(describeStorage).toArray(),
                 complete:
                     operator?.closedFields !== undefined ||
                     (!!files?.length && files.every((file) => !!file.declared)),

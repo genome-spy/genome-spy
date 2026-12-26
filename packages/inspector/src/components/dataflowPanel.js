@@ -210,6 +210,16 @@ ${formatValue(node.first)}</pre>`
                     : requested.map(formatFieldPath).join(", ") || "None",
             ]);
         }
+        const rows = fields.storage?.map(
+            ({ field, type, bytes }) => html`
+                <tr>
+                    <td>${field}</td>
+                    <td>${type}</td>
+                    <td>${bytes?.toLocaleString() ?? "Unknown"}</td>
+                </tr>
+            `
+        );
+
         return html`
             <h3>Fields</h3>
             <dl>
@@ -220,7 +230,7 @@ ${formatValue(node.first)}</pre>`
                 )}
             </dl>
             ${
-                fields.storage?.length
+                rows?.length
                     ? html` <h3>Column storage</h3>
                           <table aria-label="Column storage">
                               <thead>
@@ -231,16 +241,7 @@ ${formatValue(node.first)}</pre>`
                                   </tr>
                               </thead>
                               <tbody>
-                                  ${fields.storage.map(
-                                      ({ field, type, bytes }) =>
-                                          html` <tr>
-                                              <td>${field}</td>
-                                              <td>${type}</td>
-                                              <td>
-                                                  ${bytes?.toLocaleString() ?? "Unknown"}
-                                              </td>
-                                          </tr>`
-                                  )}
+                                  ${rows}
                               </tbody>
                           </table>`
                     : nothing
