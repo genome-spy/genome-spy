@@ -80,7 +80,8 @@ function select(input, ordered) {
 }
 
 /**
- * A sorted run per label needs only a slice of the identity selection.
+ * A contiguous run per label needs only a slice of the identity selection.
+ * Sort an inverted run in place rather than regrouping the whole block.
  * Check labels at run boundaries so aliased codes and returning samples
  * fall back to grouping together, even across a position reset.
  * @param {Block} block
@@ -93,7 +94,12 @@ function collectRuns(block, field, column, positions) {
     if (!column && !Array.isArray(keys)) return;
     // Avoid allocating for interleaved or high-cardinality keys.
     if (keys[0] !== keys[1]) return;
+    const labelAt = column
+        ? bindDictionaryField(column)
+        : (/** @type {number} */ row) => keys[row];
+    if (typeof labelAt(0) !== "string") return;
 
+    const sort = bindSingleKey((row) => positions[row], false);
     const seen = new Set();
     const groups = [];
     const rows = new Uint32Array(block.length);
@@ -101,19 +107,19 @@ function collectRuns(block, field, column, positions) {
     while (i < rows.length) {
         const start = i;
         const key = keys[i];
-        const label = column ? column.dictionary[column.codes[i]] : key;
+        const label = labelAt(i);
         if (typeof label !== "string" || seen.has(label)) return;
         seen.add(label);
 
+        let ordered = true;
         rows[i] = i;
         while (++i < rows.length && keys[i] === key) {
-            if (positions[i] < positions[i - 1]) return;
+            if (positions[i] < positions[i - 1]) ordered = false;
             rows[i] = i;
         }
-        groups.push({
-            key: [label],
-            blocks: [{ ...block, selection: rows.subarray(start, i) }],
-        });
+        const selection = rows.subarray(start, i);
+        if (!ordered) sort(selection);
+        groups.push({ key: [label], blocks: [{ ...block, selection }] });
     }
     return groups;
 }
@@ -472,8 +478,8 @@ function bindSingleKey(read, descending) {
     return (/** @type {number[] | Uint32Array} */ rows) => {
         let previous = descending ? Infinity : -Infinity;
         let ordered = true;
-        for (const row of rows) {
-            const key = read(row);
+        for (let i = 0; i < rows.length; i++) {
+            const key = read(rows[i]);
             if (!Number.isFinite(key)) return rows.sort(general);
             ordered &&= descending ? key <= previous : key >= previous;
             previous = key;

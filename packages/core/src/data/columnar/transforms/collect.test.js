@@ -149,7 +149,12 @@ test("groups sorted sample runs across position resets and merges returning labe
 
     const aliased = dictionaryColumn(codes, ["c", "a", "c"]);
     for (const sample of [plain, dictionaryColumn(codes, labels), aliased]) {
-        const block = { length: pos.length, columns: { sample, pos } };
+        // The last row of the plain second run ties its first position.
+        const columns = {
+            sample,
+            pos: sample === plain ? pos.with(199, 0) : pos,
+        };
+        const block = { length: pos.length, columns };
         const groups = collect.run([{ key: null, blocks: [block] }], {}, {});
         const alias = sample === aliased;
         expect(groups.map((g) => g.key[0])).toEqual(
@@ -160,6 +165,10 @@ test("groups sorted sample runs across position resets and merges returning labe
         expect(first).toHaveLength(alias ? 200 : 100);
         expect(Array.from(first.subarray(0, 4))).toEqual(
             alias ? [0, 200, 1, 201] : [0, 1, 2, 3]
+        );
+        const second = groups[1].blocks[0].selection;
+        expect(Array.from(second.subarray(0, 3))).toEqual(
+            sample === plain ? [100, 199, 101] : [100, 101, 102]
         );
     }
 });
