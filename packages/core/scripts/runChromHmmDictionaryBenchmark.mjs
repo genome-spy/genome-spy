@@ -28,7 +28,7 @@ import { readDelimitedColumns } from "../src/data/formats/delimitedRead.js";
 import Genome from "../src/genome/genome.js";
 import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
 
-/** @typedef {import("../src/data/columnar/block.js").Table} Table */
+/** @typedef {import("../src/data/columnar/table.js").Table} Table */
 
 // Expose the production parser only in this benchmark.
 const hooks = registerHooks({
