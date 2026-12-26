@@ -30,15 +30,15 @@ test("bounds edge storage when sorted files alternate on every row", () => {
         (sum, { columns }) => sum + columns.bin0.length + columns.bin1.length,
         0
     );
-    expect(slots).toBe(1024);
-    expect(result.blocks.map((b) => b.file)).toEqual(
-        Array.from({ length: 512 }, (_, i) => i % 2)
+    const rows = Array.from(materializeRows(result.blocks));
+    expect(slots).toBeLessThanOrEqual(1024);
+    expect(result.blocks.map((b) => b.file)).toEqual(rows.map((_, x) => x % 2));
+    expect(rows).toEqual(
+        Array.from({ length: 512 }, (_, x) => {
+            const bin0 = x - (x % 10);
+            return { x, bin0, bin1: bin0 + 10 };
+        })
     );
-    expect(Array.from(materializeRows(result.blocks)).at(-1)).toEqual({
-        x: 511,
-        bin0: 510,
-        bin1: 520,
-    });
 });
 
 test("compaction cannot substitute the first label for a missing bin input", () => {

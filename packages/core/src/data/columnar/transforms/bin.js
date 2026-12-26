@@ -241,8 +241,8 @@ export function createBin(
             const { fixedGrid, step, maxbins } =
                 staticOptions ?? readGridOptions(values);
             const output = input.map((facet) => {
-                const blocks = facet.blocks.map((input) => {
-                    const block = compactSparseBlock(input, 2);
+                const blocks = facet.blocks.map((source) => {
+                    const block = compactSparseBlock(source, as.length);
                     return { block, read: bindField(block, path) };
                 });
                 const observed = fixedGrid ? undefined : readExtent(blocks);
