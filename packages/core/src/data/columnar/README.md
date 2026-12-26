@@ -156,15 +156,15 @@ facet index, to publish previously computed positions.
    relation. The [one-shot analysis API](../runDataTransforms.js) has its own
    supported transform set.
 4. If the spec can travel unchanged to a worker, opt in through
-   [`portableTransform`](../worker/region.js). For identical factory calls,
-   bind the operator once in [`createPortableOperator`](../portableOperator.js)
-   like Project. If the bindings differ, handle the spec in both
+   [`portableTransform`](../worker/region.js). For identical factory calls, bind
+   the operator once in [`createPortableOperator`](../portableOperator.js) like
+   Project. If the bindings differ, handle the spec in both
    [columnarOperators.js](../columnarOperators.js) and
-   [tableRunner.js](../worker/tableRunner.js) like Filter. After opt-in,
-   type checking flags missing construction cases.
-   [Placement](../worker/placement.js) checks
-   branches and selection filters before loading. Keep steps that need host
-   services on the host unless the recipe supplies those inputs.
+   [tableRunner.js](../worker/tableRunner.js) like Filter. After opt-in, type
+   checking flags missing construction cases.
+   [Placement](../worker/placement.js) checks branches and selection filters
+   before loading. Keep steps that need host services on the host unless the
+   recipe supplies those inputs.
 
 ## Adding a data source
 

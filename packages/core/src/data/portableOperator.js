@@ -1,19 +1,4 @@
-import {
-    createAggregate,
-    createAlignmentMismatches,
-    createBin,
-    createCollect,
-    createCoverage,
-    createFlatten,
-    createFlattenCigar,
-    createFlattenSequence,
-    createFold,
-    createFormula,
-    createPileup,
-    createProject,
-    createStack,
-    createWindow,
-} from "./columnar/index.js";
+import * as columnar from "./columnar/index.js";
 
 /** @typedef {ReturnType<typeof import("./worker/region.js").portableTransform>} PortableSpec */
 
@@ -29,33 +14,33 @@ export function createPortableOperator(spec, compile, locate, facetBindings) {
     const { type } = spec;
     switch (type) {
         case "aggregate":
-            return createAggregate(spec, locate);
+            return columnar.createAggregate(spec, locate);
         case "alignmentMismatches":
-            return createAlignmentMismatches(spec, locate);
+            return columnar.createAlignmentMismatches(spec, locate);
         case "bin":
-            return createBin(spec, compile, locate);
+            return columnar.createBin(spec, compile, locate);
         case "collect":
-            return createCollect(spec, locate);
+            return columnar.createCollect(spec, locate);
         case "coverage":
-            return createCoverage(spec, locate);
+            return columnar.createCoverage(spec, locate);
         case "flatten":
-            return createFlatten(spec, locate);
+            return columnar.createFlatten(spec, locate);
         case "flattenCigar":
-            return createFlattenCigar(spec, locate);
+            return columnar.createFlattenCigar(spec, locate);
         case "flattenSequence":
-            return createFlattenSequence(spec, locate);
+            return columnar.createFlattenSequence(spec, locate);
         case "fold":
-            return createFold(spec);
+            return columnar.createFold(spec);
         case "formula":
-            return createFormula(spec, compile, facetBindings);
+            return columnar.createFormula(spec, compile, facetBindings);
         case "pileup":
-            return createPileup(spec, locate);
+            return columnar.createPileup(spec, locate);
         case "project":
-            return createProject(spec, locate);
+            return columnar.createProject(spec, locate);
         case "stack":
-            return createStack(spec, locate);
+            return columnar.createStack(spec, locate);
         case "window":
-            return createWindow(spec, locate);
+            return columnar.createWindow(spec, locate);
         default:
             void (/** @satisfies {never} */ (type));
             throw new Error(`Columnar transform "${type}" is not bound yet.`);
