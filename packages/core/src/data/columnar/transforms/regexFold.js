@@ -158,17 +158,16 @@ export function createRegexFold({
 
                 // Recheck each block. A later block of the same file may
                 // have missing samples or a different storage type.
-                const single =
-                    encoded &&
-                    measures.length === 1 &&
-                    sources.map((fields) =>
-                        getColumn(block, fields[measures[0]])
-                    );
+                const inputs = measures.map((i) =>
+                    sources.map((fields) => getColumn(block, fields[i]))
+                );
+                const [first] = inputs;
                 const numeric =
-                    single &&
-                    single.every((c) => c instanceof Float64Array) &&
-                    single.every((c) => c.length === block.length)
-                        ? single
+                    encoded &&
+                    inputs.length === 1 &&
+                    first.every((c) => c instanceof Float64Array) &&
+                    first.every((c) => c.length === block.length)
+                        ? first
                         : undefined;
                 const repeated =
                     numeric && repeatParents(block, retained, width);
@@ -192,19 +191,16 @@ export function createRegexFold({
                     values = [value];
                 } else {
                     values = measures.map(() => new Array(length));
-                    const readers = sources.map((fields) =>
-                        measures.map((i) =>
-                            bindCellReader(getColumn(block, fields[i]))
-                        )
+                    const readers = inputs.map((columns) =>
+                        columns.map(bindCellReader)
                     );
                     for (let i = 0; i < count; i++) {
                         const row = physicalIndex(block, i);
                         for (let k = 0; k < width; k++) {
                             if (parents) parents[out] = row;
                             keys[out] = encoded ? k : labels[k];
-                            const reads = readers[k];
-                            for (let j = 0; j < reads.length; j++)
-                                values[j][out] = reads[j](row);
+                            for (let j = 0; j < readers.length; j++)
+                                values[j][out] = readers[j][k](row);
                             out++;
                         }
                     }

@@ -35,7 +35,7 @@ describe("RegexFold", () => {
     });
 
     test("expands wide numeric measurements in selected row and sample order", () => {
-        // The first row is visited twice, after the last row.
+        // Repeat and reorder physical rows in both blocks.
         const selection = Uint32Array.of(2, 0, 0, 1, 2, 1, 0, 2);
         const columns = {
             chrom: dictionaryColumn(Uint8Array.of(0, 0, 1), ["chr1", "chr2"]),
@@ -51,11 +51,13 @@ describe("RegexFold", () => {
             columnRegex: "^(s[0-9]+)$",
             asValue: "beta",
         });
-        const table = fold.run(
-            [{ key: null, blocks: [{ length: 3, selection, columns }] }],
-            {},
-            {}
-        );
+        // A missing chromosome still has a non-null code in the buffer.
+        const chrom = { ...columns.chrom, validity: Uint8Array.of(0b011) };
+        const blocks = [
+            { length: 3, selection, columns },
+            { length: 3, selection, columns: { ...columns, chrom } },
+        ];
+        const table = fold.run([{ key: null, blocks }], {}, {});
         const [block] = table[0].blocks;
         expect(block.columns.beta).toBeInstanceOf(Float64Array);
         expect(isDictionaryColumn(block.columns.chrom)).toBe(true);
@@ -66,6 +68,8 @@ describe("RegexFold", () => {
         ]);
         expect(rows[80]).toEqual(rows[40]);
         expect(rows[120].beta).toBeNaN();
+        expect(rows[block.length + 39].chrom).toBeNull();
+        expect(rows[block.length + 40].chrom).toBe("chr1");
     });
 
     test("keeps undefined cells when a later block has short or absent samples", () => {
@@ -73,7 +77,12 @@ describe("RegexFold", () => {
         const columns = { s1: new Float64Array(80), s2: new Float64Array(80) };
         const blocks = [
             { file, length: 80, columns },
-            { file, length: 80, columns: { s1: Float64Array.of(3) } },
+            {
+                file,
+                length: 80,
+                columns: { ...columns, s1: Float64Array.of(3) },
+            },
+            { file, length: 80, columns: { s1: columns.s1 } },
         ];
         const fold = createRegexFold({
             columnRegex: "^(s[12])$",
@@ -82,9 +91,10 @@ describe("RegexFold", () => {
         const rows = readRows(fold.run([{ key: null, blocks }], {}, {}));
         expect(rows.slice(160, 163)).toStrictEqual([
             { sample: "s1", beta: 3 },
-            { sample: "s2", beta: undefined },
+            { sample: "s2", beta: 0 },
             { sample: "s1", beta: undefined },
         ]);
+        expect(rows[321]).toStrictEqual({ sample: "s2", beta: undefined });
     });
 
     test("fills missing inherited fields within a file", () => {
