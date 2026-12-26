@@ -44,6 +44,12 @@ test.each(
     /** @type {import("../../spec/transform.js").TransformParams[]} */ ([
         { type: "project", fields: ["value", "missing"] },
         {
+            type: "filterViewport",
+            windowSize: 10,
+            start: "value",
+            end: "missing",
+        },
+        {
             type: "aggregate",
             fields: ["value", "missing"],
             ops: ["sum", "sum"],
@@ -68,6 +74,12 @@ test.each(
             mark: "point",
         };
 
+        if (transform.type === "filterViewport") {
+            spec.encoding = {
+                x: { field: "value", type: "index", scale: { domain: [0, 9] } },
+            };
+        }
+
         /** @param {Error} error */
         function checkError(error) {
             expect(error.message).toBe(
@@ -75,7 +87,10 @@ test.each(
             );
             expect(getSpecErrorLocation(error)).toEqual({
                 origin,
-                path: [sort ? "field" : "fields", 1],
+                path:
+                    transform.type === "filterViewport"
+                        ? ["end"]
+                        : [sort ? "field" : "fields", 1],
             });
             return true;
         }

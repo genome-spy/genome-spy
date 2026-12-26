@@ -39,6 +39,11 @@ export { createDendrogram } from "./transforms/dendrogram.js";
 export { createMeasureText } from "./transforms/measureText.js";
 export { createTruncateText } from "./transforms/truncateText.js";
 export { createPackLegendLabels } from "./transforms/packLegendLabels.js";
+export {
+    createFilterViewport,
+    windowInput,
+    offsetsInput,
+} from "./transforms/filterViewport.js";
 export { createDisplace1D } from "./transforms/displace1d.js";
 export { createDisplace2D } from "./transforms/displace2d.js";
 export { createAxisLabelLayout } from "./transforms/axisLabelLayout.js";

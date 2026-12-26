@@ -1,4 +1,4 @@
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import { finishFilter, mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { isValidCode } from "../dictionaryColumn.js";
 import {
@@ -83,9 +83,7 @@ function filterIntervalBlock(
                 output[size++] = row;
         }
     }
-    return size === count
-        ? block
-        : { ...block, selection: output.subarray(0, size) };
+    return finishFilter(block, output, size);
 }
 
 /**
@@ -135,24 +133,15 @@ export function createFilter(
                     values,
                     facet.metadata
                 );
-                let selection;
-                if (prepared.run) {
-                    selection = prepared.run();
-                } else {
-                    const positions = new Uint32Array(count);
-                    let size = 0;
-                    for (let i = 0; i < count; i++) {
-                        const row = physicalIndex(block, i);
-                        if (prepared.evaluate(row)) positions[size++] = row;
-                    }
-                    selection =
-                        size === count
-                            ? positions
-                            : positions.subarray(0, size);
+                if (prepared.run) return finishFilter(block, prepared.run());
+
+                const positions = new Uint32Array(count);
+                let size = 0;
+                for (let i = 0; i < count; i++) {
+                    const row = physicalIndex(block, i);
+                    if (prepared.evaluate(row)) positions[size++] = row;
                 }
-                return selection.length === count
-                    ? block
-                    : { ...block, selection };
+                return finishFilter(block, positions, size);
             });
             return preserveOrdering(input, output, { filtered: true });
         },
@@ -217,9 +206,7 @@ export function createCategoryFilter(param, field, empty) {
                         if (selected.has(read(row))) positions[size++] = row;
                     }
                 }
-                return size === count
-                    ? block
-                    : { ...block, selection: positions.subarray(0, size) };
+                return finishFilter(block, positions, size);
             });
             return preserveOrdering(input, output, { filtered: true });
         },

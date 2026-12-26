@@ -227,6 +227,11 @@ describe("IntervalUrlSource", () => {
         expect(source.isViewportReady({ x: [-5, -1] })).toBe(false);
         expect(source.isViewportReady({ x: [15, 25] })).toBe(false);
 
+        // The aligned window extends below zero, but all readable bases are loaded.
+        source.onDomainChanged([-3, 10]);
+        await vi.runAllTimersAsync();
+        expect(calls.loads).toHaveBeenCalledOnce();
+
         source.onDomainChanged([95, 105]);
         await vi.runAllTimersAsync();
         expect(calls.loads).toHaveBeenNthCalledWith(2, [80, 100]);

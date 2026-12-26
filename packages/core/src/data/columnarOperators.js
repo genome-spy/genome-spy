@@ -13,6 +13,9 @@ import {
     createDendrogram,
     createDisplace1D,
     createDisplace2D,
+    createFilterViewport,
+    windowInput,
+    offsetsInput,
     createFilter,
     createFilterScoredLabels,
     createFlatten,
@@ -44,6 +47,7 @@ import { requestFont } from "../fonts/textMetrics.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import { isSelfLookup } from "./transforms/auxiliaryData.js";
+import { createViewportWindowRef } from "./transforms/filterViewport.js";
 import {
     isCategorySelection,
     selectionFilterOptions,
@@ -70,12 +74,15 @@ export function getLocusGenome(
     }
     const scale = resolution.getScale();
     const genome = "genome" in scale ? scale.genome() : undefined;
-    if (!genome) {
-        throw new Error(
-            "LinearizeGenomicCoordinate transform requires a locus scale!"
-        );
-    }
+    if (!genome)
+        throw new Error("Chromosome coordinates require a locus scale.");
     return genome;
+}
+
+/** @param {import("../view/view.js").default} view @param {"x" | "y"} [channel] */
+function chromosomeOffsetsRef(view, channel) {
+    const offsets = getLocusGenome(view, channel).cumulativeChromPositions;
+    return view.paramRuntime.signal("chromosome offsets", offsets);
 }
 
 /** @param {ReturnType<typeof getLocusGenome>} genome */
@@ -255,6 +262,14 @@ function createOperator(
             return createValues(spec, locate);
         case "identifier":
             return createIdentifier(identifierPool);
+        case "filterViewport":
+            refs.set(windowInput, createViewportWindowRef(spec, view));
+            if (spec.chrom !== undefined)
+                refs.set(
+                    offsetsInput,
+                    chromosomeOffsetsRef(view, spec.channel)
+                );
+            return createFilterViewport(spec, locate);
         case "linearizeGenomicCoordinate": {
             const input = "\0assembly";
             refs.set(
@@ -481,15 +496,8 @@ function bindCoordinateLookup(spec, view, source, refs, locate) {
     const target = "\0targetDomain";
     const assembly = "\0assembly";
     refs.set(target, resolution.getDomainRef());
-    if ([spec.fields ?? spec.key].flat().length === 2) {
-        refs.set(
-            assembly,
-            view.paramRuntime.signal(
-                assembly,
-                getLocusGenome(view, channel).cumulativeChromPositions
-            )
-        );
-    }
+    if ([spec.fields ?? spec.key].flat().length === 2)
+        refs.set(assembly, chromosomeOffsetsRef(view, channel));
     return createCoordinateLookup(
         spec,
         {

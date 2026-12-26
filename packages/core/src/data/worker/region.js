@@ -25,6 +25,7 @@ export function portableTransform(spec) {
         case "bin":
         case "collect":
         case "coverage":
+        case "filterViewport":
         case "filter":
         case "flatten":
         case "flattenCigar":

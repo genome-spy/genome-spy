@@ -754,6 +754,14 @@
                   ]
                 },
                 {
+                  "type": "filterViewport",
+                  "windowSize": { "expr": "max(width, 1)" },
+                  "description": "Long reads can extend far beyond the viewport. After expanding each read, the worker sends only nearby mismatches to the main thread. Individual bases appear only below one bp per pixel, so a window of one bp per pixel covers the visible span and stays the same size as you zoom.",
+                  "chrom": "chrom",
+                  "start": "mismatchStart",
+                  "end": "mismatchEnd"
+                },
+                {
                   "type": "formula",
                   "expr": "datum.baseQuality == null ? 20 : datum.baseQuality",
                   "as": "_baseQualityForOpacity"
