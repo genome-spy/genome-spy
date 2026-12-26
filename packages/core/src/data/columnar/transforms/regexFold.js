@@ -68,11 +68,17 @@ export function createRegexFold({
             labels: Object.freeze(Array.from(samples.keys())),
         };
     }
+    /**
+     * @typedef {object} FileLayout
+     * @prop {import("../table.js").Facet} facet
+     * @prop {import("../table.js").Block | undefined} dense
+     * @prop {ReturnType<typeof schema>} layout
+     */
     return {
         name: "regexFold",
         generatedFields: hasKey ? new Set([asKey]) : undefined,
         run(table, _values, _sides, projection) {
-            /** @type {Map<unknown, {facet: import("../table.js").Facet, dense: import("../table.js").Block | undefined, layout: ReturnType<typeof schema>}>} */
+            /** @type {Map<unknown, FileLayout>} */
             const schemas = new Map();
             return mapBlocks(table, (block, facet) => {
                 if (!rowCount(block))
@@ -84,19 +90,20 @@ export function createRegexFold({
                 if (cached?.facet !== facet) {
                     const { columns, length } = block;
                     let dense = cached?.dense;
-                    // Only a proof for every physical row survives a new selection.
+
+                    // A shared file can have different visible fields in each facet.
+                    // Only a fully dense block can skip checking the first row.
                     if (dense?.columns !== columns || dense.length !== length) {
                         const first = physicalIndex(block, 0);
                         const keys = Object.keys(columns);
-                        dense = keys.every((name) =>
+                        const complete = keys.every((name) =>
                             isDenseColumn(columns[name], length)
-                        )
-                            ? block
-                            : undefined;
-                        const fields = dense
+                        );
+                        dense = complete ? block : undefined;
+                        const fields = complete
                             ? keys
-                            : keys.filter((field) =>
-                                  hasCell(columns[field], first)
+                            : keys.filter((name) =>
+                                  hasCell(columns[name], first)
                               );
                         if (
                             fields.length !== layout?.fields.length ||
