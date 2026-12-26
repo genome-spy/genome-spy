@@ -199,3 +199,17 @@ unchanged typed gather path. For a two-label dictionary, combine took 0.257
 [0.234–0.287] → 0.251 [0.237–0.287] and gather 0.201 [0.193–0.221] → 0.203
 [0.194–0.230]. An initial bounds check cost about 5% on dictionary gathers.
 Reusing the code load removed the repeatable difference.
+
+### Sparse Bin allocation
+
+Bin now uses the existing sparse block preparation before binding the reader.
+The stacked base is [#1026](https://github.com/genome-spy/genome-spy/pull/1026)
+at `8dba5f76a`. Review added a regression requiring the missing-field diagnostic
+for a short dictionary. Production +5/−5.
+
+With two files of 512 alternating Uint32 positions sorted together, step 10, the
+sum of both output lengths fell from 1,048,576 to 2,048 slots. Five operations
+per batch took 0.576 [0.558–0.629] → 0.294 [0.272–0.361] ms each. A dense
+100,000-row file, 30 operations per batch, took 0.798 [0.795–0.822] → 0.763
+[0.742–0.782] with unchanged lengths. Both comparisons use the stacked base and
+verify all materialized rows.

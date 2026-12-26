@@ -431,10 +431,10 @@ the planning branch and retain the branch history so review links survive.
 | Phase | Change                                | Status                                                              |
 | ----- | ------------------------------------- | ------------------------------------------------------------------- |
 | 1     | Collect file partitions               | [PR #1025](https://github.com/genome-spy/genome-spy/pull/1025) open |
-| 2     | Sparse Bin allocation                 | Depends on gather fix                                               |
-| 2     | Cross column types                    | Planned                                                             |
+| 2     | Sparse Bin allocation                 | Ready on #1026                                                      |
+| 2     | Cross column types                    | In progress                                                         |
 | 2     | FlattenSequence positions             | Planned                                                             |
-| 2     | Missing cells in gathers and combines | Ready for review                                                    |
+| 2     | Missing cells in gathers and combines | [PR #1026](https://github.com/genome-spy/genome-spy/pull/1026) open |
 | 2     | RegexFold facet layouts               | Planned                                                             |
 | 2     | Inspector storage details             | Planned                                                             |
 
