@@ -59,7 +59,7 @@ function linearizeDense(input, column, offset, adjustment, selection) {
 
 /**
  * The host supplies the scoped assembly without sharing loader or view state.
- * @param {Omit<import("../../../spec/transform.js").LinearizeGenomicCoordinateParams, "type">} spec
+ * @param {Pick<import("../../../spec/transform.js").LinearizeGenomicCoordinateParams, "chrom" | "pos" | "as" | "offset">} spec
  * @param {string | LinearizationAssembly} [assembly] Fixed metadata or a parameter name.
  * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../operator.js").Operator}
