@@ -2,6 +2,7 @@ import { ascending } from "vega-util";
 import { expect, test } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
+import { markDenseColumn } from "../fields.js";
 import { packRows } from "../fromRows.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { materializeRows } from "../block.js";
@@ -134,6 +135,34 @@ test.each(
         }
     }
 );
+
+test("groups sorted sample runs across position resets and merges returning labels", () => {
+    const collect = createCollect({
+        groupby: ["sample"],
+        sort: { field: "pos" },
+    });
+    const pos = Uint32Array.from({ length: 300 }, (_, i) => i % 100);
+    const codes = Uint8Array.from(pos, (_, i) => Math.floor(i / 100));
+    const labels = ["c", "a", "b"];
+    const plain = Array.from(codes, (code) => labels[code]);
+    markDenseColumn(plain);
+
+    const aliased = dictionaryColumn(codes, ["c", "a", "c"]);
+    for (const sample of [plain, dictionaryColumn(codes, labels), aliased]) {
+        const block = { length: pos.length, columns: { sample, pos } };
+        const groups = collect.run([{ key: null, blocks: [block] }], {}, {});
+        const alias = sample === aliased;
+        expect(groups.map((g) => g.key[0])).toEqual(
+            alias ? ["c", "a"] : labels
+        );
+        // Tied positions retain input order when two runs share a label.
+        const first = groups[0].blocks[0].selection;
+        expect(first).toHaveLength(alias ? 200 : 100);
+        expect(Array.from(first.subarray(0, 4))).toEqual(
+            alias ? [0, 200, 1, 201] : [0, 1, 2, 3]
+        );
+    }
+});
 
 test("keeps the first logical group key before sorting signed zeros and equal dates", () => {
     const firstDate = new Date(0);

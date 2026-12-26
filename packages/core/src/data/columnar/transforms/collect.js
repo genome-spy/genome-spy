@@ -79,6 +79,45 @@ function select(input, ordered) {
 }
 
 /**
+ * A sorted run per label needs only a slice of the identity selection.
+ * Check labels at run boundaries so aliased codes and returning samples
+ * fall back to grouping together, even across a position reset.
+ * @param {Block} block
+ * @param {string} field
+ * @param {import("../table.js").DictionaryColumn | undefined} column
+ * @param {Uint32Array} positions
+ */
+function collectRuns(block, field, column, positions) {
+    const keys = column?.codes ?? getDenseFlatColumn(block, field);
+    if (!column && !Array.isArray(keys)) return;
+    // Avoid allocating for interleaved or high-cardinality keys.
+    if (keys[0] !== keys[1]) return;
+
+    const seen = new Set();
+    const groups = [];
+    const rows = new Uint32Array(block.length);
+    let i = 0;
+    while (i < rows.length) {
+        const start = i;
+        const key = keys[i];
+        const label = column ? column.dictionary[column.codes[i]] : key;
+        if (typeof label !== "string" || seen.has(label)) return;
+        seen.add(label);
+
+        rows[i] = i;
+        while (++i < rows.length && keys[i] === key) {
+            if (positions[i] < positions[i - 1]) return;
+            rows[i] = i;
+        }
+        groups.push({
+            key: [label],
+            blocks: [{ ...block, selection: rows.subarray(start, i) }],
+        });
+    }
+    return groups;
+}
+
+/**
  * Group and sort physical row indices directly when all rows share a block.
  * @param {Block} block
  * @param {string} field
@@ -87,6 +126,24 @@ function select(input, ordered) {
  */
 function collectBlockGroups(block, field, reader, order) {
     const column = getRepeatedDictionaryColumn(block, field);
+    const single = order?.single;
+    if (
+        single &&
+        !single.descending &&
+        !block.selection &&
+        !column?.validity &&
+        block.length >= 256
+    ) {
+        const positions = getColumn(block, single.path[0]);
+        if (
+            positions instanceof Uint32Array &&
+            positions.length === block.length
+        ) {
+            const groups = collectRuns(block, field, column, positions);
+            if (groups) return groups;
+        }
+    }
+
     const read = column ? undefined : internDates([reader(block)])[0];
     const sortGroup = order?.bindSort((reader) => reader(block));
     /** @type {Map<unknown, number[]>} */
@@ -405,6 +462,7 @@ function compileSort(sort, locate, wholeFacet) {
 
     return {
         paths,
+        single: last === 0 ? numericKey : undefined,
         /** @param {readonly Block[]} blocks */
         forFacet(blocks) {
             let skip = 0;
