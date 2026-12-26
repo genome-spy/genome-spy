@@ -295,11 +295,8 @@ test("information stacks retain a compact selection when most positions are gaps
         offset: "information",
         baseField: "base",
     });
-    const [result] = stack.run(
-        [{ key: null, blocks: [packRows(rows)] }],
-        {},
-        {}
-    );
+    const blocks = [packRows(rows)];
+    const [result] = stack.run([{ key: null, blocks }], {}, {});
 
     expect(Array.from(materializeRows(result.blocks))).toEqual([
         { ...rows[7], z0: 0, z1: 2 },

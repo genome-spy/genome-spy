@@ -70,15 +70,15 @@ export function createStack(
                 const groups = contiguous
                     ? contiguousGroups(rows, keyReaders, contiguous.ends)
                     : partitionRows(Array.from(rows), internDates(keyReaders));
+
                 // Gap filtering makes the final size unknown. Keep only included
                 // rows in that case so a sparse logo retains a compact selection.
                 /** @type {BlockRow[] | undefined} */
                 const kept = readBase ? [] : undefined;
                 const ordered = kept
                     ? undefined
-                    : orderedOutput(
-                          source.reduce((n, b) => n + rowCount(b), 0)
-                      );
+                    : orderedOutput(sum(source, rowCount));
+
                 for (const group of groups) {
                     if (compareRows) group.sort(compareRows);
                     const included = readBase
