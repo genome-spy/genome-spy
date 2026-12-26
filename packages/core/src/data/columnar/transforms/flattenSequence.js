@@ -30,8 +30,6 @@ export function createFlattenSequence(
                 // Size the output once, decoding each selected sequence only once.
                 /** @type {string[]} */
                 const sequences = new Array(count);
-                const starts = readStart && new Float64Array(count);
-                let compact = true;
                 let length = 0;
                 for (let i = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
@@ -40,22 +38,12 @@ export function createFlattenSequence(
                         throw new Error(
                             `Expected a string in field "${field}".`
                         );
-                    const size = sequences[i].length;
-                    if (readStart) {
-                        const first = readStart(row);
-                        if (!Number.isFinite(first))
-                            throw new Error(
-                                `Invalid sequence start coordinate: ${first}`
-                            );
-                        starts[i] = first;
-                        if (size) compact &&= fitsUint32Span(first, size - 1);
-                    }
-                    length += size;
+                    length += sequences[i].length;
                 }
 
                 const order = new Uint32Array(length);
-                const Storage = compact ? Uint32Array : Float64Array;
-                const positions = new Storage(length);
+                /** @type {Uint32Array | Float64Array} */
+                let positions = new Uint32Array(length);
                 const alphabet = createIndexer();
                 /** @type {Uint8Array | Uint16Array} */
                 let codes = new Uint8Array(length);
@@ -64,7 +52,18 @@ export function createFlattenSequence(
                 for (let i = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
                     const sequence = sequences[i];
-                    const first = starts ? starts[i] : 0;
+                    const first = readStart ? readStart(row) : 0;
+                    if (!Number.isFinite(first))
+                        throw new Error(
+                            `Invalid sequence start coordinate: ${first}`
+                        );
+
+                    if (
+                        sequence.length &&
+                        positions instanceof Uint32Array &&
+                        !fitsUint32Span(first, sequence.length - 1)
+                    )
+                        positions = new Float64Array(positions);
 
                     order.fill(row, index, index + sequence.length);
                     for (let j = 0; j < sequence.length; j++) {

@@ -62,14 +62,15 @@ test.each([0xfffffffe, 0xffffffff, -1, 0.5])(
     (start) => {
         const op = createFlattenSequence({ start: "start" });
         const block = {
-            length: 2,
-            columns: { start: [start, -5], sequence: ["AC", "T"] },
-            selection: Uint32Array.of(0),
+            // A late overflow keeps the previous base. Ignore the unselected -5.
+            length: 3,
+            columns: { start: [7, start, -5], sequence: ["T", "AC", "T"] },
+            selection: Uint32Array.of(0, 1),
         };
         const [facet] = op.run([{ key: null, blocks: [block] }], {}, {});
         const Storage = start === 0xfffffffe ? Uint32Array : Float64Array;
         expect(facet.blocks[0].columns.pos).toEqual(
-            Storage.of(start, start + 1)
+            Storage.of(7, start, start + 1)
         );
     }
 );

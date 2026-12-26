@@ -10,17 +10,30 @@ import { createFlattenSequence } from "../columnar/transforms/flattenSequence.js
 import { createTablePacker } from "./packTable.js";
 import { createTableProcessor } from "./tableRunner.js";
 
-test("a worker reply stores the retained sequence once across its bases", () => {
-    const sequence = "ACTG".repeat(256);
-    const block = { length: 1, columns: { sequence: [sequence] } };
-    const flatten = createFlattenSequence({ as: ["pos", "base"] });
-    const expanded = flatten.run([{ key: null, blocks: [block] }], {}, {});
-    const [facet] = createTablePacker().pack(expanded);
-    expect(facet.blocks[0].columns.sequence).toMatchObject({
-        dictionary: [sequence],
-        codes: expect.any(Uint8Array),
-    });
-});
+test.each([0, 0.5])(
+    "a worker reply keeps sequence storage and positions starting at %d",
+    (start) => {
+        const sequence = "ACTG".repeat(256);
+        const block = {
+            length: 1,
+            columns: { sequence: [sequence], start: [start] },
+        };
+        const flatten = createFlattenSequence({
+            start: "start",
+            as: ["pos", "base"],
+        });
+        const expanded = flatten.run([{ key: null, blocks: [block] }], {}, {});
+        const { pack, transfer } = createTablePacker();
+        const [facet] = structuredClone(pack(expanded), { transfer });
+        expect(facet.blocks[0].columns.pos).toBeInstanceOf(
+            start === 0 ? Uint32Array : Float64Array
+        );
+        expect(facet.blocks[0].columns.sequence).toMatchObject({
+            dictionary: [sequence],
+            codes: expect.any(Uint8Array),
+        });
+    }
+);
 
 test("packed strings widen beyond 256 levels and still group in selection order", () => {
     const length = 8192;
