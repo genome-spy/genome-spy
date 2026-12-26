@@ -1,10 +1,14 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
-import { createCigarWalker, fitsUint32Span } from "../kernels/cigarUtils.js";
+import { createCigarWalker } from "../kernels/cigarUtils.js";
 import { parseMdTag } from "../kernels/mdUtils.js";
 import { hasCell, readCell, readListElement } from "../nestedColumns.js";
-import { createFieldGatherer, expansionFields } from "./expandBlock.js";
+import {
+    createFieldGatherer,
+    expansionFields,
+    fitsUint32Span,
+} from "./expandBlock.js";
 
 // MD reference letters are uppercase. Sequence fields may also contain
 // other characters, in which case we keep the observed bases as strings.

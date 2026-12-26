@@ -75,15 +75,6 @@ for (const op of cigarOps) {
 }
 
 /**
- * Include the exclusive end. CIGAR lengths are nonnegative integers.
- * @param {number} start
- * @param {number} length
- */
-export function fitsUint32Span(start, length) {
-    return Object.is(start, start >>> 0) && start + length <= 0xffffffff;
-}
-
-/**
  * Validate before emitting anything. The sum of operation lengths bounds
  * both the query and reference spans, even when only one cursor advances.
  * @param {string} cigar

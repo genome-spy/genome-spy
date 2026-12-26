@@ -11,6 +11,16 @@ import {
 /** @typedef {import("../table.js").Block} Block */
 
 /**
+ * Include the largest emitted coordinate. CIGAR intervals emit the exclusive
+ * end whereas a sequence of N bases ends at offset N - 1.
+ * @param {number} start
+ * @param {number} lastOffset
+ */
+export function fitsUint32Span(start, lastOffset) {
+    return Object.is(start, start >>> 0) && start + lastOffset <= 0xffffffff;
+}
+
+/**
  * Expand selected rows into new positions. Only the output columns and parent
  * indices are created in the loop. Inherited fields gather once afterwards.
  * @param {string} name

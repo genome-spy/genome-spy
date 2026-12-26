@@ -5,10 +5,13 @@ import {
     cigarOps,
     cigarTypes,
     createCigarWalker,
-    fitsUint32Span,
     measureCigar,
 } from "../kernels/cigarUtils.js";
-import { createFieldGatherer, expansionFields } from "./expandBlock.js";
+import {
+    createFieldGatherer,
+    expansionFields,
+    fitsUint32Span,
+} from "./expandBlock.js";
 
 const generated = new Set([
     "cigarOp",
