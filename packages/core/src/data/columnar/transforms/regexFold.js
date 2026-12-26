@@ -21,49 +21,37 @@ import { bindCellReader, hasCell, projectFields } from "../nestedColumns.js";
  */
 function repeatParents(block, fields, width) {
     if (width < 32) return;
-    const columns = fields.map((name) => getColumn(block, name));
-    if (
-        !columns.every(
-            (c) => c instanceof Uint32Array || isDictionaryColumn(c)
-        ) ||
-        columns.some(
-            (c) =>
-                c.length !== block.length ||
-                (isDictionaryColumn(c) && c.validity)
-        )
-    ) {
+    const inputs = fields.map((name) => getColumn(block, name));
+    if (!inputs.every((c) => c instanceof Uint32Array || isDictionaryColumn(c)))
         return;
+    for (const column of inputs) {
+        if (column.length !== block.length) return;
+        if (isDictionaryColumn(column) && column.validity) return;
     }
 
     const count = rowCount(block);
     const length = count * width;
 
-    /** @param {DictionaryCodes} input @param {DictionaryCodes} output */
-    function repeat(input, output) {
-        for (let i = 0; i < count; i++) {
-            output.fill(
-                input[physicalIndex(block, i)],
-                i * width,
-                (i + 1) * width
-            );
+    /** @param {DictionaryCodes} source @param {DictionaryCodes} target */
+    function repeat(source, target) {
+        for (let i = 0, start = 0; i < count; i++, start += width) {
+            target.fill(source[physicalIndex(block, i)], start, start + width);
         }
+        return target;
     }
 
-    return Object.fromEntries(
-        columns.map((column, i) => {
-            if (isDictionaryColumn(column)) {
-                const result = allocateDictionaryColumn(
-                    length,
-                    column.dictionary
-                );
-                repeat(column.codes, result.codes);
-                return [fields[i], result];
-            }
-            const result = new Uint32Array(length);
-            repeat(column, result);
-            return [fields[i], result];
-        })
-    );
+    /** @type {Record<string, import("../table.js").Column>} */
+    const output = Object.create(null);
+    for (const [i, column] of inputs.entries()) {
+        if (isDictionaryColumn(column)) {
+            const result = allocateDictionaryColumn(length, column.dictionary);
+            repeat(column.codes, result.codes);
+            output[fields[i]] = result;
+        } else {
+            output[fields[i]] = repeat(column, new Uint32Array(length));
+        }
+    }
+    return output;
 }
 
 /**
@@ -89,6 +77,7 @@ export function createRegexFold({
             throw new Error(`Regex ${pattern} must have one capturing group.`);
     }
     const skip = skipRegex && new RegExp(skipRegex);
+
     /** @param {string[]} fields @param {import("../operator.js").ColumnProjection} [projection] */
     function schema(fields, projection) {
         /** @type {Map<string, string[]>} */
@@ -176,35 +165,29 @@ export function createRegexFold({
                         ? new Uint32Array(length)
                         : undefined;
 
+                const values = numeric
+                    ? [new Float64Array(length)]
+                    : measures.map(() => new Array(length));
+                const readers = numeric
+                    ? []
+                    : inputs.map((cols) => cols.map(bindCellReader));
+
                 let out = 0;
-                let values;
-                if (numeric) {
-                    const value = new Float64Array(length);
-                    for (let i = 0; i < count; i++) {
-                        const row = physicalIndex(block, i);
-                        for (let k = 0; k < width; k++) {
-                            if (parents) parents[out] = row;
-                            keys[out] = k;
-                            value[out++] = numeric[k][row];
-                        }
-                    }
-                    values = [value];
-                } else {
-                    values = measures.map(() => new Array(length));
-                    const readers = inputs.map((columns) =>
-                        columns.map(bindCellReader)
-                    );
-                    for (let i = 0; i < count; i++) {
-                        const row = physicalIndex(block, i);
-                        for (let k = 0; k < width; k++) {
-                            if (parents) parents[out] = row;
-                            keys[out] = encoded ? k : labels[k];
+                for (let i = 0; i < count; i++) {
+                    const row = physicalIndex(block, i);
+                    for (let k = 0; k < width; k++) {
+                        if (parents) parents[out] = row;
+                        keys[out] = encoded ? k : labels[k];
+                        if (numeric) {
+                            values[0][out] = numeric[k][row];
+                        } else {
                             for (let j = 0; j < readers.length; j++)
                                 values[j][out] = readers[j][k](row);
-                            out++;
                         }
+                        out++;
                     }
                 }
+
                 if (!encoded) markDenseColumn(keys);
                 for (const column of values) markDenseColumn(column);
                 const inherited = parents
