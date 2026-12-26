@@ -50,7 +50,13 @@ export function expandBlock(name, names, paths, bind) {
                         continue;
 
                     markDenseColumn(column);
-                    result[field] = column;
+                    // A projected alias such as __proto__ may have no own slot.
+                    Object.defineProperty(result, field, {
+                        value: column,
+                        enumerable: true,
+                        configurable: true,
+                        writable: true,
+                    });
                 }
                 return {
                     length: order.length,

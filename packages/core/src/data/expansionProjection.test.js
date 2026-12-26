@@ -47,6 +47,26 @@ test("generic expansions keep their inputs while dropping unused parent fields",
     );
 });
 
+test("projected output aliases overwrite own fields even for __proto__", async () => {
+    const { views } = await createTestEmbed({
+        data: { values: [{ data: "a,b", ["__proto__"]: "old" }] },
+        transform: [
+            {
+                type: "flattenDelimited",
+                field: "data",
+                separator: ",",
+                as: "__proto__",
+            },
+            { type: "project", fields: ["__proto__"], as: ["value"] },
+        ],
+        mark: "point",
+    });
+    expect(views.root().data.read(all).rows).toEqual([
+        { value: "a" },
+        { value: "b" },
+    ]);
+});
+
 test("shared CIGAR readers widen through a filter only on new demand", async () => {
     const { context, views } = await createTestEmbed({
         data,
