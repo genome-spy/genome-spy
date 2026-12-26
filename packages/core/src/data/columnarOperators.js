@@ -45,6 +45,7 @@ import { getSpecLocation } from "../utils/specOrigin.js";
 
 /** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
 /** @typedef {import("./columnar/operator.js").Values} Values */
+/** @typedef {Exclude<import("../spec/transform.js").TransformParams, {type:"branch" | "mergeFacets" | "publish"}>} OperatorSpec */
 
 /**
  * @param {import("../view/view.js").default} view
@@ -82,7 +83,7 @@ export function linearizationAssembly(genome) {
 
 /**
  * Binds authored options and the Core expression environment to native operators.
- * @param {import("../spec/transform.js").TransformParams} spec
+ * @param {OperatorSpec} spec
  * @param {import("../view/view.js").default} view
  * @param {import("./columnar/index.js").IdentifierPool} identifierPool
  * @param {import("./sources/dataSource.js").default} [sideSource]
@@ -163,7 +164,7 @@ export function bindColumnarOperator(
 /**
  * A worker can report a field after its declaring view detaches. Capture
  * the authored declaration and origin resolver without retaining the view.
- * @param {import("../spec/transform.js").TransformParams} spec
+ * @param {OperatorSpec} spec
  * @param {import("../view/view.js").default["context"]["getSpecOrigin"]} getOrigin
  * @returns {import("./columnar/fields.js").LocateField}
  */
@@ -183,7 +184,7 @@ function locateTransformFields(spec, getOrigin) {
 }
 
 /**
- * @param {import("../spec/transform.js").TransformParams} spec
+ * @param {Exclude<OperatorSpec, {type:"coordinateLookup"}>} spec
  * @param {import("./columnar/expressions/compile.js").ExpressionCompiler} compile
  * @param {import("../view/view.js").default} view
  * @param {import("./columnar/index.js").IdentifierPool} identifierPool
@@ -310,13 +311,6 @@ function createOperator(
         }
         case "joinaggregate":
             return createJoinAggregate(spec, locate);
-        case "branch":
-        case "mergeFacets":
-        case "publish":
-        case "coordinateLookup":
-            throw new Error(
-                `Columnar transform "${spec.type}" is not bound yet.`
-            );
         default:
             return createPortableOperator(spec, compile, locate, facetBindings);
     }
