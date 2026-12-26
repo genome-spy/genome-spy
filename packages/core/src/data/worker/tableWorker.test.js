@@ -1546,6 +1546,68 @@ test("a rejected first worker computation restores the hidden view's visibility"
     expect(visibility.locallyVisible).toBe(false);
 });
 
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "a failed first %s computation is reported again until new rows repair it",
+    async (execution) => {
+        const { view, reply, sent } = await setup({
+            datasets: { rows: [{ id: 1 }, { id: 1 }] },
+            data: { name: "rows" },
+            layer: [
+                { mark: "point" },
+                {
+                    name: "later",
+                    visible: false,
+                    execution,
+                    transform: [selfLookup],
+                    mark: "point",
+                },
+            ],
+        });
+        const later = createViewMutationApi({ viewRoot: view }).get({
+            scope: [],
+            view: "later",
+        });
+        const { visibility } = later;
+        const read = () => later.data.read({ scope: "all", limit: 5 }).rows;
+        /** @param {number} jobs */
+        async function finishJob(jobs) {
+            if (execution === "main") return;
+            await vi.waitFor(() => expect(sent).toHaveLength(jobs));
+            reply();
+        }
+
+        const first = visibility.setOverride(true).catch((error) => error);
+        await finishJob(1);
+        const failure = await first;
+        expect(failure.message).toMatch(/Duplicate lookup key \[1\]/);
+
+        // Retry both from the rolled-back state and after an explicit hide.
+        for (const previous of [undefined, false]) {
+            await visibility.setOverride(previous);
+            await expect(visibility.setOverride(true)).rejects.toBe(failure);
+            expect(visibility.override).toBe(previous);
+            expect(visibility.locallyVisible).toBe(false);
+            expect(read).toThrow(/not ready/);
+        }
+
+        createTopLevelDatasetApi({ viewRoot: view }).set("rows", [
+            { id: 1 },
+            { id: 2 },
+        ]);
+        // Show before a worker replies: the retry must wait for the new rows.
+        const recovered = visibility.setOverride(true);
+        await finishJob(2);
+        await recovered;
+        expect(read()).toMatchObject([{ other: 1 }, { other: 2 }]);
+
+        await visibility.setOverride(false);
+        await visibility.setOverride(true);
+        expect(visibility.locallyVisible).toBe(true);
+        expect(read()).toHaveLength(2);
+        expect(sent).toHaveLength(execution === "main" ? 0 : 2);
+    }
+);
+
 test("rejecting an unexported first-show input leaves existing and new views usable", async () => {
     const { view, readout } = await setup({
         data: { values: [{ id: 1 }] },

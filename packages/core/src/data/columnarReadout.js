@@ -70,6 +70,9 @@ export default class ColumnarReadout {
     /** Includes local consumers of a worker export. */
     hasDeferredInput = false;
 
+    /** The first computation rejected its caller and has not succeeded since. */
+    initializationRejected = false;
+
     get completed() {
         return this.#state.status === "ready";
     }
@@ -94,6 +97,7 @@ export default class ColumnarReadout {
     /** @param {CollectorState} state */
     install(state) {
         this.#state = state;
+        if (this.completed) this.initializationRejected = false;
         this.#lastPick = undefined;
         this.#facetBatches = undefined;
         this.#customDomains?.clear();

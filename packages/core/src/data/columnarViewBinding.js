@@ -324,17 +324,52 @@ export default class ColumnarViewBinding {
                 this.#initializingEndpoints.delete(handle);
         }
         this.#initializing = false;
-        this.#requestSettlement();
-        this.runtime.flushNow();
-        await this.runtime.whenPropagated();
-        // App discovers sample IDs once, at subtreeDataReady. Give the
-        // initial eager worker views the same first-publication barrier as inserts.
-        if (placingWorkers || (attaching && this.#workers?.callbacks.size)) {
-            await Promise.all(
-                bound.map((view) => this.#waitForFirstResult(view, attaching))
-            );
+        try {
+            this.#requestSettlement();
+            this.runtime.flushNow();
+            await this.runtime.whenPropagated();
+            // App discovers sample IDs once, at subtreeDataReady. Give the
+            // initial eager worker views the same first-publication barrier as inserts.
+            if (
+                placingWorkers ||
+                (attaching && this.#workers?.callbacks.size)
+            ) {
+                await Promise.all(
+                    bound.map((view) =>
+                        this.#waitForFirstResult(view, attaching)
+                    )
+                );
+            }
+        } catch (error) {
+            // These views stay bound, so later shows will not initialize them.
+            for (const view of bound) {
+                const readout = this.readout(view);
+                if (readout && !readout.completed)
+                    readout.initializationRejected = true;
+            }
+            throw error;
         }
         broadcastSubtreeDataReady(root);
+    }
+
+    /**
+     * Repeat the outcome of a rejected first computation when its view is shown
+     * again. New input may already have repaired it or still be running.
+     * @param {Iterable<View>} views
+     */
+    async recheckRejectedViews(views) {
+        for (const view of views) {
+            const readout = this.readout(view);
+            if (!readout?.initializationRejected) continue;
+            const { failure } = readout;
+            if (!failure) await this.#waitForFirstResult(view, true);
+            // Ordinary loaders report their own request errors.
+            else if (
+                this.#workers?.callbacks.has(failure.origin) ||
+                !this.#sourceForHandle(failure.origin)
+            )
+                throw failure.error;
+        }
     }
 
     /**
