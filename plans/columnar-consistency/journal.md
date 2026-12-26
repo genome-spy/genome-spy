@@ -272,3 +272,19 @@ A 4,096 × 16 packed-list Fold control initially looked about 4% slower (0.942 �
 0.984 ms). Running identical code in both checkouts reproduced that gap (0.944 →
 0.989). Reversing module load order gave 0.975 → 0.951 for baseline versus
 candidate. No consistent direction.
+
+### Inspector column storage
+
+The Dataflow panel lists the representations observed across blocks for each
+field in a host publication. Count each distinct typed view once per field, even
+across separate dictionary wrappers. Report the view's byte length. Dictionary
+bytes cover codes only. Sizes without a known typed view are unknown. Shared
+buffers may overlap, so summing the table does not give heap usage.
+
+Review added coverage for two wrappers sharing a two-byte slice of a larger
+buffer. The seven snapshot and panel tests passed, including mixed widths and a
+lazy decoder with value previews disabled. A Chromium check with a long name
+exposed poor contrast and wrapping. Inheriting the panel font and color fixed
+both. The final table fit the detail pane without horizontal overflow.
+Production +72/−6 for the snapshot and UI. No throughput benchmark was needed
+because only Inspector refreshes do this work.

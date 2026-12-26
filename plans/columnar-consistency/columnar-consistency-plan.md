@@ -3,8 +3,9 @@
 **Round 1 · implementation underway.** Design baseline
 [`9f2450400`](https://github.com/genome-spy/genome-spy/commit/9f245040001716d9dd76abd9693f3c4ad27d71eb).
 The [journal](journal.md) records the audit evidence, competing designs and
-counterexamples. Implementation PRs target `master` independently. To resume
-work, start with the [cross-PR workflow](#cross-pr-workflow).
+counterexamples. Implementation PRs target `master` unless one needs another for
+correctness. To resume work, start with the
+[cross-PR workflow](#cross-pr-workflow).
 
 ## Recommendation
 
@@ -403,10 +404,13 @@ workload and any uncertainty needed to interpret measurements.
 1. **Resume.** Fetch the latest planning branch and `master`. Read both records
    and check the linked PRs for merges or changes since the last update.
    Reconcile any missing outcomes before choosing the next slice.
-2. **Implement.** Start a fresh branch from current `master`. Commit the
-   implementation, have a subagent review it and commit any fixes. Then
-   simplify, check production SLOC and commit the cleanup. Verify the final
-   change and benchmark plausible performance risks against the PR base.
+2. **Implement.** Start a fresh branch from current `master`. If a fix depends
+   on another open fix, branch from it and name the dependency in both the plan
+   and the PR. After a squash merge, replay only the child commits on `master`,
+   retarget the PR and rerun checks. Commit the implementation, have a subagent
+   review it and commit any fixes. Then simplify, check production SLOC and
+   commit the cleanup. Verify the final change and benchmark plausible
+   performance risks against the PR base.
 3. **Record.** In the planning worktree, reconcile the plan and journal with the
    verified change. Mark the slice ready for review and identify what remains
    open. Commit the records together and push the planning branch.
@@ -435,8 +439,13 @@ the planning branch and retain the branch history so review links survive.
 | 2     | Cross column types                    | [PR #1028](https://github.com/genome-spy/genome-spy/pull/1028) open |
 | 2     | FlattenSequence positions             | [PR #1029](https://github.com/genome-spy/genome-spy/pull/1029) open |
 | 2     | Missing cells in gathers and combines | [PR #1026](https://github.com/genome-spy/genome-spy/pull/1026) open |
-| 2     | RegexFold facet layouts               | Ready for review                                                    |
-| 2     | Inspector storage details             | In progress                                                         |
+| 2     | RegexFold facet layouts               | [PR #1030](https://github.com/genome-spy/genome-spy/pull/1030) open |
+| 2     | Inspector storage details             | Ready for review                                                    |
+
+Bin #1027 depends on the missing-cell fix in #1026. After #1026 lands, rebase
+Bin onto `master` and retarget it for CI. Land Collect #1025 before
+FlattenSequence #1029 so changing the sort path preserves file partitions. The
+remaining changes can land independently.
 
 ## Delivery order
 
