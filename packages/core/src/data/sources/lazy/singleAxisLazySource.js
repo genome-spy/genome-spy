@@ -145,6 +145,15 @@ export default class SingleAxisLazySource extends DataSource {
     }
 
 
+    /**
+     * @deprecated Remove calls after publishData(). The collector requests a render
+     * when it receives the publication.
+     * @protected
+     */
+    requestRender() {
+        this.view.context.animator.requestRender();
+    }
+
     async load() {
         // Stay pending until the first viewport has been read.
         this.reset();
