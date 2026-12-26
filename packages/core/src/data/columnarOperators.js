@@ -1,4 +1,5 @@
-import { isExprRef } from "../paramRuntime/exprRef.js";
+import { coversDomain, quantizeWindow } from "./columnar/domainCoverage.js";
+import { isExprRef, makeConstantExprRef } from "../paramRuntime/exprRef.js";
 import { collectConfiguredDomainExprRefs } from "../scales/domainExpressions.js";
 import { isIndexLikeDomainType } from "../scales/indexLikeDomainUtils.js";
 import { getResolvedTriangleDirection } from "../view/triangleProjection.js";
@@ -356,13 +357,12 @@ function createOperator(
 }
 
 /**
- * Publish a new graph parameter only when the old window runs short of
- * padding or the zoom level has changed substantially.
+ * Keep the same parameter identity while the aligned window covers the viewport.
  * @param {import("../spec/transform.js").FilterViewportParams} spec
  * @param {import("../view/view.js").default} view
  * @param {Map<string, ParamRef>} refs
  */
-function bindFilterViewport({ channel = "x", chrom, maxSpan }, view, refs) {
+function bindFilterViewport({ channel = "x", chrom, windowSize }, view, refs) {
     const resolution = view.getScaleResolution(channel);
     if (!resolution || (channel !== "x" && channel !== "y"))
         throw new Error("filterViewport requires an x or y scale.");
@@ -391,38 +391,36 @@ function bindFilterViewport({ channel = "x", chrom, maxSpan }, view, refs) {
 
     const runtime = view.paramRuntime;
     const domain = resolution.getDomainRef();
-    const limit = isExprRef(maxSpan)
-        ? runtime.createExpression(maxSpan)
-        : undefined;
-    /** @type {import("./columnar/transforms/filterViewport.js").BufferWindow | null} */
+    const getSize = isExprRef(windowSize)
+        ? runtime.createExpression(windowSize)
+        : makeConstantExprRef(windowSize);
+    /** @type {number[] | null} */
     let previous = null;
+    let previousSize = 0;
 
     function updateWindow() {
-        const cap = limit ? limit() : maxSpan;
-        if (maxSpan !== undefined && (!Number.isFinite(cap) || cap < 0))
+        const size = getSize();
+        if (!Number.isFinite(size) || size <= 0)
             throw new Error(
-                "filterViewport maxSpan must be finite and nonnegative."
+                "filterViewport windowSize must be finite and positive."
             );
 
-        const [a, b] = /** @type {number[]} */ (domain.get());
-        const lo = Math.min(a, b);
-        const hi = Math.max(a, b);
-        const span = hi - lo;
-        if (!Number.isFinite(span) || !span || span > (cap ?? Infinity)) {
+        const interval = /** @type {number[]} */ (domain.get());
+        const span = Math.abs(interval[1] - interval[0]);
+        if (!span || span > size) {
             previous = null;
         } else if (
             !previous ||
-            span < previous.span / 2 ||
-            span > previous.span * 2 ||
-            lo - previous.lo < span / 4 ||
-            previous.hi - hi < span / 4
+            size !== previousSize ||
+            !coversDomain(previous, interval)
         ) {
-            previous = { lo: lo - span, hi: hi + span, span };
+            previous = quantizeWindow(interval, size);
+            previousSize = size;
         }
         return previous;
     }
 
-    const dependencies = [domain, ...(limit?.dependencies ?? [])];
+    const dependencies = [domain, ...getSize.dependencies];
     refs.set(
         windowInput,
         runtime.computed(windowInput, dependencies, updateWindow)

@@ -1,3 +1,4 @@
+import { quantizeWindow } from "../../columnar/domainCoverage.js";
 import { getSpecErrorLocation } from "../../../utils/specError.js";
 import { logError } from "../../../utils/errorPresentation.js";
 import {
@@ -534,13 +535,8 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @protected
      */
     quantizeWindow(interval, windowSize) {
-        return [
-            Math.max(Math.floor(interval[0] / windowSize) * windowSize, 0),
-            Math.min(
-                Math.ceil(interval[1] / windowSize) * windowSize,
-                this.genome.totalSize
-            ),
-        ];
+        const [lo, hi] = quantizeWindow(interval, windowSize);
+        return [Math.max(0, lo), Math.min(hi, this.genome.totalSize)];
     }
 
     /** @param {AbortSignal} signal @param {(activity: Activity) => void} report */

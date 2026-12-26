@@ -43,7 +43,12 @@ async function launch(spec, getSpecOrigin) {
 test.each(
     /** @type {import("../../spec/transform.js").TransformParams[]} */ ([
         { type: "project", fields: ["value", "missing"] },
-        { type: "filterViewport", start: "value", end: "missing" },
+        {
+            type: "filterViewport",
+            windowSize: 10,
+            start: "value",
+            end: "missing",
+        },
         {
             type: "aggregate",
             fields: ["value", "missing"],

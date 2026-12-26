@@ -1,9 +1,9 @@
 # FilterViewport
 
-The `"filterViewport"` transform passes points and intervals in a padded window
-around the visible part of an index or locus scale. The extra rows let you pan
-short distances without rerunning downstream transforms or rebuilding mark
-geometry. The full input stays available when the window moves.
+The `"filterViewport"` transform keeps points and intervals in one or two
+fixed-size windows covering the visible index or locus domain. Panning or
+zooming within those windows reuses the rows and mark geometry. The full input
+stays available when the window moves.
 
 ## Example
 
@@ -20,20 +20,24 @@ their labels.
       "chrom": "chrom",
       "start": "start",
       "end": "end",
-      "maxSpan": 1000000
+      "windowSize": 1000000
     }
   ]
 }
 ```
 
-At a visible span of 100 kb the initial window includes an extra 100 kb on each
-side. Intervals that start before the window and extend into it are included.
-Small pans reuse the same rows. The window refreshes near its edges or after a
-substantial zoom. In this example, zooming out beyond 1 Mb empties the output.
+With a 1 Mb window size, a viewport from 1.9 to 2.1 Mb crosses a window
+boundary. The transform keeps rows from 1 to 3 Mb, including intervals that
+start before 1 Mb and extend into the window. Zooming in reuses those rows.
+Zooming out beyond a visible span of 1 Mb clears the output.
 
 ## Parameters
 
 SCHEMA FilterViewportParams
+
+Set `windowSize` to a positive number or an expression such as
+`{ "expr": "max(width, 1)" }` for one scale unit per pixel. Changing the size
+realigns the windows.
 
 Use a literal domain on an index scale. A locus scale can also use its assembly
 extent. If layers can be removed, declare the shared domain on a parent that
@@ -42,7 +46,7 @@ buffered rows. Domain expressions, linked domains and data-derived zoom extents
 are unsupported. Positions must be finite numbers and intervals must have
 positive length.
 
-Downstream summaries and inferred scales see the padded subset. Compute
+Downstream summaries and inferred scales see the filtered subset. Compute
 whole-dataset summaries before buffering or on a separate branch. The transform
 can also run in a worker after
 [alignment mismatch expansion](alignment-mismatches.md) to reduce the number of

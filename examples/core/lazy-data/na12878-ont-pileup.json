@@ -755,6 +755,7 @@
                 },
                 {
                   "type": "filterViewport",
+                  "windowSize": { "expr": "max(width, 1)" },
                   "description": "Keep expanded mismatches in the worker and send only those near the visible region.",
                   "chrom": "chrom",
                   "start": "mismatchStart",

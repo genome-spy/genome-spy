@@ -1727,7 +1727,7 @@ test("worker selects expanded mismatches using the scoped locus window", async (
                 chrom: "chrom",
                 start: "mismatchStart",
                 end: "mismatchEnd",
-                maxSpan: 10,
+                windowSize: 10,
             },
         ],
         encoding: {

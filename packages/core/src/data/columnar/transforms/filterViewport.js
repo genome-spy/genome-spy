@@ -3,8 +3,6 @@ import { bindField, fieldPath } from "../fields.js";
 import { bindChromosomeOffsets } from "./linearizeGenomicCoordinate.js";
 import { preserveOrdering } from "../ordering.js";
 
-/** @typedef {{lo:number, hi:number, span:number}} BufferWindow */
-
 /** @typedef {import("./linearizeGenomicCoordinate.js").LinearizationAssembly["chromosomeOffsets"]} Offsets */
 
 export const windowInput = "\0filterViewportWindow";
@@ -31,9 +29,7 @@ export function createFilterViewport(spec, locate = fieldPath) {
         fieldOrigin: () => "input",
         inputFields: (demand) => (demand === "*" ? "*" : demand.union(fields)),
         run(input, values) {
-            const window = /** @type {BufferWindow | null} */ (
-                values[windowInput]
-            );
+            const window = /** @type {number[] | null} */ (values[windowInput]);
             const getOffset =
                 chrom &&
                 bindChromosomeOffsets(
@@ -62,9 +58,9 @@ export function createFilterViewport(spec, locate = fieldPath) {
                         );
 
                     const pastLeft = readEnd
-                        ? offset + b > window.lo
-                        : offset + a >= window.lo;
-                    if (pastLeft && offset + a < window.hi)
+                        ? offset + b > window[0]
+                        : offset + a >= window[0];
+                    if (pastLeft && offset + a < window[1])
                         positions[size++] = row;
                 }
                 return finishFilter(block, positions, size, { compact: true });

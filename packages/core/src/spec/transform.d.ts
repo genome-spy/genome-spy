@@ -245,7 +245,7 @@ export interface SelectionFilterParams
 
 export type FilterParams = ExprFilterParams | SelectionFilterParams;
 
-/** Keep rows in a padded window around an independently defined index or locus domain. */
+/** Keep rows in aligned windows covering an independently defined index or locus domain. */
 export interface FilterViewportParams extends TransformParamsBase {
     type: "filterViewport";
 
@@ -265,8 +265,8 @@ export interface FilterViewportParams extends TransformParamsBase {
     /** Chromosome field for zero-based positions relative to a chromosome on a locus scale. */
     chrom?: Field;
 
-    /** Maximum visible span in scale units. Zero disables output. Omit for no limit. */
-    maxSpan?: number | ExprRef;
+    /** Window size in scale units. A wider visible domain produces no rows. */
+    windowSize: number | ExprRef;
 }
 
 export interface FormulaParams
