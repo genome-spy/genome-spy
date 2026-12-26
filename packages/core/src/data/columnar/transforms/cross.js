@@ -1,8 +1,7 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { blockRows } from "../blockRows.js";
-import { isDictionaryColumn } from "../dictionaryColumn.js";
-import { markDenseColumn, markPrimitiveRuns } from "../fields.js";
-import { gatherColumn, hasCell, readCell } from "../nestedColumns.js";
+import { hasCell, readCell } from "../nestedColumns.js";
+import { repeatFields, repeatValues } from "./repeatFields.js";
 
 /** @typedef {import("../table.js").Table} Table */
 /** @typedef {import("../table.js").Block} Block */
@@ -91,7 +90,7 @@ export function createCross(side = "cross") {
                 if (primary?.copies !== inner.size) {
                     primary = {
                         copies: inner.size,
-                        columns: repeatPrimaryColumns(block, count, inner.size),
+                        columns: repeatFields(block, inner.size),
                     };
                     primaryCache.set(block, primary);
                 }
@@ -115,9 +114,7 @@ export function createCross(side = "cross") {
                                     return [name, previous.output[name]];
                                 }
                             }
-                            const column = repeatForeignColumn(values, length);
-                            markDenseColumn(column);
-                            return [name, column];
+                            return [name, repeatValues(values, length)];
                         })
                     );
                     primary.foreign = { input: inner.fields, output };
@@ -130,74 +127,4 @@ export function createCross(side = "cross") {
             });
         },
     };
-}
-
-/** @param {ForeignColumn} values @param {number} length */
-function repeatForeignColumn(values, length) {
-    if (values instanceof Float64Array) {
-        const column = new Float64Array(length);
-        for (let start = 0; start < length; start += values.length) {
-            column.set(values, start);
-        }
-        return column;
-    }
-
-    const column = new Array(length);
-    for (let start = 0; start < length; start += values.length) {
-        for (let i = 0; i < values.length; i++) column[start + i] = values[i];
-    }
-    return column;
-}
-
-/**
- * @param {import("../table.js").Block} block
- * @param {number} count
- * @param {number} copies
- */
-function repeatPrimaryColumns(block, count, copies) {
-    const length = count * copies;
-    /** @type {Uint32Array | undefined} */
-    let parents;
-    return Object.fromEntries(
-        Object.entries(block.columns).map(([name, source]) => {
-            if (!Array.isArray(source) && !ArrayBuffer.isView(source)) {
-                if (!parents) {
-                    parents = new Uint32Array(length);
-                    for (let i = 0; i < count; i++)
-                        parents.fill(
-                            physicalIndex(block, i),
-                            i * copies,
-                            (i + 1) * copies
-                        );
-                }
-                const column = gatherColumn(source, parents);
-                if (isDictionaryColumn(column) && copies > 1)
-                    markPrimitiveRuns(column, copies);
-                return [name, column];
-            }
-            const column = new Array(length);
-            let dense = true;
-            let primitive = true;
-            for (let i = 0; i < count; i++) {
-                const row = physicalIndex(block, i);
-                if (Object.hasOwn(source, row)) {
-                    const value = source[row];
-                    if (
-                        value !== null &&
-                        (typeof value === "object" ||
-                            typeof value === "function")
-                    )
-                        primitive = false;
-                    column.fill(value, i * copies, (i + 1) * copies);
-                } else {
-                    dense = false;
-                }
-            }
-            if (dense) {
-                markDenseColumn(column);
-                if (primitive && copies > 1) markPrimitiveRuns(column, copies);
-            }
-            return [name, column];
-        })
-    );
 }

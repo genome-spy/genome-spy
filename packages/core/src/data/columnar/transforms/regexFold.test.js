@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { getDenseFlatColumn } from "../fields.js";
-import { isDictionaryColumn } from "../dictionaryColumn.js";
+import { dictionaryColumn, isDictionaryColumn } from "../dictionaryColumn.js";
 import { packRows } from "../fromRows.js";
 import { combineColumns, listColumn } from "../nestedColumns.js";
 import { readRows, runRows } from "../tests/fixtures.js";
@@ -34,6 +34,69 @@ describe("RegexFold", () => {
         ]);
     });
 
+    test("expands wide numeric measurements in selected row and sample order", () => {
+        // Repeat and reorder physical rows in both blocks.
+        const selection = Uint32Array.of(2, 0, 0, 1, 2, 1, 0, 2);
+        const columns = {
+            chrom: dictionaryColumn(Uint8Array.of(0, 0, 1), ["chr1", "chr2"]),
+            pos: Uint32Array.of(2, 4, 6),
+            ...Object.fromEntries(
+                Array.from({ length: 40 }, (_, i) => [
+                    "s" + i,
+                    Float64Array.of(-i, NaN, i + 100),
+                ])
+            ),
+        };
+        const fold = createRegexFold({
+            columnRegex: "^(s[0-9]+)$",
+            asValue: "beta",
+        });
+        // A missing chromosome still has a non-null code in the buffer.
+        const chrom = { ...columns.chrom, validity: Uint8Array.of(0b011) };
+        const blocks = [
+            { length: 3, selection, columns },
+            { length: 3, selection, columns: { ...columns, chrom } },
+        ];
+        const table = fold.run([{ key: null, blocks }], {}, {});
+        const [block] = table[0].blocks;
+        expect(block.columns.beta).toBeInstanceOf(Float64Array);
+        expect(isDictionaryColumn(block.columns.chrom)).toBe(true);
+        const rows = readRows(table);
+        expect(rows.slice(39, 41)).toStrictEqual([
+            { chrom: "chr2", pos: 6, sample: "s39", beta: 139 },
+            { chrom: "chr1", pos: 2, sample: "s0", beta: -0 },
+        ]);
+        expect(rows[80]).toEqual(rows[40]);
+        expect(rows[120].beta).toBeNaN();
+        expect(rows[block.length + 39].chrom).toBeNull();
+        expect(rows[block.length + 40].chrom).toBe("chr1");
+    });
+
+    test("keeps undefined cells when a later block has short or absent samples", () => {
+        const file = {};
+        const columns = { s1: new Float64Array(80), s2: new Float64Array(80) };
+        const blocks = [
+            { file, length: 80, columns },
+            {
+                file,
+                length: 80,
+                columns: { ...columns, s1: Float64Array.of(3) },
+            },
+            { file, length: 80, columns: { s1: columns.s1 } },
+        ];
+        const fold = createRegexFold({
+            columnRegex: "^(s[12])$",
+            asValue: "beta",
+        });
+        const rows = readRows(fold.run([{ key: null, blocks }], {}, {}));
+        expect(rows.slice(160, 163)).toStrictEqual([
+            { sample: "s1", beta: 3 },
+            { sample: "s2", beta: 0 },
+            { sample: "s1", beta: undefined },
+        ]);
+        expect(rows[321]).toStrictEqual({ sample: "s2", beta: undefined });
+    });
+
     test("fills missing inherited fields within a file", () => {
         const file = {};
         const blocks = [
@@ -50,17 +113,10 @@ describe("RegexFold", () => {
         ]);
     });
 
-    test("Throws error if the number of capture groups in columnRegex != 1", () => {
-        /** @type { import("../../../spec/transform.js").RegexFoldParams } */
-        const singleGatherConfig = {
-            type: "regexFold",
-            columnRegex: "^.+_a$",
-            asValue: "a",
-        };
-
-        expect(() => createRegexFold(singleGatherConfig)).toThrowError(
-            "must have one capturing group"
-        );
+    test("requires one capturing group per pattern", () => {
+        expect(() =>
+            createRegexFold({ columnRegex: "^.+_a$", asValue: "a" })
+        ).toThrow("must have one capturing group");
     });
 
     test("reads each inherited packed list from the selected source row", () => {
@@ -92,157 +148,40 @@ describe("RegexFold", () => {
         expect(rows[0].inherited).not.toBe(rows[1].inherited);
     });
 
-    test("Folds a single variable into dense columns", () => {
-        const sampleData = [
-            {
-                row: 1,
-                sample1_a: "r1s1a",
-                sample2_a: "r1s2a",
-            },
-            {
-                row: 2,
-                sample1_a: "r2s1a",
-                sample2_a: "r2s2a",
-            },
-        ];
-
-        /** @type { import("../../../spec/transform.js").RegexFoldParams } */
-        const singleGatherConfig = {
-            type: "regexFold",
+    test("keeps dense text values and skips excluded fields", () => {
+        const input = packRows([
+            { row: 1, s1_a: "x", s2_a: "y", extra: "ignored" },
+            { row: 2, s1_a: "z", s2_a: "w", extra: "ignored" },
+        ]);
+        const fold = createRegexFold({
             columnRegex: "^(.*)_a$",
             asValue: "a",
-        };
-
-        const table = createRegexFold(singleGatherConfig).run(
-            [{ key: null, blocks: [packRows(sampleData)] }],
-            {},
-            {}
-        );
+            skipRegex: "^extra$",
+        });
+        const table = fold.run([{ key: null, blocks: [input] }], {}, {});
         const [block] = table[0].blocks;
         for (const field of ["row", "sample", "a"]) {
             expect(getDenseFlatColumn(block, field)).toBe(block.columns[field]);
         }
-
         expect(readRows(table)).toEqual([
-            {
-                row: 1,
-                sample: "sample1",
-                a: "r1s1a",
-            },
-            {
-                row: 1,
-                sample: "sample2",
-                a: "r1s2a",
-            },
-            {
-                row: 2,
-                sample: "sample1",
-                a: "r2s1a",
-            },
-            {
-                row: 2,
-                sample: "sample2",
-                a: "r2s2a",
-            },
+            { row: 1, sample: "s1", a: "x" },
+            { row: 1, sample: "s2", a: "y" },
+            { row: 2, sample: "s1", a: "z" },
+            { row: 2, sample: "s2", a: "w" },
         ]);
     });
 
-    test("Transform single variable and skip specific columns", () => {
-        const sampleData = [
-            {
-                row: 1,
-                sample1_a: "r1s1a",
-                sample2_a: "r1s2a",
-            },
-            {
-                row: 2,
-                sample1_a: "r2s1a",
-                sample2_a: "r2s2a",
-            },
-        ];
-
-        /** @type { import("../../../spec/transform.js").RegexFoldParams } */
-        const singleGatherConfig = {
-            type: "regexFold",
-            columnRegex: "^(.*)_a$",
-            asValue: "a",
-            skipRegex: "^row$",
-        };
-
-        const result = runRows(createRegexFold(singleGatherConfig), sampleData);
-
-        expect(result).toEqual([
-            {
-                sample: "sample1",
-                a: "r1s1a",
-            },
-            {
-                sample: "sample2",
-                a: "r1s2a",
-            },
-            {
-                sample: "sample1",
-                a: "r2s1a",
-            },
-            {
-                sample: "sample2",
-                a: "r2s2a",
-            },
-        ]);
-    });
-
-    test("Transform multiple variables", () => {
-        const sampleData = [
-            {
-                row: 1,
-                sample1_a: "r1s1a",
-                sample2_a: "r1s2a",
-                sample1_b: "r1s1b",
-                sample2_b: "r1s2b",
-            },
-            {
-                row: 2,
-                sample1_a: "r2s1a",
-                sample2_a: "r2s2a",
-                sample1_b: "r2s1b",
-                sample2_b: "r2s2b",
-            },
-        ];
-
-        /** @type { import("../../../spec/transform.js").RegexFoldParams } */
-        const singleGatherConfig = {
-            type: "regexFold",
+    test("pairs measures by sample in first-match order", () => {
+        const fold = createRegexFold({
             columnRegex: ["^(.*)_a$", "^(.*)_b$"],
             asValue: ["a", "b"],
-        };
-
-        const result = runRows(createRegexFold(singleGatherConfig), sampleData);
-
-        expect(result).toEqual([
-            {
-                row: 1,
-                sample: "sample1",
-                a: "r1s1a",
-                b: "r1s1b",
-            },
-            {
-                row: 1,
-                sample: "sample2",
-                a: "r1s2a",
-                b: "r1s2b",
-            },
-            {
-                row: 2,
-                sample: "sample1",
-                a: "r2s1a",
-                b: "r2s1b",
-            },
-            {
-                row: 2,
-                sample: "sample2",
-                a: "r2s2a",
-                b: "r2s2b",
-            },
+        });
+        // An absent measure must not read the literal column "undefined".
+        expect(
+            runRows(fold, [{ s2_a: 2, s1_a: 1, s1_b: "x", undefined: 5 }])
+        ).toStrictEqual([
+            { sample: "s2", a: 2, b: undefined, undefined: 5 },
+            { sample: "s1", a: 1, b: "x", undefined: 5 },
         ]);
     });
 

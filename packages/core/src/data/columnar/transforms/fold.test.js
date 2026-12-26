@@ -8,8 +8,10 @@ import { snapshot } from "../collector.js";
 import { runRows } from "../tests/fixtures.js";
 import { createFold } from "./fold.js";
 
-test("fold reads literal columns before overwriting either output", () => {
-    const fold = createFold({ fields: ["value", "a.b[0]", "key", "missing"] });
+test("fold reads escaped names before overwriting either output", () => {
+    const fold = createFold({
+        fields: ["value", "a\\.b\\[0\\]", "key", "missing"],
+    });
     expect(
         runRows(fold, [{ key: "old", value: null, "a.b[0]": 7 }])
     ).toStrictEqual([
@@ -52,11 +54,23 @@ test("fold certifies only complete inherited columns across repeated selections"
     );
 });
 
-test("fold rejects ambiguous names before receiving data", () => {
+test("fold repeats field paths in order, even when output names coincide", () => {
+    const fold = createFold({
+        fields: ["x.a[0]", "x.b", "x.a[0]"],
+        as: ["x", "x"],
+    });
+    expect(runRows(fold, [{ x: { a: [4], b: 2 } }])).toStrictEqual([
+        { x: 4 },
+        { x: 2 },
+        { x: 4 },
+    ]);
+});
+
+test("fold rejects invalid names before receiving data", () => {
     expect(() => createFold({ fields: [] })).toThrow(/fields/);
+    expect(() => createFold({ fields: ["."] })).toThrow(/empty field path/);
     expect(() => createFold({ fields: new Array(1) })).toThrow(/fields/);
-    expect(() => createFold({ fields: ["x", "x"] })).toThrow(/fields/);
-    expect(() => createFold({ fields: ["x"], as: ["y", "y"] })).toThrow(/"as"/);
+    expect(() => createFold({ fields: ["x"], as: ["", "y"] })).toThrow(/"as"/);
     expect(() => createFold({ fields: ["x"], as: ["__proto__", "y"] })).toThrow(
         /"as"/
     );

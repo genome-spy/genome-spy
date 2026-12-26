@@ -1,8 +1,8 @@
-import { gatherPresentFields } from "./expandBlock.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { repeatedDictionary } from "../dictionaryColumn.js";
-import { getColumn, markDenseColumn } from "../fields.js";
-import { bindCellReader, hasCell, projectFields } from "../nestedColumns.js";
+import { getColumn } from "../fields.js";
+import { hasCell, projectFields } from "../nestedColumns.js";
+import { foldBlock } from "./foldBlock.js";
+import { repeatFields } from "./repeatFields.js";
 
 /**
  * @param {Omit<import("../../../spec/transform.js").RegexFoldParams, "type">} spec
@@ -17,7 +17,7 @@ export function createRegexFold({
     const patterns = [columnRegex].flat().map((pattern) => new RegExp(pattern));
     const names = [asValue].flat();
     // A value with the same name overwrites the key. Keep that layout intact.
-    const keyFields = names.includes(asKey) ? undefined : [asKey];
+    const hasKey = !names.includes(asKey);
     if (patterns.length !== names.length)
         throw new Error('Lengths of "columnRegex" and "asValue" must match.');
     for (const pattern of patterns) {
@@ -27,9 +27,10 @@ export function createRegexFold({
             throw new Error(`Regex ${pattern} must have one capturing group.`);
     }
     const skip = skipRegex && new RegExp(skipRegex);
+
     /** @param {string[]} fields @param {import("../operator.js").ColumnProjection} [projection] */
     function schema(fields, projection) {
-        /** @type {Map<string, string[]>} */
+        /** @type {Map<string, (string | undefined)[]>} */
         const samples = new Map();
         for (const [i, pattern] of patterns.entries()) {
             let matched = false;
@@ -68,13 +69,14 @@ export function createRegexFold({
     }
     return {
         name: "regexFold",
-        generatedFields: keyFields && new Set(keyFields),
+        generatedFields: hasKey ? new Set([asKey]) : undefined,
         run(table, _values, _sides, projection) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */
             const schemas = new Map();
             return mapBlocks(table, (block) => {
-                const count = rowCount(block);
-                if (!count) return { length: 0, columns: {}, file: block.file };
+                if (!rowCount(block))
+                    return { length: 0, columns: {}, file: block.file };
+
                 const file = block.file ?? block;
                 let layout = schemas.get(file);
                 if (!layout) {
@@ -87,46 +89,27 @@ export function createRegexFold({
                     );
                     schemas.set(file, layout);
                 }
-                const length = count * layout.labels.length;
-                const parents = layout.retained.length
-                    ? new Uint32Array(length)
-                    : undefined;
-                const encoded =
-                    keyFields && repeatedDictionary(length, layout.labels);
-                const keys = encoded?.codes ?? new Array(length);
-                const values = layout.measures.map(() => new Array(length));
-                const readers = layout.sources.map((sources) =>
-                    layout.measures.map((i) =>
-                        bindCellReader(getColumn(block, sources[i]))
-                    )
+
+                const { labels, sources, measures, retained } = layout;
+
+                // Recheck each block. A later block of the same file may
+                // have missing samples or a different storage type.
+                const inputs = measures.map((i) =>
+                    sources.map((fields) => {
+                        const field = fields[i];
+                        if (field !== undefined) return getColumn(block, field);
+                    })
                 );
+                const folded = foldBlock(block, labels, inputs, hasKey);
 
-                let out = 0;
-                for (let i = 0; i < count; i++) {
-                    const row = physicalIndex(block, i);
-                    for (let k = 0; k < readers.length; k++) {
-                        if (parents) parents[out] = row;
-                        keys[out] = encoded ? k : layout.labels[k];
-                        const reads = readers[k];
-                        for (let j = 0; j < reads.length; j++)
-                            values[j][out] = reads[j](row);
-                        out++;
-                    }
-                }
-
-                if (!encoded) markDenseColumn(keys);
-                for (const column of values) markDenseColumn(column);
-                const inherited =
-                    parents &&
-                    gatherPresentFields(block, layout.retained, parents);
                 return {
-                    length,
+                    length: folded.length,
                     file: block.file,
                     columns: {
-                        ...inherited,
-                        [asKey]: encoded ?? keys,
+                        ...repeatFields(block, labels.length, retained, true),
+                        [asKey]: folded.keys,
                         ...Object.fromEntries(
-                            layout.measures.map((m, i) => [names[m], values[i]])
+                            measures.map((m, i) => [names[m], folded.values[i]])
                         ),
                     },
                 };
