@@ -1,0 +1,163 @@
+# RegexFold investigation
+
+On `40be592e7` (merged #1022), the expensive work in
+[RegexFold](../../packages/core/src/data/columnar/transforms/regexFold.js) is
+expanding the data. Schema matching accounted for less than 0.1% of the baseline
+Chromium samples. A local prototype cut the dense 61-sample fold from 13.5 to
+5.0 ms in Chromium. The pipeline from decoded BigBed features through sample
+grouping went from 38.9 to 30.5 ms. No product code changed.
+
+**Recommendation.** Keep the existing schema discovery, field projection and
+sample dictionary. Try a flat loop for one complete numeric measure. For wide
+folds, fill runs of parent values directly when the column representation
+permits it. Keep the existing gather as the fallback. Measure grouping
+separately before considering a change to Collect.
+
+## What the App requests
+
+Loaded the local cohort via this checkout's App in Chromium, keeping the data
+tracks, their imports, assembly and opening bookmark. Omitted unrelated
+annotation tracks with remote dependencies. The private HTML pins an older
+release, so this measures current code running that spec. The probe intercepted
+local requests and instrumented the graph through a temporary Vite plugin.
+
+- The opening bookmark requested chr17 [7,559,438, 7,819,438). 11,418 rows
+  became 696,498 rows. The filter `datum.beta >= 0` kept 685,818. Collect
+  grouped by sample and sorted by `_start` within 61 facets.
+- The default [binding](../../packages/core/src/data/columnarViewBinding.js)
+  preserved all fields. RegexFold emitted `chrom`, `chromStart`, `chromEnd`,
+  `_start`, `sample` and `beta`. Disabling the mark tooltip did not narrow
+  public data.
+- Enabling `experimentalEncodedPublicFields` kept only `_start`, `sample` and
+  `beta`. In a separate Chromium trial, fold through Collect went from 14.1 to
+  11.6 ms with that narrower projection. It changes what callers can read. All
+  comparisons below keep the default public fields.
+
+## Profiles
+
+Chromium 156, Apple silicon, DevTools CPU profiler, requested 150 µs sampling
+interval, 12 warmups, then 1.8 s per profile. The opening bookmark yielded 9,323
+baseline and 9,468 prototype samples for the chain below. Values are inclusive
+shares. Parent copying is already included in RegexFold.
+
+| Scope                           | Baseline | Guarded prototype |
+| ------------------------------- | -------: | ----------------: |
+| RegexFold                       |    51.8% |             30.1% |
+| Parent copying inside RegexFold |    20.1% |             15.3% |
+| Filter                          |     5.5% |             10.8% |
+| Collect                         |    39.8% |             55.5% |
+| Garbage collection              |     2.3% |              2.6% |
+
+The chain starts with linearized data. A larger share of a shorter run does not
+by itself show a slower stage. In the isolated baseline fold profile (9,440
+samples), gathering inherited columns accounted for 40.3%, including 20.5% in
+dictionary gathering. The chromosome codes are the only inherited dictionary
+here. Schema discovery accounted for 0.03%.
+
+## Experiments
+
+Browser medians in ms on chr1 [1,000,000, 1,260,000), using the 61 numeric
+fields in the integer-declared file. 21,776 sites expand to 1,328,336 rows. The
+filter keeps 1,308,411. This first set isolates costs with probes specialized to
+this layout. Compare within each run.
+
+| Fold only                                    | Chromium | Firefox | WebKit |
+| -------------------------------------------- | -------: | ------: | -----: |
+| Current implementation                       |     13.9 |      13 |      6 |
+| Float64 output alone                         |     12.8 |      12 |      5 |
+| Direct numeric reads, ordinary output array  |      8.8 |       9 |      4 |
+| Direct numeric reads and Float64 output      |      8.4 |       8 |      4 |
+| Parent runs alone                            |     11.3 |      10 |      4 |
+| Direct reads, Float64 output and parent runs |      5.6 |       5 |      3 |
+
+The current loop visits rows, then samples, then measures, calling a bound
+reader for each output cell. The probe flattens the single measure to a list of
+source buffers. Bound readers in a flat loop were close to direct indexing in
+the guarded comparison below (5.9 vs 5.0 ms in Chromium on chr1). A separate
+pass per measure with the existing readers and parent gather also helped in
+Chromium (14.0 to 10.1 ms) but tied in WebKit (6 ms).
+
+The current parent gather writes one Uint32 row index per expanded row, then
+reads that vector for each inherited field. Repeating each source value with
+typed-array `fill` skips the vector and its reads, saving 5,313,344 temporary
+bytes on chr1. The output columns are still materialized. Per-parent calls were
+expensive on narrow inputs. With only the first two samples in Chromium,
+unconditional fills took 1.02 ms against 0.43 ms for the baseline. A manual copy
+loop regressed on wide inputs in Firefox and WebKit.
+
+## Guarded comparison
+
+The scratch version uses a flat loop when the sample key has dictionary codes,
+one measure survives projection, and all its inputs are full-length
+Float64Arrays. It writes one Float64Array and the existing dictionary codes in
+row-major order. At 32 or more samples, if all retained fields are full-length
+Uint32Arrays or dictionaries without validity masks, it repeats their values or
+codes in runs. Otherwise it keeps the original gather. The cutoff is a working
+choice from 2, 8, 16, 32 and 61 samples. It needs broader validation.
+
+Medians [p25, p75] in ms. Pipeline includes BigBed field parsing, coordinate
+linearization, RegexFold, Filter and Collect. Excludes file reads, decoding,
+rendering and interaction. The fold-only case reuses linearized input.
+
+| Window and stage    |                          Chromium 156 |               Firefox 157 |               WebKit 27.2 |
+| ------------------- | ------------------------------------: | ------------------------: | ------------------------: |
+| Bookmark fold       |       8.4 [8.2, 8.5] → 2.6 [2.6, 2.7] |       7 [6, 7] → 3 [2, 3] |       3 [3, 3] → 2 [1, 2] |
+| Bookmark pipeline   |     20 [19.5, 21.3] → 16 [15.2, 16.6] | 28 [27, 29] → 23 [23, 24] | 14 [14, 15] → 12 [12, 13] |
+| Dense chr1 fold     |      13.5 [13.2, 14.3] → 5 [4.9, 5.1] |    13 [12, 13] → 5 [5, 5] |       6 [6, 6] → 4 [3, 4] |
+| Dense chr1 pipeline | 38.9 [37.7, 39.6] → 30.5 [29.9, 30.9] | 55 [52, 56] → 47 [46, 48] | 25 [24, 25] → 22 [21, 22] |
+
+Each browser rotated baseline, direct indexing and flat bound readers for 19
+rounds after 7 warmups. The table compares baseline with direct indexing.
+Firefox and WebKit clocks are coarse at these durations. On the two-sample
+control the guarded variant took 0.27 vs 0.42 ms in Chromium. At 32 samples
+WebKit tied at 3 ms with substantial spread. A three-measure, two-endpoint
+control using dictionary, numeric and text data took 1.07 vs 1.00 ms in Firefox
+with overlapping quartiles and was close to tied elsewhere.
+
+For each arm, checked field order, values with Object.is, dictionary levels and
+codes, file identity, filtered indices, facet keys and every facet's selection.
+A control reordered and repeated physical rows and included negative zero, NaN
+and infinity. A separate run through the App at the bookmark produced matching
+checksums for numeric values, chromosome codes, sample labels and codes, and
+per-facet row order. The measure backing changed from Array to Float64Array. No
+claim about frame rate or whole-app latency.
+
+## Local file check
+
+Node 26.8.1 with the local BBI reader and a warm file cache. Alternated order
+for 21 rounds after 9 warmups. Median read through Collect was 28.1 → 22.6 ms on
+chr17 and 55.1 → 44.3 ms on chr1. On chr1, Filter rose from 1.51 to 1.86 ms and
+Collect from 13.83 to 16.29 ms. File read medians also varied (10.25 vs 7.62 ms)
+despite identical inputs. Use the browser comparison to judge the operator. Node
+profiles over 38 dense windows per arm showed RegexFold at 31.5% → 13.6% and
+Collect at 26.3% → 33.0% of samples.
+
+## Reproduction and limits
+
+The investigation worktree keeps the local input paths, experiment scripts, raw
+timings and profiles under ignored `tmp/`. Run from its root with the original
+local fixtures available. The scripts bundle the source with esbuild and swap
+only the body after the file layout is resolved. No private records are tracked.
+
+```sh
+node tmp/trace.mjs
+ENCODED=1 node tmp/trace.mjs
+node tmp/verify.mjs
+GUARD=1 node tmp/verify.mjs
+STAGES=fold node tmp/study.mjs chromium firefox webkit
+ARMS=base,guard,reader STAGES=fold,pipeline node tmp/guards.mjs chromium firefox webkit
+ARMS=base,guard WINDOWS=dense-2,dense-8,dense-32 STAGES=fold node tmp/guards.mjs chromium firefox webkit
+MULTI=1 ARMS=base,guard,byMeasure WINDOWS=dense-2 STAGES=fold node tmp/guards.mjs chromium firefox webkit
+SELECT=1 ARMS=base,guard WINDOWS=bookmark STAGES=fold node tmp/guards.mjs chromium firefox webkit
+PROFILE=1 ARMS=base,guard WINDOWS=bookmark STAGES=fold,chain node tmp/guards.mjs chromium
+node tmp/report.mjs tmp/bookmark-*.cpuprofile
+node tmp/load.mjs
+node tmp/profile.mjs tmp/node-*.cpuprofile
+```
+
+A production change would need fallback coverage for missing and short columns,
+sparse inherited fields, nonnumeric measures, key collisions, dictionary
+validity and nested values. Preserve file-level schema discovery before
+projection and the existing diagnostics. Keep changes local to the operator. The
+measurements do not justify changing the public field policy, the graph planner
+or the BigBed reader.
