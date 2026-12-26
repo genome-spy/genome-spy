@@ -213,3 +213,22 @@ per batch took 0.576 [0.558–0.629] → 0.294 [0.272–0.361] ms each. A dense
 100,000-row file, 30 operations per batch, took 0.798 [0.795–0.822] → 0.763
 [0.742–0.782] with unchanged lengths. Both comparisons use the stacked base and
 verify all materialized rows.
+
+### Cross column types
+
+[Bin #1027](https://github.com/genome-spy/genome-spy/pull/1027) targets
+`codex/gather-presence`. Node CI targets master and main so rebase and retarget
+after #1026 merges. Run CI before merging Bin.
+
+Cross now checks contributing blocks before choosing typed foreign storage.
+Review added a mixed Uint32 and fractional Float64 case. Comparing constructors
+before reusing equal values avoids retaining a stale, wider result. Production
++47/−37 and three declaration lines. Preparing directly from blocks removed a
+small slowdown in the first version's controls.
+
+Cross 512 Uint32 primary rows with 512 numeric side rows. For 60 new operators
+per batch the Uint32 median fell from 0.176 [0.174–0.178] to 0.133 [0.133–0.135]
+ms. Ordinary arrays took 0.177 → 0.169 and Float64 0.178 → 0.168. Alternating
+two cached side tables (90 updates per batch), Uint32 took 0.052 → 0.027 ms
+while ordinary and Float64 inputs stayed at 0.052 and 0.053 ms respectively. The
+expanded Uint32 side occupies 1 MiB instead of 2 MiB.
