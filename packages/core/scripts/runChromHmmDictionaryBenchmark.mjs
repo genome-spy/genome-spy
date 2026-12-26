@@ -1,8 +1,7 @@
-/* global console, performance, process, URL */
+/* global console, performance, process */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { BigBed } from "@gmod/bbi";
 import BED from "@gmod/bed";
@@ -25,31 +24,14 @@ import { createLookup } from "../src/data/columnar/transforms/lookup.js";
 import { createMergeFacets } from "../src/data/columnar/transforms/mergeFacets.js";
 import { createStack } from "../src/data/columnar/transforms/stack.js";
 import { readDelimitedColumns } from "../src/data/formats/delimitedRead.js";
+import {
+    createParser,
+    parseWindow,
+} from "../src/data/sources/lazy/bigBedWindow.js";
 import Genome from "../src/genome/genome.js";
 import { compileExpression } from "../src/paramRuntime/expressionCompiler.js";
 
 /** @typedef {import("../src/data/columnar/table.js").Table} Table */
-
-// Expose the production parser only in this benchmark.
-const hooks = registerHooks({
-    load(url, context, nextLoad) {
-        const loaded = nextLoad(url, context);
-        if (!url.endsWith("bigBedWindow.js?benchmark")) return loaded;
-        return {
-            ...loaded,
-            source:
-                String(loaded.source) +
-                "\nexport { createParser, parseWindow };",
-        };
-    },
-});
-const bigBed = await import(
-    new URL(
-        "../src/data/sources/lazy/bigBedWindow.js?benchmark",
-        import.meta.url
-    )
-);
-hooks.deregister();
 
 const directory =
     process.argv[2] ??
@@ -74,18 +56,15 @@ const bb = new BigBed({
     filehandle: new LocalFile(join(directory, "output/chromatin-states.bb")),
 });
 const { autoSql, fieldCount } = await bb.getHeader();
-const bigBedFile = {
-    metadata: [],
-    ...bigBed.createParser(
-        new BED({ autoSql }),
-        undefined,
-        fieldCount,
-        !!autoSql
-    ),
-};
+const parser = createParser(
+    new BED({ autoSql }),
+    undefined,
+    fieldCount,
+    !!autoSql
+);
 const chunks = await Promise.all(
     regions.map(async ({ chrom, startPos, endPos }) => ({
-        file: bigBedFile,
+        file: parser,
         chrom,
         features: await bb.getFeatures(chrom, startPos, endPos),
     }))
@@ -100,7 +79,7 @@ const assembly = {
     chromosomeOffsets: genome.cumulativeChromPositions,
 };
 const detailParameters = { stateCodes, stateLabels };
-const parsed = () => bigBed.parseWindow([bigBedFile], chunks);
+const parsed = () => parseWindow(chunks);
 const buildWindow = (block) =>
     detail.run(linearize.run(flat(block), { assembly }), detailParameters)[0]
         .blocks[0];

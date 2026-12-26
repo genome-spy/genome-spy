@@ -279,3 +279,30 @@ follow-up test distinguishes numeric 7 from literal text 007 under the same
 field name. All 21 BigBed tests and eight BED tests passed, along with Core
 TypeScript, focused lint, and release checks. The change requests a Core patch.
 Other pending changes bring the fixed release group to a minor bump.
+
+## Final simplification
+
+The reader shrank from 363 to 344 lines. One chunk loop handles both dense and
+sparse windows. The ChromHMM benchmark imports the internal parser directly. The
+tests share AutoSQL declarations and window setup.
+
+With a single coordinate write site for plain and typed arrays, the Chromium
+integer case after a sparse window took 10.7–10.9 ms across three runs against
+9.4–9.9 ms at `436582f88`. Keeping the typed writes separate brought it to 10.5
+and 9.9 ms against 10.6 and 9.8 ms in two paired repeats. Moving the numeric
+loop into the window function gave less consistent results on WebKit.
+
+Final parser medians in ms against `13876e5df` using the browser method above.
+Both declarations share the same scanner. The integer advantage over the old
+implementation holds across engines, including after the sparse window.
+
+| Case                  |    Chromium |      Firefox |      WebKit |
+| --------------------- | ----------: | -----------: | ----------: |
+| Int                   |  13.6 → 9.9 |      17 → 15 |     19 → 10 |
+| Float, identical text |  27.4 → 9.9 |      34 → 15 |     28 → 11 |
+| Compatible files      | 8.13 → 1.57 | 12.67 → 2.67 | 8.33 → 1.67 |
+| Different layouts     |   3.9 → 2.3 |        7 → 4 |       4 → 3 |
+| Int repeated last     |  13.4 → 9.7 |      17 → 16 |     19 → 11 |
+
+Chromium cCRE and segment medians rose by about 0.04 ms each. The Firefox
+fractional control went from 18 to 19 ms with overlapping quartiles.
