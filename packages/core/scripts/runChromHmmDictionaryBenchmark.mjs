@@ -37,7 +37,9 @@ const hooks = registerHooks({
         if (!url.endsWith("bigBedWindow.js?benchmark")) return loaded;
         return {
             ...loaded,
-            source: String(loaded.source) + "\nexport { makeFastParser };",
+            source:
+                String(loaded.source) +
+                "\nexport { createParser, parseWindow };",
         };
     },
 });
@@ -71,10 +73,19 @@ const regions = genome.continuousToDiscreteChromosomeIntervals([
 const bb = new BigBed({
     filehandle: new LocalFile(join(directory, "output/chromatin-states.bb")),
 });
-const { autoSql } = await bb.getHeader();
-const parser = bigBed.makeFastParser(new BED({ autoSql }));
+const { autoSql, fieldCount } = await bb.getHeader();
+const bigBedFile = {
+    metadata: [],
+    ...bigBed.createParser(
+        new BED({ autoSql }),
+        undefined,
+        fieldCount,
+        !!autoSql
+    ),
+};
 const chunks = await Promise.all(
     regions.map(async ({ chrom, startPos, endPos }) => ({
+        file: bigBedFile,
         chrom,
         features: await bb.getFeatures(chrom, startPos, endPos),
     }))
@@ -89,7 +100,7 @@ const assembly = {
     chromosomeOffsets: genome.cumulativeChromPositions,
 };
 const detailParameters = { stateCodes, stateLabels };
-const parsed = () => parser.parseBlock(chunks);
+const parsed = () => bigBed.parseWindow([bigBedFile], chunks);
 const buildWindow = (block) =>
     detail.run(linearize.run(flat(block), { assembly }), detailParameters)[0]
         .blocks[0];

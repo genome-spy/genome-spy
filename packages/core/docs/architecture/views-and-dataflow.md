@@ -219,9 +219,11 @@ identity and window acceptance. The [reader](../../src/data/sources/lazy/windowR
 retains open files and returns header facts with an ID per handle.
 BigWig chooses a common window from the per-file zoom levels and requests
 the handles in descriptor order. The worker packs features by region and
-then by file. BigBed uses the same ordering. Its reader parses simple
-single-file schemas directly into columns and packs rows for multi-file
-or complex schemas. FigWig retains a per-source bin cache.
+then by file. BigBed uses the same ordering. Files with matching scalar
+fields and descriptor keys share a dense block. Other windows use sparse
+arrays. Scalar files still write directly into those arrays, while complex
+schemas and field collisions use row parsing. FigWig retains a per-source bin
+cache.
 
 The [BAM reader](../../src/data/sources/lazy/bamWindow.js) reports the
 reference prefix to the host, which plans the chromosome queries, fields

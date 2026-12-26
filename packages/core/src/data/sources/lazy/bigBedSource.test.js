@@ -16,6 +16,8 @@ import { isDictionaryColumn } from "../../columnar/dictionaryColumn.js";
 import ColumnarReadout from "../../columnarReadout.js";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
+import { createBigBedReader } from "./bigBedWindow.js";
+import { materializeRows } from "../../columnar/block.js";
 import BigBedSource from "./bigBedSource.js";
 
 /** @type {string[]} */
@@ -74,7 +76,10 @@ vi.mock("@gmod/bbi", () => ({
         async getFeatures(chrom, start, end) {
             requestedIntervals.push({ chrom, start, end });
             return (
-                pendingFeatures.get(start) ?? featuresByUrl.get(this.url) ?? []
+                pendingFeatures.get(start) ??
+                featuresByUrl.get(this.url + "#" + chrom) ??
+                featuresByUrl.get(this.url) ??
+                []
             );
         }
     },
@@ -171,72 +176,99 @@ describe("BigBedSource", () => {
         vi.unstubAllGlobals();
     });
 
-    it("encodes nominated state names across successive window publications", async () => {
-        const url = "https://example.org/states.bb";
-        autoSqlByUrl.set(
-            url,
-            `table states
-            "Chromatin states"
+    it.each(/** @type {const} */ (["main", "worker"]))(
+        "encodes strand labels across successive windows on %s",
+        async (execution) => {
+            const { factory } = workerFixture();
+            const url = "https://example.org/strands.bb";
+            autoSqlByUrl.set(
+                url,
+                `table strands
+            "Strand labels"
             (
                 string chrom; "Chromosome"
                 uint chromStart; "Start"
                 uint chromEnd; "End"
-                string name; "State"
+                char[1] strand; "Strand"
             )`
-        );
-        /** @param {number} offset @param {string[]} labels */
-        const data = (offset, labels) =>
-            Array.from({ length: 256 }, (_, i) => ({
-                start: offset + i,
-                end: offset + i + 1,
-                rest: labels[i % labels.length],
-            }));
-        pendingFeatures.set(0, Promise.resolve(data(0, ["S1", "S2"])));
-        pendingFeatures.set(500, Promise.resolve(data(500, ["S2", "S3"])));
-        const { view, context } = await createHeadlessEngine({
-            data: {
-                lazy: { type: "bigbed", url, windowSize: 300, debounce: 0 },
-            },
-            mark: "rect",
-            encoding: {
-                x: {
-                    chrom: "chrom",
-                    pos: "chromStart",
-                    type: "locus",
-                    scale: {
-                        domain: [0, 300],
-                        assembly: { contigs: [{ name: "chr1", size: 1000 }] },
+            );
+            // Use enough repeated values to exercise worker dictionary packing.
+            /** @param {number} offset @param {string[]} labels */
+            const data = (offset, labels) =>
+                Array.from({ length: 512 }, (_, i) => ({
+                    start: offset + Math.floor(i / 2),
+                    end: offset + Math.floor(i / 2) + 1,
+                    rest: labels[i % labels.length],
+                }));
+            pendingFeatures.set(0, Promise.resolve(data(0, ["+"])));
+            pendingFeatures.set(
+                500,
+                Promise.resolve(data(500, ["-", ".", "", "?"]))
+            );
+            const { view, context } = await createHeadlessEngine(
+                {
+                    execution,
+                    data: {
+                        lazy: {
+                            type: "bigbed",
+                            url,
+                            windowSize: 300,
+                            debounce: 0,
+                        },
+                    },
+                    mark: "rect",
+                    encoding: {
+                        x: {
+                            chrom: "chrom",
+                            pos: "chromStart",
+                            type: "locus",
+                            scale: {
+                                domain: [0, 300],
+                                assembly: {
+                                    contigs: [{ name: "chr1", size: 1000 }],
+                                },
+                            },
+                        },
+                        x2: { chrom: "chrom", pos: "chromEnd" },
+                        color: { field: "strand", type: "nominal" },
                     },
                 },
-                x2: { chrom: "chrom", pos: "chromEnd" },
-                color: { field: "name", type: "nominal" },
-            },
-        });
-        onTestFinished(() => view.disposeSubtree());
-        const source = context.dataFlow.dataSources.find(
-            (source) => source instanceof BigBedSource
-        );
-        const unit = view
-            .getDescendants()
-            .find((view) => view.getDataReadout());
-        const readout = unit.getDataReadout();
-        assert(readout instanceof ColumnarReadout);
-        await source.requestWindow([0, 300]);
-        const first = readout.snapshot.facets[0].blocks[0].columns.name;
-        expect(isDictionaryColumn(first)).toBe(true);
-        expect(unit.getScaleResolution("color").getDomain()).toEqual([
-            "S1",
-            "S2",
-        ]);
-        await source.requestWindow([500, 800]);
-        const second = readout.snapshot.facets[0].blocks[0].columns.name;
-        expect(isDictionaryColumn(second)).toBe(true);
-        expect(second).not.toBe(first);
-        expect(readout.snapshot.readRow(0)).toMatchObject({ name: "S2" });
-        expect(readout.snapshot.facets[0].metadata.loadedDomain).toEqual([
-            500, 800,
-        ]);
-    });
+                { contextOptions: { dataflowWorkerFactory: factory } }
+            );
+            onTestFinished(() => view.disposeSubtree());
+            const source = context.dataFlow.dataSources.find(
+                (source) => source instanceof BigBedSource
+            );
+            const unit = view
+                .getDescendants()
+                .find((view) => view.getDataReadout());
+            const readout = unit.getDataReadout();
+            assert(readout instanceof ColumnarReadout);
+            await source.requestWindow([0, 300]);
+            await vi.waitFor(() => expect(readout.getItemCount()).toBe(512));
+            const first = readout.snapshot.facets[0].blocks[0].columns.strand;
+            expect(isDictionaryColumn(first)).toBe(true);
+            expect(unit.getScaleResolution("color").getDomain()).toEqual(["+"]);
+            await source.requestWindow([500, 800]);
+            await vi.waitFor(() =>
+                expect(readout.snapshot.readRow(0)).toMatchObject({
+                    strand: "-",
+                })
+            );
+            const second = readout.snapshot.facets[0].blocks[0].columns.strand;
+            expect(isDictionaryColumn(second)).toBe(true);
+            expect(second).not.toBe(first);
+            expect(
+                Array.from(
+                    { length: 4 },
+                    (_, i) => readout.snapshot.readRow(i).strand
+                )
+            ).toEqual(["-", ".", "", "?"]);
+            expect(readout.snapshot.facets[0].metadata.loadedDomain).toEqual([
+                500, 800,
+            ]);
+        }
+    );
 
     it("opens a single normalized URL only when requested", async () => {
         const source = new BigBedSource(
@@ -253,14 +285,12 @@ describe("BigBedSource", () => {
         expect(openedUrls).toEqual(["https://example.org/spec/features.bb"]);
     });
 
-    it.each([true, false])(
-        "preserves BED item colors declared as integers (acceptColumns=%s)",
-        async (acceptColumns) => {
-            // The ENCODE cCRE schema declares reserved as uint even for RGB triples.
-            const url = "https://example.org/items.bb";
-            autoSqlByUrl.set(
-                url,
-                `table items
+    it("preserves BED item colors declared as integers", async () => {
+        // The ENCODE cCRE schema declares reserved as uint even for RGB triples.
+        const url = "https://example.org/items.bb";
+        autoSqlByUrl.set(
+            url,
+            `table items
                 "Colored intervals"
                 (
                     string chrom; "Chromosome"
@@ -274,33 +304,28 @@ describe("BigBedSource", () => {
                     uint reserved; "RGB color"
                     string label; "Label"
                 )`
-            );
-            featuresByUrl.set(url, [
-                { start: 1, end: 4, rest: "a\t10\t+\t1\t4\t255,0,0\tprom" },
-                { start: 7, end: 9, rest: "b\t20\t-\t7\t9\t0\tother" },
-                { start: 10, end: 11, rest: "c\t.\t+\t10\t11\t.\tunknown" },
-            ]);
-            const source = new BigBedSource(
-                { type: "bigbed", url },
-                /** @type {any} */ (createViewStub())
-            );
-            const readout = readoutForSource(source, { acceptColumns });
-            await source.requestWindow([0, 100]);
-            expect(Array.from(readout.getData())).toMatchObject([
-                { reserved: "255,0,0", label: "prom" },
-                { reserved: 0, label: "other" },
-                { score: NaN, reserved: null, label: "unknown" },
-            ]);
-        }
-    );
+        );
+        featuresByUrl.set(url, [
+            { start: 1, end: 4, rest: "a\t10\t+\t1\t4\t255,0,0\tprom" },
+            { start: 7, end: 9, rest: "b\t20\t-\t7\t9\t0\tother" },
+            { start: 10, end: 11, rest: "c\t.\t+\t10\t11\t.\tunknown" },
+        ]);
+        const source = new BigBedSource(
+            { type: "bigbed", url },
+            /** @type {any} */ (createViewStub())
+        );
+        const readout = readoutForSource(source);
+        await source.requestWindow([0, 100]);
+        expect(Array.from(readout.getData())).toMatchObject([
+            { reserved: "255,0,0", label: "prom" },
+            { reserved: 0, label: "other" },
+            { score: NaN, reserved: null, label: "unknown" },
+        ]);
+    });
 
-    it.each([
-        { acceptColumns: true, array: false },
-        { acceptColumns: false, array: false },
-        { acceptColumns: true, array: true },
-    ])(
-        "preserves BigBed placeholders (columns=$acceptColumns, array=$array)",
-        async ({ acceptColumns, array }) => {
+    it.each([true, false])(
+        "preserves BigBed placeholders (array=%s)",
+        async (array) => {
             // An array selects the fallback parser regardless of the requested output.
             const extra = array ? 'int[2] lengths; "Lengths"' : "";
             const suffix = array ? "\t1,2," : "";
@@ -330,7 +355,7 @@ describe("BigBedSource", () => {
                 { type: "bigbed", url },
                 /** @type {any} */ (createViewStub())
             );
-            const readout = readoutForSource(source, { acceptColumns });
+            const readout = readoutForSource(source);
             await source.requestWindow([0, 100]);
             const rows = Array.from(readout.getData());
             if (array) expect(rows[0].lengths).toEqual([1, 2]);
@@ -343,41 +368,50 @@ describe("BigBedSource", () => {
         }
     );
 
-    it("preserves sample order and missing values across integer columns", async () => {
-        const url = "https://example.org/samples.bb";
-        autoSqlByUrl.set(
-            url,
-            `table samples
+    it.each(["int", "float"])(
+        "preserves sample order, signs and missing values in %s columns",
+        async (type) => {
+            const url = "https://example.org/samples.bb";
+            autoSqlByUrl.set(
+                url,
+                `table samples
             "Measurements"
             (
                 string chrom; "Chromosome"
                 uint chromStart; "Start"
                 uint chromEnd; "End"
-                int a; "Sample A"
-                int b; "Sample B"
-                int c; "Sample C"
+                ${type} a; "Sample A"
+                ${type} b; "Sample B"
+                ${type} c; "Sample C"
             )`
-        );
-        featuresByUrl.set(url, [
-            { start: 1, end: 2, rest: "0\t30\t-1" },
-            { start: 3, end: 4, rest: "42\t.\t100" },
-            { start: 5, end: 6, rest: "-1\t10\t0" },
-        ]);
-        const source = new BigBedSource(
-            { type: "bigbed", url },
-            /** @type {any} */ (createViewStub())
-        );
-        const readout = readoutForSource(source, { acceptColumns: true });
-        const publish = vi.spyOn(source, "acceptColumnBlock");
-        await source.requestWindow([0, 100]);
-        // A placeholder must not force a numeric sample into a boxed array.
-        expect(publish.mock.calls[0][1].columns.b).toBeInstanceOf(Float64Array);
-        expect(Array.from(readout.getData())).toMatchObject([
-            { a: 0, b: 30, c: -1 },
-            { a: 42, b: NaN, c: 100 },
-            { a: -1, b: 10, c: 0 },
-        ]);
-    });
+            );
+            featuresByUrl.set(url, [
+                { start: 1, end: 2, rest: "0\t30\t-1" },
+                { start: 3, end: 4, rest: "42\t.\t100" },
+                { start: 5, end: 6, rest: "-0\t+12\t" },
+                { start: 7, end: 8, rest: "42" },
+                { start: 9, end: 10, rest: "1e2\t-0.125\t12345678901234567" },
+            ]);
+            const source = new BigBedSource(
+                { type: "bigbed", url },
+                /** @type {any} */ (createViewStub())
+            );
+            const readout = readoutForSource(source, { acceptColumns: true });
+            const publish = vi.spyOn(source, "acceptColumnBlock");
+            await source.requestWindow([0, 100]);
+            // A placeholder must not force a numeric sample into a boxed array.
+            expect(publish.mock.calls[0][1].columns.b).toBeInstanceOf(
+                Float64Array
+            );
+            expect(Array.from(readout.getData())).toMatchObject([
+                { a: 0, b: 30, c: -1 },
+                { a: 42, b: NaN, c: 100 },
+                { a: -0, b: 12, c: NaN },
+                { a: 42, b: NaN, c: NaN },
+                { a: 100, b: -0.125, c: Number("12345678901234567") },
+            ]);
+        }
+    );
 
     it("keeps placeholder fields on BED12 records without AutoSQL", async () => {
         const url = "https://example.org/blocks.bb";
@@ -393,8 +427,8 @@ describe("BigBedSource", () => {
         const readout = readoutForSource(source);
         await source.requestWindow([0, 100]);
         expect(Array.from(readout.getData())).toMatchObject([
-            { name: null, score: NaN, blockSizes: [2, 3] },
-            { name: "b", score: 0, blockSizes: [2, 3] },
+            { name: null, score: NaN, strand: 1, blockSizes: [2, 3] },
+            { name: "b", score: 0, strand: -1, blockSizes: [2, 3] },
         ]);
     });
 
@@ -669,6 +703,66 @@ describe("BigBedSource", () => {
         expect(sent.some((m) => m.table)).toBe(false);
         const [{ table }] = replies.find((m) => m.outcome).outcome;
         expect(table[0].blocks[0].columns.name).toBeUndefined();
+    });
+
+    it("writes compatible files in region and descriptor order after an empty chunk", async () => {
+        const reader = createBigBedReader();
+        const files = await Promise.all(
+            ["A", "B"].map(async (sample, i) => {
+                const url = sample + ".bb";
+                autoSqlByUrl.set(
+                    url,
+                    `table feature
+            "Measurements"
+            (
+                string chrom; "Chromosome"
+                uint chromStart; "Start"
+                uint chromEnd; "End"
+                ${i ? "float" : "int"} score; "Score"
+            )`
+                );
+                return reader.open({ url, fields: { sample } });
+            })
+        );
+        featuresByUrl.set("B.bb#chr1", [{ start: 91, end: 92, rest: "0.5" }]);
+        featuresByUrl.set("A.bb#chr2", [{ start: 2, end: 4, rest: "+12" }]);
+        featuresByUrl.set("B.bb#chr2", [{ start: 5, end: 6, rest: "." }]);
+
+        const { block } = await reader.read(
+            files.map((file) => file.id),
+            {
+                regions: [
+                    { chrom: "chr1", startPos: 90, endPos: 100 },
+                    { chrom: "chr2", startPos: 0, endPos: 10 },
+                ],
+            },
+            { signal: new AbortController().signal }
+        );
+        assert("columns" in block);
+        expect(block.columns.score).toBeInstanceOf(Float64Array);
+        expect(Array.from(materializeRows([block]))).toMatchObject([
+            { chrom: "chr1", sample: "B", chromStart: 91, score: 0.5 },
+            { chrom: "chr2", sample: "A", chromStart: 2, score: 12 },
+            { chrom: "chr2", sample: "B", chromStart: 5, score: NaN },
+        ]);
+    });
+
+    it("checks overlapping descriptor values on each emitted row", async () => {
+        const reader = createBigBedReader();
+        const url = "items.bb";
+        const { id } = await reader.open({ url, fields: { name: "same" } });
+        const read = () =>
+            reader.read(
+                [id],
+                { regions: [{ chrom: "chr1", startPos: 0, endPos: 100 }] },
+                { signal: new AbortController().signal }
+            );
+        featuresByUrl.set(url, [{ start: 1, end: 3, rest: "same" }]);
+        expect((await read()).block.length).toBe(1);
+        featuresByUrl.get(url).push({ start: 4, end: 8, rest: "different" });
+        await expect(read()).rejects.toThrow(
+            'Descriptor field "name" conflicts'
+        );
     });
 
     it("loads multiple descriptors and tags parsed rows", async () => {
