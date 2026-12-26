@@ -25,6 +25,7 @@ import ascending from "../../../utils/ascending.js";
 import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 
 /** @typedef {import("../table.js").Block} Block */
+/** @typedef {import("../table.js").DictionaryColumn} DictionaryColumn */
 /** @typedef {import("../rowIndex.js").Read} Read */
 /** @typedef {import("../rowIndex.js").Bind} Bind */
 /** @typedef {import("../../../spec/transform.js").CompareParams} Sort */
@@ -84,7 +85,7 @@ function select(input, ordered) {
  * fall back to grouping together, even across a position reset.
  * @param {Block} block
  * @param {string} field
- * @param {import("../table.js").DictionaryColumn | undefined} column
+ * @param {DictionaryColumn | undefined} column
  * @param {Uint32Array} positions
  */
 function collectRuns(block, field, column, positions) {
@@ -118,6 +119,68 @@ function collectRuns(block, field, column, positions) {
 }
 
 /**
+ * Count before scattering so interleaved groups share one selection buffer.
+ * Global numeric order implies order in every group, even after filtering.
+ * @param {Block} block
+ * @param {DictionaryColumn} column
+ * @param {Uint32Array} [positions]
+ * @param {boolean} [descending]
+ */
+function collectDictionary(
+    block,
+    { codes, dictionary },
+    positions,
+    descending = false
+) {
+    const { selection } = block;
+    const length = rowCount(block);
+    const offsets = new Uint32Array(dictionary.length);
+    const used = [];
+    let ordered = true;
+    let previous = descending ? Infinity : -Infinity;
+    for (let i = 0; i < length; i++) {
+        const row = selection ? selection[i] : i;
+        if (positions && ordered) {
+            const value = positions[row];
+            ordered = descending ? value <= previous : value >= previous;
+            previous = value;
+        }
+        const code = codes[row];
+        const count = offsets[code]++;
+        if (count) continue;
+        if (count !== 0) return; // Out-of-range code
+        used.push(code);
+    }
+
+    // Preserve first-seen order and let the general path merge aliases.
+    const groups = new Map();
+    for (const code of used) groups.set(dictionary[code], code);
+    if (groups.size !== used.length) return;
+
+    const rows = new Uint32Array(length);
+    let next = 0;
+    const facets = Array.from(groups, ([key, code]) => {
+        const start = next;
+        next += offsets[code];
+        offsets[code] = start;
+        return {
+            key: [key],
+            blocks: [{ ...block, selection: rows.subarray(start, next) }],
+        };
+    });
+    for (let i = 0; i < length; i++) {
+        const row = selection ? selection[i] : i;
+        rows[offsets[codes[row]]++] = row;
+    }
+
+    if (!ordered) {
+        const sort = bindSingleKey((row) => positions[row], descending);
+        for (const facet of facets) sort(facet.blocks[0].selection);
+    }
+    return facets;
+}
+
+/**
  * Group and sort physical row indices directly when all rows share a block.
  * @param {Block} block
  * @param {string} field
@@ -126,20 +189,29 @@ function collectRuns(block, field, column, positions) {
  */
 function collectBlockGroups(block, field, reader, order) {
     const column = getRepeatedDictionaryColumn(block, field);
-    const single = order?.single;
-    if (
-        single &&
-        !single.descending &&
-        !block.selection &&
-        !column?.validity &&
-        block.length >= 256
-    ) {
-        const positions = getColumn(block, single.path[0]);
+    const length = rowCount(block);
+    if (!column?.validity && length >= 256 && length <= 0xffffffff) {
+        const single = order?.single;
+        const positions = single && getColumn(block, single.path[0]);
         if (
             positions instanceof Uint32Array &&
             positions.length === block.length
         ) {
-            const groups = collectRuns(block, field, column, positions);
+            if (!single.descending && !block.selection) {
+                const groups = collectRuns(block, field, column, positions);
+                if (groups) return groups;
+            }
+            if (column) {
+                const groups = collectDictionary(
+                    block,
+                    column,
+                    positions,
+                    single.descending
+                );
+                if (groups) return groups;
+            }
+        } else if (column && !order) {
+            const groups = collectDictionary(block, column);
             if (groups) return groups;
         }
     }
@@ -160,7 +232,7 @@ function collectBlockGroups(block, field, reader, order) {
         return rows;
     }
 
-    for (let i = 0, length = rowCount(block); i < length; i++) {
+    for (let i = 0; i < length; i++) {
         const row = physicalIndex(block, i);
         groupAt(row).push(row);
     }
@@ -219,7 +291,7 @@ function isConstantKey(blocks, path) {
  * Positions may restart at each chromosome. Check the complete order before
  * spending a radix pass on positions that are already sorted within labels.
  * @param {Block} block
- * @param {import("../table.js").DictionaryColumn} column
+ * @param {DictionaryColumn} column
  * @param {boolean} descending
  * @param {Uint32Array} values
  * @param {boolean} reverseValues
@@ -396,7 +468,7 @@ function bindSingleKey(read, descending) {
     /** @param {number} a @param {number} b */
     const general = (a, b) => sign * ascending(read(a), read(b));
 
-    return (/** @type {number[]} */ rows) => {
+    return (/** @type {number[] | Uint32Array} */ rows) => {
         let previous = descending ? Infinity : -Infinity;
         let ordered = true;
         for (const row of rows) {
@@ -405,7 +477,14 @@ function bindSingleKey(read, descending) {
             ordered &&= descending ? key <= previous : key >= previous;
             previous = key;
         }
-        return ordered ? rows : rows.sort(numeric);
+        if (ordered) return rows;
+        if (Array.isArray(rows)) return rows.sort(numeric);
+
+        // Ordinary arrays use an adaptive sort for nearly ordered groups.
+        const copy = new Array(rows.length);
+        for (let i = 0; i < rows.length; i++) copy[i] = rows[i];
+        rows.set(copy.sort(numeric));
+        return rows;
     };
 }
 

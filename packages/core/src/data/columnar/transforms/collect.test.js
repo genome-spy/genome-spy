@@ -164,6 +164,31 @@ test("groups sorted sample runs across position resets and merges returning labe
     }
 });
 
+test("stably groups interleaved dictionary selections with repeated rows and ties", () => {
+    const sample = dictionaryColumn(Uint8Array.of(2, 0, 0, 2), [
+        "a",
+        "unused",
+        "b",
+    ]);
+    const pos = Uint32Array.of(4, 3, 5, 4);
+    // Each repeat visits b first, then a out of descending order.
+    const selection = Uint32Array.from({ length: 400 }, (_, i) => i % 4);
+    const block = { length: 4, columns: { sample, pos }, selection, file: {} };
+    const collect = createCollect({
+        groupby: ["sample"],
+        sort: { field: "pos", order: "descending" },
+    });
+    const result = collect.run([{ key: null, blocks: [block] }], {}, {});
+    expect(result.map((f) => f.key)).toEqual([["b"], ["a"]]);
+    const [b, a] = result.map((f) => f.blocks[0]);
+    expect(b.selection).toEqual(
+        Uint32Array.from({ length: 200 }, (_, i) => (i % 2 ? 3 : 0))
+    );
+    expect(a.selection).toEqual(new Uint32Array(200).fill(2).fill(1, 100));
+    expect(a.columns).toBe(block.columns);
+    expect(b.file).toBe(block.file);
+});
+
 test("keeps the first logical group key before sorting signed zeros and equal dates", () => {
     const firstDate = new Date(0);
     const block = {
