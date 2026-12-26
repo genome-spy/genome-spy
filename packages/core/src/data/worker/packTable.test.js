@@ -10,30 +10,27 @@ import { createFlattenSequence } from "../columnar/transforms/flattenSequence.js
 import { createTablePacker } from "./packTable.js";
 import { createTableProcessor } from "./tableRunner.js";
 
-test.each([0, 0.5])(
-    "a worker reply keeps sequence storage and positions starting at %d",
-    (start) => {
-        const sequence = "ACTG".repeat(256);
-        const block = {
-            length: 1,
-            columns: { sequence: [sequence], start: [start] },
-        };
-        const flatten = createFlattenSequence({
-            start: "start",
-            as: ["pos", "base"],
-        });
-        const expanded = flatten.run([{ key: null, blocks: [block] }], {}, {});
-        const { pack, transfer } = createTablePacker();
-        const [facet] = structuredClone(pack(expanded), { transfer });
-        expect(facet.blocks[0].columns.pos).toBeInstanceOf(
-            start === 0 ? Uint32Array : Float64Array
-        );
-        expect(facet.blocks[0].columns.sequence).toMatchObject({
-            dictionary: [sequence],
-            codes: expect.any(Uint8Array),
-        });
-    }
-);
+test("a worker reply keeps sequence storage and per-block position widths", () => {
+    const sequence = "ACTG".repeat(256);
+    const blocks = [0, 0.5].map((start) => ({
+        length: 1,
+        columns: { sequence: [sequence], start: [start] },
+    }));
+    const flatten = createFlattenSequence({
+        start: "start",
+        as: ["pos", "base"],
+    });
+    const expanded = flatten.run([{ key: null, blocks }], {}, {});
+    const { pack, transfer } = createTablePacker();
+    const [facet] = structuredClone(pack(expanded), { transfer });
+    const [compact, wide] = facet.blocks;
+    expect(compact.columns.pos).toBeInstanceOf(Uint32Array);
+    expect(wide.columns.pos).toBeInstanceOf(Float64Array);
+    expect(compact.columns.sequence).toMatchObject({
+        dictionary: [sequence],
+        codes: expect.any(Uint8Array),
+    });
+});
 
 test("packed strings widen beyond 256 levels and still group in selection order", () => {
     const length = 8192;

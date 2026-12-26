@@ -30,6 +30,7 @@ export function createFlattenSequence(
                 // Size the output once, decoding each selected sequence only once.
                 /** @type {string[]} */
                 const sequences = new Array(count);
+                let compact = true;
                 let length = 0;
                 for (let i = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
@@ -38,12 +39,19 @@ export function createFlattenSequence(
                         throw new Error(
                             `Expected a string in field "${field}".`
                         );
-                    length += sequences[i].length;
+                    const size = sequences[i].length;
+                    if (compact && readStart && size) {
+                        const first = readStart(row);
+                        compact =
+                            Number.isFinite(first) &&
+                            fitsUint32Span(first, size - 1);
+                    }
+                    length += size;
                 }
 
                 const order = new Uint32Array(length);
-                /** @type {Uint32Array | Float64Array} */
-                let positions = new Uint32Array(length);
+                const Storage = compact ? Uint32Array : Float64Array;
+                const positions = new Storage(length);
                 const alphabet = createIndexer();
                 /** @type {Uint8Array | Uint16Array} */
                 let codes = new Uint8Array(length);
@@ -58,19 +66,12 @@ export function createFlattenSequence(
                             `Invalid sequence start coordinate: ${first}`
                         );
 
-                    if (
-                        sequence.length &&
-                        positions instanceof Uint32Array &&
-                        !fitsUint32Span(first, sequence.length - 1)
-                    )
-                        positions = new Float64Array(positions);
-
-                    order.fill(row, index, index + sequence.length);
                     for (let j = 0; j < sequence.length; j++) {
                         const code = alphabet(sequence[j]);
                         // Keep one byte per base unless a string needs a wider alphabet.
                         if (code > 255 && codes instanceof Uint8Array)
                             codes = new Uint16Array(codes);
+                        order[index] = row;
                         positions[index] = first + j;
                         codes[index++] = code;
                     }
