@@ -8,8 +8,6 @@ import { snapshot } from "./collector.js";
 /** @typedef {import("./operator.js").Projection} Projection */
 /** @typedef {import("./operator.js").FieldDemand} FieldDemand */
 /** @typedef {import("./operator.js").ColumnProjection} ColumnProjection */
-/** @typedef {import("./operator.js").Values} Values */
-/** @typedef {import("./operator.js").ValueOutput} ValueOutput */
 /** @typedef {ColumnProjection | "*"} Demand */
 /** @typedef {Readonly<Record<string, Handle>>} Bindings */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */

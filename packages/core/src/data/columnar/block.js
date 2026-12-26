@@ -1,11 +1,6 @@
 import { gatherColumn, gatherFields, readFields } from "./nestedColumns.js";
 
 /** @typedef {import("./table.js").List} List */
-/** @typedef {import("./table.js").TypedColumn} TypedColumn */
-/** @typedef {import("./table.js").ArrayColumn} ArrayColumn */
-/** @typedef {import("./table.js").FlatColumn} FlatColumn */
-/** @typedef {import("./table.js").Column} Column */
-/** @typedef {import("./table.js").Columns} Columns */
 /** @typedef {import("./table.js").Block} Block */
 /** @typedef {import("./table.js").Facet} Facet */
 /** @typedef {import("./table.js").Table} Table */

@@ -22,7 +22,6 @@ import {
     UrlLimitExceededError,
 } from "./urlDescriptor.js";
 
-/** @typedef {import("../columnar/table.js").Block} Block */
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {{file: FileBatch & {url: string}, fields: readonly string[], signal: AbortSignal, download: (response?: Response) => Promise<ArrayBuffer>}} ProjectedUrlRead */
 /** @typedef {import("./downloadProgress.js").Activity} Activity */

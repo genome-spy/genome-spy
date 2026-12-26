@@ -1,6 +1,5 @@
 /** @typedef {import("./table.js").StringValues} StringValues */
 /** @typedef {import("./table.js").StringDecoder} StringDecoder */
-/** @typedef {import("./table.js").StringBacking} StringBacking */
 /** @typedef {import("./table.js").LazyStringColumn} LazyStringColumn */
 
 /**
