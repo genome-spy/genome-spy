@@ -41,7 +41,19 @@ export function repeatFields(
         // A field from an earlier block of the same file can be entirely absent.
         const source = getColumn(block, name) ?? [];
 
-        // Per-row typed fills are more expensive than a gather on narrow folds.
+        // An unprojected fold also repeats each original measure. Short
+        // runs are faster to copy directly than to gather or fill per row.
+        if (source instanceof Float64Array && source.length === block.length) {
+            const column = new Float64Array(length);
+            if (width >= 32) return repeat(source, column);
+
+            for (let i = 0, out = 0; i < count; i++) {
+                const value = source[physicalIndex(block, i)];
+                for (let j = 0; j < width; j++) column[out++] = value;
+            }
+            return column;
+        }
+
         if (width >= 32 && source.length === block.length) {
             if (isDictionaryColumn(source) && !source.validity) {
                 const result = allocateDictionaryColumn(
@@ -53,8 +65,6 @@ export function repeatFields(
             }
             if (source instanceof Uint32Array)
                 return repeat(source, new Uint32Array(length));
-            if (source instanceof Float64Array)
-                return repeat(source, new Float64Array(length));
         }
 
         if (Array.isArray(source)) {
