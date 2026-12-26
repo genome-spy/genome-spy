@@ -26,6 +26,47 @@ function expanded(context, name) {
 }
 const all = { scope: /** @type {const} */ ("all"), limit: 10 };
 
+test("generic expansions keep their inputs while dropping unused parent fields", async () => {
+    const { context, views } = await createTestEmbed({
+        data: { values: [{ start: 10, exons: "1,3;5,2", spare: 42 }] },
+        transform: [
+            { type: "flattenDelimited", field: "exons", separator: ";" },
+            { type: "flattenCompressedExons" },
+            { type: "project", fields: ["exonStart"] },
+        ],
+        mark: "point",
+    });
+
+    expect(views.root().data.read(all).rows).toEqual([
+        { exonStart: 11 },
+        { exonStart: 15 },
+    ]);
+    expect(expanded(context, "flattenDelimited")).not.toHaveProperty("spare");
+    expect(expanded(context, "flattenCompressedExons")).not.toHaveProperty(
+        "exons"
+    );
+});
+
+test("projected output aliases overwrite own fields even for __proto__", async () => {
+    const { views } = await createTestEmbed({
+        data: { values: [{ data: "a,b", ["__proto__"]: "old" }] },
+        transform: [
+            {
+                type: "flattenDelimited",
+                field: "data",
+                separator: ",",
+                as: "__proto__",
+            },
+            { type: "project", fields: ["__proto__"], as: ["value"] },
+        ],
+        mark: "point",
+    });
+    expect(views.root().data.read(all).rows).toEqual([
+        { value: "a" },
+        { value: "b" },
+    ]);
+});
+
 test("shared CIGAR readers widen through a filter only on new demand", async () => {
     const { context, views } = await createTestEmbed({
         data,

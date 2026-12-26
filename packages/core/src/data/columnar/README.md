@@ -254,7 +254,8 @@ every output.
 For expansions with typed output, follow
 [FlattenSequence](transforms/flattenSequence.js). For the generic expansion
 helper, see [FlattenDelimited](transforms/flattenDelimited.js).
-[`expandBlock`](transforms/expandBlock.js) gathers inherited columns and keeps
+[`expandBlock`](transforms/expandBlock.js) uses the supplied input paths and
+output names to plan field projection. It gathers inherited columns and keeps
 alternatives for diagnostics when a required field is missing. Declare only
 unconditional outputs as generated. [Lookup](transforms/lookup.js) shows how to
 preserve optional fields for collision checks.
