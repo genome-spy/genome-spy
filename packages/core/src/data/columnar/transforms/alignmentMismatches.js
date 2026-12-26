@@ -34,7 +34,7 @@ const generated = new Set([
     "refBase",
 ]);
 
-/** @param {{start?: string, cigar?: string, sequence?: string, quality?: string, md?: string, copyFields?: string[]}} [spec] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {Omit<import("../../../spec/transform.js").AlignmentMismatchesParams, "type">} [spec] @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createAlignmentMismatches(
     {
         start = "start",

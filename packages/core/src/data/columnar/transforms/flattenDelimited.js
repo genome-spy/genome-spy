@@ -1,7 +1,7 @@
 import { bindField, fieldPath } from "../fields.js";
 import { expandBlock } from "./expandBlock.js";
 
-/** @param {{field: string | string[], separator: string | string[], as?: string | string[]}} spec @param {import("../fields.js").LocateField} [locate] */
+/** @param {Omit<import("../../../spec/transform.js").FlattenDelimitedParams, "type">} spec @param {import("../fields.js").LocateField} [locate] */
 export function createFlattenDelimited(
     { field, separator, as = field },
     locate = fieldPath

@@ -129,9 +129,9 @@ function expand(block, { column, indexed, read }, sizes, length) {
 /**
  * Both raw arrays and packed lists contribute lengths and child positions to
  * the same expansion loop. The first field determines output cardinality.
- * @param {{fields?: string | string[], as?: string | string[], index?: string}} spec
+ * @param {Omit<import("../../../spec/transform.js").FlattenParams, "type">} spec
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createFlatten(
     { fields, as = fields, index },

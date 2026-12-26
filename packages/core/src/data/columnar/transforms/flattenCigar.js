@@ -20,7 +20,7 @@ const generated = new Set([
     "cigarType",
 ]);
 
-/** @param {{start?: string, cigar?: string, copyFields?: string[]}} [spec] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {Omit<import("../../../spec/transform.js").FlattenCigarParams, "type">} [spec] @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createFlattenCigar(
     { start = "start", cigar = "cigar", copyFields } = {},
     locate = fieldPath

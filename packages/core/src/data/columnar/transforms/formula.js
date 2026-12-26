@@ -10,10 +10,10 @@ import { markDenseColumn } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
 
 /**
- * @param {{expr: string, as: string}} spec
+ * @param {Pick<import("../../../spec/transform.js").FormulaParams, "expr" | "as">} spec
  * @param {import("../expressions/compile.js").ExpressionCompiler} compile
  * @param {Readonly<Record<string, string>>} [facetBindings]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createFormula({ expr, as }, compile, facetBindings) {
     const expression = compileColumnExpression(
