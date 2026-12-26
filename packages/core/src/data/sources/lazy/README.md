@@ -26,8 +26,8 @@ several chromosome intervals.
    result.
 4. Override `publishWindow` for additional metadata or multiple files. With no
    descriptors, Core publishes an empty result with viewport coverage and skips
-   both `loadWindow` and `publishWindow`. If the source
-   supports `metadataParam`, add its initial values in
+   both `loadWindow` and `publishWindow`. If the source supports
+   `metadataParam`, add its initial values in
    [sourceMetadata.js](../sourceMetadata.js) and publish metadata with the data.
 
 If you subclassed `IntervalUrlSource` in 1.4, change `requestInterval` calls to
@@ -37,23 +37,18 @@ base class only calls the new hook.
 ## Registering a built-in source
 
 Import the registration module in
-[registerBuiltInLazySources.js](registerBuiltInLazySources.js). Choose one of
-the two registration methods in [the registry](lazyDataSourceRegistry.js).
+[registerBuiltInLazySources.js](registerBuiltInLazySources.js).
 
-- For an eager adapter, register the class in its module with
-  `registerBuiltInLazyDataSource("bigbed", BigBedSource)` as in
-  [BigBed](bigBedSource.js).
-- For an optional adapter, keep the registration module small. Follow
-  [Hi-C](hicSource.js) and put the class in a separate module with a default export.
+- [BigBed](bigBedSource.js) registers its class directly with
+  `registerBuiltInLazyDataSource("bigbed", BigBedSource)`.
+- [Hi-C](hicSource.js) defers loading its adapter with
+  `registerBuiltInLazyDataSourceLoader("hic", () => import("./hicTileSource.js"))`.
+  Keep the class in a separate module and export it as the default.
 
-```js
-registerBuiltInLazyDataSourceLoader("hic", () => import("./hicTileSource.js"));
-```
-
-[ViewFactory](../../../view/viewFactory.js) awaits the loader before source
-construction. The registry caches the constructor for subsequent views.
+[ViewFactory](../../../view/viewFactory.js) awaits the loader before
+construction. The [registry](lazyDataSourceRegistry.js) caches the constructor.
 A matching custom source registered with `registerLazyDataSource(guard, Source)`
-takes priority and skips the built-in loader.
+takes priority and skips the loader.
 
 ## Running the read in a worker
 
