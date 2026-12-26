@@ -13,10 +13,7 @@ coordinate range. A window is the region loaded for a viewport and can span
 several chromosome intervals.
 
 1. Add the options and a literal `type` to `LazyDataParams` in
-   [data.d.ts](../../../spec/data.d.ts). Register the class in its module with
-   `registerBuiltInLazyDataSource("bigbed", BigBedSource)` and import the module
-   in [registerBuiltInLazySources.js](registerBuiltInLazySources.js). Custom
-   sources use `registerLazyDataSource(guard, Source)` and take priority.
+   [data.d.ts](../../../spec/data.d.ts). Choose a registration method below.
 2. Extend [IntervalUrlSource](intervalUrlSource.js). Set the channel and window
    defaults, activate reactive options with `activateUrlParams`, then call
    `setupUrlLoading`. Put options that change the open file in `descriptorKeys`
@@ -35,6 +32,27 @@ several chromosome intervals.
 If you subclassed `IntervalUrlSource` in 1.4, change `requestInterval` calls to
 `requestWindow` and rename `publishInterval` overrides to `publishWindow`. The
 base class only calls the new hook.
+
+## Registering a built-in source
+
+Import the registration module in
+[registerBuiltInLazySources.js](registerBuiltInLazySources.js). Choose one of
+the two registration methods in [the registry](lazyDataSourceRegistry.js).
+
+- For an eager adapter, register the class in its module with
+  `registerBuiltInLazyDataSource("bigbed", BigBedSource)` as in
+  [BigBed](bigBedSource.js).
+- For an optional adapter, keep the registration module small. Follow
+  [Hi-C](hicSource.js) and put the class in a separate module with a default export.
+
+```js
+registerBuiltInLazyDataSourceLoader("hic", () => import("./hicTileSource.js"));
+```
+
+[ViewFactory](../../../view/viewFactory.js) awaits the loader before source
+construction. The registry caches the constructor for subsequent views.
+A matching custom source registered with `registerLazyDataSource(guard, Source)`
+takes priority and skips the built-in loader.
 
 ## Running the read in a worker
 
