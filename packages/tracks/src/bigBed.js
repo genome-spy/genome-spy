@@ -84,11 +84,16 @@ export function packedBigBed(options, preset, layer) {
 
     const packed = layout === "pack";
     const label = packed ? options.label : undefined;
+    const { field, transforms } = pileup(
+        bedCoordinates(!!thick),
+        label,
+        tieBreaker
+    );
     const step = packed ? 18 : 10;
 
     /** @type {LayerSpec} */
     const detail = {
-        ...(label && {
+        ...(field && {
             params: [
                 {
                     name: "bpPerPixel",
@@ -96,7 +101,7 @@ export function packedBigBed(options, preset, layer) {
                 },
             ],
         }),
-        transform: pileup(bedCoordinates(!!thick), label, tieBreaker),
+        transform: transforms,
         encoding: {
             y: {
                 field: "_lane",
@@ -113,7 +118,7 @@ export function packedBigBed(options, preset, layer) {
             },
             ...(tooltip !== undefined && { tooltip }),
         },
-        layer: label ? [...layer, labels(label)] : layer,
+        layer: field ? [...layer, labels(field)] : layer,
     };
 
     return bigBedTrack(options, {
@@ -136,33 +141,43 @@ export function packedBigBed(options, preset, layer) {
 }
 
 /**
- * Project only the trailing label into bases. The sort order is independent
- * of zoom and pan, so collect can cache both ordering and text measurements.
+ * Keep sorting upstream of label expressions. A change to a parameter can
+ * then resize and repack labels without sorting the intervals again.
  * @param {LinearizeGenomicCoordinateParams} coordinates
- * @param {string | undefined} label
+ * @param {BedIntervalsOptions["label"]} label
  * @param {string | undefined} tieBreaker
- * @returns {TransformParams[]}
  */
 function pileup(coordinates, label, tieBreaker) {
     /** @type {TransformParams[]} */
-    const transforms = [coordinates];
+    const transforms = [
+        coordinates,
+        {
+            type: "collect",
+            sort: {
+                field: tieBreaker
+                    ? ["_start", "_end", tieBreaker]
+                    : ["_start", "_end"],
+            },
+        },
+    ];
+
+    // Measure and draw the same string, once per parent record.
+    /** @type {string | undefined} */
+    let field;
     if (label) {
+        if (typeof label === "string") {
+            field = label;
+        } else {
+            field = "_label";
+            transforms.push(formula(field, label.expr));
+        }
         transforms.push({
             type: "measureText",
-            field: label,
+            field,
             style: "track-label",
             as: "_labelWidth",
         });
-    }
-    transforms.push({
-        type: "collect",
-        sort: {
-            field: tieBreaker
-                ? ["_start", "_end", tieBreaker]
-                : ["_start", "_end"],
-        },
-    });
-    if (label) {
+
         // Keep the previous lanes during zoom. A pan at constant scale
         // changes neither the projected width nor the label anchor.
         transforms.push({
@@ -175,11 +190,11 @@ function pileup(coordinates, label, tieBreaker) {
     transforms.push({
         type: "pileup",
         start: "_start",
-        end: label ? "_occupiedEnd" : "_end",
+        end: field ? "_occupiedEnd" : "_end",
         spacing: 0,
         as: "_lane",
     });
-    return transforms;
+    return { field, transforms };
 }
 
 /** @param {string} label @returns {UnitSpec} */

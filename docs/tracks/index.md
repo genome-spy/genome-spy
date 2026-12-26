@@ -34,6 +34,18 @@ starts from `blockStarts`, the field GenomeSpy uses for BED12 files without
 an AutoSQL schema. GENCODE calls this field `chromStarts`, so the example
 sets `offsets` explicitly.
 
+To distinguish transcripts that share a symbol, combine both fields in a
+label expression. Both `genes()` and `bedIntervals()` accept a field name
+or an expression that returns text. Set `label: null` to hide the labels
+without changing lane height.
+
+```js
+genes({
+    ...gencode,
+    label: { expr: "datum.geneName + ' / ' + datum.name" },
+});
+```
+
 ### Choose a layout
 
 The default `pack` layout [assigns lanes](../grammar/transform/pileup.md)
@@ -169,6 +181,10 @@ red and orange elements above them. All three tracks use `bedIntervals()`
 with the same x scale. The first uses a class field for color, the second
 adds a summit tick and the third connects each transcript’s blocks with a
 plain line.
+
+Set **GENCODE labels** to **Both** to see each gene symbol alongside its
+transcript ID. The expression reads a parameter, so changing the selection
+remeasures the text and repacks the lanes using the records already in view.
 
 SNIPPET tracks/compareBed.js
 
@@ -406,6 +422,13 @@ track has a `reason` instead of a preset.
 | `bigBed` | `bedIntervals()` | Dense, pack or squish. BED4 or wider can show `name` labels in pack mode. BED6 or wider can use `colorByStrand`. BED8 or wider can emphasize a range. BED12 shows disjoint blocks. |
 | `bigNarrowPeak` | `bedIntervals()` | Inspection requires a numeric `peak` offset in column ten. |
 | `bigGenePred` | `genes()` | Inspection checks the transcript fields and selects `chromStarts` or `blockStarts`. Dense maps to squish. |
+
+For packed tracks with [UCSC label settings](https://genome.ucsc.edu/goldenPath/help/trackDb/trackDbHub.html#labelFields),
+`labelFields` lists the available fields in display order. `defaultLabelFields`
+selects which ones to show. The resolver uses the first available field if
+the selection is absent and hides labels for `none`. It warns about missing
+columns and arrays. When combining fields, it skips missing values, keeps
+zero and joins the parts with `labelSeparator` (default `/`).
 
 For ordinary BigBed intervals, the resolver checks for at least nine
 standard BED columns and a scalar AutoSQL field named `reserved` or

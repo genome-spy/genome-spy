@@ -1,4 +1,5 @@
 /** @import { LayerSpec } from "@genome-spy/core/spec/view.js" */
+/** @import { ExprRef } from "@genome-spy/core/spec/parameter.js" */
 
 import { buildBedIntervals } from "./bedIntervals.js";
 
@@ -7,7 +8,7 @@ import { buildBedIntervals } from "./bedIntervals.js";
  * @property {string} url BigBed file with BED12 or bigGenePred transcript records.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
  * @property {"pack" | "squish"} [layout="pack"] Pack with labels (default) or squish into shorter, unlabeled lanes.
- * @property {string} [label="name"] Field to display. Defaults to the transcript name.
+ * @property {string | ExprRef | null} [label="name"] Field name or expression returning text for each packed transcript. Set to null to hide labels.
  * @property {"blockStarts" | "chromStarts"} [offsets="blockStarts"] Relative exon starts field (default `blockStarts` for BED12).
  * @property {number} [windowSize=1000000] Largest visible span to load, in bases (default 1 Mb).
  */
@@ -23,6 +24,7 @@ export function genes({ label = "name", offsets = "blockStarts", ...options }) {
     if (!["pack", "squish"].includes(options.layout ?? "pack"))
         throw new Error("Expected pack or squish layout.");
 
+    const labelDef = typeof label === "string" ? { field: label } : label;
     return buildBedIntervals(
         {
             ...options,
@@ -31,7 +33,9 @@ export function genes({ label = "name", offsets = "blockStarts", ...options }) {
             connector: "arrow",
             thick: true,
             tooltip: [
-                ...(label === "name" ? [] : [{ field: label, title: "Label" }]),
+                ...(labelDef && label !== "name"
+                    ? [{ ...labelDef, title: "Label" }]
+                    : []),
                 { field: "name", title: "Transcript" },
                 {
                     expr: "datum.strand > 0 ? '+' : datum.strand < 0 ? '−' : '.'",

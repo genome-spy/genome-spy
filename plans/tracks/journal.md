@@ -268,3 +268,23 @@ unstranded noncoding transcript. The canvas screenshots matched in both
 pack and squish. The [comparison](../../examples/docs/tracks/compareBed.js)
 uses a plain connector on GENCODE v49. Check HBQ1 near the two CTCF
 summits and the overlapping HBA1 transcripts on the second bookmark.
+
+## Multi-field labels
+
+A field name keeps the common case short. A GenomeSpy expression also
+supports punctuation, conditional text and a live parameter without adding
+a field list or separator option to either generator. Explicit `null`
+disables the default transcript label. Measurements and drawing read the
+same computed field on the parent record. Sorting stays upstream, so a
+label change cannot reorder tied intervals.
+
+[UCSC's implementation](https://github.com/ucscGenomeBrowser/kent/blob/master/src/hg/lib/bigBedLabel.c#L53-L108)
+uses `labelFields` order even when `defaultLabelFields` specifies the
+selection in a different order. The adapter checks scalar fields after
+inspection and quotes names and separators as expression literals. It
+prefixes each present part with the separator and removes the first one.
+This keeps zero and avoids dangling separators for missing fields.
+
+In Chrome, switching among symbols, transcript IDs and both at the
+α-globin locus issued no additional BigBed requests. The SVG test checks
+that adding a transcript ID moves a neighbor to another lane.

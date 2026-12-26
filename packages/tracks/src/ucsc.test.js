@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { BigBed } from "@gmod/bbi";
 import BED from "@gmod/bed";
+import createFunction from "@genome-spy/core/utils/expression.js";
 import { bedIntervals, genes, inspectBigBed, signal } from "./index.js";
 import { getTrack, loadHub, resolveBigBed } from "./ucsc.js";
 
@@ -298,6 +299,46 @@ bigDataUrl bad.bb`,
     expect(preset.label).toBe("name");
     expect(preset.color.scale.range).toEqual(["#ff0000", "#0000ff", "#010203"]);
     expect(warnings).toEqual(["No confirmed BED item color in column 9"]);
+});
+
+test("resolves inherited label choices against scalar fields after inspection", async () => {
+    serve({
+        "/hub.txt":
+            header +
+            `track group
+compositeTrack on
+type bigGenePred
+labelFields missing,blockSizes,name2,name
+labelSeparator " ' + ' "
+
+track default
+parent group
+bigDataUrl genes.bb
+
+track off
+parent group
+defaultLabelFields none
+bigDataUrl genes.bb
+
+track both
+parent group
+defaultLabelFields name,name2
+bigDataUrl genes.bb`,
+    });
+    const [first, off, both] = JSON.parse(
+        JSON.stringify((await loadHub(hubUrl, "hg38")).tracks)
+    );
+    const fields = new BED({ type: "bigGenePred" }).autoSql.fields;
+    const schema = { definedFieldCount: 12, fieldCount: fields.length, fields };
+    const resolved = resolveBigBed(first, schema);
+    expect(resolved.warnings.join(" ")).toContain("missing");
+    expect(resolved.warnings.join(" ")).toContain("blockSizes");
+    expect(resolved.preset.label).toBe("name2");
+    expect(resolveBigBed(off, schema).preset.label).toBeNull();
+    // Treat quotes and operators from trackDb as literal separator text.
+    const { label } = resolveBigBed(both, schema).preset;
+    const format = createFunction(label.expr);
+    expect(format({ name: "tx1", name2: "GENE" })).toBe("GENE ' + ' tx1");
 });
 
 test("inspects named columns before enabling narrowPeak summits", async () => {

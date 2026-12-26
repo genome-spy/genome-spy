@@ -23,6 +23,9 @@ const bedKeys = new Set([
     "color",
     "colorByStrand",
     "itemRgb",
+    "labelFields",
+    "defaultLabelFields",
+    "labelSeparator",
     ...ignoredSettings,
 ]);
 
@@ -110,6 +113,8 @@ export function trackPreset(fields, url, visibility, schema) {
     if (visibility === "full" && type !== "bigwig")
         warnings.push("Using packed lanes for full visibility");
 
+    const label =
+        type === "bigwig" ? undefined : hubLabel(fields, schema, warnings);
     switch (type) {
         case "bigwig": {
             /** @type {HubPreset} */
@@ -153,6 +158,7 @@ export function trackPreset(fields, url, visibility, schema) {
                     title,
                     url,
                     offsets,
+                    ...(label !== undefined && { label }),
                     layout:
                         visibility === "squish" || visibility === "dense"
                             ? "squish"
@@ -219,9 +225,10 @@ export function trackPreset(fields, url, visibility, schema) {
                     ...(blocks && { blocks }),
                     ...(thick && { thick }),
                     ...(fill && { color: fill }),
-                    ...(peak
-                        ? { summitOffset: "peak" }
-                        : hasName && { label: "name" }),
+                    ...(peak && { summitOffset: "peak" }),
+                    ...(label !== undefined
+                        ? { label }
+                        : !peak && hasName && { label: "name" }),
                 },
                 warnings,
                 ...(filters.length && { unfiltered: true }),
@@ -230,6 +237,77 @@ export function trackPreset(fields, url, visibility, schema) {
         default:
             return { reason: "Unsupported track type: " + format };
     }
+}
+
+/**
+ * UCSC lists the available fields in display order. Defaults select a
+ * subset of that list, even when they are listed in a different order.
+ * @param {Record<string, string>} settings
+ * @param {BigBedSchema | undefined} schema
+ * @param {string[]} warnings
+ * @returns {BedIntervalsOptions["label"]}
+ */
+function hubLabel(
+    { labelFields, defaultLabelFields, labelSeparator },
+    schema,
+    warnings
+) {
+    if (!labelFields) return undefined;
+    if (labelFields === "none" || defaultLabelFields === "none") return null;
+    // Do not infer custom fields from the trackDb declaration alone.
+    if (!schema) return null;
+
+    // Without AutoSQL the reader only guarantees these positional names.
+    const columns =
+        schema.fields ??
+        ["chrom", "chromStart", "chromEnd", "name", "score"]
+            .slice(0, schema.definedFieldCount)
+            .map((name) => ({
+                name,
+                isArray: false,
+                isNumeric: name !== "chrom" && name !== "name",
+            }));
+    const choices = new Set(labelFields.split(/\s*,\s*/));
+    const defaults = defaultLabelFields?.split(/\s*,\s*/);
+    for (const name of defaults ?? []) {
+        if (!choices.has(name))
+            warnings.push("Unknown default label field: " + name);
+    }
+
+    const selected = [];
+    for (const name of choices) {
+        const field = columns.find((field) => field.name === name);
+        if (!field || field.isArray) {
+            warnings.push("Unavailable label field: " + name);
+        } else if (defaults ? defaults.includes(name) : !selected.length) {
+            selected.push(field);
+        }
+    }
+
+    if (!selected.length) return null;
+    const [first] = selected;
+    // The BED reader may decode strand as a number even for a char column.
+    if (selected.length === 1 && !first.isNumeric && first.name !== "strand")
+        return first.name;
+
+    const separator = (labelSeparator ?? "/").replace(/^"(.*)"$/, "$1");
+    return joinLabelFields(selected, selected.length === 1 ? "" : separator);
+}
+
+/**
+ * Prefix each present value, then remove the first separator. This skips
+ * missing parts without growing the expression quadratically. Quote both
+ * field names and separators because they come from remote files.
+ * @param {{ name: string }[]} fields
+ * @param {string} separator
+ */
+function joinLabelFields(fields, separator) {
+    const parts = fields.map(({ name }) => {
+        const field = `datum[${JSON.stringify(name)}]`;
+        return `(isValid(${field}) && ${field} !== '' && ${field} !== '.' ? ${JSON.stringify(separator)} + ${field} : '')`;
+    });
+    const text = parts.join(" + ");
+    return { expr: separator ? `slice(${text}, ${separator.length})` : text };
 }
 
 /**

@@ -221,6 +221,79 @@ test("BED3 needs only coordinates to separate overlaps and reuse lanes", async (
     expect(+rects[2].getAttribute("width")).toBeCloseTo(5, 0);
 });
 
+test("a gene label expression reserves space for the displayed text", async () => {
+    const next = {
+        ...coding,
+        chromStart: 90,
+        chromEnd: 99,
+        thickStart: 90,
+        thickEnd: 99,
+        name: "tx2",
+        blockStarts: [0],
+        blockSizes: [9],
+        blockCount: 1,
+    };
+    // A symbol fits the 50 px gap. Adding the transcript ID needs another lane.
+    for (const combined of [false, true]) {
+        const track = genes({
+            url: "genes.bb",
+            label: {
+                expr: "combined ? datum.geneName + ' / ' + datum.name : datum.geneName",
+            },
+        });
+        track.params.push({ name: "combined", value: combined });
+        const svg = await renderTrack(track, [coding, next], 100, 11);
+        expect(svg.querySelector('[data-name="labels"] text').textContent).toBe(
+            combined ? "GENE / tx1" : "GENE"
+        );
+        expect(new Set(exonRects(svg).map(laneCenter)).size).toBe(
+            combined ? 2 : 1
+        );
+    }
+});
+
+test("hub labels preserve field order, omit missing parts and keep zero", async () => {
+    const { preset } = resolveBigBed(
+        {
+            type: "bigBed 5",
+            url: "regions.bb",
+            title: "Regions",
+            visibility: "pack",
+            bed: {
+                labelFields: "name, score",
+                defaultLabelFields: "score,name",
+                labelSeparator: '" / "',
+            },
+        },
+        {
+            definedFieldCount: 5,
+            fieldCount: 5,
+            fields: new BED().autoSql.fields.slice(0, 5),
+        }
+    );
+    const svg = await renderTrack(
+        bedIntervals(preset),
+        [
+            ["A", 0],
+            [null, 7],
+            ["B", NaN],
+            [".", NaN],
+        ].map(([name, score], i) => ({
+            chrom: "chr1",
+            chromStart: i * 20,
+            chromEnd: i * 20 + 10,
+            name,
+            score,
+        }))
+    );
+    const labels = svg.querySelectorAll('[data-name="labels"] text');
+    expect(Array.from(labels, (label) => label.textContent)).toEqual([
+        "A / 0",
+        "7",
+        "B",
+    ]);
+});
+
 test("the shared label size determines which intervals fit on one lane", async () => {
     const track = bedIntervals({ url: "regions.bb", label: "name" });
     // The 40 px gap has room for three small M's plus the two margins.

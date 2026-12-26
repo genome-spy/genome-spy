@@ -15,4 +15,6 @@ thick ranges and item colors. Export the current locus and track stack as JSON
 to edit in Playground.
 
 The BigBed comparison shows regulatory elements, CTCF peak summits and connected
-transcript blocks together at the α-globin locus.
+transcript blocks together at the α-globin locus. Switch between gene symbols,
+transcript IDs and both together. The hub editor also respects BigBed label
+fields and separators.

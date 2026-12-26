@@ -8,6 +8,18 @@ import { ctcfPeaks } from "./peaks.js";
 const example = {
     description: "Compare three BigBed files at the alpha-globin locus",
     assembly: "hg38",
+    params: [
+        {
+            name: "labelMode",
+            value: "symbol",
+            bind: {
+                input: "select",
+                name: "GENCODE labels",
+                options: ["symbol", "transcript", "both"],
+                labels: ["Gene symbol", "Transcript ID", "Both"],
+            },
+        },
+    ],
     scales: {
         x: {
             name: "genome",
@@ -41,7 +53,12 @@ const example = {
             blocks: "chromStarts",
             connector: "line",
             thick: true,
-            label: "geneName",
+            // The same expression determines the text and the space it occupies.
+            label: {
+                expr: `labelMode == 'symbol' ? datum.geneName
+                     : labelMode == 'transcript' ? datum.name
+                     : datum.geneName + ' / ' + datum.name`,
+            },
             color: "#7459ad",
             tooltip: [
                 { field: "geneName", title: "Gene" },

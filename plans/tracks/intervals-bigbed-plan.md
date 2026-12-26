@@ -256,7 +256,7 @@ cover inherited settings, compact counts, extra columns and omitted filters.
 fills and label styling. See the [live file checks](journal.md#bigbed-item-colors).
 
 Without AutoSQL the resolver leaves file colors unset because the decoded
-field name can vary. Custom label settings and applying filters remain open.
+field name can vary. Applying record filters remains open.
 
 - Tentative commit `feat(tracks): resolve BigBed fields and item colors`
 
@@ -276,7 +276,14 @@ adjacent blocks and empty ranges.
 
 ### 3. Match labels, scores and feature selection
 
-- Translate multi-field labels, score shading, filters and highlights in
+The [label prototype](journal.md#multi-field-labels) accepts a field name,
+a text expression or explicit `null`. Packed tracks compute the label once
+per record after sorting, before measuring and splitting blocks. Dense and
+squish skip label layout. The hub adapter resolves field lists and
+separators against the inspected schema. Try switching GENCODE labels in
+the [comparison demo](../../examples/docs/tracks/compareBed.js).
+
+- Translate score shading, filters and highlights in
   small groups. Verify filtering before pileup and highlighting without
   repacking on colocated records. Compare label widths after a style change.
   Show controls in the example and document what survives JSON export.

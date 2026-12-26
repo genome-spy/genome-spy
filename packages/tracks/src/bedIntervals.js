@@ -18,7 +18,7 @@ import { formula } from "./shared.js";
  * @property {string} url BigBed file with at least the three BED coordinate columns.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
  * @property {"pack" | "squish" | "dense"} [layout="pack"] Pack overlapping intervals into lanes, squish into shorter unlabeled lanes, or draw one dense row.
- * @property {string} [label] Field to show beside each interval in pack mode. Omit for unlabeled intervals.
+ * @property {string | ExprRef | null} [label] Field name or expression returning text for each packed interval. Omit or set to null to hide labels.
  * @property {string} [summitOffset] Field containing a zero-based summit offset from chromStart, e.g. `peak` in bigNarrowPeak. Missing or out-of-range summits are skipped.
  * @property {boolean | "blockStarts" | "chromStarts"} [blocks=false] Draw disjoint BED12 blocks. Use true for blockStarts or specify the relative starts field.
  * @property {false | "line" | "arrow"} [connector=false] Join BED12 blocks with a line or repeated strand arrows.
@@ -39,7 +39,9 @@ export function bedIntervals(options) {
     return buildBedIntervals(options, {
         name: "intervals",
         description: "Overlapping BigBed intervals occupy separate lanes.",
-        tieBreaker: options.label,
+        // Changing a label expression must not change the order of tied records.
+        tieBreaker:
+            typeof options.label === "string" ? options.label : undefined,
         connectorName: "connector",
         featureName: "features",
         segments: ["thinLeft", "thick", "thinRight"],
