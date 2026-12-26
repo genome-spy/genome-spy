@@ -144,10 +144,8 @@ export default class SingleAxisLazySource extends DataSource {
         // Override me
     }
 
-
     /**
-     * @deprecated Remove calls after publishData(). The collector requests a render
-     * when it receives the publication.
+     * @deprecated The collector already requests a render after publishData().
      * @protected
      */
     requestRender() {
