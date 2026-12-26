@@ -1,8 +1,52 @@
 # RegexFold investigation
 
-The [shared expansion results](#shared-expansion) cover the current code. The
-earlier measurements compare the original operator, local prototypes and the
-first reviewed implementation.
+## Final comparison with master
+
+Compared `bbd9a8e5d` with `40be592e7` after independent review and trimming. The
+[shared expansion](#shared-expansion) section records the design, inputs and
+earlier comparisons. Medians in milliseconds over 21 alternating rounds in local
+headless browsers. The FUSE pipeline starts with decoded BigBed features and
+ends after grouping and sorting. It excludes file reads, transport and
+rendering.
+
+| Operation                             | Chromium 156  | Firefox 157   | WebKit 27.2   |
+| ------------------------------------- | ------------- | ------------- | ------------- |
+| RegexFold, bookmark                   | 6.7 → 2.5     | 7 → 2         | 3 → 1         |
+| Pipeline, bookmark                    | 19.2 → 15.2   | 28 → 24       | 15 → 12       |
+| RegexFold, dense chr1                 | 13.4 → 5      | 13 → 5        | 5 → 3         |
+| Pipeline, dense chr1                  | 36.8 → 28.5   | 56 → 48       | 25 → 23       |
+| RegexFold, 3 measures and 2 endpoints | 0.414 → 0.186 | 0.571 → 0.357 | 0.214 → 0.143 |
+| Fold, 61 numeric fields projected     | 5.8 → 2.6     | 5 → 3         | 3 → 2         |
+| Fold, 8 numeric fields all retained   | 2.2 → 1.65    | 4 → 2         | 4.5 → 2.5     |
+| Cross, 61 copies                      | 4.2 → 1.4     | 4 → 2         | 2 → 1         |
+| Cross, 101-copy grid                  | 1.9 → 1.8     | 5 → 3         | 1 → 1         |
+
+On Firefox the two-field mixed Fold control measured 0.167 → 0.333 ms with six
+calls per batch. Both interquartile ranges were 0.167–0.333 ms. Rechecking with
+60 calls per batch over 31 rounds gave 0.267 → 0.233 ms. This comparison is
+sensitive to timer resolution and does not establish a regression or gain.
+
+Review found one edge case in Fold. A path made entirely of separators could
+read a column named `undefined`. It now fails validation. The reviewer also
+checked 720 aggregate comparisons across Fold, RegexFold and Cross. The final
+code passed the same Vega and RegexFold comparisons reported below.
+
+The first trim exposed a small Firefox slowdown when all eight numeric fields
+were retained (4 → 4.5 ms). Direct copying for short Float64 runs removed it.
+Extending that loop to all numeric types slowed WebKit, so short integer and
+dictionary runs still use the gather. The trim including this adjustment saved
+14 non-comment production lines. Relative to master the branch adds 51 net lines
+of Core runtime JavaScript, excluding tests.
+
+Local commands for the final comparison used the same ignored scripts as below.
+The reference Fold and Cross in `8e980d0e4` are identical to master.
+
+```sh
+N=21 STAGES=fold,pipeline node tmp/final.mjs chromium firefox webkit
+N=21 node tmp/share.mjs chromium firefox webkit
+N=21 STAGES=fold MULTI=1 WINDOWS=bookmark-2 node tmp/final.mjs chromium firefox webkit
+CASES=fold2-mix N=31 node tmp/batch.mjs firefox
+```
 
 ## Original investigation
 
@@ -259,13 +303,13 @@ and presence for Fold and Cross, and repeats the earlier FUSE checks.
 
 ### Measurements
 
-Median milliseconds over 21 alternating rounds against `8e980d0e4`. Synthetic
-inputs have 17,000 primary rows, a Uint32 identifier and a dictionary
-chromosome. The projected fold retains just those parents. Cross gets a new
-primary block and reuses a prepared numeric side. The grid control uses 9,191
-rows with plain and Float64 keys. The two regex controls use FUSE input or the
-same synthetic mixed measures as above. Coarse clocks limit sub-millisecond
-comparisons.
+Median milliseconds over 21 alternating rounds comparing `0c4315fe2` with
+`8e980d0e4`. Synthetic inputs have 17,000 primary rows, a Uint32 identifier and
+a dictionary chromosome. The projected fold retains just those parents. Cross
+gets a new primary block and reuses a prepared numeric side. The grid control
+uses 9,191 rows with plain and Float64 keys. The two regex controls use FUSE
+input or the same synthetic mixed measures as above. Coarse clocks limit
+sub-millisecond comparisons.
 
 | Operation                             | Chromium      | Firefox       | WebKit        |
 | ------------------------------------- | ------------- | ------------- | ------------- |
@@ -277,8 +321,8 @@ comparisons.
 | RegexFold, dense chr1                 | 4.8 → 4.8     | 5 → 5         | 3 → 3         |
 | RegexFold, 3 measures and 2 endpoints | 0.421 → 0.186 | 0.571 → 0.357 | 0.214 → 0.143 |
 
-A separate run compares the final shared code with merged master at `40be592e7`.
-The pipeline has the same boundaries as the first implementation.
+A separate run compares `0c4315fe2` with merged master at `40be592e7`. The
+pipeline has the same boundaries as the first implementation.
 
 | Operation           | Chromium    | Firefox | WebKit  |
 | ------------------- | ----------- | ------- | ------- |
