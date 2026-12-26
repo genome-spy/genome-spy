@@ -11,8 +11,6 @@ export function createPileup(
         throw new Error(
             'Pileup requires both "preference" and "preferredOrder".'
         );
-    /** @type {readonly unknown[]} */
-    const order = preferredOrder;
     const left = locate(start, "start");
     const right = locate(end, "end");
     const priority = preference && locate(preference, "preference");
@@ -42,9 +40,10 @@ export function createPileup(
                         let lane;
                         if (laneEnds) {
                             if (start < lastStart) laneEnds.fill(-Infinity);
-                            const candidate = order.indexOf(
-                                readPreference(row)
-                            );
+                            const candidate =
+                                /** @type {readonly unknown[]} */ (
+                                    preferredOrder
+                                ).indexOf(readPreference(row));
                             lane =
                                 candidate >= 0 && laneEnds[candidate] <= start
                                     ? candidate
