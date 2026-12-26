@@ -65,6 +65,13 @@ test("reuses aligned windows until the viewport leaves or the size changes", asy
     await x.zoomTo([30, 31]);
     expect(rows()).toEqual([20, 39]);
 
+    view.paramRuntime.setValue("size", NaN);
+    view.paramRuntime.flushNow();
+    expect(rows()).toEqual([]);
+    view.paramRuntime.setValue("size", 10);
+    view.paramRuntime.flushNow();
+    expect(rows()).toEqual([39]);
+
     view.paramRuntime.setValue("size", 5);
     view.paramRuntime.flushNow();
     expect(rows()).toEqual([]);

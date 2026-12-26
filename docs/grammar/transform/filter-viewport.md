@@ -37,7 +37,8 @@ SCHEMA FilterViewportParams
 
 Set `windowSize` to a positive number or an expression such as
 `{ "expr": "max(width, 1)" }` for one scale unit per pixel. Changing the size
-realigns the windows.
+realigns the windows. The transform emits no rows while the size is zero,
+negative or nonfinite.
 
 Use a literal domain on an index scale. A locus scale can also use its assembly
 extent. If layers can be removed, declare the shared domain on a parent that

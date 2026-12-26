@@ -1,4 +1,4 @@
-import { quantizeWindow } from "../../columnar/domainCoverage.js";
+import { fitsWindow, resolveWindow } from "../../columnar/domainCoverage.js";
 import { getSpecErrorLocation } from "../../../utils/specError.js";
 import { logError } from "../../../utils/errorPresentation.js";
 import {
@@ -290,9 +290,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      */
     #getWindowSizeForDomain(domain) {
         const windowSize = withoutExprRef(this.params.windowSize);
-        return windowSize != null && domain[1] - domain[0] <= windowSize
-            ? windowSize
-            : undefined;
+        return fitsWindow(domain, windowSize) ? windowSize : undefined;
     }
 
     #cancelRequest() {
@@ -518,15 +516,16 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @protected
      */
     getChangedWindow(interval, windowSize) {
-        const quantized = this.quantizeWindow(interval, windowSize);
         // A failed read clears coverage even if the previous rows remain visible.
         const last = this._lastLoadedDomain;
-        return !last ||
-            windowSize !== this.#lastWindowSize ||
-            quantized[0] < last[0] ||
-            quantized[1] > last[1]
-            ? quantized
-            : undefined;
+        const next = resolveWindow(
+            interval,
+            windowSize,
+            this.genome.totalSize,
+            last,
+            this.#lastWindowSize
+        );
+        return next === last ? undefined : next;
     }
 
     /**
@@ -535,8 +534,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @protected
      */
     quantizeWindow(interval, windowSize) {
-        const [lo, hi] = quantizeWindow(interval, windowSize);
-        return [Math.max(0, lo), Math.min(hi, this.genome.totalSize)];
+        return resolveWindow(interval, windowSize, this.genome.totalSize);
     }
 
     /** @param {AbortSignal} signal @param {(activity: Activity) => void} report */

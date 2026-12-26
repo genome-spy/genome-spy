@@ -1,4 +1,4 @@
-import { coversDomain, quantizeWindow } from "../columnar/domainCoverage.js";
+import { fitsWindow, resolveWindow } from "../columnar/domainCoverage.js";
 import { isExprRef, makeConstantExprRef } from "../../paramRuntime/exprRef.js";
 import { collectConfiguredDomainExprRefs } from "../../scales/domainExpressions.js";
 import { isIndexLikeDomainType } from "../../scales/indexLikeDomainUtils.js";
@@ -43,23 +43,11 @@ export function createViewportWindowRef({ channel = "x", windowSize }, view) {
 
     function updateWindow() {
         const size = getSize();
-        if (!Number.isFinite(size) || size <= 0)
-            throw new Error(
-                "filterViewport windowSize must be finite and positive."
-            );
-
         const interval = /** @type {number[]} */ (domain.get());
-        const span = Math.abs(interval[1] - interval[0]);
-        if (!span || span > size) {
-            previous = null;
-        } else if (
-            !previous ||
-            size !== previousSize ||
-            !coversDomain(previous, interval)
-        ) {
-            previous = quantizeWindow(interval, size);
-            previousSize = size;
-        }
+        previous = fitsWindow(interval, size)
+            ? resolveWindow(interval, size, undefined, previous, previousSize)
+            : null;
+        previousSize = size;
         return previous;
     }
 
