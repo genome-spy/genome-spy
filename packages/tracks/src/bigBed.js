@@ -1,16 +1,13 @@
 /** @import { LayerSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
 /** @import { LinearizeGenomicCoordinateParams, TransformParams } from "@genome-spy/core/spec/transform.js" */
-/** @import { TooltipDef } from "@genome-spy/core/spec/channel.js" */
+/** @import { BedIntervalsOptions, BedPresentation } from "./bedIntervals.js" */
 
 import { checkUrl, formula, trackTitle, zoomHint } from "./shared.js";
 
 /**
  * Keep the zoom hint and lazy source on the same window limit. Attach
  * data only to the detail view so the hint can render without any records.
- * @param {object} options
- * @param {string} options.url
- * @param {string} [options.title]
- * @param {number} [options.windowSize]
+ * @param {BedIntervalsOptions} options
  * @param {object} content
  * @param {"transcripts" | "intervals"} content.name
  * @param {string} content.description
@@ -71,28 +68,15 @@ export function bigBedTrack(
 const gap = 5;
 
 /**
- * Pack BigBed records before any per-layer expansion. Both generators
- * provide linearized _start and _end fields and draw on the resulting _lane.
- *
- * @param {object} options
- * @param {string} options.url
- * @param {string} [options.title]
- * @param {"pack" | "squish"} [options.layout]
- * @param {string} [options.label]
- * @param {number} [options.windowSize]
- * @param {object} content
- * @param {"transcripts" | "intervals"} content.name
- * @param {string} content.description
- * @param {LinearizeGenomicCoordinateParams} content.coordinates
- * @param {string} [content.tieBreaker]
- * @param {TooltipDef} [content.tooltip]
- * @param {LayerSpec["layer"]} content.layer
+ * Assign one lane to the whole record, before any per-layer expansion.
+ * @param {BedIntervalsOptions} options
+ * @param {BedPresentation} preset
+ * @param {LayerSpec["layer"]} layer
  * @returns {LayerSpec}
  */
-export function packedBigBed(options, content) {
-    const { layout = "pack" } = options;
-    const { name, description, coordinates, tieBreaker, tooltip, layer } =
-        content;
+export function packedBigBed(options, preset, layer) {
+    const { layout = "pack", tooltip, thick } = options;
+    const { name, description, tieBreaker } = preset;
 
     if (layout !== "pack" && layout !== "squish") {
         throw new Error("Expected pack or squish layout.");
@@ -112,7 +96,7 @@ export function packedBigBed(options, content) {
                 },
             ],
         }),
-        transform: pileup(coordinates, label, tieBreaker),
+        transform: pileup(bedCoordinates(!!thick), label, tieBreaker),
         encoding: {
             y: {
                 field: "_lane",

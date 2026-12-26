@@ -1,5 +1,6 @@
 export * from "./signal.js";
 export * from "./genes.js";
-export * from "./bedIntervals.js";
+export { bedIntervals } from "./bedIntervals.js";
+/** @typedef {import("./bedIntervals.js").BedIntervalsOptions} BedIntervalsOptions */
 export * from "./inspectBigBed.js";
 export * from "./sequence.js";

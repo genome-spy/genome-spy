@@ -13,3 +13,6 @@ or metadata and copy a track lookup. The editor checks BigBed fields and warns
 about unsupported filter defaults before adding a track. Inspect BED12 blocks,
 thick ranges and item colors. Export the current locus and track stack as JSON
 to edit in Playground.
+
+The BigBed comparison shows regulatory elements, CTCF peak summits and connected
+transcript blocks together at the α-globin locus.

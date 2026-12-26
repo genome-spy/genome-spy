@@ -21,8 +21,9 @@ import { formula } from "./shared.js";
  * @property {string} [label] Field to show beside each interval in pack mode. Omit for unlabeled intervals.
  * @property {string} [summitOffset] Field containing a zero-based summit offset from chromStart, e.g. `peak` in bigNarrowPeak. Missing or out-of-range summits are skipped.
  * @property {boolean | "blockStarts" | "chromStarts"} [blocks=false] Draw disjoint BED12 blocks. Use true for blockStarts or specify the relative starts field.
+ * @property {false | "line" | "arrow"} [connector=false] Join BED12 blocks with a line or repeated strand arrows.
  * @property {boolean} [thick=false] Emphasize the range from thickStart to thickEnd. An empty range leaves the entire feature at full height.
- * @property {boolean} [strand=false] Draw arrows using the BED strand column.
+ * @property {boolean} [strand=false] Draw each block as an arrow using the BED strand column.
  * @property {string | ExprRef | ColorDef} [color] CSS color, reactive color value or GenomeSpy color encoding for the intervals. Defaults to the theme.
  * @property {TooltipDef} [tooltip] Fields to show on hover. Omit to use the default tooltip.
  * @property {number} [windowSize=1000000] Largest visible span to load, in bases (default 1 Mb).
@@ -35,40 +36,137 @@ import { formula } from "./shared.js";
  * @returns {LayerSpec}
  */
 export function bedIntervals(options) {
-    const { layout = "pack", tooltip, summitOffset } = options;
-    const body = features(options);
+    return buildBedIntervals(options, {
+        name: "intervals",
+        description: "Overlapping BigBed intervals occupy separate lanes.",
+        tieBreaker: options.label,
+        connectorName: "connector",
+        featureName: "features",
+        segments: ["thinLeft", "thick", "thinRight"],
+        empty: "thick",
+        connectorStyle: ["track-interval"],
+        thickStyle: "track-interval",
+        thinStyle: "track-interval",
+        axis: null,
+    });
+}
+
+/**
+ * The preset supplies the vocabulary of the generated spec. The renderer
+ * only needs the genomic span, optional blocks and an emphasis range.
+ * @typedef {object} BedPresentation
+ * @property {"intervals" | "transcripts"} name
+ * @property {string} description
+ * @property {string} [tieBreaker]
+ * @property {string} connectorName
+ * @property {string} featureName
+ * @property {[string, string, string]} segments
+ * @property {"thin" | "thick"} empty
+ * @property {string[]} connectorStyle
+ * @property {string | string[]} thickStyle
+ * @property {string | string[]} thinStyle
+ * @property {{title: null} | null} axis
+ */
+
+/**
+ * @param {BedIntervalsOptions} options
+ * @param {BedPresentation} preset
+ * @returns {LayerSpec}
+ */
+export function buildBedIntervals(options, preset) {
+    const { layout = "pack", tooltip, summitOffset, connector } = options;
+    const body = features(options, preset);
     /** @type {LayerSpec["layer"]} */
-    const layer = [{ name: "features", ...body }];
-    if (summitOffset !== undefined) {
-        layer.push(summits(summitOffset));
-    }
+    const layer = [];
 
-    if (layout === "dense") {
-        // Dense features need no lane assignment or sort.
-        /** @type {LayerSpec | UnitSpec} */
-        const detail = summitOffset === undefined ? body : { layer };
-        if (tooltip !== undefined)
-            detail.encoding = { ...detail.encoding, tooltip };
-        return bigBedTrack(options, {
-            name: "intervals",
-            description: "BigBed intervals in a single row.",
-            detail,
-            size: { height: 16 },
-        });
+    // Paint the whole span first. Blocks cover the connector, leaving
+    // only the gaps visible. Labels and summits still belong to the parent.
+    if (connector) {
+        if (!options.blocks)
+            throw new Error("A connector requires BED12 blocks.");
+        layer.push(backbone(options, preset));
     }
+    layer.push({ name: preset.featureName, ...body });
+    if (summitOffset !== undefined) layer.push(summits(summitOffset));
 
-    return packedBigBed(
-        { ...options, layout },
-        {
-            name: "intervals",
-            description: "Overlapping BigBed intervals occupy separate lanes.",
-            coordinates: bedCoordinates(!!options.thick),
-            // Keep tied intervals in the same order when switching to squish.
-            tieBreaker: options.label,
-            tooltip,
-            layer,
-        }
-    );
+    if (layout !== "dense") return packedBigBed(options, preset, layer);
+
+    // Dense features need no lane assignment or sort.
+    /** @type {LayerSpec | UnitSpec} */
+    const detail = layer.length === 1 ? body : { layer };
+    if (tooltip !== undefined)
+        detail.encoding = { ...detail.encoding, tooltip };
+    return bigBedTrack(options, {
+        name: preset.name,
+        description: "BigBed intervals in a single row.",
+        detail,
+        size: { height: 16 },
+    });
+}
+
+/**
+ * @param {BedIntervalsOptions} options
+ * @param {BedPresentation} preset
+ * @returns {UnitSpec}
+ */
+function backbone({ layout, connector, color }, preset) {
+    const style = preset.connectorStyle;
+    const arrow = connector === "arrow";
+    if (!arrow && connector !== "line")
+        throw new Error("Expected a line or arrow connector.");
+    return {
+        name: preset.connectorName,
+        mark: arrow
+            ? {
+                  type: "arrow",
+                  style: ["arrow-transcript", ...style],
+                  headWidth: layout === "squish" ? 4 : 6,
+                  clip: true,
+              }
+            : { type: "rule", style, clip: true },
+        encoding: {
+            ...span("_start", "_end", preset.axis, layout === "dense"),
+            ...featureColor(color),
+            // BED12 arrays use the BED parser, which returns numeric strands.
+            ...(arrow && { direction: bedDirection("strand") }),
+        },
+    };
+}
+
+/**
+ * @param {string} start
+ * @param {string} end
+ * @param {BedPresentation["axis"] | undefined} axis
+ * @param {boolean} [local] Use chromosome-local positions in dense mode.
+ * @returns {NonNullable<UnitSpec["encoding"]>}
+ */
+function span(start, end, axis, local = false) {
+    return {
+        x: {
+            ...(local
+                ? { chrom: "chrom", pos: "chromStart" }
+                : { field: start }),
+            type: "locus",
+            band: 0,
+            ...(axis !== undefined && { axis }),
+        },
+        x2: local
+            ? { chrom: "chrom", pos: "chromEnd", band: 0 }
+            : { field: end, band: 0 },
+    };
+}
+
+/** @param {BedIntervalsOptions["color"]} color
+ * @returns {NonNullable<UnitSpec["encoding"]>} */
+function featureColor(color) {
+    if (color === undefined) return {};
+    return {
+        color:
+            typeof color === "string" ||
+            ("expr" in color && !("scale" in color) && !("type" in color))
+                ? { value: color }
+                : color,
+    };
 }
 
 /**
@@ -104,9 +202,10 @@ function summits(field) {
 /**
  * Keep feature colors local so labels retain the theme's text color.
  * @param {BedIntervalsOptions} options
+ * @param {BedPresentation} preset
  * @returns {LayerSpec | UnitSpec}
  */
-function features({ layout, strand, color, blocks, thick }) {
+function features({ layout, strand, color, blocks, thick, connector }, preset) {
     const dense = layout === "dense";
     /** @type {import("@genome-spy/core/spec/transform.js").TransformParams[]} */
     const transform = [];
@@ -122,79 +221,66 @@ function features({ layout, strand, color, blocks, thick }) {
     const start = blocks ? "_blockStart" : "_start";
     const end = blocks ? "_blockEnd" : "_end";
 
-    /** @type {NonNullable<UnitSpec["encoding"]>} */
-    const encoding = {};
-    if (color !== undefined) {
-        encoding.color =
-            typeof color === "string" ||
-            ("expr" in color && !("scale" in color) && !("type" in color))
-                ? { value: color }
-                : color;
-    }
+    // Declare the shared axis once, on the connector or the main block.
+    const axis = connector ? undefined : preset.axis;
+    const encoding = featureColor(color);
     if (strand) encoding.direction = bedDirection(thick ? "_head" : "_strand");
 
-    /** @satisfies {UnitSpec["mark"]} */
-    const mark = strand
-        ? {
-              type: "arrow",
-              style: ["arrow-block", "track-interval"],
-              clip: true,
-          }
-        : {
-              type: "rect",
-              style: "track-interval",
-              clip: true,
-              minOpacity: 0.5,
-          };
+    /** @param {boolean} thin @returns {UnitSpec["mark"]} */
+    function blockMark(thin) {
+        if (strand) {
+            return {
+                type: "arrow",
+                style: ["arrow-block", "track-interval"],
+                clip: true,
+                ...(thin && { size: { band: 0.55 } }),
+            };
+        }
+        return {
+            type: "rect",
+            style: thin ? preset.thinStyle : preset.thickStyle,
+            clip: true,
+            minOpacity: 0.5,
+        };
+    }
 
     if (!thick) {
         const local = dense && !blocks;
         return {
             ...(transform.length && { transform }),
-            mark,
+            mark: blockMark(false),
             encoding: {
                 ...encoding,
-                x: {
-                    ...(local
-                        ? { chrom: "chrom", pos: "chromStart" }
-                        : { field: start }),
-                    type: "locus",
-                    band: 0,
-                    axis: null,
-                },
-                x2: local
-                    ? { chrom: "chrom", pos: "chromEnd", band: 0 }
-                    : { field: end, band: 0 },
+                ...span(start, end, axis, local),
             },
         };
     }
 
     // Share color and tooltip across the disjoint pieces. Only the thin
     // flanks override the inherited lane height.
-    transform.push(...splitAtThickRange(start, end, "thick"));
+    transform.push(...splitAtThickRange(start, end, preset.empty));
+    const [left, middle, right] = preset.segments;
     return {
         transform,
         ...(Object.keys(encoding).length && { encoding }),
         layer: [
-            piece("thinLeft", start, "_middleStart"),
-            piece("thick", "_middleStart", "_middleEnd"),
-            piece("thinRight", "_middleEnd", end),
+            piece(left, start, "_middleStart"),
+            piece(middle, "_middleStart", "_middleEnd"),
+            piece(right, "_middleEnd", end),
         ],
     };
 
     /** @param {string} name @param {string} left @param {string} right @returns {UnitSpec} */
     function piece(name, left, right) {
+        const thin = name !== middle;
         /** @type {UnitSpec} */
         const view = {
             name,
             transform: [
                 { type: "filter", expr: `datum.${left} < datum.${right}` },
             ],
-            mark,
-            encoding: {
-                x: { field: left, type: "locus", band: 0, axis: null },
-                x2: { field: right, band: 0 },
-            },
+            mark: blockMark(thin),
+            encoding: span(left, right, thin ? undefined : axis),
         };
         // A split must not introduce new arrowheads inside a block.
         if (strand) {
@@ -205,10 +291,8 @@ function features({ layout, strand, color, blocks, thick }) {
                 )
             );
         }
-        if (name !== "thick") {
-            if (mark.type === "arrow") {
-                view.mark = { ...mark, size: { band: 0.55 } };
-            } else if (dense) {
+        if (thin && !strand) {
+            if (dense) {
                 view.encoding.y = { value: 0.225 };
                 view.encoding.y2 = { value: 0.775 };
             } else {

@@ -247,3 +247,24 @@ The blocks aligned. Generic intervals retained the file colors and
 left intron gaps empty. Explicit transcript rendering retained strand
 connectors and thin noncoding exons. The hub requires AutoSQL to verify
 block arrays. A direct call can select the offsets field explicitly.
+
+## Gene preset and BED12 connectors
+
+The first prototype used `thick: "coding"` to select transcript behavior.
+That made a thickness option change sorting, names and styles. Instead,
+both generators call the same interval builder. Only the private preset
+selects semantic names, styles, axis defaults, sort key and the treatment
+of an empty range. Public `bedIntervals()` accepts a plain or directional
+connector. Gapped peaks retain the default of no connector.
+
+Compared with `bbc101ca8`, the gene module went from 140 to 62 lines.
+The four production files including the package entry point went from
+663 to 654 lines. Sharing block rendering removed a second implementation
+while adding connectors to the generic generator.
+
+In Chrome, rendered the old and new specs at a 100 bp locus with two
+blocks per record, forward and reverse coding transcripts and one
+unstranded noncoding transcript. The canvas screenshots matched in both
+pack and squish. The [comparison](../../examples/docs/tracks/compareBed.js)
+uses a plain connector on GENCODE v49. Check HBQ1 near the two CTCF
+summits and the overlapping HBA1 transcripts on the second bookmark.

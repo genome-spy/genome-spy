@@ -17,8 +17,8 @@ await embed(container, { assembly: "hg38", ...signal({ url }) });
 
 ## Inspect gene annotations
 
-Each row of the [BigBed](../grammar/data/lazy/bigbed.md) file describes one
-transcript. At the beta-globin locus, several rows labeled **HBB** share exons.
+The `genes()` preset draws one transcript per
+[BigBed](../grammar/data/lazy/bigbed.md) record. At the beta-globin locus, several rows labeled **HBB** share exons.
 Hover over a block to see the transcript ID and strand. Thick blocks show
 coding sequence. Thin blocks show untranslated sequence, including the full
 exons of noncoding transcripts. Arrows in the gaps show strand direction.
@@ -114,6 +114,11 @@ Set `blocks: true` to draw BED12 blocks from `blockStarts` and `blockSizes`.
 If the file calls the offsets `chromStarts`, use `blocks: "chromStarts"`.
 You can use either option on its own.
 
+By default, gaps between blocks stay empty. Set `connector: "line"` to
+join a record’s blocks with a thin line or `connector: "arrow"` to show
+strand direction along the line. The separate `strand: true` option shapes
+the blocks themselves into arrows.
+
 The two synthetic tracks below cover the same region. Compare the thick
 part of the BED8 interval with **Blocks**. The gaps stay empty even where
 the thick range crosses them. Hover over any block to inspect its parent
@@ -154,6 +159,26 @@ GENERATED_EXAMPLE examples/docs/tracks/peaks.json height=auto spechidden
     [fold change over control](https://www.encodeproject.org/files/ENCFF682MFJ/)
     come from [ENCODE K562 ChIP-seq experiment ENCSR000EGM](https://www.encodeproject.org/experiments/ENCSR000EGM/).
     See [gene annotations](#inspect-gene-annotations) for the GENCODE source.
+
+## Compare BigBed files at one locus
+
+[Open the interactive comparison](/docs/api/embed-examples/bedIntervals/)
+to zoom between **CTCF summits** and **HBA1 blocks** at the human
+α-globin locus. In the opening view, compare the two green peaks with the
+red and orange elements above them. All three tracks use `bedIntervals()`
+with the same x scale. The first uses a class field for color, the second
+adds a summit tick and the third connects each transcript’s blocks with a
+plain line.
+
+SNIPPET tracks/compareBed.js
+
+GENERATED_EXAMPLE examples/docs/tracks/compareBed.json height=auto spechidden
+
+!!! disclaimer ""
+
+    This example reuses the [ENCODE cCREs](#inspect-regulatory-elements),
+    [K562 CTCF peaks](#compare-peak-calls-with-signal) and
+    [GENCODE v49 annotations](#inspect-gene-annotations) above.
 
 ## Inspect bases and reading frames
 
@@ -246,7 +271,7 @@ generators work with any built-in theme.
 | `track-label` | Labels beside packed genes and intervals |
 | `zoom-hint` | Messages shown when zoomed out |
 | `track-signal` | Signal bars |
-| `track-interval` | Interval rectangles and strand arrows |
+| `track-interval` | Interval blocks, connectors and strand arrows |
 | `track-summit` | Summit ticks within intervals. Use `thickness` for the width in pixels. |
 | `gene-feature` | Transcript backbones and exon blocks |
 | `gene-transcript` | Transcript backbones and direction arrows |

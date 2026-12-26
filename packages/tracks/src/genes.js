@@ -1,12 +1,6 @@
-/** @import { LayerSpec, UnitSpec } from "@genome-spy/core/spec/view.js" */
+/** @import { LayerSpec } from "@genome-spy/core/spec/view.js" */
 
-import {
-    bedCoordinates,
-    bedDirection,
-    expandBlocks,
-    packedBigBed,
-    splitAtThickRange,
-} from "./bigBed.js";
+import { buildBedIntervals } from "./bedIntervals.js";
 
 /**
  * @typedef {object} GenesOptions
@@ -26,14 +20,16 @@ import {
  * @returns {LayerSpec}
  */
 export function genes({ label = "name", offsets = "blockStarts", ...options }) {
-    return packedBigBed(
-        { ...options, label },
+    if (!["pack", "squish"].includes(options.layout ?? "pack"))
+        throw new Error("Expected pack or squish layout.");
+
+    return buildBedIntervals(
         {
-            name: "transcripts",
-            description:
-                "Transcript models with strand arrows, thin untranslated regions and thick coding regions.",
-            coordinates: bedCoordinates(true),
-            tieBreaker: "name",
+            ...options,
+            label,
+            blocks: offsets,
+            connector: "arrow",
+            thick: true,
             tooltip: [
                 ...(label === "name" ? [] : [{ field: label, title: "Label" }]),
                 { field: "name", title: "Transcript" },
@@ -46,95 +42,21 @@ export function genes({ label = "name", offsets = "blockStarts", ...options }) {
                     title: "Transcript span",
                 },
             ],
-            layer: [
-                transcriptBodies(options.layout !== "squish"),
-                exonBlocks(offsets),
-            ],
+        },
+        {
+            name: "transcripts",
+            description:
+                "Transcript models with strand arrows, thin untranslated regions and thick coding regions.",
+            // Several isoforms can have the same displayed gene symbol.
+            tieBreaker: "name",
+            connectorName: "introns",
+            featureName: "exons",
+            segments: ["untranslatedLeft", "coding", "untranslatedRight"],
+            empty: "thin",
+            axis: { title: null },
+            connectorStyle: ["gene-feature", "gene-transcript"],
+            thickStyle: ["gene-feature", "gene-exon", "gene-cds"],
+            thinStyle: ["gene-feature", "gene-exon", "gene-utr"],
         }
     );
-}
-
-/**
- * Draw one arrow across the full transcript. The exon layers cover the
- * stem and heads within each exon, leaving direction visible in introns.
- * @param {boolean} packed
- * @returns {UnitSpec}
- */
-function transcriptBodies(packed) {
-    return {
-        name: "introns",
-        mark: {
-            type: "arrow",
-            style: ["arrow-transcript", "gene-feature", "gene-transcript"],
-            headWidth: packed ? 6 : 4,
-            clip: true,
-        },
-        encoding: {
-            x: {
-                field: "_start",
-                type: "locus",
-                band: 0,
-                axis: { title: null },
-            },
-            x2: { field: "_end", band: 0 },
-            // The BED decoder returns numeric strands.
-            direction: bedDirection("strand"),
-        },
-    };
-}
-
-/**
- * Split each exon at its coding boundaries. Drawing a thin rectangle under
- * the coding region would darken the center of subpixel exons.
- * @param {string} offsets
- * @returns {LayerSpec}
- */
-function exonBlocks(offsets) {
-    return {
-        name: "exons",
-        transform: [
-            ...expandBlocks(offsets),
-            ...splitAtThickRange("_blockStart", "_blockEnd", "thin"),
-        ],
-        // Left and right refer to genomic position on either strand.
-        layer: [
-            exonSegment("untranslatedLeft", "_blockStart", "_middleStart"),
-            exonSegment("coding", "_middleStart", "_middleEnd"),
-            exonSegment("untranslatedRight", "_middleEnd", "_blockEnd"),
-        ],
-    };
-}
-
-/**
- * @param {"untranslatedLeft" | "coding" | "untranslatedRight"} name
- * @param {string} start
- * @param {string} end
- * @returns {UnitSpec}
- */
-function exonSegment(name, start, end) {
-    const coding = name === "coding";
-    return {
-        name,
-        transform: [{ type: "filter", expr: `datum.${start} < datum.${end}` }],
-        mark: {
-            type: "rect",
-            style: [
-                "gene-feature",
-                "gene-exon",
-                coding ? "gene-cds" : "gene-utr",
-            ],
-            clip: true,
-            minOpacity: 0.5,
-        },
-        encoding: {
-            x: { field: start, type: "locus" },
-            x2: { field: end },
-            y: {
-                field: "_lane",
-                type: "index",
-                band: coding ? 1 : 0.55,
-                axis: null,
-            },
-        },
-    };
 }

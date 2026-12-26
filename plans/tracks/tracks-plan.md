@@ -334,7 +334,10 @@ use a known category field when the legend needs meaningful names.
 
 The [BigBed helpers](../../packages/tracks/src/bigBed.js)
 keep windowing, packing, scrolling and label placement together. The
-generators supply their own coordinate fields, tooltips and layers.
+[interval generator](../../packages/tracks/src/bedIntervals.js) builds
+blocks, connectors and summits. The [gene preset](../../packages/tracks/src/genes.js)
+supplies transcript names, styles, sorting, tooltip and noncoding behavior.
+Generic intervals can opt into a line or strand arrows between blocks.
 
 | Layout | When to use it | Work performed |
 | --- | --- | --- |

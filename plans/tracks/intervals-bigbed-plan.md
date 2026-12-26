@@ -68,8 +68,12 @@ subrange without block arrays.
 Allow a field mapping where actual schemas require it, starting with
 `blockStarts` versus `chromStarts`. Keep `genes()` as the opinionated
 transcript display with its own roles, tooltip and noncoding convention.
-Share geometry helpers only where the resulting specs stay as legible as the
-hand-authored examples. Avoid separate gappedPeak, narrowPeak and cCRE APIs.
+Both public functions use the same interval generator. `genes()` supplies
+a private presentation preset and an arrow connector. A connector spans
+the parent record behind all its blocks. The generic default keeps gaps
+empty. The [GENCODE comparison](../../examples/docs/tracks/compareBed.js)
+opts into a plain line. Hub inference and Core remain unchanged.
+Avoid separate gappedPeak, narrowPeak and cCRE APIs.
 
 ## Resolve fields before generation
 

@@ -8,6 +8,11 @@ an `index.html`, its entry module (`index.js` or `index.jsx`), and any
 example-specific styles. Open the package root in development to browse the
 examples by topic.
 
+Open `/bedIntervals/` to compare three BigBed files at the α-globin locus.
+The [shared example](../../examples/docs/tracks/compareBed.js) uses
+`bedIntervals()` for ENCODE regulatory elements, K562 CTCF peak summits
+and GENCODE transcript blocks.
+
 Open `/signalTracks/` to try the experimental `@genome-spy/tracks` workspace.
 The browser combines hand-authored scale bar and cytoband views with presets from
 `examples/docs/tracks/`. Edit the generators in `packages/tracks/src/` while

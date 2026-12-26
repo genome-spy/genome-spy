@@ -487,6 +487,38 @@ test("disjoint blocks share a parent lane and leave one summit and label per ite
     expect(svg.querySelectorAll('[data-name="summits"] line')).toHaveLength(2);
 });
 
+test("each connector spans one parent lane and shares the block color scale", async () => {
+    const track = bedIntervals({
+        url: "example.bb",
+        blocks: true,
+        connector: "line",
+        thick: true,
+        color: {
+            field: "name",
+            type: "nominal",
+            scale: { domain: ["tx1", "tx2"], range: ["#337799", "#995577"] },
+        },
+    });
+    const svg = await renderTrack(track, [coding, noncoding]);
+    const lines = svg.querySelectorAll('[data-name="connector"] line');
+    expect(lines).toHaveLength(2);
+    const lanes = Map.groupBy(
+        svg.querySelectorAll('[data-name="features"] rect'),
+        laneCenter
+    );
+    for (const line of lines) {
+        expect(+line.getAttribute("x1")).toBeCloseTo(50);
+        expect(+line.getAttribute("x2")).toBeCloseTo(400);
+        const row = lanes.get(Math.round(+line.getAttribute("y1")));
+        expect(row[0].getAttribute("fill")).toBe(
+            line.closest("[stroke]").getAttribute("stroke")
+        );
+    }
+    expect(svg.querySelectorAll('[data-name="legendBody"] text')).toHaveLength(
+        2
+    );
+});
+
 test("a thick range entirely inside a gap leaves both blocks thin", async () => {
     const track = bedIntervals({
         url: "example.bb",
@@ -568,6 +600,7 @@ test("BED12 can draw adjacent blocks without a thick range or a connector", asyn
             blockSizes: [1, 10, 14],
         },
     ]);
+    expect(svg.querySelector('[data-name="intervals"] line')).toBeNull();
     expect(pieces(svg)).toEqual([
         [0, 1, 7],
         [1, 11, 7],
