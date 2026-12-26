@@ -1,5 +1,4 @@
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { blockRows } from "../blockRows.js";
 import { allocateTypedColumn, hasCell, readCell } from "../nestedColumns.js";
 import { repeatFields, repeatValues } from "./repeatFields.js";
 
@@ -19,55 +18,54 @@ export function createCross(side = "cross") {
     /** @param {Table} table */
     function prepare(table) {
         const blocks = table.flatMap((facet) => facet.blocks).filter(rowCount);
-        const rows = Array.from(blockRows(blocks));
-        if (!rows.length) return { size: 0, fields: {} };
-        const first = rows[0];
-        const names = Object.keys(first.block.columns).filter((name) =>
-            hasCell(first.block.columns[name], first.index)
+        const size = blocks.reduce((sum, b) => sum + rowCount(b), 0);
+        if (!size) return { size, fields: {} };
+        const [first] = blocks;
+        const names = Object.keys(first.columns).filter((name) =>
+            hasCell(first.columns[name], physicalIndex(first, 0))
         );
-        const expected = new Set(names);
-        const fields = Object.fromEntries(
-            names.map((name) => {
-                const source = first.block.columns[name];
-                const typed =
-                    ArrayBuffer.isView(source) &&
-                    blocks.every(
-                        (block) =>
-                            block.columns[name]?.constructor ===
-                            source.constructor
-                    );
-                return [
-                    name,
-                    typed
-                        ? allocateTypedColumn(source, rows.length)
-                        : new Array(rows.length),
-                ];
-            })
-        );
-        for (const [i, { block, index }] of rows.entries()) {
-            const names = Object.keys(block.columns).filter((name) =>
-                hasCell(block.columns[name], index)
-            );
-            if (
-                names.length !== expected.size ||
-                names.some((field) => !expected.has(field))
-            )
-                throw new Error(
-                    "Cross foreign data must have homogeneous fields."
-                );
-            for (const name of names)
-                fields[name][i] = readCell(block.columns[name], index);
+        /** @type {ForeignColumns} */
+        const fields = Object.create(null);
+        for (const name of names) {
+            const source = first.columns[name];
+            fields[name] =
+                ArrayBuffer.isView(source) &&
+                blocks.every(
+                    (b) => b.columns[name]?.constructor === source.constructor
+                )
+                    ? allocateTypedColumn(source, size)
+                    : new Array(size);
         }
-        const prepared = Object.fromEntries(
-            Object.entries(fields).map(([name, values]) => [
-                name,
+
+        let out = 0;
+        for (const block of blocks) {
+            const keys = Object.keys(block.columns);
+            for (let i = 0, n = rowCount(block); i < n; i++, out++) {
+                const row = physicalIndex(block, i);
+                const present = keys.filter((name) =>
+                    hasCell(block.columns[name], row)
+                );
+                if (
+                    present.length !== names.length ||
+                    present.some((name) => !fields[name])
+                )
+                    throw new Error(
+                        "Cross foreign data must have homogeneous fields."
+                    );
+                for (const name of names)
+                    fields[name][out] = readCell(block.columns[name], row);
+            }
+        }
+
+        for (const name of names) {
+            const values = fields[name];
+            if (
                 Array.isArray(values) &&
                 values.every((value) => typeof value === "number")
-                    ? Float64Array.from(values)
-                    : values,
-            ])
-        );
-        return { size: rows.length, fields: prepared };
+            )
+                fields[name] = Float64Array.from(values);
+        }
+        return { size, fields };
     }
     return {
         name: "cross",
@@ -122,10 +120,9 @@ export function createCross(side = "cross") {
                                 const prior = previous.input[name];
                                 if (
                                     values.constructor === prior.constructor &&
-                                    (values === prior ||
-                                        values.every((value, i) =>
-                                            Object.is(value, prior[i])
-                                        ))
+                                    values.every((value, i) =>
+                                        Object.is(value, prior[i])
+                                    )
                                 ) {
                                     return [name, previous.output[name]];
                                 }
