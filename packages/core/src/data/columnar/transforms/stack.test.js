@@ -284,6 +284,29 @@ function transform(params, data) {
     );
 }
 
+test("information stacks retain a compact selection when most positions are gaps", () => {
+    const rows = Array.from({ length: 64 }, (_, group) => ({
+        group,
+        base: group === 7 ? "A" : null,
+        value: 1,
+    }));
+    const stack = createStack({
+        ...baseParams,
+        offset: "information",
+        baseField: "base",
+    });
+    const blocks = [packRows(rows)];
+    const [result] = stack.run([{ key: null, blocks }], {}, {});
+
+    expect(Array.from(materializeRows(result.blocks))).toEqual([
+        { ...rows[7], z0: 0, z1: 2 },
+    ]);
+    // A one-row subarray can still hold the entire input-sized buffer.
+    expect(result.blocks[0].selection.buffer.byteLength).toBe(
+        Uint32Array.BYTES_PER_ELEMENT
+    );
+});
+
 test("No field", () => {
     const conf = Object.assign({}, baseParams, {
         field: undefined,

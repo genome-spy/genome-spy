@@ -1,10 +1,11 @@
 import { sum } from "d3-array";
 import { compare } from "../kernels/compare.js";
-import { prepareRowOutputs } from "../block.js";
+import { prepareRowOutputs, rowCount } from "../block.js";
 import {
     blockRows,
     bindBlockRowField,
     bindSharedField,
+    orderedOutput,
     selectBlockRuns,
 } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
@@ -69,8 +70,15 @@ export function createStack(
                 const groups = contiguous
                     ? contiguousGroups(rows, keyReaders, contiguous.ends)
                     : partitionRows(Array.from(rows), internDates(keyReaders));
-                /** @type {BlockRow[]} */
-                const ordered = [];
+
+                // Gap filtering makes the final size unknown. Keep only included
+                // rows in that case so a sparse logo retains a compact selection.
+                /** @type {BlockRow[] | undefined} */
+                const kept = readBase ? [] : undefined;
+                const ordered = kept
+                    ? undefined
+                    : orderedOutput(sum(source, rowCount));
+
                 for (const group of groups) {
                     if (compareRows) group.sort(compareRows);
                     const included = readBase
@@ -121,18 +129,18 @@ export function createStack(
                                 right -= total / 2;
                             }
                         }
-                        const { lower, upper } = blocks.get(row.block);
+                        const { lower, upper, output } = blocks.get(row.block);
                         lower[row.index] = left;
                         upper[row.index] = right;
-                        ordered.push(row);
+                        if (kept) kept.push(row);
+                        else ordered.add(output, row.index);
                     }
                 }
                 return {
                     ...facet,
-                    blocks: selectBlockRuns(
-                        ordered,
-                        (block) => blocks.get(block).output
-                    ),
+                    blocks: kept
+                        ? selectBlockRuns(kept, (b) => blocks.get(b).output)
+                        : ordered.finish(),
                 };
             });
         },
