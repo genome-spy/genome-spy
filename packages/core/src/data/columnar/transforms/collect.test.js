@@ -413,6 +413,7 @@ test("sorts selected array keys stably alongside unsigned typed keys", () => {
         columns: { key: [0xffffffff, 0, -1], id: ["a", "b", "c"] },
         selection,
     };
+    markDenseColumn(a.columns.key);
     const b = {
         length: 1,
         columns: { key: Uint32Array.of(0xffffffff), id: ["d"] },
@@ -564,6 +565,7 @@ test("preserves out-of-range keys and reports holes in sort columns", () => {
             {}
         );
     const key = [...new Array(100).fill(1), 2 ** 32, -1, 0.9, 0.1];
+    markDenseColumn(key);
     for (const column of [key, new Float64Array(key)]) {
         const [result] = run(column);
         expect(

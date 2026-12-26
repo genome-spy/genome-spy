@@ -430,11 +430,12 @@ function radixKeys(blocks, name) {
         } else if (Array.isArray(column) || column instanceof Float64Array) {
             // For short arrays, validation and radix setup cost more than sorting.
             if (length < 64) return;
+            const dense = getDenseFlatColumn(block, name);
             // Validate selected values before conversion can truncate or wrap
             // them. Fall back to the comparator for holes and non-uint32 keys.
             for (let j = 0; j < count; j++) {
                 const row = physicalIndex(block, j);
-                if (!Object.hasOwn(column, row)) return;
+                if (!dense && !Object.hasOwn(column, row)) return;
                 const key = column[row];
                 if (typeof key !== "number" || key !== key >>> 0) return;
                 keys ??= new Uint32Array(length);
