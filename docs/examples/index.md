@@ -26,6 +26,8 @@ EXAMPLE_GALLERY examples/docs/examples/genomic-data
   bpreveal-pisa-matrix.json
 - [SELL Promoter–Enhancer Contact](genomic-data/sell-promoter-enhancer.md)
   sell-promoter-enhancer.json
+- [GWAS and LD for ERAP2 Expression](genomic-data/erap2-ld.md)
+  erap2-ld.json
 - [TCGA Ovarian Cancer GISTIC2 Copy-Number Landscape](genomic-data/tcga-ov-gistic.md)
   tcga-ov-gistic.json
 - [PIK3CA Mutation Lollipop Plot](genomic-data/pik3ca-tcga-brca-lollipop.md)
