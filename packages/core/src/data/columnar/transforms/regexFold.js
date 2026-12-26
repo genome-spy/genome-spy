@@ -1,4 +1,4 @@
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
+import { physicalIndex, rowCount } from "../block.js";
 import { getColumn } from "../fields.js";
 import { hasCell, projectFields } from "../nestedColumns.js";
 import { foldBlock } from "./foldBlock.js";
@@ -71,48 +71,60 @@ export function createRegexFold({
         name: "regexFold",
         generatedFields: hasKey ? new Set([asKey]) : undefined,
         run(table, _values, _sides, projection) {
-            /** @type {Map<unknown, ReturnType<typeof schema>>} */
-            const schemas = new Map();
-            return mapBlocks(table, (block) => {
-                if (!rowCount(block))
-                    return { length: 0, columns: {}, file: block.file };
+            return table.map((facet) => {
+                /** @type {Map<unknown, ReturnType<typeof schema>>} */
+                const schemas = new Map();
+                const blocks = facet.blocks.map((block) => {
+                    if (!rowCount(block))
+                        return { length: 0, columns: {}, file: block.file };
 
-                const file = block.file ?? block;
-                let layout = schemas.get(file);
-                if (!layout) {
-                    const first = physicalIndex(block, 0);
-                    layout = schema(
-                        Object.keys(block.columns).filter((field) =>
-                            hasCell(block.columns[field], first)
-                        ),
-                        projection
+                    const file = block.file ?? block;
+                    let layout = schemas.get(file);
+                    if (!layout) {
+                        const first = physicalIndex(block, 0);
+                        layout = schema(
+                            Object.keys(block.columns).filter((field) =>
+                                hasCell(block.columns[field], first)
+                            ),
+                            projection
+                        );
+                        schemas.set(file, layout);
+                    }
+
+                    const { labels, sources, measures, retained } = layout;
+
+                    // Recheck each block. A later block of the same file may
+                    // have missing samples or a different storage type.
+                    const inputs = measures.map((i) =>
+                        sources.map((fields) => {
+                            const field = fields[i];
+                            if (field !== undefined)
+                                return getColumn(block, field);
+                        })
                     );
-                    schemas.set(file, layout);
-                }
+                    const folded = foldBlock(block, labels, inputs, hasKey);
 
-                const { labels, sources, measures, retained } = layout;
-
-                // Recheck each block. A later block of the same file may
-                // have missing samples or a different storage type.
-                const inputs = measures.map((i) =>
-                    sources.map((fields) => {
-                        const field = fields[i];
-                        if (field !== undefined) return getColumn(block, field);
-                    })
-                );
-                const folded = foldBlock(block, labels, inputs, hasKey);
-
-                return {
-                    length: folded.length,
-                    file: block.file,
-                    columns: {
-                        ...repeatFields(block, labels.length, retained, true),
-                        [asKey]: folded.keys,
-                        ...Object.fromEntries(
-                            measures.map((m, i) => [names[m], folded.values[i]])
-                        ),
-                    },
-                };
+                    return {
+                        length: folded.length,
+                        file: block.file,
+                        columns: {
+                            ...repeatFields(
+                                block,
+                                labels.length,
+                                retained,
+                                true
+                            ),
+                            [asKey]: folded.keys,
+                            ...Object.fromEntries(
+                                measures.map((m, i) => [
+                                    names[m],
+                                    folded.values[i],
+                                ])
+                            ),
+                        },
+                    };
+                });
+                return { ...facet, blocks };
             });
         },
     };

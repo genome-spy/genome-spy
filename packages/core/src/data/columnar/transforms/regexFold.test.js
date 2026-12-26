@@ -4,6 +4,7 @@ import { dictionaryColumn, isDictionaryColumn } from "../dictionaryColumn.js";
 import { packRows } from "../fromRows.js";
 import { combineColumns, listColumn } from "../nestedColumns.js";
 import { readRows, runRows } from "../tests/fixtures.js";
+import { createCollect } from "./collect.js";
 import { createRegexFold } from "./regexFold.js";
 
 describe("RegexFold", () => {
@@ -31,6 +32,27 @@ describe("RegexFold", () => {
             { sample: "a", a: 120 },
             { sample: "b", a: 0 },
             { sample: "a", a: 1 },
+        ]);
+    });
+
+    test("discovers sparse measurements separately for facets from the same file", () => {
+        const block = packRows(
+            [
+                { g: "a", s1: 1 },
+                { g: "b", s2: 2 },
+            ],
+            {}
+        );
+        const collect = createCollect({ groupby: ["g"] });
+        const grouped = collect.run([{ key: null, blocks: [block] }], {}, {});
+        const fold = createRegexFold({
+            columnRegex: "^(s[12])$",
+            asValue: "value",
+        });
+        const result = fold.run(grouped, {}, {});
+        expect(readRows(result)).toStrictEqual([
+            { g: "a", sample: "s1", value: 1 },
+            { g: "b", sample: "s2", value: 2 },
         ]);
     });
 
