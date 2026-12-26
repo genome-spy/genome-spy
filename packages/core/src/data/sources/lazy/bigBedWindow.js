@@ -260,9 +260,7 @@ function makeFastParser(bed, descriptorFields) {
         if (isArray) throw new Error("Array fields require the BED parser.");
         if (["ubyte", "int", "uint"].includes(type)) return "parseInt()";
         if (isNumeric) return "parseNumber()";
-        if (field.name === "name" || field === itemColor)
-            return "parseOptionalString()";
-        if (isBedText(type))
+        if (field.name === "name" || field === itemColor || isBedText(type))
             return field.name === "strand"
                 ? "parseString()"
                 : "parseOptionalString()";

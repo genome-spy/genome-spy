@@ -302,10 +302,8 @@ describe("BigBedSource", () => {
         "preserves BigBed placeholders (columns=$acceptColumns, array=$array)",
         async ({ acceptColumns, array }) => {
             // An array selects the fallback parser regardless of the requested output.
-            const extra = array
-                ? 'int count; "Count"\nint[count] lengths; "Lengths"'
-                : "";
-            const suffix = array ? "\t2\t1,2," : "";
+            const extra = array ? 'int[2] lengths; "Lengths"' : "";
+            const suffix = array ? "\t1,2," : "";
             const url = "https://example.org/scores.bb";
             autoSqlByUrl.set(
                 url,
