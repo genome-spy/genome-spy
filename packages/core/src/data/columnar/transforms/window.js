@@ -14,10 +14,10 @@ import {
 import { getContiguousGroups, preserveOrdering } from "../ordering.js";
 import { indexBlockRows as windowRows } from "../rowIndex.js";
 
-/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../table.js").Block} Block */
 /** @typedef {import("../../../spec/transform.js").WindowParams | import("../../../spec/transform.js").JoinAggregateParams} Spec */
 
-/** @param {Spec} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {Spec} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createWindow(spec, locate = fieldPath) {
     /** @type {Set<string>} */
     const roots = new Set();
@@ -38,7 +38,7 @@ export function createWindow(spec, locate = fieldPath) {
     for (const path of groupPaths.concat(sortPaths ?? [])) roots.add(path[0]);
 
     /**
-     * @param {import("../block.js").Facet} facet
+     * @param {import("../table.js").Facet} facet
      * @param {readonly Block[]} inputBlocks
      */
     function runPartition(facet, inputBlocks) {

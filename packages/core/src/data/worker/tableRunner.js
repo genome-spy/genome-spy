@@ -38,7 +38,7 @@ import { packSelection } from "./selection.js";
  * @param {BlockRequest[]} requests
  * @param {number} slot
  * @param {boolean} preserveExisting
- * @returns {import("../columnar/graph.js").Operator}
+ * @returns {import("../columnar/operator.js").Operator}
  */
 function workerIdentifier(requests, slot, preserveExisting) {
     const operator = createIdentifier(undefined, preserveExisting);
@@ -144,7 +144,7 @@ function buildTableRunner(recipe, initial, requests) {
     });
 }
 
-/** @typedef {import("../columnar/block.js").Table} Table */
+/** @typedef {import("../columnar/table.js").Table} Table */
 /**
  * @typedef {object} TableInput
  * @property {import("./region.js").Region} [recipe]

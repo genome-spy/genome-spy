@@ -2,7 +2,7 @@ import { isValidCode } from "../data/columnar/dictionaryColumn.js";
 import { fieldPath, getDictionaryColumn } from "../data/columnar/fields.js";
 
 /** @typedef {(value: any) => number} CategoryIndexer */
-/** @typedef {import("../data/columnar/dictionaryColumn.js").Dictionary} Dictionary */
+/** @typedef {import("../data/columnar/table.js").Dictionary} Dictionary */
 
 /** @type {WeakMap<CategoryIndexer, WeakMap<Dictionary, number[]>>} */
 const byIndexer = new WeakMap();
@@ -10,7 +10,7 @@ const byIndexer = new WeakMap();
 /**
  * Bind a dictionary lane to the scale's stable IDs. An explicit domain or
  * a selection can omit levels, so intern codes only as the rows use them.
- * @param {import("../data/columnar/block.js").Block} block
+ * @param {import("../data/columnar/table.js").Block} block
  * @param {Pick<import("../types/encoder.js").Accessor, "fieldBinding">} accessor
  * @param {CategoryIndexer} [indexer]
  */

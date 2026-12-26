@@ -12,7 +12,7 @@ test("reserve only for logical rows that need new IDs, including repeats", () =>
         selection: Uint32Array.of(7, 7, 2),
         columns: {},
     };
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const input = [{ key: null, blocks: [inherited, repeated] }];
     const operator = createIdentifier(undefined, true);
     expect(operator.missingBlocks(input)).toBe(1);

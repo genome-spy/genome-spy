@@ -8,7 +8,7 @@ import {
     getDictionaryColumn,
 } from "./columnar/fields.js";
 
-/** @typedef {import("./columnar/block.js").Table} Table */
+/** @typedef {import("./columnar/table.js").Table} Table */
 /** @typedef {import("../spec/channel.js").Type} Type */
 /** @typedef {{field:string, type:Type, finite:boolean}} FieldDomain */
 /** @typedef {FieldDomain & {values:import("../utils/domainArray.js").scalar[]}} Summary */

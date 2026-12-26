@@ -2,9 +2,9 @@ import { rowCount } from "../block.js";
 import { isDictionaryColumn } from "../dictionaryColumn.js";
 import { commonPrimitiveRunWidth, getColumn } from "../fields.js";
 
-/** @typedef {import("../block.js").Block} Block */
-/** @typedef {import("../dictionaryColumn.js").Dictionary} Dictionary */
-/** @typedef {import("../dictionaryColumn.js").DictionaryCodes} DictionaryCodes */
+/** @typedef {import("../table.js").Block} Block */
+/** @typedef {import("../table.js").Dictionary} Dictionary */
+/** @typedef {import("../table.js").DictionaryCodes} DictionaryCodes */
 /** @typedef {{codes: DictionaryCodes[], dictionary?: Dictionary}} CodeColumn */
 
 const maxBins = 65_536;
@@ -70,7 +70,7 @@ function countCodes(blocks, key, secondDictionary) {
     }
 
     // Merge aliases in first-use order after counting the physical codes.
-    /** @type {Map<import("../dictionaryColumn.js").DictionaryValue, number>} */
+    /** @type {Map<import("../table.js").DictionaryValue, number>} */
     const groups = new Map();
     for (const code of used) {
         const label = dictionary[code];

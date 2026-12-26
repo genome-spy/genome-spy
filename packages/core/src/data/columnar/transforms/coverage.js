@@ -4,13 +4,13 @@ import { allocateDictionaryColumn } from "../dictionaryColumn.js";
 import { closedSchema, fieldPath, markDenseColumn } from "../fields.js";
 import CoverageSweep from "../kernels/coverageSweep.js";
 
-/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../table.js").Block} Block */
 // TODO(GenomeSpy v2.0): Replace chrom/asChrom with groupby for both coverage
 // transforms and carry the grouping fields into the output. Define how file
 // boundaries delimit sweeps within facets.
 /** @typedef {{start: string, end: string, chrom?: string, asStart?: string, asEnd?: string, asChrom?: string}} Coordinates */
 
-/** @param {Coordinates & {weight?: string, as?: string}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {Coordinates & {weight?: string, as?: string}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createCoverage(
     {
         start,

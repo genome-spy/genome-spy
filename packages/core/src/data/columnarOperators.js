@@ -53,7 +53,7 @@ import { fieldPath, locatedFieldPath } from "./columnar/fields.js";
 import { getSpecLocation } from "../utils/specOrigin.js";
 
 /** @typedef {import("../paramRuntime/types.js").ParamRef<unknown>} ParamRef */
-/** @typedef {import("./columnar/graph.js").Values} Values */
+/** @typedef {import("./columnar/operator.js").Values} Values */
 
 /**
  * @param {import("../view/view.js").default} view
@@ -196,7 +196,7 @@ function locateTransformFields(spec, getOrigin) {
  * @param {Map<string, ParamRef>} refs
  * @param {Readonly<Record<string, string>>} facetBindings
  * @param {import("./columnar/fields.js").LocateField} locate
- * @returns {import("./columnar/graph.js").Operator}
+ * @returns {import("./columnar/operator.js").Operator}
  */
 function createOperator(
     spec,
@@ -401,7 +401,7 @@ function bindAxisGeometry(view, channel, useViewLength = false) {
  * @param {import("../view/view.js").default} view
  * @param {Map<string, ParamRef>} refs
  * @param {import("./columnar/fields.js").LocateField} locate
- * @returns {import("./columnar/graph.js").Operator}
+ * @returns {import("./columnar/operator.js").Operator}
  */
 function bindDisplace2D(spec, compile, view, refs, locate) {
     const input = "\0displaceViewport";

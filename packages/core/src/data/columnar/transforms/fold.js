@@ -26,7 +26,7 @@ function columnNames(names, property) {
 
 /**
  * @param {Pick<import("../../../spec/transform.js").FoldParams, "fields" | "as">} spec
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createFold({ fields: inputFields, as = ["key", "value"] }) {
     const preserveFields = columnNames(inputFields, "fields");

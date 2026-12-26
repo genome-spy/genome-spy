@@ -11,7 +11,7 @@ export function getGeometrySnapshot(readout) {
 /**
  * Text uses the complete encoder for value and selection branches. A single
  * unscaled field can read its lane directly.
- * @param {import("../../../data/columnar/block.js").Block} block
+ * @param {import("../../../data/columnar/table.js").Block} block
  * @param {import("../../../types/encoder.js").Encoder} encoder
  * @param {import("../../../data/columnar/accessors.js").ReadRecord} readRecord
  * @returns {import("../../../data/columnar/accessors.js").ReadValue}

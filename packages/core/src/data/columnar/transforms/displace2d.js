@@ -17,8 +17,8 @@ import {
 
 /** @typedef {import("../expressions/scalar.js").ExpressionCompiler} ExpressionCompiler */
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
-/** @typedef {import("../block.js").Table} Table */
-/** @typedef {import("../graph.js").Values} Values */
+/** @typedef {import("../table.js").Table} Table */
+/** @typedef {import("../operator.js").Values} Values */
 /** @typedef {import("../kernels/displace2dGeometry.js").DisplaceViewport} Viewport */
 /** @typedef {import("../kernels/displace2dMotion.js").PlacementItem & { index: number }} Item */
 /** @typedef {import("../kernels/displace2dConstraintSolver.js").Displace2DConstraintSolver<Item>} Solver */
@@ -32,7 +32,7 @@ function dimension(value, property, locate, compile) {
     const scalar = bindScalar(value, compile);
     return {
         parameters: scalar.parameters,
-        bind: (/** @type {import("../graph.js").Values} */ values) => {
+        bind: (/** @type {import("../operator.js").Values} */ values) => {
             const size = scalar.read(values);
             return (/** @type {BlockRow} */ _row) => size;
         },
@@ -45,7 +45,7 @@ function dimension(value, property, locate, compile) {
  * @param {string} [viewportInput]
  * @param {string} [frameInput] Host revision submitted after advancing a frame.
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator & {advance: (timestamp: number) => boolean, needsFrame: () => boolean}}
+ * @returns {import("../operator.js").Operator & {advance: (timestamp: number) => boolean, needsFrame: () => boolean}}
  */
 export function createDisplace2D(
     {

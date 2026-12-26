@@ -8,7 +8,7 @@ import SetIntersections, {
     validateSetIntersection,
 } from "../kernels/setIntersections.js";
 
-/** @param {import("../../../spec/transform.js").SetIntersectionParams} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").SetIntersectionParams} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createSetIntersection(spec, locate = fieldPath) {
     validateSetIntersection(spec);
     const element = [spec.element]

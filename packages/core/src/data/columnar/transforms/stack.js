@@ -15,9 +15,9 @@ import partitionRows, {
 } from "../kernels/partitionRows.js";
 import { getContiguousGroups } from "../ordering.js";
 
-/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../table.js").Block} Block */
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
-/** @param {import("../../../spec/transform.js").StackParams} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").StackParams} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createStack(
     {
         groupby,
@@ -154,7 +154,7 @@ export function createStack(
  */
 function bindSortField(path) {
     const bind = bindSharedField(path);
-    /** @type {import("../block.js").Columns} */
+    /** @type {import("../table.js").Columns} */
     let columns;
     /** @type {ReturnType<typeof bind>} */
     let read;

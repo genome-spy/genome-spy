@@ -275,7 +275,7 @@ test("category filters handle dictionary aliases, nulls, and typed plain values"
         ]),
         selection: Uint32Array.of(3, 0, 1, 2),
     };
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const table = [{ key: null, blocks: [encoded, plain] }];
     const filter = createCategoryFilter("picked", ["label"], false);
     const selection = {

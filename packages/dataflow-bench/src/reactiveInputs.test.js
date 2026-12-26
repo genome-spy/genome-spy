@@ -137,7 +137,7 @@ test.each(["scalar", "generated"])(
                         const expression = compileExpression(text, helpers, {
                             resolveScaleResolution: () => resolution,
                         });
-                        /** @param {import("../../core/src/data/columnar/graph.js").Values} values */
+                        /** @param {import("../../core/src/data/columnar/operator.js").Values} values */
                         function bindHelpers(values) {
                             return Object.create(
                                 helpers,

@@ -44,7 +44,7 @@ function makeEncoder(field, buildIndex = false) {
     });
 }
 
-/** @param {import("../../../data/columnar/block.js").Table} facets */
+/** @param {import("../../../data/columnar/table.js").Table} facets */
 function readyReadout(facets) {
     const readout = new ColumnarReadout();
     readout.install({ status: "ready", snapshot: snapshot(facets, 1) });

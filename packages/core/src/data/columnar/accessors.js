@@ -1,7 +1,7 @@
 import { bindRowMaterializer } from "./block.js";
 import { bindField, fieldPath } from "./fields.js";
 
-/** @typedef {import("./block.js").Block} Block */
+/** @typedef {import("./table.js").Block} Block */
 /** @typedef {import("../dataReadout.js").Datum} Datum */
 /** @typedef {(index: number) => Datum} ReadRecord */
 /** @typedef {(index: number) => import("../../spec/channel.js").Scalar} ReadValue */

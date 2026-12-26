@@ -10,7 +10,7 @@ export type FacetId = Scalar[] | undefined;
 /** A facet's logical rows. Identity is stable within one publication. */
 export type FacetRows = Iterable<Datum> & {
     readonly length: number;
-    readonly blocks?: readonly import("./columnar/block.js").Block[];
+    readonly blocks?: readonly import("./columnar/table.js").Block[];
 };
 
 /** Reads a view's published data without access to execution nodes. @internal */

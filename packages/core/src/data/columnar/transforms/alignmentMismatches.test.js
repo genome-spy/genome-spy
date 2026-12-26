@@ -354,7 +354,7 @@ describe("AlignmentMismatches transform", () => {
             { ...read, start: 20, seq: "T" },
             { ...read, start: 21, seq: "C", qual: [0] },
         ]);
-        /** @type {import("../block.js").Table} */
+        /** @type {import("../table.js").Table} */
         const input = [{ key: null, blocks: [block] }];
         const [facet] = createAlignmentMismatches({ copyFields: [] }).run(
             input,

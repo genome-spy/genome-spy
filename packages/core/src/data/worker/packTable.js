@@ -7,10 +7,10 @@ import { buildColumnarBins } from "../columnarXIndex.js";
 import { scanFieldDomain } from "../fieldDomain.js";
 import { prepareTable } from "./prepareTable.js";
 
-/** @typedef {import("../columnar/block.js").Block} Block */
-/** @typedef {import("../columnar/block.js").Column} Column */
-/** @typedef {import("../columnar/block.js").Columns} Columns */
-/** @typedef {import("../columnar/block.js").Table} Table */
+/** @typedef {import("../columnar/table.js").Block} Block */
+/** @typedef {import("../columnar/table.js").Column} Column */
+/** @typedef {import("../columnar/table.js").Columns} Columns */
+/** @typedef {import("../columnar/table.js").Table} Table */
 
 // Avoid scanning small columns or copying almost-complete selections.
 // These are transport heuristics, independent of the source and operators.

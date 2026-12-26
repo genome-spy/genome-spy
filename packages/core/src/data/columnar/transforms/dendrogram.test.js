@@ -242,7 +242,7 @@ test("lays out independent trees for disjoint file runs with overlapping keys", 
     /** @type {{id: string, parent: null, height: number}} */
     const root = { id: "root", parent: null, height: 1 };
     const leaf = { id: "leaf", parent: "root", height: 0, row: 0 };
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const table = [
         {
             key: null,

@@ -14,7 +14,7 @@ import { rowCount } from "../block.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import { contiguousGroups } from "../kernels/partitionRows.js";
 
-/** @param {import("../../../spec/transform.js").DendrogramParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").DendrogramParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @returns {import("../operator.js").Operator} */
 export function createDendrogram(spec, compile) {
     const names = dendrogramFields(spec);
     const categorical = spec.leaf !== undefined;
@@ -35,7 +35,7 @@ export function createDendrogram(spec, compile) {
         leafAccessor,
         siblingOrderAccessor,
     };
-    /** @type {WeakMap<import("../block.js").Table, readonly unknown[]>} */
+    /** @type {WeakMap<import("../table.js").Table, readonly unknown[]>} */
     const domains = new WeakMap();
     return {
         name: "dendrogram",
@@ -111,7 +111,7 @@ export function createDendrogram(spec, compile) {
  * @param {import("../kernels/dendrogramLayout.js").LayoutNode<import("../blockRows.js").BlockRow>[]} edges
  * @param {readonly string[]} names
  * @param {(position: number) => unknown} anchor
- * @returns {import("../block.js").Block}
+ * @returns {import("../table.js").Block}
  */
 function writeEdges(edges, names, anchor) {
     const length = edges.length;

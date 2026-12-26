@@ -2,7 +2,7 @@ import { createBinningRangeIndexer } from "../utils/binnedIndex.js";
 import { bindAccessorField } from "./columnar/accessors.js";
 import { physicalIndex, rowCount } from "./columnar/block.js";
 
-/** @typedef {import("./columnar/block.js").Block} Block */
+/** @typedef {import("./columnar/table.js").Block} Block */
 /** @typedef {import("../spec/channel.js").Scalar} Scalar */
 /** @typedef {NonNullable<import("../types/encoder.js").Accessor["fieldBinding"]>} Field */
 /** @typedef {{x:string,x2:string,domain:[number,number]}} IndexRequest */

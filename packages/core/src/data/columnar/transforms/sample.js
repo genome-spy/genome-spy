@@ -7,7 +7,7 @@ import ReservoirSlots from "../kernels/reservoirSlots.js";
  * @param {Pick<import("../../../spec/transform.js").SampleParams, "size">} [spec]
  * @param {import("../expressions/scalar.js").ExpressionCompiler} [compile]
  * @param {() => number} [random]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createSample({ size = 500 } = {}, compile, random) {
     const sampleSize = bindScalar(size, compile);

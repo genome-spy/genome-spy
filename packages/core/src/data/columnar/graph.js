@@ -1,15 +1,13 @@
 import { pending, failed, displayable } from "./graphResult.js";
 import { snapshot } from "./collector.js";
 
-/** @typedef {import("./block.js").Table} Table */
+/** @typedef {import("./table.js").Table} Table */
 /** @typedef {import("./collector.js").Snapshot} Snapshot */
 /** @typedef {symbol} Handle */
 /** @typedef {import("./operator.js").Operator} Operator */
 /** @typedef {import("./operator.js").Projection} Projection */
 /** @typedef {import("./operator.js").FieldDemand} FieldDemand */
 /** @typedef {import("./operator.js").ColumnProjection} ColumnProjection */
-/** @typedef {import("./operator.js").Values} Values */
-/** @typedef {import("./operator.js").ValueOutput} ValueOutput */
 /** @typedef {ColumnProjection | "*"} Demand */
 /** @typedef {Readonly<Record<string, Handle>>} Bindings */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */

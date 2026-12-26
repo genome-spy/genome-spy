@@ -1,6 +1,5 @@
 /** @typedef {import("./table.js").StringValues} StringValues */
 /** @typedef {import("./table.js").StringDecoder} StringDecoder */
-/** @typedef {import("./table.js").StringBacking} StringBacking */
 /** @typedef {import("./table.js").LazyStringColumn} LazyStringColumn */
 
 /**
@@ -12,7 +11,7 @@ export function lazyStringColumn(length, data) {
     return { kind: "lazyString", length, backing: { data } };
 }
 
-/** @param {import("./block.js").Column | undefined} column @returns {column is LazyStringColumn} */
+/** @param {import("./table.js").Column | undefined} column @returns {column is LazyStringColumn} */
 export function isLazyStringColumn(column) {
     return column?.kind === "lazyString";
 }
@@ -26,7 +25,7 @@ export function readLazyString({ backing, length, selection }, row) {
     return "read" in data ? data.read(sourceRow) : data[sourceRow];
 }
 
-/** @param {import("./block.js").Column | undefined} column */
+/** @param {import("./table.js").Column | undefined} column */
 export function decodedStringValues(column) {
     if (isLazyStringColumn(column) && !column.selection) {
         const { data } = column.backing;

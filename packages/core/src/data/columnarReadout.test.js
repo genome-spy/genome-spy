@@ -142,7 +142,7 @@ test("discovers used dictionary labels in logical first-use order", () => {
             createExpression: vi.fn(),
         }
     );
-    /** @param {import("./columnar/block.js").Block[]} blocks */
+    /** @param {import("./columnar/table.js").Block[]} blocks */
     const labels = (blocks) => {
         readout.install({
             status: "ready",

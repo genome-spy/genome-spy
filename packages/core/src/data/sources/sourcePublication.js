@@ -8,7 +8,7 @@ import { getColumn } from "../columnar/fields.js";
 
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("../dataReadout.js").Datum} Datum */
-/** @typedef {import("../columnar/block.js").Block} Block */
+/** @typedef {import("../columnar/table.js").Block} Block */
 /** @typedef {{file: FileBatch, chunks: readonly (readonly Datum[])[]} | {file: FileBatch, block: Block}} SourceFile */
 /** @typedef {{length:number, accept:(file?:FileBatch,domain?:readonly number[])=>number}} ResidentBlock */
 /** @typedef {import("../columnar/graph.js").Resident} Resident */
@@ -44,7 +44,7 @@ export function toSourceUpdate(publication, dictionaryHints) {
                     const block = packSourceFile(file);
                     if (!budget || block.root) return block;
 
-                    /** @type {Record<string, import("../columnar/block.js").Column> | undefined} */
+                    /** @type {Record<string, import("../columnar/table.js").Column> | undefined} */
                     let columns;
                     for (const [field, encode] of dictionaryHints) {
                         if (!encode) continue;

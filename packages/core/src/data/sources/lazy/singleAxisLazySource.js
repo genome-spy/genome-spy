@@ -1,7 +1,7 @@
 import { coversDomain } from "../../columnar/domainCoverage.js";
 import DataSource from "../dataSource.js";
 
-/** @typedef {import("../../columnar/block.js").Block} Block */
+/** @typedef {import("../../columnar/table.js").Block} Block */
 /** @typedef {Block | import("../sourcePublication.js").ResidentBlock} WindowBlock */
 /** @typedef {import("../../dataReadout.js").Datum[][] | WindowBlock} WindowData */
 

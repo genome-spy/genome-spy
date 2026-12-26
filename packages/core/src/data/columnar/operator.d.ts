@@ -1,4 +1,4 @@
-import type { Table } from "./block.js";
+import type { Table } from "./table.js";
 
 /** Top-level names. "*" requests all fields. An empty set requests none. */
 export type FieldDemand = ReadonlySet<string> | "*";

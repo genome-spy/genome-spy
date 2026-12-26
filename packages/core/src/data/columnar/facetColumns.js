@@ -5,7 +5,7 @@ import { bindField } from "./fields.js";
 
 /**
  * Compute numeric columns in logical row order, once per facet.
- * @param {import("./block.js").Table} table
+ * @param {import("./table.js").Table} table
  * @param {(count: number, numeric: NumericReader, facetIndex: number) => Record<string, Float64Array>} compute
  */
 export function mapFacetColumns(table, compute) {

@@ -14,7 +14,7 @@ import {
     loadUrlDescriptorOrSkip,
 } from "./urlDescriptor.js";
 
-/** @typedef {import("../columnar/block.js").Block} Block */
+/** @typedef {import("../columnar/table.js").Block} Block */
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("./urlSource.js").ProjectedUrlRead} ProjectedUrlRead */
 /** @typedef {{readColumns?: (content: ArrayBuffer, file: FileBatch, fields?: readonly string[]) => Promise<Block | Block[]>, readProjectedUrl?: (request: ProjectedUrlRead) => Promise<Block | Block[]>}} ColumnarFormat */

@@ -17,7 +17,7 @@ import {
 
 export { markDenseColumn };
 
-/** @typedef {import("./block.js").Block} Block */
+/** @typedef {import("./table.js").Block} Block */
 /** @typedef {import("../../utils/specError.js").ErrorContext} ErrorContext */
 /** @typedef {readonly string[] & {diagnostic?: ErrorContext}} FieldPath */
 /** @typedef {(field: string, property: string, index?: number, declaration?: string) => FieldPath} LocateField */
@@ -25,7 +25,7 @@ export { markDenseColumn };
 /**
  * A transform with a complete output schema replaces all input fields.
  * @param {readonly string[]} names
- * @returns {Pick<import("./graph.js").Operator, "closedFields" | "fieldOrigin">}
+ * @returns {Pick<import("./operator.js").Operator, "closedFields" | "fieldOrigin">}
  */
 export function closedSchema(names) {
     return {
@@ -37,11 +37,11 @@ export function closedSchema(names) {
 const ordinaryRecord = Object.freeze({});
 
 // Each run of the given width holds one primitive value in physical row order.
-/** @type {WeakMap<import("./block.js").Column, number>} */
+/** @type {WeakMap<import("./table.js").Column, number>} */
 const primitiveRuns = new WeakMap();
 
 /**
- * @param {import("./block.js").Column} column An immutable, fully written column.
+ * @param {import("./table.js").Column} column An immutable, fully written column.
  * @param {number} width A run width that evenly divides the column length.
  */
 export function markPrimitiveRuns(column, width) {
@@ -107,12 +107,12 @@ export function getRepeatedDictionaryColumn(block, name) {
     if (levels <= limit) return column;
 }
 
-/** @param {import("./block.js").Column | undefined} column @returns {column is import("./block.js").FlatColumn} */
+/** @param {import("./table.js").Column | undefined} column @returns {column is import("./table.js").FlatColumn} */
 function isFlatColumn(column) {
     return !!column && column.kind === undefined;
 }
 
-/** @param {import("./block.js").Column} column @param {number} length */
+/** @param {import("./table.js").Column} column @param {number} length */
 function isDenseColumn(column, length) {
     return (
         column.length === length &&
@@ -128,7 +128,7 @@ function isDenseColumn(column, length) {
  * Typed arrays guarantee presence by length. Plain arrays need certification.
  * @param {Block} block
  * @param {string} name
- * @returns {import("./block.js").FlatColumn | undefined}
+ * @returns {import("./table.js").FlatColumn | undefined}
  */
 export function getDenseFlatColumn(block, name) {
     const column = getColumn(block, name);
@@ -216,7 +216,7 @@ function resolveField(block, path, wrapError) {
 /**
  * Check presence in logical row order, with storage resolved once per column.
  * @param {Block} block
- * @param {import("./block.js").Column} column
+ * @param {import("./table.js").Column} column
  */
 export function firstMissingCell(block, column) {
     if (isDenseColumn(column, block.length)) return;
@@ -245,7 +245,7 @@ export function hasCompleteFields(block, fields) {
     return true;
 }
 
-/** @param {Block} block @param {import("./graph.js").ColumnProjection} [projection] */
+/** @param {Block} block @param {import("./operator.js").ColumnProjection} [projection] */
 export function completeProjection(block, projection) {
     if (projection && hasCompleteFields(block, projection.required))
         return projection.retained;
@@ -256,7 +256,7 @@ export function completeProjection(block, projection) {
  * fields are errors, while nested reads follow member-access semantics.
  * @param {Block} block
  * @param {FieldPath} path
- * @returns {import("./block.js").Column}
+ * @returns {import("./table.js").Column}
  */
 export function requireColumn(block, path) {
     const flat = path.length === 1;

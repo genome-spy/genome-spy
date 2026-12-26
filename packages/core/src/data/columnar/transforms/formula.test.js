@@ -40,7 +40,7 @@ test("remaps a full string dictionary and writes only the selected cells of a sl
         { expr: "upper(datum.label)", as: "name" },
         compileExpression
     );
-    const run = (/** @type {import("../block.js").Block} */ input) =>
+    const run = (/** @type {import("../table.js").Block} */ input) =>
         formula.run([{ key: null, blocks: [input] }], {}, {})[0].blocks[0];
 
     const encoded = run(block);
@@ -269,7 +269,7 @@ test("binds replacement columns and reports missing fields in logical row order"
     const transform = graph.transform(source, formula);
     const output = graph.collect(transform, "output");
 
-    /** @param {import("../block.js").Block} block */
+    /** @param {import("../table.js").Block} block */
     function replace(block) {
         graph.settle({
             sources: new Map([

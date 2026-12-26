@@ -22,7 +22,7 @@ import { loadRowReference } from "./rowReference.js";
 
 /** @typedef {import("./rowReference.js").InputFacet} InputFacet */
 /** @typedef {import("./rowReference.js").Spec} Spec */
-/** @typedef {import("../../core/src/data/columnar/graph.js").Operator} Operator */
+/** @typedef {import("../../core/src/data/columnar/operator.js").Operator} Operator */
 /** @typedef {{key: string[], members: string[][]}} Group */
 /** @typedef {{row: () => void, column: () => void}} Arms */
 

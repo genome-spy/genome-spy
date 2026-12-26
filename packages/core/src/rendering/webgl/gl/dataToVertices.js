@@ -31,14 +31,14 @@ import {
 } from "./columnarGeometryInput.js";
 
 /** @typedef {import("../../../data/columnar/accessors.js").ReadValue} ReadValue */
-/** @typedef {import("../../../data/columnar/block.js").Block} Block */
+/** @typedef {import("../../../data/columnar/table.js").Block} Block */
 /** @typedef {{read: ReadValue, record: import("../../../data/columnar/accessors.js").ReadRecord}} BlockText */
 /** @typedef {(value: any) => number | number[]} ConvertValue */
 /** @typedef {{data: Float32Array | Uint32Array, numComponents: number, divisor?: number, stride?: number}} Attribute */
 /** @typedef {(row: number, start: number, end: number) => void} WriteAttribute */
 
 /** @typedef {import("../../../types/encoder.js").Accessor} Accessor */
-/** @typedef {(data: Attribute["data"], offset: number, stride: 1 | 6, column: import("../../../data/columnar/block.js").Column, selection: Uint32Array | undefined, length: number, normalize: Accessor["fieldBinding"]["normalize"]) => void} DenseWriter */
+/** @typedef {(data: Attribute["data"], offset: number, stride: 1 | 6, column: import("../../../data/columnar/table.js").Column, selection: Uint32Array | undefined, length: number, normalize: Accessor["fieldBinding"]["normalize"]) => void} DenseWriter */
 
 /** @type {WeakMap<Accessor, DenseWriter>} */
 const denseWriters = new WeakMap();

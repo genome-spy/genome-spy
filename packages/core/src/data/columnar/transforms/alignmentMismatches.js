@@ -54,7 +54,7 @@ export function createAlignmentMismatches(
     ];
     const qualityPath = locate(quality, "quality");
 
-    /** @param {import("../block.js").Block} block */
+    /** @param {import("../table.js").Block} block */
     function expandBlock(block) {
         const output = createMismatchColumns();
         const [readStart, readCigar, readSeq, readMd] = paths.map((path) =>
@@ -258,7 +258,7 @@ function createMismatchColumns() {
         length++;
     }
 
-    /** @param {Record<string, import("../block.js").Column>} columns */
+    /** @param {Record<string, import("../table.js").Column>} columns */
     function finish(columns) {
         const Type = starts instanceof Uint32Array ? Uint32Array : Float64Array;
         const mismatchEnd = new Type(length);

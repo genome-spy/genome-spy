@@ -4,14 +4,14 @@ import { isDictionaryColumn } from "../dictionaryColumn.js";
 import { markDenseColumn, markPrimitiveRuns } from "../fields.js";
 import { gatherColumn, hasCell, readCell } from "../nestedColumns.js";
 
-/** @typedef {import("../block.js").Table} Table */
-/** @typedef {import("../block.js").Block} Block */
-/** @typedef {import("../block.js").Columns} Columns */
+/** @typedef {import("../table.js").Table} Table */
+/** @typedef {import("../table.js").Block} Block */
+/** @typedef {import("../table.js").Columns} Columns */
 /** @typedef {unknown[] | Float64Array} ForeignColumn */
 /** @typedef {Record<string, ForeignColumn>} ForeignColumns */
 /** @typedef {{copies: number, columns: Columns, foreign?: {input: ForeignColumns, output: Columns}}} Expansion */
 
-/** @param {string} [side] @returns {import("../graph.js").Operator} */
+/** @param {string} [side] @returns {import("../operator.js").Operator} */
 export function createCross(side = "cross") {
     /** @type {WeakMap<Table, {size: number, fields: ForeignColumns}>} */
     const cache = new WeakMap();
@@ -150,7 +150,7 @@ function repeatForeignColumn(values, length) {
 }
 
 /**
- * @param {import("../block.js").Block} block
+ * @param {import("../table.js").Block} block
  * @param {number} count
  * @param {number} copies
  */

@@ -3,7 +3,7 @@ import { fieldPath } from "../fields.js";
 import { layoutLegendLabels } from "../kernels/legendLabelLayout.js";
 import { bindScalar } from "../expressions/scalar.js";
 
-/** @param {import("../../../spec/transform.js").PackLegendLabelsParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").PackLegendLabelsParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createPackLegendLabels(spec, compile, locate = fieldPath) {
     /** @param {string | number} value @param {string} property */
     const dimension = (value, property) =>

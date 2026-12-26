@@ -4,17 +4,17 @@ import { isValidCode } from "../dictionaryColumn.js";
  * Resolve codes on first use so aliases and nulls share a logical group.
  * Batches can reuse slots only when they share the dictionary.
  * @template Group
- * @param {import("../dictionaryColumn.js").DictionaryColumn} column
+ * @param {import("../table.js").DictionaryColumn} column
  * @param {Map<unknown, Group>} groups
  * @param {() => Group} create
- * @param {Map<import("../dictionaryColumn.js").Dictionary, Group[]>} [cache]
+ * @param {Map<import("../table.js").Dictionary, Group[]>} [cache]
  */
 export function bindDictionaryGroup(column, groups, create, cache) {
     const { codes, dictionary, validity } = column;
     const slots = cache?.get(dictionary) ?? [];
     cache?.set(dictionary, slots);
 
-    /** @param {import("../dictionaryColumn.js").DictionaryValue} label */
+    /** @param {import("../table.js").DictionaryValue} label */
     function resolve(label) {
         let group = groups.get(label);
         if (group === undefined) groups.set(label, (group = create()));

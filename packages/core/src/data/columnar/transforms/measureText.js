@@ -4,7 +4,7 @@ import { mapBlockField } from "../mapBlockField.js";
 import { bindScalar } from "../expressions/scalar.js";
 
 /** @typedef {(text: string, fontSize?: number) => number} TextMeasure */
-/** @param {import("../../../spec/transform.js").SizedMeasureTextParams} spec @param {TextMeasure} measure @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").SizedMeasureTextParams} spec @param {TextMeasure} measure @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createMeasureText(
     { field, fontSize, as },
     measure,

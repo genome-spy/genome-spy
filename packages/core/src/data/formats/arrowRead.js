@@ -4,9 +4,9 @@ import { markDenseColumn } from "../columnar/fields.js";
 import { packRows } from "../columnar/fromRows.js";
 import { lazyStringColumn } from "../columnar/lazyStringColumn.js";
 
-/** @typedef {import("../columnar/block.js").Block} Block */
-/** @typedef {import("../columnar/dictionaryColumn.js").Dictionary} Dictionary */
-/** @typedef {import("../columnar/dictionaryColumn.js").DictionaryCodes} DictionaryCodes */
+/** @typedef {import("../columnar/table.js").Block} Block */
+/** @typedef {import("../columnar/table.js").Dictionary} Dictionary */
+/** @typedef {import("../columnar/table.js").DictionaryCodes} DictionaryCodes */
 /** @typedef {import("@uwdata/flechette").Batch<string> & {dictionary: Column<string>}} DictionaryBatch */
 
 /**

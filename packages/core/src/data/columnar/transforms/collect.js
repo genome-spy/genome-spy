@@ -24,7 +24,7 @@ import { indexBlockRows } from "../rowIndex.js";
 import ascending from "../../../utils/ascending.js";
 import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 
-/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../table.js").Block} Block */
 /** @typedef {import("../rowIndex.js").Read} Read */
 /** @typedef {import("../rowIndex.js").Bind} Bind */
 /** @typedef {import("../../../spec/transform.js").CompareParams} Sort */
@@ -162,7 +162,7 @@ function isConstantKey(blocks, path) {
  * Positions may restart at each chromosome. Check the complete order before
  * spending a radix pass on positions that are already sorted within labels.
  * @param {Block} block
- * @param {import("../dictionaryColumn.js").DictionaryColumn} column
+ * @param {import("../table.js").DictionaryColumn} column
  * @param {boolean} descending
  * @param {Uint32Array} values
  * @param {boolean} reverseValues
@@ -438,7 +438,7 @@ function compileSort(sort, locate, wholeFacet) {
 /**
  * @param {{groupby?: readonly string[], sort?: Sort}} [spec]
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
     const order = sort && compileSort(sort, locate, !groupby.length);

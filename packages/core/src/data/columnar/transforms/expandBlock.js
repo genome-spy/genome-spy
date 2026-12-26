@@ -8,7 +8,7 @@ import {
     projectFields,
 } from "../nestedColumns.js";
 
-/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../table.js").Block} Block */
 
 /**
  * Expand selected rows into new positions. Only the output columns and parent
@@ -16,7 +16,7 @@ import {
  * @param {string} name
  * @param {readonly (string | undefined)[]} names
  * @param {(block: Block) => (row: number, emit: (...values: unknown[]) => void) => void} bind
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function expandBlock(name, names, bind) {
     return {
@@ -66,7 +66,7 @@ export function expandBlock(name, names, bind) {
  * @param {ReadonlySet<string>} generatedFields
  * @param {import("../fields.js").FieldPath[]} paths
  * @param {string[]} [copyFields]
- * @returns {import("../graph.js").Projection}
+ * @returns {import("../operator.js").Projection}
  */
 export function expansionFields(generatedFields, paths, copyFields) {
     if (copyFields) return { addedFields: generatedFields };
@@ -83,17 +83,17 @@ export function expansionFields(generatedFields, paths, copyFields) {
  * The first emitted parent determines the inherited fields for a fixed-shape
  * file. Reuse that choice across blocks within the same facet and run.
  * @param {readonly string[]} [copyFields]
- * @param {import("../graph.js").ColumnProjection} [projection]
+ * @param {import("../operator.js").ColumnProjection} [projection]
  */
 export function createFieldGatherer(copyFields, projection) {
-    /** @type {WeakMap<import("../block.js").Facet, Map<unknown, string[]>>} */
+    /** @type {WeakMap<import("../table.js").Facet, Map<unknown, string[]>>} */
     const shapes = new WeakMap();
     /**
      * @param {Block} block
-     * @param {import("../block.js").Facet} facet
+     * @param {import("../table.js").Facet} facet
      * @param {ArrayLike<number>} order
      * @param {string} [optional] The block supplies this field for every emitted row.
-     * @returns {Record<string, import("../block.js").Column>}
+     * @returns {Record<string, import("../table.js").Column>}
      */
     return (block, facet, order, optional) => {
         /** @type {string[]} */

@@ -8,7 +8,7 @@ import {
 } from "../fields.js";
 import { preserveOrdering } from "../ordering.js";
 
-/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../table.js").Block} Block */
 /** @typedef {import("../../../types/selectionTypes.js").IntervalSelection["intervals"]} Intervals */
 /** @typedef {import("../../../spec/transform.js").SelectionFilterParams} SelectionFilterParams */
 
@@ -89,10 +89,10 @@ function filterIntervalBlock(
 }
 
 /**
- * @param {{expr: string, interval?: SelectionFilterParams, acceptsAllRows?: (values: import("../graph.js").Values) => boolean}} spec
+ * @param {{expr: string, interval?: SelectionFilterParams, acceptsAllRows?: (values: import("../operator.js").Values) => boolean}} spec
  * @param {import("../expressions/compile.js").ExpressionCompiler} compile
  * @param {Readonly<Record<string, string>>} [facetBindings]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createFilter(
     { expr, interval, acceptsAllRows },
@@ -163,7 +163,7 @@ export function createFilter(
  * @param {string} param
  * @param {import("../fields.js").FieldPath} field
  * @param {boolean} empty
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createCategoryFilter(param, field, empty) {
     const dictionaryKey = field.length === 1 ? field[0] : undefined;
@@ -179,7 +179,7 @@ export function createCategoryFilter(param, field, empty) {
                 );
             if (!selected.size && empty) return input;
 
-            /** @type {Map<import("../dictionaryColumn.js").Dictionary, Uint8Array>} */
+            /** @type {Map<import("../table.js").Dictionary, Uint8Array>} */
             const masks = new Map();
             const output = mapBlocks(input, (block) => {
                 const count = rowCount(block);

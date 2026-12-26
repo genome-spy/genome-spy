@@ -179,7 +179,7 @@ export function listColumn(offsets, values, { indices, presence } = {}) {
     return { kind: "list", length, values, offsets, indices, presence };
 }
 
-/** @param {List} root @param {unknown} [file] @returns {import("./block.js").Block} */
+/** @param {List} root @param {unknown} [file] @returns {import("./table.js").Block} */
 export function rootListBlock(root, file) {
     return { length: root.length, columns: {}, root, file };
 }
@@ -382,7 +382,7 @@ export function gatherColumn(column, order, missingAsUndefined = false) {
     return gatherArray(column, order, missingAsUndefined);
 }
 
-/** @param {import("./block.js").FlatColumn} column @param {ArrayLike<number>} order @param {boolean} missingAsUndefined */
+/** @param {import("./table.js").FlatColumn} column @param {ArrayLike<number>} order @param {boolean} missingAsUndefined */
 function gatherArray(column, order, missingAsUndefined) {
     const values = new Array(order.length);
     let dense = true;
@@ -400,7 +400,7 @@ function gatherArray(column, order, missingAsUndefined) {
 /**
  * Keep the original shape for diagnostics if a requested field is missing.
  * @param {string[]} fields
- * @param {import("./graph.js").ColumnProjection} [projection]
+ * @param {import("./operator.js").ColumnProjection} [projection]
  * @param {string} [optional] A generated field that can inherit missing cells.
  */
 export function projectFields(fields, projection, optional) {

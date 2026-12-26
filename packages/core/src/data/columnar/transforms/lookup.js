@@ -15,8 +15,8 @@ import {
 } from "../blockRows.js";
 import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
 
-/** @typedef {import("../block.js").Block} Block */
-/** @typedef {import("../block.js").Table} Table */
+/** @typedef {import("../table.js").Block} Block */
+/** @typedef {import("../table.js").Table} Table */
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
 /** @typedef {{children: Map<unknown, KeyNode>, match?: BlockRow}} KeyNode */
 
@@ -45,7 +45,7 @@ function findKey(root, key, match) {
  * @param {{key: string | string[], fields?: string | string[], values?: string[], as?: string[], default?: unknown}} spec
  * @param {{side?: string, self?: boolean}} [binding]
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createLookup(
     { key, fields, values, as, default: fallback = null },

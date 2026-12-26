@@ -9,7 +9,7 @@ import { readCell } from "../nestedColumns.js";
 
 /**
  * Read from the original columns even when a layout field replaces an input.
- * @param {readonly import("../block.js").Block[]} blocks
+ * @param {readonly import("../table.js").Block[]} blocks
  * @param {import("../../../spec/transform.js").AxisLabelLayoutParams} spec
  */
 function* axisRows(blocks, spec) {
@@ -41,7 +41,7 @@ function optional(name) {
     };
 }
 
-/** @param {import("../../../spec/transform.js").AxisLabelLayoutParams} spec @param {string} [geometryInput] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").AxisLabelLayoutParams} spec @param {string} [geometryInput] @returns {import("../operator.js").Operator} */
 export function createAxisLabelLayout(spec, geometryInput = "axisGeometry") {
     validateAxisLabelLayout(spec);
     const labelWidth = bindBlockRowField(fieldPath(spec.labelWidth));

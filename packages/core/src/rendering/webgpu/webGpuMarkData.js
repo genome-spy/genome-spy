@@ -19,7 +19,7 @@ import {
     getMarkXIndexScaleResolution,
 } from "../xIndex/markXIndex.js";
 
-/** @typedef {import("../../data/columnar/block.js").Block} Block */
+/** @typedef {import("../../data/columnar/table.js").Block} Block */
 /** @typedef {readonly unknown[] | undefined} FacetKey */
 /** @typedef {import("../../types/encoder.js").Accessor} Accessor */
 /** @typedef {import("../../spec/channel.js").Scalar} Scalar */

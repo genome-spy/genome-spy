@@ -6,7 +6,7 @@ import { markDenseColumn } from "./fields.js";
  * same immutability convention as native input buffers.
  * @param {readonly Readonly<Record<string, unknown>>[]} rows
  * @param {unknown} [file]
- * @returns {import("./block.js").Block}
+ * @returns {import("./table.js").Block}
  */
 export function packRows(rows, file) {
     /** @type {Record<string, {values: unknown[], present: number}>} */

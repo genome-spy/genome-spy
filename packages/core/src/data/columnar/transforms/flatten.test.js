@@ -89,7 +89,7 @@ test("expands packed lists and ordinary arrays in selected parent order with nul
         as: ["id", "item", "label", "index"],
     });
     for (const block of [raw, packed]) {
-        /** @type {import("../block.js").Table} */
+        /** @type {import("../table.js").Table} */
         const input = [
             {
                 key: ["facet"],
@@ -177,7 +177,7 @@ test("root and named flatten preserve shared GFF3-like child occurrences", () =>
             indices: Uint32Array.of(0, 0),
         }),
     });
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const input = [
         {
             key: null,
@@ -258,7 +258,7 @@ test("projects nested children in selected order and keeps absent leaf values", 
         fields: ["item.attributes.label"],
         as: ["label"],
     });
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const input = [
         {
             key: null,

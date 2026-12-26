@@ -153,7 +153,7 @@ test("reduces dictionary and ordinary keys together in first-use order", () => {
         { sample: "plain", x: 10 },
         { sample: "a", x: 12 },
     ]);
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const table = [{ key: null, blocks: [first, plain, second] }];
     const [result] = aggregate.run(table, {}, {});
     const rows = Array.from(materializeRows(result.blocks));
@@ -425,7 +425,7 @@ test("groups across files, interns keys, and preserves nested first-seen order w
 });
 
 test("distinguishes empty groups from a successful zero count", () => {
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const empty = [{ key: null, blocks: [] }];
     const grouped = snapshot(
         createAggregate({ groupby: ["group"] }).run(empty, {}, {}),
@@ -498,7 +498,7 @@ test("sums ordered compound runs across measure updates and rechecks changed key
     const updated = product([2, 1, 3]);
     const before = aggregate.run(first, {}, {});
     const after = aggregate.run(updated, {}, {});
-    /** @param {import("../block.js").Table} output */
+    /** @param {import("../table.js").Table} output */
     const read = (output) => Array.from(materializeRows(output[0].blocks));
     expect(read(before)).toEqual([
         { rho: 0, psi: 1, totalWeight: 3, totalScore: 0 },

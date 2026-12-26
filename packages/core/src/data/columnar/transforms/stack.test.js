@@ -110,7 +110,7 @@ test.each(["unknown", "contiguous", "group ends"])(
             sort: { field: "order" },
             offset: "diverging",
         });
-        /** @type {import("../block.js").Facet} */
+        /** @type {import("../table.js").Facet} */
         const facet = { key: null, blocks: [first, second] };
         if (grouping !== "unknown")
             withOrdering(facet, {

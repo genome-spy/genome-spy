@@ -252,7 +252,7 @@ function isOptionalString(value) {
  * @param {[string, string][]} tagFields
  * @param {boolean} [columnar]
  * @param {(field: string) => boolean} [shouldLoadField]
- * @returns {import("../../columnar/block.js").Block}
+ * @returns {import("../../columnar/table.js").Block}
  */
 function packBamReads(
     chunks,
@@ -274,7 +274,7 @@ function packBamReads(
         chunks.map((chunk) => chunk.chrom)
     );
 
-    /** @type {Record<string, import("../../columnar/block.js").Column>} */
+    /** @type {Record<string, import("../../columnar/table.js").Column>} */
     const output = { chrom };
     /** @type {Record<string, unknown[]>} */
     const columns = {};

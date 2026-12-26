@@ -9,7 +9,7 @@ import { markDenseColumn } from "../../columnar/fields.js";
 
 /** @typedef {import("../../../spec/channel.js").Scalar} Scalar */
 /** @typedef {import("./intervalUrlSource.js").CoordinateColumn} CoordinateColumn */
-/** @typedef {import("../../columnar/dictionaryColumn.js").DictionaryColumn} DictionaryColumn */
+/** @typedef {import("../../columnar/table.js").DictionaryColumn} DictionaryColumn */
 /** @typedef {import("@gmod/bbi").BigWigFeatureArraysMulti | import("@gmod/bbi").SummaryFeatureArraysMulti} BigWigArrays */
 
 /** @typedef {{bbi:import("@gmod/bbi").BigWig, fields:Map<string,Scalar>}} BigWigFile */
@@ -98,7 +98,7 @@ function featureColumns({ starts, ends, scores, regionOffsets, isSummary }) {
  * @param {BigWigFile[]} handles
  * @param {{refName: string}[]} regions
  * @param {BigWigArrays[]} arrays
- * @returns {import("../../columnar/block.js").Block}
+ * @returns {import("../../columnar/table.js").Block}
  */
 function writeFeatureBlock(handles, regions, arrays) {
     const length = arrays.reduce((sum, file) => sum + file.starts.length, 0);
@@ -118,11 +118,11 @@ function writeFeatureBlock(handles, regions, arrays) {
     const start = single?.start ?? new StartArray(length);
     const end = single?.end ?? new Uint32Array(length);
     const score = single?.score ?? new Float32Array(length);
-    /** @type {Record<string, import("../../columnar/block.js").Column>} */
+    /** @type {Record<string, import("../../columnar/table.js").Column>} */
     const coreColumns = { chrom, start, end, score };
     /** @type {Map<string, {values: Scalar[] | DictionaryColumn, present: number}>} */
     const extraColumns = new Map();
-    /** @type {import("../../columnar/dictionaryColumn.js").DictionaryCodes | undefined} */
+    /** @type {import("../../columnar/table.js").DictionaryCodes | undefined} */
     let fileCodes;
 
     // Complete string fields such as sample IDs can share the file index.

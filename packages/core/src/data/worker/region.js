@@ -1,8 +1,8 @@
 import { Graph } from "../columnar/graph.js";
 import { isSelfLookup } from "../transforms/auxiliaryData.js";
 
-/** @typedef {import("../columnar/graph.js").Operator} Operator */
-/** @typedef {import("../columnar/block.js").Table} Table */
+/** @typedef {import("../columnar/operator.js").Operator} Operator */
+/** @typedef {import("../columnar/table.js").Table} Table */
 /** @typedef {import("../../spec/transform.js").TransformParams} Spec */
 /** @typedef {Extract<Spec, {type:"lookup"}>} Lookup */
 /** @typedef {Extract<Spec, {type:"linearizeGenomicCoordinate"}>} Linearize */

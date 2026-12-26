@@ -2,7 +2,7 @@ import { bindCellReader } from "../../columnar/nestedColumns.js";
 
 /**
  * An overlapping descriptor field must match every emitted value in its file.
- * @param {import("../../columnar/block.js").Columns} columns
+ * @param {import("../../columnar/table.js").Columns} columns
  * @param {string} key
  * @param {import("../../../spec/channel.js").Scalar} value
  * @param {number} first

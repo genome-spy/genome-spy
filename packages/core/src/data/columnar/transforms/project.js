@@ -4,7 +4,7 @@ import { closedSchema, fieldPath, requireColumn } from "../fields.js";
 /**
  * @param {{fields?: readonly string[], as?: readonly string[], exclude?: readonly string[]}} spec
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createProject({ fields, as, exclude }, locate = fieldPath) {
     if (exclude !== undefined) {

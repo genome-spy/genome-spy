@@ -1,5 +1,5 @@
-/** @typedef {import("./block.js").Facet} Facet */
-/** @typedef {import("./block.js").Table} Table */
+/** @typedef {import("./table.js").Facet} Facet */
+/** @typedef {import("./table.js").Table} Table */
 /** @typedef {readonly string[]} FieldPath */
 /** @typedef {{path: FieldPath, descending: boolean}} NumericOrder */
 /** @typedef {{keys: readonly FieldPath[], uniquePrefixLength?: number, prefixContiguous?: true, ends?: Uint32Array}} ContiguousGroups */
