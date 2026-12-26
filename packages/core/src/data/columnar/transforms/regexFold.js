@@ -1,8 +1,70 @@
 import { gatherPresentFields } from "./expandBlock.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { repeatedDictionary } from "../dictionaryColumn.js";
+import {
+    allocateDictionaryColumn,
+    isDictionaryColumn,
+    repeatedDictionary,
+} from "../dictionaryColumn.js";
 import { getColumn, markDenseColumn } from "../fields.js";
 import { bindCellReader, hasCell, projectFields } from "../nestedColumns.js";
+
+/** @typedef {import("../table.js").Block} Block */
+/** @typedef {import("../table.js").DictionaryCodes} DictionaryCodes */
+
+/**
+ * Avoid one parent index per output row and one gather per inherited field.
+ * Per-row fills are slower than gathering on narrow folds. Leave incomplete
+ * columns and dictionary validity to the general gather.
+ * @param {Block} block
+ * @param {string[]} fields
+ * @param {number} width
+ */
+function repeatParents(block, fields, width) {
+    if (width < 32) return;
+    const columns = fields.map((name) => getColumn(block, name));
+    if (
+        !columns.every(
+            (c) => c instanceof Uint32Array || isDictionaryColumn(c)
+        ) ||
+        columns.some(
+            (c) =>
+                c.length !== block.length ||
+                (isDictionaryColumn(c) && c.validity)
+        )
+    ) {
+        return;
+    }
+
+    const count = rowCount(block);
+    const length = count * width;
+
+    /** @param {DictionaryCodes} input @param {DictionaryCodes} output */
+    function repeat(input, output) {
+        for (let i = 0; i < count; i++) {
+            output.fill(
+                input[physicalIndex(block, i)],
+                i * width,
+                (i + 1) * width
+            );
+        }
+    }
+
+    return Object.fromEntries(
+        columns.map((column, i) => {
+            if (isDictionaryColumn(column)) {
+                const result = allocateDictionaryColumn(
+                    length,
+                    column.dictionary
+                );
+                repeat(column.codes, result.codes);
+                return [fields[i], result];
+            }
+            const result = new Uint32Array(length);
+            repeat(column, result);
+            return [fields[i], result];
+        })
+    );
+}
 
 /**
  * @param {Omit<import("../../../spec/transform.js").RegexFoldParams, "type">} spec
@@ -87,38 +149,71 @@ export function createRegexFold({
                     );
                     schemas.set(file, layout);
                 }
-                const length = count * layout.labels.length;
-                const parents = layout.retained.length
-                    ? new Uint32Array(length)
-                    : undefined;
-                const encoded =
-                    keyFields && repeatedDictionary(length, layout.labels);
+
+                const { labels, sources, measures, retained } = layout;
+                const width = labels.length;
+                const length = count * width;
+                const encoded = keyFields && repeatedDictionary(length, labels);
                 const keys = encoded?.codes ?? new Array(length);
-                const values = layout.measures.map(() => new Array(length));
-                const readers = layout.sources.map((sources) =>
-                    layout.measures.map((i) =>
-                        bindCellReader(getColumn(block, sources[i]))
-                    )
-                );
+
+                // Recheck each block. A later block of the same file may
+                // have missing samples or a different storage type.
+                const single =
+                    encoded &&
+                    measures.length === 1 &&
+                    sources.map((fields) =>
+                        getColumn(block, fields[measures[0]])
+                    );
+                const numeric =
+                    single &&
+                    single.every((c) => c instanceof Float64Array) &&
+                    single.every((c) => c.length === block.length)
+                        ? single
+                        : undefined;
+                const repeated =
+                    numeric && repeatParents(block, retained, width);
+                const parents =
+                    retained.length && !repeated
+                        ? new Uint32Array(length)
+                        : undefined;
 
                 let out = 0;
-                for (let i = 0; i < count; i++) {
-                    const row = physicalIndex(block, i);
-                    for (let k = 0; k < readers.length; k++) {
-                        if (parents) parents[out] = row;
-                        keys[out] = encoded ? k : layout.labels[k];
-                        const reads = readers[k];
-                        for (let j = 0; j < reads.length; j++)
-                            values[j][out] = reads[j](row);
-                        out++;
+                let values;
+                if (numeric) {
+                    const value = new Float64Array(length);
+                    for (let i = 0; i < count; i++) {
+                        const row = physicalIndex(block, i);
+                        for (let k = 0; k < width; k++) {
+                            if (parents) parents[out] = row;
+                            keys[out] = k;
+                            value[out++] = numeric[k][row];
+                        }
+                    }
+                    values = [value];
+                } else {
+                    values = measures.map(() => new Array(length));
+                    const readers = sources.map((fields) =>
+                        measures.map((i) =>
+                            bindCellReader(getColumn(block, fields[i]))
+                        )
+                    );
+                    for (let i = 0; i < count; i++) {
+                        const row = physicalIndex(block, i);
+                        for (let k = 0; k < width; k++) {
+                            if (parents) parents[out] = row;
+                            keys[out] = encoded ? k : labels[k];
+                            const reads = readers[k];
+                            for (let j = 0; j < reads.length; j++)
+                                values[j][out] = reads[j](row);
+                            out++;
+                        }
                     }
                 }
-
                 if (!encoded) markDenseColumn(keys);
                 for (const column of values) markDenseColumn(column);
-                const inherited =
-                    parents &&
-                    gatherPresentFields(block, layout.retained, parents);
+                const inherited = parents
+                    ? gatherPresentFields(block, retained, parents)
+                    : repeated;
                 return {
                     length,
                     file: block.file,
@@ -126,7 +221,7 @@ export function createRegexFold({
                         ...inherited,
                         [asKey]: encoded ?? keys,
                         ...Object.fromEntries(
-                            layout.measures.map((m, i) => [names[m], values[i]])
+                            measures.map((m, i) => [names[m], values[i]])
                         ),
                     },
                 };
