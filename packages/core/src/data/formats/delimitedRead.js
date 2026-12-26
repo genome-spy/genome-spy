@@ -6,7 +6,7 @@ import { packRows } from "../columnar/fromRows.js";
 
 /** @typedef {import("../../spec/data.js").Parse} Parse */
 /** @typedef {{type?: "csv" | "tsv", parse?: Parse | "auto" | null, header?: string[]}} DelimitedFormat */
-/** @typedef {import("../columnar/block.js").Block} Block */
+/** @typedef {import("../columnar/table.js").Block} Block */
 /** @typedef {{names: string[], tokens: string[][], length: number}} DelimitedTokens */
 
 const INT32_MIN = -(2 ** 31);
@@ -104,7 +104,7 @@ export function readDelimitedTokenColumns({ names, tokens, length }, parse) {
     }
     if (!length) return { length, columns: {} };
 
-    /** @type {Record<string, import("../columnar/block.js").Column>} */
+    /** @type {Record<string, import("../columnar/table.js").Column>} */
     const columns = Object.create(null);
     for (let i = 0; i < names.length; i++) {
         const name = names[i];

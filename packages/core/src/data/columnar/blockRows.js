@@ -2,8 +2,8 @@ import { physicalIndex, rowCount, sharesRowStorage } from "./block.js";
 import { bindField } from "./fields.js";
 import { combineColumns } from "./nestedColumns.js";
 
-/** @typedef {import("./block.js").Block} Block */
-/** @typedef {import("./block.js").Columns} Columns */
+/** @typedef {import("./table.js").Block} Block */
+/** @typedef {import("./table.js").Columns} Columns */
 /** @typedef {Readonly<{block: Block, index: number}>} BlockRow */
 
 /** @param {readonly Block[]} blocks @returns {IterableIterator<BlockRow>} */
@@ -18,7 +18,7 @@ export function* blockRows(blocks) {
 /**
  * A real facet is one partition. Otherwise, each contiguous run from a
  * physical file is a partition, including multiple blocks from that file.
- * @param {import("./block.js").Facet} facet
+ * @param {import("./table.js").Facet} facet
  * @returns {Generator<{file: unknown, blocks: readonly Block[]}, void>}
  */
 export function* iterateFilePartitions({ key, blocks }) {

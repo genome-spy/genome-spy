@@ -4,7 +4,7 @@ import { UNIQUE_ID_KEY } from "./kernels/identifierAllocator.js";
 import { hasCell } from "./nestedColumns.js";
 import { missingFieldError, withReadError } from "../../utils/specError.js";
 
-/** @typedef {import("./block.js").Block} Block */
+/** @typedef {import("./table.js").Block} Block */
 /** @typedef {import("./fields.js").FieldPath} FieldPath */
 /** @typedef {import("./collector.js").Snapshot} Snapshot */
 

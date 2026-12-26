@@ -286,7 +286,7 @@ test("reuses certified facet order across filtering and checks the sort on each 
     expect(first.facets[0]).toBe(read(before).facets[0]);
     expect(read(changed).readRow(0).start).toBe(-3);
 
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const replacement = [
         {
             key: null,

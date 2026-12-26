@@ -25,7 +25,7 @@ test("an operator without field metadata sees all inherited fields", () => {
     const output = graph.collect(custom, "bases", () => new Set(["pos"]));
     graph.planFields();
     const block = packRows([{ sequence: "AC", label: "read" }]);
-    /** @type {import("./block.js").Table} */
+    /** @type {import("./table.js").Table} */
     const table = [{ key: null, blocks: [block] }];
     graph.settle({ sources: new Map([[source, { status: "ready", table }]]) });
     const result = graph.read(output);
@@ -63,7 +63,7 @@ test("settles a successful sibling when a child fails, and invalidates both on s
     const shared = graph.parameter("fail", false);
     const child = graph.parameter("fail", false);
     const error = new Error("Failed computation");
-    /** @type {import("./graph.js").Operator} */
+    /** @type {import("./operator.js").Operator} */
     const operator = {
         name: "mayFail",
         parameters: ["fail"],
@@ -619,7 +619,7 @@ test("rejects unexported branches and overlapping ownership before changing the 
     const source = graph.source("source");
     const operator = {
         name: "identity",
-        run: (/** @type {import("./block.js").Table} */ t) => t,
+        run: (/** @type {import("./table.js").Table} */ t) => t,
     };
     const first = graph.transform(source, operator);
     const a = graph.transform(first, operator);

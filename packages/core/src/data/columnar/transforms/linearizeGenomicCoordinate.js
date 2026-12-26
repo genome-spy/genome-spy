@@ -24,7 +24,7 @@ function needsWidening(column, coordinate) {
 /**
  * Keep the contiguous scan free of selection checks. A selection can reorder
  * or repeat rows, but results still belong at their physical indices.
- * @param {import("../block.js").FlatColumn} input
+ * @param {import("../table.js").FlatColumn} input
  * @param {Uint32Array<ArrayBuffer> | Float64Array<ArrayBuffer>} column
  * @param {number} offset
  * @param {number} adjustment

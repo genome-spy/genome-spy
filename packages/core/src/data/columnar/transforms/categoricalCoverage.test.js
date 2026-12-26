@@ -5,7 +5,7 @@ import { createCategoricalCoverage } from "./categoricalCoverage.js";
 
 /**
  * @param {ReturnType<typeof createCategoricalCoverage>} coverage
- * @param {import("../block.js").Block[]} blocks
+ * @param {import("../table.js").Block[]} blocks
  */
 function readCoverage(coverage, blocks) {
     const output = snapshot(coverage.run([{ key: null, blocks }], {}, {}), 1);

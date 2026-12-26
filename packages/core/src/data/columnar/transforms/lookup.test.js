@@ -10,7 +10,7 @@ test("scopes self lookup by contiguous file run and supports forward references"
         { id: "a", target: "b", length: 1 },
         { id: "b", target: "missing", length },
     ];
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const table = [
         {
             key: null,
@@ -49,11 +49,11 @@ test("reads single-key matches across side blocks in selected order", () => {
         ]),
         selection: Uint32Array.of(1, 0, 2, 1),
     };
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const table = [{ key: null, blocks: [input] }];
     /** @param {number} length */
     function run(length) {
-        /** @type {import("../block.js").Table} */
+        /** @type {import("../table.js").Table} */
         const side = [
             {
                 key: null,
@@ -144,12 +144,12 @@ test("indexes physical positions in a selected foreign block", () => {
     ).toEqual([10, 30, 99]);
 });
 
-/** @param {Record<string, unknown>[]} rows @returns {import("../block.js").Table} */
+/** @param {Record<string, unknown>[]} rows @returns {import("../table.js").Table} */
 function relation(rows) {
     return [{ key: null, blocks: [packRows(rows)] }];
 }
 
-/** @param {Parameters<typeof createLookup>[0]} spec @param {import("../block.js").Table} [foreign] */
+/** @param {Parameters<typeof createLookup>[0]} spec @param {import("../table.js").Table} [foreign] */
 function prepareLookup(spec, foreign) {
     const operator = createLookup(spec, { self: !foreign });
     return (/** @type {Record<string, unknown>[]} */ rows) =>

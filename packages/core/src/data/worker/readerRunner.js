@@ -56,7 +56,7 @@ async function loadReader(format) {
  * File opens outlive viewport requests. Accept cancellation while the reader
  * is awaiting I/O and keep the synchronous table runner independently usable.
  * @param {(reply:ReaderReply) => void} send
- * @param {(id:number,blocks:import("../columnar/block.js").Block[], metadata:object)=>void} publish
+ * @param {(id:number,blocks:import("../columnar/table.js").Block[], metadata:object)=>void} publish
  */
 export function createReaderProcessor(send, publish) {
     // A multi-file source can open all its descriptors concurrently.

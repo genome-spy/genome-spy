@@ -526,7 +526,7 @@ export default class ColumnarViewBinding {
             ) {
                 // Future children can read the entire output of this view.
                 // Only its own transforms can bound a fixed source request.
-                /** @type {import("./columnar/graph.js").FieldDemand} */
+                /** @type {import("./columnar/operator.js").FieldDemand} */
                 let fields = "*";
                 for (const handle of this.#graph.primaryPath(relation)) {
                     const operator = this.#graph.getOperator(handle);
@@ -541,7 +541,7 @@ export default class ColumnarViewBinding {
          * Keep local operators for worker placement, locus field rewrites
          * and inspection of generated grouping.
          * @param {Transform} spec
-         * @param {import("./columnar/graph.js").Operator} operator
+         * @param {import("./columnar/operator.js").Operator} operator
          * @param {GeneratedStep & Pick<TransformOrigin, "locate">} [options]
          */
         const append = (spec, operator, { locate, ...generated } = {}) => {

@@ -3,7 +3,7 @@
  * when they share a name. Unknown expression inputs require the whole row.
  * @param {readonly string[] | ReadonlySet<string>} outputs
  * @param {readonly string[] | ReadonlySet<string> | undefined} inputs
- * @returns {import("./graph.js").Projection}
+ * @returns {import("./operator.js").Projection}
  */
 export default function derivedFields(outputs, inputs) {
     const written = new Set(outputs);

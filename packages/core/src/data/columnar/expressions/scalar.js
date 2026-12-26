@@ -2,7 +2,7 @@ import { compileColumnExpression } from "./compile.js";
 
 const constantBlock = { length: 1, columns: {} };
 
-/** @typedef {import("../graph.js").Values} Values */
+/** @typedef {import("../operator.js").Values} Values */
 /** @typedef {import("./compile.js").ExpressionCompiler} ExpressionCompiler */
 
 /**

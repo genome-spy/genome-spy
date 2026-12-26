@@ -3,7 +3,7 @@ import { fieldPath } from "../fields.js";
 import { mapBlockField } from "../mapBlockField.js";
 import { truncateText, DEFAULT_ELLIPSIS } from "../kernels/truncateText.js";
 
-/** @param {import("../../../spec/transform.js").TruncateTextParams} spec @param {import("./measureText.js").TextMeasure} measure @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").TruncateTextParams} spec @param {import("./measureText.js").TextMeasure} measure @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createTruncateText(
     { field, as = field, ellipsis = DEFAULT_ELLIPSIS, fontSize, limit },
     measure,

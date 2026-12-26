@@ -16,7 +16,7 @@ import { withOrdering } from "../ordering.js";
  * together so unchanged count vectors merge into one output span.
  * @param {import("./coverage.js").Coordinates & {category: string, as?: string[]}} spec
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createCategoricalCoverage(
     {

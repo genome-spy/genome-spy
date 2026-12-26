@@ -175,7 +175,7 @@ export default class WebGLTextMark extends WebGLMark {
                   : ("" + value).length;
         };
         const snapshot = getGeometrySnapshot(readout);
-        /** @type {Map<import("../../../data/columnar/block.js").Block, import("../gl/dataToVertices.js").BlockText>} */
+        /** @type {Map<import("../../../data/columnar/table.js").Block, import("../gl/dataToVertices.js").BlockText>} */
         const textByBlock = new Map();
         for (const { blocks } of snapshot.facets) {
             for (const block of blocks) {

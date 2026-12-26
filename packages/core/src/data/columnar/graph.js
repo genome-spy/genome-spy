@@ -1,7 +1,7 @@
 import { pending, failed, displayable } from "./graphResult.js";
 import { snapshot } from "./collector.js";
 
-/** @typedef {import("./block.js").Table} Table */
+/** @typedef {import("./table.js").Table} Table */
 /** @typedef {import("./collector.js").Snapshot} Snapshot */
 /** @typedef {symbol} Handle */
 /** @typedef {import("./operator.js").Operator} Operator */

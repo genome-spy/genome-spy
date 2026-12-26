@@ -426,7 +426,7 @@ describe("displace2d", () => {
             ...packRows([anchors[0], { x: -1, y: 0.5 }]),
             selection: Uint32Array.of(1, 0),
         };
-        /** @type {import("../block.js").Table} */
+        /** @type {import("../table.js").Table} */
         const table = [{ key: null, blocks: [block, block] }];
         const result = createDisplace2D(spec).run(table, { viewport }, {});
         const [outsideA, a, outsideB, b] = offsets(readRows(result));
@@ -490,7 +490,7 @@ describe("displace2d", () => {
 
     test("starts fresh when unkeyed rows are replaced", () => {
         const operator = createDisplace2D(spec, undefined, "viewport", "frame");
-        /** @type {import("../block.js").Table} */
+        /** @type {import("../table.js").Table} */
         const first = [{ key: null, blocks: [packRows(anchors)] }];
         operator.run(first, { viewport, frame: 0 }, {});
         expect(operator.advance(0)).toBe(true);
@@ -501,7 +501,7 @@ describe("displace2d", () => {
             [0, 0],
         ]);
 
-        /** @type {import("../block.js").Table} */
+        /** @type {import("../table.js").Table} */
         const replacement = [{ key: null, blocks: [packRows(anchors)] }];
         expect(
             offsets(
@@ -517,7 +517,7 @@ describe("displace2d", () => {
         // Fix the solver's time budget so both runs reach the same target.
         const clock = vi.spyOn(performance, "now").mockReturnValue(0);
         onTestFinished(() => clock.mockRestore());
-        /** @type {import("../block.js").Table} */
+        /** @type {import("../table.js").Table} */
         const table = [{ key: null, blocks: [packRows(anchors)] }];
         const distance = (/** @type {number} */ halfLife) => {
             const operator = createDisplace2D(
@@ -549,7 +549,7 @@ describe("displace2d", () => {
         (size) => {
             const clock = vi.spyOn(performance, "now").mockReturnValue(0);
             onTestFinished(() => clock.mockRestore());
-            /** @type {import("../block.js").Table} */
+            /** @type {import("../table.js").Table} */
             const table = [{ key: null, blocks: [packRows(anchors)] }];
             const simulate = (/** @type {number} */ rate) => {
                 const operator = createDisplace2D(

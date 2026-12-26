@@ -6,7 +6,7 @@ import { packRows } from "./fromRows.js";
 
 test("only flat columns support direct reads of logical values", () => {
     const flat = packRows([{ label: "b" }, { label: "a" }]);
-    /** @type {import("./block.js").Block} */
+    /** @type {import("./table.js").Block} */
     const encoded = {
         length: 2,
         columns: { label: dictionaryColumn(Uint8Array.of(1, 0), ["a", "b"]) },

@@ -6,10 +6,10 @@ import {
     getScoredLabelChannel,
 } from "../kernels/scoredLabelSelection.js";
 
-/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../table.js").Block} Block */
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
 
-/** @param {import("../../../spec/transform.js").FilterScoredLabelsParams} spec @param {string} [geometryInput] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").FilterScoredLabelsParams} spec @param {string} [geometryInput] @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createFilterScoredLabels(
     spec,
     geometryInput = "axisGeometry",

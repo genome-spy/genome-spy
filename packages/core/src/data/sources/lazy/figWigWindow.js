@@ -4,7 +4,7 @@ import { createWindowReader } from "./windowReader.js";
 import { checkDescriptorField } from "./descriptorField.js";
 import FigWigBinCache, { runFigWigBackgroundTask } from "./figWigBinCache.js";
 
-/** @typedef {import("../../columnar/block.js").Block} Block */
+/** @typedef {import("../../columnar/table.js").Block} Block */
 /** @typedef {import("@genome-spy/figwig").Region} Region */
 /** @typedef {import("./figWigBinCache.js").FigWigBins} FigWigBins */
 /** @typedef {{start: number, end: number, regions: Region[]}} FigWigChromosomeRead */
@@ -209,7 +209,7 @@ function packBins(plan, batches, binSize, fields) {
         if (chromIndex) chrom.codes.fill(chromIndex, chromStart, offset);
     }
 
-    /** @type {Record<string, import("../../columnar/block.js").Column>} */
+    /** @type {Record<string, import("../../columnar/table.js").Column>} */
     const columns = { chrom, start, end, score, sampleId };
     for (const [key, value] of Object.entries(fields ?? {})) {
         if (key in columns) {

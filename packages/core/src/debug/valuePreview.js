@@ -46,7 +46,7 @@ export function previewValue(value, depth = 0) {
 
 /**
  * Read only the entries that will be displayed.
- * @param {import("../data/columnar/nestedColumns.js").List} list
+ * @param {import("../data/columnar/table.js").List} list
  * @param {number} row
  */
 export function previewList(list, row) {

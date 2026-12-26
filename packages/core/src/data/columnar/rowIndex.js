@@ -1,6 +1,6 @@
 import { physicalIndex, rowCount } from "./block.js";
 
-/** @typedef {import("./block.js").Block} Block */
+/** @typedef {import("./table.js").Block} Block */
 /** @typedef {(row: number) => any} Read */
 /** @typedef {(reader: (block: Block) => Read) => Read} Bind */
 

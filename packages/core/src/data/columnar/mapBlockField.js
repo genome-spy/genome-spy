@@ -6,10 +6,10 @@ import { preserveOrdering } from "./ordering.js";
  * The callback returns a fresh column of block.length and writes every selected
  * physical index. Set perOccurrence if repeated visits need different values.
  * A selection without repeated indices can stay in place in either mode.
- * @param {import("./block.js").Table} table
+ * @param {import("./table.js").Table} table
  * @param {import("./fields.js").FieldPath} path
  * @param {string} as
- * @param {(block: import("./block.js").Block, read: ReturnType<typeof bindField>) => import("./block.js").Column} compute
+ * @param {(block: import("./table.js").Block, read: ReturnType<typeof bindField>) => import("./table.js").Column} compute
  * @param {{perOccurrence?: boolean}} [options]
  */
 export function mapBlockField(table, path, as, compute, options = {}) {

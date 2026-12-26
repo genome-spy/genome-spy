@@ -55,7 +55,7 @@ export function rangeIndexRequest(mark) {
 
 /**
  * @param {MarkXIndexSpec} spec
- * @param {readonly import("../../data/columnar/block.js").Block[]} batch
+ * @param {readonly import("../../data/columnar/table.js").Block[]} batch
  * @param {number} [offset]
  */
 export function preparedMarkXIndex(spec, batch, offset) {

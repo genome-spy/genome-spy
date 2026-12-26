@@ -12,7 +12,7 @@ test("decodes selected sort keys once and shares the decoded backing after a ful
     const decode = vi.fn((row) => values[row]);
     const label = lazyStringColumn(values.length, { read: decode, decodeAll });
     const block = { length: values.length, columns: { label } };
-    /** @type {import("./block.js").Table} */
+    /** @type {import("./table.js").Table} */
     const input = [
         {
             key: null,
@@ -63,7 +63,7 @@ test("expressions evaluate against both lazy and materialized strings", () => {
         decodeAll,
     });
     const block = { length: values.length, columns: { label } };
-    /** @type {import("./block.js").Table} */
+    /** @type {import("./table.js").Table} */
     const input = [{ key: null, blocks: [block] }];
     const formula = createFormula(
         { expr: "datum.label === null ? 0 : length(datum.label)", as: "size" },

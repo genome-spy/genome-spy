@@ -27,7 +27,7 @@ export function createRegexFold({
             throw new Error(`Regex ${pattern} must have one capturing group.`);
     }
     const skip = skipRegex && new RegExp(skipRegex);
-    /** @param {string[]} fields @param {import("../graph.js").ColumnProjection} [projection] */
+    /** @param {string[]} fields @param {import("../operator.js").ColumnProjection} [projection] */
     function schema(fields, projection) {
         /** @type {Map<string, string[]>} */
         const samples = new Map();

@@ -5,7 +5,7 @@ import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { applySelection, packSelection } from "./selection.js";
 
 test("transferring a filter result preserves physical row order and leaves the input reusable", () => {
-    /** @type {import("../columnar/block.js").Table} */
+    /** @type {import("../columnar/table.js").Table} */
     const base = [
         {
             key: null,

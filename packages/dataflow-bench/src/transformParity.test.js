@@ -23,7 +23,7 @@ import { compileExpression } from "../../core/src/paramRuntime/expressionCompile
 import { columnPipeline, prepareColumns } from "./columnPipeline.js";
 
 /**
- * @param {import("../../core/src/data/columnar/graph.js").Operator[]} operators
+ * @param {import("../../core/src/data/columnar/operator.js").Operator[]} operators
  * @param {import("./rowReference.js").InputFacet[]} input
  */
 function expectPublishedRows(operators, input) {

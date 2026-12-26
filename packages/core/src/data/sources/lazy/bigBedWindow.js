@@ -21,7 +21,7 @@ import { markDenseColumn } from "../../columnar/fields.js";
  * @prop {import("@gmod/bbi").BigBed} bbi
  * @prop {ReturnType<typeof createDescriptorFieldAttacher>} attachFields
  * @prop {(chrom:string, feature:Feature)=>Record<string, unknown>} parseLine
- * @prop {(chunks:FeatureChunk[])=>import("../../columnar/block.js").Block} [parseBlock]
+ * @prop {(chunks:FeatureChunk[])=>import("../../columnar/table.js").Block} [parseBlock]
  */
 
 /** @returns {import("./windowReader.js").WindowReader<{},WindowRequest,WindowResult>} */
@@ -359,7 +359,7 @@ function makeFastParser(bed, descriptorFields) {
             (sum, { features }) => sum + features.length,
             0
         );
-        /** @type {Record<string, import("../../columnar/block.js").Column>} */
+        /** @type {Record<string, import("../../columnar/table.js").Column>} */
         const columns = Object.create(null);
         if (!length) return { length, columns };
 

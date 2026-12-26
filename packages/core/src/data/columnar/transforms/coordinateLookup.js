@@ -11,7 +11,7 @@ import { createLookup } from "./lookup.js";
  * @param {Parameters<typeof createLookup>[0]} spec
  * @param {{side?: string, coverage?: string, coverageSide?: string, target?: string, assembly?: string, genomeSize?: number}} [binding]
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createCoordinateLookup(
     spec,
@@ -47,8 +47,8 @@ export function createCoordinateLookup(
         ...(paths.length === 2 ? [assembly] : []),
     ];
     /**
-     * @param {import("../graph.js").Values} values
-     * @param {Readonly<Record<string, import("../block.js").Table>>} sides
+     * @param {import("../operator.js").Values} values
+     * @param {Readonly<Record<string, import("../table.js").Table>>} sides
      */
     const loadedDomain = (values, sides) =>
         /** @type {Domain | undefined} */ (

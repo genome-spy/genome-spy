@@ -9,7 +9,7 @@ import { metadataSnapshot } from "./sourceMetadata.js";
 export default class DataSource {
     /**
      * Installed by Core when the source can hand immutable blocks to the graph.
-     * @type {((file: import("../../types/flowBatch.js").FileBatch, block: import("../columnar/block.js").Block) => void) | undefined}
+     * @type {((file: import("../../types/flowBatch.js").FileBatch, block: import("../columnar/table.js").Block) => void) | undefined}
      */
     acceptColumnBlock;
 
@@ -133,7 +133,7 @@ export default class DataSource {
     /**
      * Keep columns intact unless the receiver requires rows.
      * @param {FileBatch} file
-     * @param {import("../columnar/block.js").Block} block
+     * @param {import("../columnar/table.js").Block} block
      * @protected
      */
     publishBlock(file, block) {

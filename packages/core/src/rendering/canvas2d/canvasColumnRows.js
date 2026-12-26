@@ -1,7 +1,7 @@
 import { physicalIndex, rowCount } from "../../data/columnar/block.js";
 import { bindField, locatedFieldPath } from "../../data/columnar/fields.js";
 
-/** @typedef {import("../../data/columnar/block.js").Block} Block */
+/** @typedef {import("../../data/columnar/table.js").Block} Block */
 /** @typedef {import("../../marks/mark.js").default} Mark */
 /** @typedef {import("../../data/dataReadout.js").FacetRows} FacetRows */
 /** @typedef {import("../immediate/markData.js").IndexedRows} IndexedRows */

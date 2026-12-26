@@ -43,10 +43,10 @@ const reducers = {
 
 /** @typedef {{children: Map<unknown, Group> | undefined, dates?: Map<number, Date>, count: number, values?: unknown[][], totals?: number[]}} Group */
 /** @typedef {Float64Array | Int32Array | Uint32Array} NumericColumn */
-/** @typedef {import("../block.js").Block} Block */
-/** @typedef {import("../block.js").FlatColumn} FlatColumn */
-/** @typedef {import("../block.js").Facet} Facet */
-/** @typedef {import("../dictionaryColumn.js").Dictionary} Dictionary */
+/** @typedef {import("../table.js").Block} Block */
+/** @typedef {import("../table.js").FlatColumn} FlatColumn */
+/** @typedef {import("../table.js").Facet} Facet */
+/** @typedef {import("../table.js").Dictionary} Dictionary */
 /** @typedef {import("../fields.js").FieldPath} FieldPath */
 /** @typedef {{ends: Uint32Array, columns: unknown[][]}} OrderedRuns */
 /** @typedef {{width: number, runs: OrderedRuns | undefined}} FixedRuns */
@@ -162,7 +162,7 @@ function newGroup(hasChildren = false) {
 /**
  * @param {{groupby?: readonly string[], fields?: readonly string[], ops?: readonly AggregateOp[], as?: readonly string[]}} spec
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createAggregate(
     { groupby = [], fields, ops, as },

@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { BLOCK_SIZE } from "../columnar/kernels/identifierAllocator.js";
 import { createTableProcessor } from "./tableRunner.js";
 
-/** @param {number} length @returns {import("../columnar/block.js").Table} */
+/** @param {number} length @returns {import("../columnar/table.js").Table} */
 function rows(length) {
     return [{ key: null, blocks: [{ length, columns: {} }] }];
 }

@@ -7,7 +7,7 @@ import { finiteNumber } from "../../encoder/accessor.js";
 import { fieldPath, getDenseFlatColumn } from "../../data/columnar/fields.js";
 import { bindDictionaryIds } from "../dictionaryIds.js";
 
-/** @typedef {import("../../data/columnar/block.js").Block} Block */
+/** @typedef {import("../../data/columnar/table.js").Block} Block */
 /** @typedef {import("../../spec/channel.js").Scalar} Scalar */
 /** @typedef {import("../../data/columnar/accessors.js").ReadValue} ReadValue */
 /** @typedef {NonNullable<import("../../types/encoder.js").Accessor["fieldBinding"]>} FieldBinding */
@@ -19,7 +19,7 @@ import { bindDictionaryIds } from "../dictionaryIds.js";
 /** @typedef {(message: string) => Error} ErrorFactory */
 /** @typedef {Float32Array | Float64Array | Uint32Array | string[]} SeriesArray */
 /** @typedef {(value: Scalar) => SeriesArray[number]} SeriesConversion */
-/** @typedef {(column: import("../../data/columnar/block.js").Column, selection: Uint32Array | undefined, count: number, offset: number, target: SeriesArray, convert: SeriesConversion) => void} DenseSeriesWriter */
+/** @typedef {(column: import("../../data/columnar/table.js").Column, selection: Uint32Array | undefined, count: number, offset: number, target: SeriesArray, convert: SeriesConversion) => void} DenseSeriesWriter */
 
 // Keep independent JIT feedback per field binding across data replacements.
 // A null entry defers compilation of a medium series until its next fill.

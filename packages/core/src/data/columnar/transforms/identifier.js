@@ -17,7 +17,7 @@ import IdentifierAllocator, {
 export function createIdentifier(pool, preserveExisting = false) {
     const allocator = new IdentifierAllocator(pool);
 
-    /** @param {import("../block.js").Block} block */
+    /** @param {import("../table.js").Block} block */
     function inherited(block) {
         return preserveExisting && getColumn(block, UNIQUE_ID_KEY);
     }
@@ -30,7 +30,7 @@ export function createIdentifier(pool, preserveExisting = false) {
             preserveExisting ? [UNIQUE_ID_KEY] : []
         ),
 
-        /** @param {import("../block.js").Table} table */
+        /** @param {import("../table.js").Table} table */
         missingBlocks(table) {
             let rows = 0;
             for (const facet of table)
@@ -41,7 +41,7 @@ export function createIdentifier(pool, preserveExisting = false) {
 
         grant: allocator.grant.bind(allocator),
 
-        /** @param {import("../block.js").Table} table */
+        /** @param {import("../table.js").Table} table */
         run(table) {
             allocator.reset();
             return mapBlocks(table, (input) => {

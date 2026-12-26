@@ -13,7 +13,7 @@ import { hasGzipExtension, isGzipMimeType } from "../sources/dataUtils.js";
  * @param {import("hyparquet").AsyncBuffer} file
  * @param {import("../../types/flowBatch.js").FileBatch} [batch]
  * @param {readonly string[]} [projection]
- * @returns {Promise<import("../columnar/block.js").Block>}
+ * @returns {Promise<import("../columnar/table.js").Block>}
  */
 export async function readParquetColumns(file, batch, projection) {
     const metadata =
@@ -29,7 +29,7 @@ export async function readParquetColumns(file, batch, projection) {
     const selected = projection?.every((name) => fields.includes(name))
         ? [...projection]
         : fields;
-    /** @type {Record<string, import("../columnar/block.js").Column>} */
+    /** @type {Record<string, import("../columnar/table.js").Column>} */
     const columns = Object.create(null);
     if (!length || !selected.length) return { length, columns };
     /** @type {Record<string, {values: import("hyparquet").DecodedArray, written: number}>} */

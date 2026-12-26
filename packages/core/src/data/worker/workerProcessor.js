@@ -1,7 +1,7 @@
 import { createReaderProcessor } from "./readerRunner.js";
 import { createTableProcessor } from "./tableRunner.js";
 
-/** @typedef {import("../columnar/block.js").Block} Block */
+/** @typedef {import("../columnar/table.js").Block} Block */
 /** @typedef {{type:"accept", reader:number, file?:import("../../types/flowBatch.js").FileBatch, loadedDomain?:readonly number[]}} Acceptance */
 /** @typedef {Acceptance | import("./readerRunner.js").ReaderMessage | import("./tableRunner.js").TableMessage} WorkerInput */
 
@@ -16,7 +16,7 @@ export function createWorkerProcessor(send) {
     /** @type {{id:number,blocks:Block[]}} */
     let candidate;
 
-    /** @type {{id:number,table:import("../columnar/block.js").Table}} */
+    /** @type {{id:number,table:import("../columnar/table.js").Table}} */
     let accepted;
     const read = createReaderProcessor(send, (id, blocks, metadata) => {
         candidate = { id, blocks };

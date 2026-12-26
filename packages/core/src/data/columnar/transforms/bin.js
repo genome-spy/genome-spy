@@ -12,7 +12,7 @@ import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import { preserveOrdering } from "../ordering.js";
 
-/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../table.js").Block} Block */
 /** @typedef {{block: Block, read: ReturnType<typeof bindField>}} BinInput */
 
 // Beyond this index the floating-point spacing can be wider than a bin.
@@ -102,7 +102,7 @@ function createGrid([min, max], step, maxbins) {
  * @param {Omit<import("../../../spec/transform.js").BinParams, "type">} spec
  * @param {import("../expressions/scalar.js").ExpressionCompiler} [compile]
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createBin(
     { field, extent, step, maxbins = 20, as = ["bin0", "bin1"] },
@@ -139,7 +139,7 @@ export function createBin(
         ]),
     ];
 
-    /** @param {import("../graph.js").Values} values */
+    /** @param {import("../operator.js").Values} values */
     function readGridOptions(values) {
         const extent = bounds.read(values);
         const step = width.read(values);

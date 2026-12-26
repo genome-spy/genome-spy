@@ -22,7 +22,7 @@ import {
 import { packRows } from "../fromRows.js";
 import { expansionFields } from "./expandBlock.js";
 
-/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../table.js").Block} Block */
 
 /** @param {Block} block @param {string | undefined} index */
 function flattenRoot(block, index) {
@@ -179,7 +179,7 @@ export function createFlatten(
                 }
 
                 const fields = completeProjection(block, projection);
-                /** @type {Record<string, import("../block.js").Column>} */
+                /** @type {Record<string, import("../table.js").Column>} */
                 const columns = Object.create(null);
                 const indices = index ? new Uint32Array(length) : undefined;
                 if (fields?.size !== 0 || indices) {

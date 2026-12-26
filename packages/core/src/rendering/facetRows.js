@@ -42,7 +42,7 @@ export function getFacetRowArray(facet, range) {
 }
 
 /**
- * @param {readonly import("../data/columnar/block.js").Block[]} blocks
+ * @param {readonly import("../data/columnar/table.js").Block[]} blocks
  * @param {number} start
  * @param {number} end
  */

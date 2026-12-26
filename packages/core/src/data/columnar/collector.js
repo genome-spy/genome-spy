@@ -1,6 +1,6 @@
 import { materializeRow, physicalIndex, rowCount } from "./block.js";
 
-/** @typedef {import("./block.js").Table} Table */
+/** @typedef {import("./table.js").Table} Table */
 /** @typedef {Readonly<{revision: number, facets: Table, rowCount: number, readRow: (index: number) => Record<string, unknown>}>} Snapshot */
 
 /** @param {Table} facets @param {number} revision @returns {Snapshot} */

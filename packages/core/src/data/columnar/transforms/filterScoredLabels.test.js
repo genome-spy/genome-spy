@@ -3,7 +3,7 @@ import { snapshot } from "../collector.js";
 import { packRows } from "../fromRows.js";
 import { createFilterScoredLabels } from "./filterScoredLabels.js";
 
-/** @typedef {import("../block.js").Table} Table */
+/** @typedef {import("../table.js").Table} Table */
 
 test("recomputes midpoints for each viewport and reads replacement blocks", () => {
     const operator = createFilterScoredLabels({

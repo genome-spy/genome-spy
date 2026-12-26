@@ -24,7 +24,7 @@ import {
 /** @typedef {import("./dataReadout.js").Datum} Datum */
 /** @typedef {import("./dataReadout.js").FacetId} FacetId */
 /** @typedef {import("./dataReadout.js").FacetRows} FacetRows */
-/** @typedef {FacetRows & { blocks: readonly import("./columnar/block.js").Block[] }} FacetBatch */
+/** @typedef {FacetRows & { blocks: readonly import("./columnar/table.js").Block[] }} FacetBatch */
 
 /** @implements {DataReadout} */
 export default class ColumnarReadout {

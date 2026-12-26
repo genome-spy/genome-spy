@@ -6,7 +6,7 @@ import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import { readCell } from "./columnar/nestedColumns.js";
 
 /** @typedef {import("./columnar/collector.js").Snapshot} Snapshot */
-/** @typedef {import("./columnar/block.js").Block} Block */
+/** @typedef {import("./columnar/table.js").Block} Block */
 /** @typedef {(id: number) => number | undefined} FindRow */
 /** @typedef {{start: number, length: number, readId: (row: number) => unknown}} Batch */
 
@@ -37,7 +37,7 @@ function isPickingId(id) {
 }
 
 /**
- * @param {import("./columnar/block.js").Table} facets
+ * @param {import("./columnar/table.js").Table} facets
  * @returns {FindRow}
  */
 function buildIndex(facets) {

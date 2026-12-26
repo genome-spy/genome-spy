@@ -4,7 +4,7 @@ import { displayable, failed, pending } from "./graphResult.js";
 /** @typedef {import("./graph.js").Publication} Publication */
 /** @typedef {import("./graph.js").Resident} Resident */
 /** @typedef {import("./graph.js").ParameterValue} ParameterValue */
-/** @typedef {import("./block.js").Table} Table */
+/** @typedef {import("./table.js").Table} Table */
 /** @typedef {Readonly<{input: Publication | Resident, outputIndices:readonly number[], parameters: readonly ParameterValue[], sides: readonly Result[]}>} Request */
 /** @typedef {{status:"failed", step:number, error:unknown}} StepFailure */
 /** @typedef {{status:"ready", table:Table, workerRevision?:number} | {status:"unchanged", workerRevision:number} | StepFailure | {status:"side", side:number} | typeof pending} ExportResult */

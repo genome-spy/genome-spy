@@ -7,7 +7,7 @@ import {
     validatePlacementParameters,
 } from "../kernels/displace1dSolver.js";
 
-/** @param {import("../../../spec/transform.js").Displace1DParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @param {import("../fields.js").LocateField} [locate] @returns {import("../graph.js").Operator} */
+/** @param {import("../../../spec/transform.js").Displace1DParams} spec @param {import("../expressions/scalar.js").ExpressionCompiler} [compile] @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createDisplace1D(
     { pos, length, positionFactor = 1, extent, as = "displacement" },
     compile,

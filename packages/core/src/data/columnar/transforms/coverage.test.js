@@ -284,7 +284,7 @@ test("uses output aliases and combines files only within a facet", () => {
         packRows([{ chrom: "chr1", start: 0, end: 3, weight: 2 }], "first"),
         packRows([{ chrom: "chr1", start: 1, end: 2, weight: 3 }], "second"),
     ];
-    /** @type {import("../block.js").Table} */
+    /** @type {import("../table.js").Table} */
     const table = [
         { key: null, blocks },
         { key: ["A"], blocks },

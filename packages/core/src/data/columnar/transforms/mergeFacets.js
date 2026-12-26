@@ -4,7 +4,7 @@ import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedField, orderedOutput } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 
-/** @typedef {import("../block.js").Block} Block */
+/** @typedef {import("../table.js").Block} Block */
 /** @typedef {Readonly<{key: readonly unknown[], members: readonly (readonly unknown[])[]}>} MergeGroup */
 /** @typedef {{blocks: readonly Block[], blockIndex: number, block?: Block, offset: number, count: number, read?: (row: number) => number}} Cursor */
 
@@ -69,7 +69,7 @@ function mergeRuns(runs, position) {
  * in member order.
  * @param {{field?: string | import("../fields.js").FieldPath}} spec
  * @param {string} [membership]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createMergeFacets({ field }, membership = "groups") {
     const path = typeof field === "string" ? fieldPath(field) : field;

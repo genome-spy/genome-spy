@@ -4,7 +4,7 @@ import { markDenseColumn } from "./fields.js";
  * Snapshot the field mapping and borrow the buffers under the public
  * immutability contract. Sparse ordinary arrays keep their absent cells.
  * @param {import("../../types/embedApi.js").ColumnarDataset} data
- * @returns {import("./block.js").Block}
+ * @returns {import("./table.js").Block}
  */
 export function borrowColumns(data) {
     const { length, columns } = data ?? {};
@@ -20,7 +20,7 @@ export function borrowColumns(data) {
         );
     }
 
-    /** @type {Record<string, import("./block.js").Column>} */
+    /** @type {Record<string, import("./table.js").Column>} */
     const fields = Object.create(null);
     for (const [name, column] of Object.entries(columns)) {
         const typed = ArrayBuffer.isView(column) && "length" in column;

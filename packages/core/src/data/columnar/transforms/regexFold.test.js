@@ -13,7 +13,7 @@ describe("RegexFold", () => {
             b_a: i,
             a_a: i + 1,
         }));
-        /** @type {import("../block.js").Table} */
+        /** @type {import("../table.js").Table} */
         const input = [
             { key: null, blocks: [packRows(rows, file), packRows(rows, file)] },
         ];
@@ -251,7 +251,7 @@ describe("RegexFold", () => {
             columnRegex: ["^(.*)_a$", "^(.*)_b$"],
             asValue: ["a", "b"],
         });
-        /** @type {import("../block.js").Table} */
+        /** @type {import("../table.js").Table} */
         const input = [{ key: null, blocks: [packRows([{ sample1_a: 1 }])] }];
         const fields = new Set(["a"]);
         expect(() =>

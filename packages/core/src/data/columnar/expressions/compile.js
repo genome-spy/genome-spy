@@ -18,9 +18,9 @@ import { hasCell } from "../nestedColumns.js";
 /** @typedef {import("estree").Node} Node */
 /** @typedef {import("estree").Identifier} Identifier */
 /** @typedef {import("estree").MemberExpression} MemberExpression */
-/** @typedef {import("../block.js").Block} Block */
-/** @typedef {import("../block.js").Column} Column */
-/** @typedef {import("../graph.js").Values} Values */
+/** @typedef {import("../table.js").Block} Block */
+/** @typedef {import("../table.js").Column} Column */
+/** @typedef {import("../operator.js").Values} Values */
 /** @typedef {import("../../../types/embedApi.js").SpecLocation} SpecLocation */
 /** @typedef {{path: readonly string[]} | {parameter: string}} ColumnRead */
 /** @typedef {{formula: Column, filter: Uint32Array}} BlockOutput */
