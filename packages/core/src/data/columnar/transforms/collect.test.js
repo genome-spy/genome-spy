@@ -14,6 +14,35 @@ import { createCollect } from "./collect.js";
 import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
 import { createPileup } from "./pileup.js";
+import { createWindow } from "./window.js";
+
+test.each([Array, Float64Array, Uint32Array])(
+    "an unchanged sort preserves file boundaries for $name",
+    (Storage) => {
+        const blocks = [
+            { file: "a", length: 2, columns: { x: Storage.of(1, 3) } },
+            { file: "b", length: 1, columns: { x: Storage.of(2) } },
+        ];
+        const sort = createCollect({ sort: { field: "x" } });
+        const filter = createFilter(
+            { expr: "datum.x !== 2" },
+            compileExpression
+        );
+        const window = createWindow({
+            type: "window",
+            ops: ["row_number"],
+            as: ["n"],
+        });
+        // The first sort interleaves A, B, A. Empty B still separates the two A runs.
+        let table = sort.run([{ key: null, blocks }], {}, {});
+        table = filter.run(table, {}, {});
+        table = sort.run(table, {}, {});
+        const [result] = window.run(table, {}, {});
+        expect(
+            Array.from(materializeRows(result.blocks), (row) => row.n)
+        ).toEqual([1, 1]);
+    }
+);
 
 test("sorting interleaved reads leaves sequences and packed qualities deferred", () => {
     const file = {};

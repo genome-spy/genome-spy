@@ -643,6 +643,15 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
                 const ordered = keys
                     ? radixSortIntoLookupArray(keys, numeric.descending)
                     : order.bindSort(input.bind, skip)(input.rows);
+                // Rebuilding runs would drop empty files separating two runs
+                // of the same file. Preserve them on an identity permutation.
+                if (
+                    !keys &&
+                    facet.blocks.length > 1 &&
+                    facet.blocks.some((block) => !rowCount(block)) &&
+                    ordered.every((row, i) => row === i)
+                )
+                    return facet;
                 return { ...facet, blocks: select(input, ordered) };
             });
         },
