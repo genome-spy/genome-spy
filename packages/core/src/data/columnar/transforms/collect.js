@@ -79,25 +79,30 @@ function select(input, ordered) {
     return output.finish();
 }
 
+/** @param {Block} block @param {string} name */
+function uint32Column(block, name) {
+    const values = getColumn(block, name);
+    if (values instanceof Uint32Array && values.length === block.length)
+        return values;
+}
+
+/** @param {Block} block @param {unknown} key @param {Uint32Array} selection */
+function groupFacet(block, key, selection) {
+    return { key: [key], blocks: [{ ...block, selection }] };
+}
+
 /**
- * A contiguous run per label needs only a slice of the identity selection.
- * Sort an inverted run in place rather than regrouping the whole block.
+ * Slice the identity selection into runs and sort only inverted runs.
  * Check labels at run boundaries so aliased codes and returning samples
  * fall back to grouping together, even across a position reset.
  * @param {Block} block
- * @param {string} field
- * @param {DictionaryColumn | undefined} column
+ * @param {ArrayLike<unknown> | undefined} keys
+ * @param {Read} labelAt
  * @param {Uint32Array} positions
  */
-function collectRuns(block, field, column, positions) {
-    const keys = column?.codes ?? getDenseFlatColumn(block, field);
-    if (!column && !Array.isArray(keys)) return;
-    // Avoid allocating for interleaved or high-cardinality keys.
-    if (keys[0] !== keys[1]) return;
-    const labelAt = column
-        ? bindDictionaryField(column)
-        : (/** @type {number} */ row) => keys[row];
-    if (typeof labelAt(0) !== "string") return;
+function collectRuns(block, keys, labelAt, positions) {
+    // Skip interleaved or unsupported keys before allocating.
+    if (!keys || keys[0] !== keys[1] || typeof labelAt(0) !== "string") return;
 
     const sort = bindSingleKey((row) => positions[row], false);
     const seen = new Set();
@@ -119,7 +124,7 @@ function collectRuns(block, field, column, positions) {
         }
         const selection = rows.subarray(start, i);
         if (!ordered) sort(selection);
-        groups.push({ key: [label], blocks: [{ ...block, selection }] });
+        groups.push(groupFacet(block, label, selection));
     }
     return groups;
 }
@@ -132,12 +137,8 @@ function collectRuns(block, field, column, positions) {
  * @param {Uint32Array} [positions]
  * @param {boolean} [descending]
  */
-function collectDictionary(
-    block,
-    { codes, dictionary },
-    positions,
-    descending = false
-) {
+function scatterGroups(block, column, positions, descending = false) {
+    const { codes, dictionary } = column;
     const { selection } = block;
     const length = rowCount(block);
     const offsets = new Uint32Array(dictionary.length);
@@ -169,10 +170,7 @@ function collectDictionary(
         const start = next;
         next += offsets[code];
         offsets[code] = start;
-        return {
-            key: [key],
-            blocks: [{ ...block, selection: rows.subarray(start, next) }],
-        };
+        return groupFacet(block, key, rows.subarray(start, next));
     });
     for (let i = 0; i < length; i++) {
         const row = selection ? selection[i] : i;
@@ -196,28 +194,18 @@ function collectDictionary(
 function collectBlockGroups(block, field, reader, order) {
     const column = getRepeatedDictionaryColumn(block, field);
     const length = rowCount(block);
+    // Amortize setup over enough rows and keep offsets within Uint32 range.
     if (!column?.validity && length >= 256 && length <= 0xffffffff) {
         const single = order?.single;
-        const positions = single && getColumn(block, single.path[0]);
-        if (
-            positions instanceof Uint32Array &&
-            positions.length === block.length
-        ) {
-            if (!single.descending && !block.selection) {
-                const groups = collectRuns(block, field, column, positions);
-                if (groups) return groups;
-            }
-            if (column) {
-                const groups = collectDictionary(
-                    block,
-                    column,
-                    positions,
-                    single.descending
-                );
-                if (groups) return groups;
-            }
-        } else if (column && !order) {
-            const groups = collectDictionary(block, column);
+        const positions = single && uint32Column(block, single.path[0]);
+        const descending = single?.descending;
+        if (positions && !descending && !block.selection) {
+            const keys = column?.codes ?? getDenseFlatColumn(block, field);
+            const runs = collectRuns(block, keys, reader(block), positions);
+            if (runs) return runs;
+        }
+        if (column && (!order || positions)) {
+            const groups = scatterGroups(block, column, positions, descending);
             if (groups) return groups;
         }
     }
@@ -247,10 +235,7 @@ function collectBlockGroups(block, field, reader, order) {
         // Map normalizes -0 to +0. Keep the first logical key before sorting.
         const key = read ? read(rows[0]) : label;
         sortGroup?.(rows);
-        return {
-            key: [key],
-            blocks: [{ ...block, selection: Uint32Array.from(rows) }],
-        };
+        return groupFacet(block, key, Uint32Array.from(rows));
     });
 }
 
@@ -343,9 +328,8 @@ function sortDictionary(facet, { path, descending }, secondary) {
             path: [name],
             descending: reverse,
         } = secondary;
-        const values = getColumn(block, name);
-        if (!(values instanceof Uint32Array) || values.length !== block.length)
-            return;
+        const values = uint32Column(block, name);
+        if (!values) return;
         if (orderedPairs(block, column, descending, values, reverse))
             return facet;
 

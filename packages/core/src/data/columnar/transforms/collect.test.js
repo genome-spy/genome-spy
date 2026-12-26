@@ -147,30 +147,27 @@ test("groups sorted sample runs across position resets and merges returning labe
     const plain = Array.from(codes, (code) => labels[code]);
     markDenseColumn(plain);
 
-    const aliased = dictionaryColumn(codes, ["c", "a", "c"]);
-    for (const sample of [plain, dictionaryColumn(codes, labels), aliased]) {
-        // The last row of the plain second run ties its first position.
-        const columns = {
-            sample,
-            pos: sample === plain ? pos.with(199, 0) : pos,
-        };
-        const block = { length: pos.length, columns };
-        const groups = collect.run([{ key: null, blocks: [block] }], {}, {});
-        const alias = sample === aliased;
-        expect(groups.map((g) => g.key[0])).toEqual(
-            alias ? ["c", "a"] : labels
-        );
-        // Tied positions retain input order when two runs share a label.
-        const first = groups[0].blocks[0].selection;
-        expect(first).toHaveLength(alias ? 200 : 100);
-        expect(Array.from(first.subarray(0, 4))).toEqual(
-            alias ? [0, 200, 1, 201] : [0, 1, 2, 3]
-        );
-        const second = groups[1].blocks[0].selection;
-        expect(Array.from(second.subarray(0, 3))).toEqual(
-            sample === plain ? [100, 199, 101] : [100, 101, 102]
-        );
+    // The last row of the second run ties its first position.
+    pos[199] = 0;
+    /** @param {import("../table.js").Column} sample */
+    function run(sample) {
+        const block = { length: pos.length, columns: { sample, pos } };
+        return collect.run([{ key: null, blocks: [block] }], {}, {});
     }
+
+    for (const sample of [plain, dictionaryColumn(codes, labels)]) {
+        const groups = run(sample);
+        expect(groups.map((g) => g.key[0])).toEqual(labels);
+        const second = groups[1].blocks[0].selection;
+        expect(second.subarray(0, 3)).toEqual(Uint32Array.of(100, 199, 101));
+    }
+
+    // Merging two runs with the same label preserves input order on ties.
+    const merged = run(dictionaryColumn(codes, ["c", "a", "c"]));
+    expect(merged.map((g) => g.key[0])).toEqual(["c", "a"]);
+    const first = merged[0].blocks[0].selection;
+    expect(first).toHaveLength(200);
+    expect(first.subarray(0, 4)).toEqual(Uint32Array.of(0, 200, 1, 201));
 });
 
 test("stably groups interleaved dictionary selections with repeated rows and ties", () => {
