@@ -1,14 +1,10 @@
+import { createPortableOperator } from "./portableOperator.js";
 import { getResolvedTriangleDirection } from "../view/triangleProjection.js";
 import {
-    createAggregate,
-    createAlignmentMismatches,
     createAxisLabelLayout,
-    createBin,
     createCategoricalCoverage,
     createCategoryFilter,
-    createCollect,
     createCoordinateLookup,
-    createCoverage,
     createCross,
     createDendrogram,
     createDisplace1D,
@@ -18,29 +14,20 @@ import {
     offsetsInput,
     createFilter,
     createFilterScoredLabels,
-    createFlatten,
-    createFlattenCigar,
     createFlattenCompressedExons,
     createFlattenDelimited,
-    createFlattenSequence,
-    createFold,
-    createFormula,
     createIdentifier,
     createJoinAggregate,
     createLinearizeGenomicCoordinate,
     createLookup,
     createMeasureText,
     createPackLegendLabels,
-    createPileup,
-    createProject,
     createRegexExtract,
     createRegexFold,
     createSample,
     createSetIntersection,
-    createStack,
     createTruncateText,
     createValues,
-    createWindow,
 } from "./columnar/index.js";
 import { compileExpression } from "../paramRuntime/expressionCompiler.js";
 import { requestFont } from "../fonts/textMetrics.js";
@@ -248,12 +235,6 @@ function createOperator(
                 compile
             );
         }
-        case "fold":
-            return createFold(spec);
-        case "formula":
-            return createFormula(spec, compile, facetBindings);
-        case "collect":
-            return createCollect(spec, locate);
         case "lookup":
             return createLookup(spec, { self: isSelfLookup(spec) }, locate);
         case "cross":
@@ -283,30 +264,14 @@ function createOperator(
         }
         case "sample":
             return createSample(spec, compile);
-        case "aggregate":
-            return createAggregate(spec, locate);
-        case "bin":
-            return createBin(spec, compile, locate);
-        case "project":
-            return createProject(spec, locate);
-        case "flatten":
-            return createFlatten(spec, locate);
-        case "flattenSequence":
-            return createFlattenSequence(spec, locate);
-        case "flattenCigar":
-            return createFlattenCigar(spec, locate);
         case "flattenCompressedExons":
             return createFlattenCompressedExons(spec, locate);
         case "flattenDelimited":
             return createFlattenDelimited(spec, locate);
-        case "alignmentMismatches":
-            return createAlignmentMismatches(spec, locate);
         case "regexExtract":
             return createRegexExtract(spec, locate);
         case "regexFold":
             return createRegexFold(spec);
-        case "coverage":
-            return createCoverage(spec, locate);
         case "categoricalCoverage":
             return createCategoricalCoverage(spec, locate);
         case "setIntersection":
@@ -317,8 +282,6 @@ function createOperator(
             return createDisplace1D(spec, compile, locate);
         case "displace2d":
             return bindDisplace2D(spec, compile, view, refs, locate);
-        case "pileup":
-            return createPileup(spec, locate);
         case "measureText":
         case "truncateText": {
             const params =
@@ -345,16 +308,17 @@ function createOperator(
                 ? createAxisLabelLayout(spec, input)
                 : createFilterScoredLabels(spec, input, locate);
         }
-        case "stack":
-            return createStack(spec, locate);
-        case "window":
-            return createWindow(spec, locate);
         case "joinaggregate":
             return createJoinAggregate(spec, locate);
-        default:
+        case "branch":
+        case "mergeFacets":
+        case "publish":
+        case "coordinateLookup":
             throw new Error(
                 `Columnar transform "${spec.type}" is not bound yet.`
             );
+        default:
+            return createPortableOperator(spec, compile, locate, facetBindings);
     }
 }
 

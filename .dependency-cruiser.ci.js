@@ -4,7 +4,7 @@ const engineModules = [
     engine,
     String.raw`^packages/core/src/utils/(?:ascending|indexer|radixSort|specError)\.js$`,
 ];
-const adapters = String.raw`^packages/core/src/data/(?:columnarOperators|columnarViewBinding|runDataTransforms|worker/(?:region|tableRunner))\.js$`;
+const adapters = String.raw`^packages/core/src/data/(?:columnarOperators|portableOperator|columnarViewBinding|runDataTransforms|worker/(?:region|tableRunner))\.js$`;
 const tests = [String.raw`\.test\.[^/]+$`, "/(?:tests|__tests__)/"];
 
 /** @type {import("dependency-cruiser").IConfiguration} */

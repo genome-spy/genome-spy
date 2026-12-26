@@ -147,7 +147,10 @@ facet index, to publish previously computed positions.
    fields so errors can point to the relevant spec property. Resolve storage
    once per block where possible and keep record materialization at readout
    boundaries or in existing expression fallbacks that need a whole datum.
-3. Add the spec binding in [columnarOperators.js](../columnarOperators.js).
+3. For an operator that needs only the spec, field locator, expression compiler
+   or facet bindings, add its case to [createPortableOperator](../portableOperator.js)
+   and [portableTransform](../worker/region.js) if it can run in a worker.
+   Bind host-only operators in [columnarOperators.js](../columnarOperators.js).
    Declare reactive values in the operator's `parameters` and use the bound
    `values` inside `run`. Core resolves view scope, scales, and services such as
    text measurement. Keep loaders and schedulers in Core. If the transform reads
@@ -155,10 +158,10 @@ facet index, to publish previously computed positions.
    [auxiliary data binding](../transforms/auxiliaryData.js) to declare a side
    relation. The [one-shot analysis API](../runDataTransforms.js) has its own
    supported transform set.
-4. If the authored spec can travel unchanged, add its case to
-   [`portableTransform`](../worker/region.js) and implement
-   [worker reconstruction](../worker/tableRunner.js) like Fold or Project. Type
-   checking flags a missing case. [Placement](../worker/placement.js) checks
+4. If a portable spec needs different bindings on the host and worker,
+   handle it in both [columnarOperators.js](../columnarOperators.js) and
+   [tableRunner.js](../worker/tableRunner.js) like Filter. Type checking flags
+   a missing case. [Placement](../worker/placement.js) checks
    branches and selection filters before loading. Keep steps that need host
    services on the host unless the recipe supplies those inputs.
 
