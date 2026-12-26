@@ -303,7 +303,7 @@ describe("BigBedSource", () => {
         async ({ acceptColumns, array }) => {
             // An array selects the fallback parser regardless of the requested output.
             const extra = array
-                ? 'int count; "Count" int[count] lengths; "Lengths"'
+                ? 'int count; "Count"\nint[count] lengths; "Lengths"'
                 : "";
             const suffix = array ? "\t2\t1,2," : "";
             const url = "https://example.org/scores.bb";
@@ -334,7 +334,9 @@ describe("BigBedSource", () => {
             );
             const readout = readoutForSource(source, { acceptColumns });
             await source.requestWindow([0, 100]);
-            expect(Array.from(readout.getData())).toMatchObject([
+            const rows = Array.from(readout.getData());
+            if (array) expect(rows[0].lengths).toEqual([1, 2]);
+            expect(rows).toMatchObject([
                 { name: "a", score: -2, weight: 0.25, geneName: "HBB" },
                 { name: null, score: NaN, weight: NaN, geneName: null },
                 { name: null, score: NaN, weight: NaN, geneName: null },
