@@ -705,22 +705,24 @@ describe("BigBedSource", () => {
         expect(table[0].blocks[0].columns.name).toBeUndefined();
     });
 
-    it("writes compatible files in region and descriptor order after an empty chunk", async () => {
-        const reader = createBigBedReader();
-        const files = await Promise.all(
-            ["A", "B"].map(async (sample, i) => {
-                const url = sample + ".bb";
-                autoSqlByUrl.set(
-                    url,
-                    `table feature
+    /** @param {string} type */
+    function scoreSchema(type) {
+        return `table feature
             "Measurements"
             (
                 string chrom; "Chromosome"
                 uint chromStart; "Start"
                 uint chromEnd; "End"
-                ${i ? "float" : "int"} score; "Score"
-            )`
-                );
+                ${type} score; "Score"
+            )`;
+    }
+
+    it("writes compatible files in region and descriptor order after an empty chunk", async () => {
+        const reader = createBigBedReader();
+        const files = await Promise.all(
+            ["A", "B"].map(async (sample, i) => {
+                const url = sample + ".bb";
+                autoSqlByUrl.set(url, scoreSchema(i ? "float" : "int"));
                 return reader.open({ url, fields: { sample } });
             })
         );
@@ -744,6 +746,25 @@ describe("BigBedSource", () => {
             { chrom: "chr1", sample: "B", chromStart: 91, score: 0.5 },
             { chrom: "chr2", sample: "A", chromStart: 2, score: 12 },
             { chrom: "chr2", sample: "B", chromStart: 5, score: NaN },
+        ]);
+    });
+
+    it("keeps per-file conversions when scalar fields share a name", async () => {
+        const urls = ["https://example.org/a.bb", "https://example.org/b.bb"];
+        for (const [i, url] of urls.entries()) {
+            autoSqlByUrl.set(url, scoreSchema(i ? "string" : "int"));
+            featuresByUrl.set(url, [{ start: 1, end: 2, rest: "007" }]);
+        }
+
+        const source = new BigBedSource(
+            { type: "bigbed", url: urls },
+            /** @type {any} */ (createViewStub())
+        );
+        const readout = readoutForSource(source);
+        await source.requestWindow([0, 100]);
+        expect(Array.from(readout.getData(), (row) => row.score)).toEqual([
+            7,
+            "007",
         ]);
     });
 

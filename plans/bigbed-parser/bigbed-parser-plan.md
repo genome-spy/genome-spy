@@ -1,9 +1,17 @@
 # Simplify BigBed parsing and speed up numeric windows
 
-Proposed work against `13876e5df`. See [measurements and decisions](journal.md).
-The experiments are local. Production code has not changed. The private FUSE
-spec now selects the int-declared file. An independent review prompted the
-paired trials and the compatible-file step below.
+Implemented in `87aa8a4a1` against `13876e5df`. See the
+[final benchmarks and profiles](journal.md#implementation-results). The two
+steps landed together. The private FUSE spec now selects the integer-declared
+file.
+
+The signed scanner serves both numeric declarations. A shared dense writer
+handles matching layouts. For incompatible windows, scalar inputs fill sparse
+arrays directly because the ordinary row loop regressed. Only complex schemas
+and field collisions need individual rows. There is no generated parser left.
+The 1.x strand decision below stands. The independent implementation review
+found no blocking issue and prompted an additional scalar mismatch test. The
+remaining sections record the reviewed plan.
 
 ## Goals
 
