@@ -1,3 +1,4 @@
+import createIndexer from "../../../utils/indexer.js";
 import {
     isBedItemColor,
     isBedPlaceholder,
@@ -6,23 +7,26 @@ import {
 } from "../../formats/bedFields.js";
 import { createDescriptorFieldAttacher } from "../urlDescriptor.js";
 import { createWindowReader } from "./windowReader.js";
-import { packRows } from "../../columnar/fromRows.js";
 import { allocateDictionaryColumn } from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
 
+/** @typedef {"number" | "text" | "color" | "strand"} FieldKind */
 /** @typedef {Pick<import("@gmod/bbi").Feature, "start" | "end" | "rest">} Feature */
-/** @typedef {{chrom: string, features: Feature[]}} FeatureChunk */
+/** @typedef {{file:Parser, chrom: string, features: Feature[]}} FeatureChunk */
 /** @typedef {import("../urlDescriptor.js").UrlDescriptor["fields"]} DescriptorFields */
-/** @typedef {import("./intervalUrlSource.js").CoordinateColumn} CoordinateColumn */
+/** @typedef {import("./intervalUrlSource.js").CoordinateColumn | unknown[]} ColumnBuffer */
 
-/** @typedef {{regions: import("../../../genome/genome.js").DiscreteChromosomeInterval[], columnar:boolean}} WindowRequest */
+/** @typedef {{regions: import("../../../genome/genome.js").DiscreteChromosomeInterval[]}} WindowRequest */
 /** @typedef {{block:import("./singleAxisLazySource.js").WindowBlock}} WindowResult */
 /**
- * @typedef {object} BigBedFile
- * @prop {import("@gmod/bbi").BigBed} bbi
- * @prop {ReturnType<typeof createDescriptorFieldAttacher>} attachFields
- * @prop {(chrom:string, feature:Feature)=>Record<string, unknown>} parseLine
- * @prop {(chunks:FeatureChunk[])=>import("../../columnar/table.js").Block} [parseBlock]
+ * @typedef {object} ScalarLayout
+ * @prop {string} key Includes field order, conversions and descriptor keys.
+ * @prop {string[]} names
+ * @prop {FieldKind[]} kinds
+ * @prop {[string, import("../../../spec/channel.js").Scalar][]} metadata
+ *
+ * @typedef {(chrom:string, feature:Feature)=>Record<string, unknown>} RowParser
+ * @typedef {ScalarLayout | {parseLine:RowParser}} Parser
  */
 
 /** @returns {import("./windowReader.js").WindowReader<{},WindowRequest,WindowResult>} */
@@ -39,7 +43,6 @@ export function createBigBedReader() {
             return {
                 file: {
                     bbi,
-                    attachFields: createDescriptorFieldAttacher(fields),
                     ...createParser(parser, fields, fieldCount, !!autoSql),
                 },
                 header: {},
@@ -47,7 +50,7 @@ export function createBigBedReader() {
         },
         async read(
             files,
-            { regions, columnar },
+            { regions },
             { signal, onProgress, beginProcessing }
         ) {
             const chunks = await Promise.all(
@@ -67,47 +70,14 @@ export function createBigBedReader() {
             await beginProcessing?.();
             signal.throwIfAborted();
 
-            if (columnar && files.length === 1 && files[0].parseBlock)
-                return { block: files[0].parseBlock(chunks) };
-
-            // Different schemas may contribute sparse columns. Preserve region
-            // and descriptor order even when reads finish out of order.
-            const rows = [];
-            for (const { file, chrom, features } of chunks) {
-                for (const feature of features)
-                    rows.push(
-                        file.attachFields(file.parseLine(chrom, feature))
-                    );
-            }
-            return { block: packRows(rows) };
+            return { block: parseWindow(chunks) };
         },
     });
 }
 
 /**
- * @param {import("@gmod/bed").default} parser
- * @param {DescriptorFields} fields
- * @param {number} fieldCount
- * @param {boolean} hasAutoSql
- * @returns {Pick<BigBedFile, "parseLine" | "parseBlock">}
- */
-function createParser(parser, fields, fieldCount, hasAutoSql) {
-    try {
-        return makeFastParser(parser, fields);
-    } catch {
-        return {
-            parseLine(chrom, { start, end, rest }) {
-                const values = [chrom, String(start), String(end)];
-                if (fieldCount > 3 || rest) values.push(...rest.split("\t"));
-                return parseBedRow(parser, values, hasAutoSql);
-            },
-        };
-    }
-}
-
-/**
  * Keep interval coordinates exact when the reader returns a value outside uint32.
- * @param {CoordinateColumn} column
+ * @param {ColumnBuffer} column
  * @param {number} index
  * @param {number} value
  */
@@ -120,286 +90,248 @@ function writeCoordinate(column, index, value) {
 }
 
 /**
- * An optimized parser for Hautaniemi Lab's Methylation project, where
- * we have hundreds of columns having small integers (0-100). This is over 5x
- * faster than @gmod/bed's parser.
+ * Scalar records keep their literal strand and numeric coordinates, even
+ * when another file in the same window requires sparse row packing.
  *
- * Techniques used:
- *
- * 1. Avoid generating garbage by parsing integers directly from the string,
- *    i.e., without splitting the line into an array of strings.
- * 2. Use a template object to avoid hidden class changes after each property
- *    assignment. Avoids garbage generation.
- * 3. Generate and compile code that uses constants to access object properties,
- *    avoiding Map lookups during assignment.
- * 4. Input chrom, startPos, and endPos as parameters so that @gmod/bbi's
- *    output doesn't first need to be converted to a string just to be parsed
- *    again.
- *
- * This parser doesn't support arrays, etc. at the moment. This could, however,
- * be extended into a fully-featured parser.
- *
- * @param {import("@gmod/bed").default} bed
- * @param {DescriptorFields} descriptorFields
- * @returns {Pick<BigBedFile, "parseLine" | "parseBlock">}
+ * @param {import("@gmod/bed").default} parser
+ * @param {DescriptorFields} fields
+ * @param {number} fieldCount
+ * @param {boolean} hasAutoSql
+ * @returns {Parser}
  */
-function makeFastParser(bed, descriptorFields) {
-    // Skip the first three fields: chrom, chromStart, chromEnd
-    const fields = bed.autoSql.fields.filter((field) => field.type).slice(3);
+export function createParser(parser, fields, fieldCount, hasAutoSql) {
+    const tail = parser.autoSql.fields.slice(3);
+    const names = tail.map((field) => field.name);
+    /** @type {FieldKind[]} */
+    const kinds = [];
 
-    // BED column 9 can contain RGB triples even when AutoSQL declares a
-    // uint. Both the reader and its column buffer must allow strings here.
-    const ninth = fields[5];
-    const itemColor = ninth && isBedItemColor(ninth.name) ? ninth : undefined;
-
-    let i = 0;
-    let currentLine = "";
-    let lineLength = 0;
-
-    const delimiter = "\t";
-    const delimiterCode = delimiter.charCodeAt(0);
-    const dotCode = ".".charCodeAt(0);
-    const zero = "0".charCodeAt(0);
-    const minusCode = "-".charCodeAt(0);
-
-    function parseString() {
-        let end = currentLine.indexOf(delimiter, i);
-        if (end < 0) {
-            end = lineLength;
+    for (const [i, { name, type, isNumeric, isArray }] of tail.entries()) {
+        // Column 9 can contain RGB triples even when declared as uint.
+        const color = i === 5 && isBedItemColor(name);
+        if (isArray) break;
+        if (isNumeric) {
+            kinds.push(color ? "color" : "number");
+        } else if (name === "name" || color || isBedText(type)) {
+            kinds.push(name === "strand" ? "strand" : "text");
+        } else {
+            break;
         }
-        const str = currentLine.substring(i, end);
-        i = end + 1;
-        return str;
     }
 
-    function parseOptionalString() {
-        const value = parseString();
-        return isBedPlaceholder(value) ? null : value;
-    }
+    const scalar = kinds.length === tail.length;
 
-    function parseNumber() {
-        const value = parseString();
-        return isBedPlaceholder(value) ? NaN : Number(value);
-    }
-
-    function parseItemColor() {
-        const value = parseString();
-        if (isBedPlaceholder(value)) return null;
-        return value.includes(",") ? value : Number(value);
-    }
-
-    function parseInt() {
-        let value = 0;
-
-        let charCode = currentLine.charCodeAt(i);
-
-        // Keep the digit loop allocation-free for ordinary integers.
-        if (
-            charCode === dotCode ||
-            charCode === delimiterCode ||
-            i >= lineLength
-        ) {
-            return parseNumber();
-        }
-
-        let sign = 1;
-
-        if (charCode === minusCode) {
-            sign = -1;
-            i++;
-            charCode = currentLine.charCodeAt(i);
-        }
-
-        do {
-            if (charCode === delimiterCode) {
-                i++;
-                break;
-            }
-            value = value * 10 + charCode - zero;
-            charCode = currentLine.charCodeAt(++i);
-        } while (i < lineLength);
-
-        return value * sign;
-    }
-
-    const templateFields = fields.map(
-        (field) =>
-            `${JSON.stringify(field.name)}: ${
-                field.isNumeric ? "0" : "emptyString"
-            }`
-    );
-
-    /**
-     * Make a template object with all fields to avoid the JavaScript VM's
-     * hidden class to be changed after each property assignment. Transitions
-     * between hidden classes generate plenty of garbage to be collected.
-     *
-     * Ideally, the parsed values would be assigned directly in this function,
-     * but for some reason, it results in abysmally slow performance on Chrome,
-     * but not on Firefox, where it would be super fast.
-     */
-    const makeTemplate = new Function(`
-        const emptyString = "";
-        return function makeTemplate(chrom, chromStart, chromEnd) {
-            return {
-                chrom,
-                chromStart,
-                chromEnd,
-                ${templateFields.join(",\n")}
-            }
-        };`)();
-
-    /*
-     * Generate setter code that uses constant field names to access the
-     * object's properties. This avoids Map lookups and allows for efficient
-     * machine code to be generated by the VM.
-     */
-    const fieldReads = fields.map((field) => {
-        const { type, isNumeric, isArray } = field;
-        if (field === itemColor && isNumeric) return "parseItemColor()";
-        if (isArray) throw new Error("Array fields require the BED parser.");
-        if (["ubyte", "int", "uint"].includes(type)) return "parseInt()";
-        if (isNumeric) return "parseNumber()";
-        if (field.name === "name" || field === itemColor || isBedText(type))
-            return field.name === "strand"
-                ? "parseString()"
-                : "parseOptionalString()";
-        throw new Error("Unsupported type: " + type);
-    });
-
-    /*
-     * Split the field parsers into chunks to avoid creating so large
-     * functions that the JavaScript VM would decline to optimize it.
-     * Not sure if this is really necessary, but the added cost is minimal.
-     */
-    const helpers = {
-        parseInt,
-        parseString,
-        parseItemColor,
-        parseOptionalString,
-        parseNumber,
-    };
-
-    /** @param {string} parameters @param {string[]} writes */
-    function compileWriters(parameters, writes) {
-        return chunk(writes, 50).map((statements, i) =>
-            Function(
-                ...Object.keys(helpers),
-                `return function parseFieldChunk${i}(${parameters}) {
-                    ${statements.join("\n")}
-                }`
-            )(...Object.values(helpers))
-        );
-    }
-
-    const writeRow = compileWriters(
-        "row",
-        fields.map(
-            ({ name }, i) => `row[${JSON.stringify(name)}] = ${fieldReads[i]};`
-        )
-    );
-
-    /**
-     * @param {string} line
-     */
-    function setLine(line) {
-        currentLine = line;
-        lineLength = line.length;
-        i = 0;
-    }
-
-    /**
-     * @param {string} chrom
-     * @param {Feature} feature
-     */
-    function parseLine(chrom, { start, end, rest }) {
-        setLine(rest);
-        const row = makeTemplate(chrom, start, end);
-        for (const write of writeRow) write(row);
-        return row;
-    }
-
-    const metadata = Object.entries(descriptorFields ?? {});
-    const names = [
-        "chrom",
-        "chromStart",
-        "chromEnd",
-        ...fields.map(({ name }) => name),
-        ...metadata.map(([name]) => name),
-    ];
-    // Keep descriptor collision checks on the row path.
+    // Only compatible, collision-free layouts can share a dense block.
+    // The row attacher checks overlapping descriptor values on emitted rows.
+    const keys = Object.keys(fields ?? {});
+    const all = ["chrom", "chromStart", "chromEnd", ...names, ...keys];
     if (
-        new Set(names).size !== names.length ||
-        names.some((name) => name in Object.prototype)
+        scalar &&
+        new Set(all).size === all.length &&
+        !all.some((name) => name in Object.prototype)
     ) {
-        return { parseLine };
+        const key = JSON.stringify([names, kinds, keys]);
+        return { key, names, kinds, metadata: Object.entries(fields ?? {}) };
     }
 
-    const numeric = fields.map(
-        (field) => field.isNumeric && field !== itemColor
-    );
-    // Wide sample matrices often use the same parser for every column.
-    // One small loop lets the VM inline it even for hundreds of samples.
-    const uniform =
-        fields.length > 0 &&
-        fields.every((_, i) => numeric[i] && fieldReads[i] === fieldReads[0]);
-    const writeColumns = compileWriters(
-        "buffers, index",
-        uniform
-            ? [
-                  `for (let j = 0; j < buffers.length; j++) {
-                    buffers[j][index] = ${fieldReads[0]};
-                }`,
-              ]
-            : fieldReads.map((read, i) => `buffers[${i}][index] = ${read};`)
-    );
+    const attach = createDescriptorFieldAttacher(fields);
+    return {
+        parseLine(chrom, { start, end, rest }) {
+            if (!scalar) {
+                const values = [chrom, String(start), String(end)];
+                if (fieldCount > 3 || rest) values.push(...rest.split("\t"));
+                return attach(parseBedRow(parser, values, hasAutoSql));
+            }
 
-    /** @param {FeatureChunk[]} chunks */
-    function parseBlock(chunks) {
-        const length = chunks.reduce(
-            (sum, { features }) => sum + features.length,
-            0
-        );
-        /** @type {Record<string, import("../../columnar/table.js").Column>} */
-        const columns = Object.create(null);
-        if (!length) return { length, columns };
+            /** @type {Record<string, unknown>} */
+            const row = { chrom, chromStart: start, chromEnd: end };
+            const tokens = rest.split("\t");
+            for (let j = 0; j < names.length; j++) {
+                row[names[j]] = readToken(kinds[j], tokens[j] ?? "");
+            }
+            return attach(row);
+        },
+    };
+}
 
-        const chrom = allocateDictionaryColumn(
-            length,
-            chunks.map((chunk) => chunk.chrom)
-        );
-        /** @type {CoordinateColumn} */
-        let starts = new Uint32Array(length);
-        /** @type {CoordinateColumn} */
-        let ends = new Uint32Array(length);
-        const buffers = numeric.map((isNumeric) =>
-            isNumeric ? new Float64Array(length) : new Array(length)
-        );
-        let index = 0;
-        for (const [code, { features }] of chunks.entries()) {
-            if (code) chrom.codes.fill(code, index, index + features.length);
-            for (const { start, end, rest } of features) {
-                starts = writeCoordinate(starts, index, start);
-                ends = writeCoordinate(ends, index, end);
-                setLine(rest);
-                for (const write of writeColumns) write(buffers, index);
+/** @param {FieldKind} kind @param {string} token */
+function readToken(kind, token) {
+    if (kind === "strand") return token;
+    if (isBedPlaceholder(token)) return kind === "number" ? NaN : null;
+    if (kind === "text" || (kind === "color" && token.includes(",")))
+        return token;
+    return Number(token);
+}
+
+/**
+ * Accumulate short signed integers directly, including integer tokens in
+ * float fields. A longer mantissa may need rounding. Give Number the whole
+ * token in that case, and for fractions, exponents and other spellings.
+ *
+ * @param {string} line
+ * @param {number} start
+ * @param {Float64Array} column
+ * @param {number} row
+ */
+function writeNumber(line, start, column, row) {
+    const negative = line.charCodeAt(start) === 45;
+    const first = negative ? start + 1 : start;
+    let end = first;
+    let value = 0;
+
+    while (end < line.length) {
+        const code = line.charCodeAt(end);
+        if (code === 9) break;
+        if (code < 48 || code > 57 || end - first === 15) {
+            end = line.indexOf("\t", end);
+            if (end < 0) end = line.length;
+            column[row] = Number(line.slice(start, end));
+            return end + 1;
+        }
+        value = value * 10 + (code - 48);
+        end++;
+    }
+
+    column[row] = end === first ? NaN : negative ? -value : value;
+    return end + 1;
+}
+
+/**
+ * Keep the inner loop over wide matrices free of per-field dispatch.
+ * @param {string} line
+ * @param {Float64Array[]} buffers
+ * @param {number} row
+ */
+function writeNumbers(line, buffers, row) {
+    let pos = 0;
+    for (let j = 0; j < buffers.length; j++) {
+        pos = writeNumber(line, pos, buffers[j], row);
+    }
+}
+
+/**
+ * @param {string} line
+ * @param {ColumnBuffer[]} buffers
+ * @param {number} row
+ * @param {FieldKind[]} kinds
+ */
+function writeMixed(line, buffers, row, kinds) {
+    let pos = 0;
+    for (let j = 0; j < buffers.length; j++) {
+        const buffer = buffers[j];
+        if (buffer instanceof Float64Array) {
+            pos = writeNumber(line, pos, buffer, row);
+        } else {
+            let end = line.indexOf("\t", pos);
+            if (end < 0) end = line.length;
+            buffer[row] = readToken(kinds[j], line.slice(pos, end));
+            pos = end + 1;
+        }
+    }
+}
+
+/**
+ * @param {FeatureChunk[]} chunks
+ * @returns {import("../../columnar/table.js").Block}
+ */
+export function parseWindow(chunks) {
+    const length = chunks.reduce(
+        (sum, { features }) => sum + features.length,
+        0
+    );
+    if (!length) return { length, columns: {} };
+
+    const first = chunks[0].file;
+    const dense =
+        "key" in first &&
+        chunks.every(({ file }) => "key" in file && file.key === first.key);
+
+    /** @type {ReturnType<typeof createIndexer<string>>} */
+    const codes = createIndexer();
+    let chrom;
+    if (dense) {
+        for (const chunk of chunks) codes(chunk.chrom);
+        chrom = allocateDictionaryColumn(length, codes.domain());
+    }
+
+    /** @type {Record<string, ColumnBuffer>} */
+    const columns = Object.create(null);
+    /** @type {Record<string, number>} */
+    const present = Object.create(null);
+
+    // Only compatible files can share typed buffers. For mixed schemas
+    // allocate fields on first use and leave holes for absent values.
+    /** @param {string} name @param {number} count */
+    function plain(name, count) {
+        if (!dense) present[name] = (present[name] ?? 0) + count;
+        return /** @type {unknown[]} */ (columns[name] ??= new Array(length));
+    }
+
+    /** @param {string} name @param {number} count */
+    function coordinate(name, count) {
+        return dense
+            ? (columns[name] ??= new Uint32Array(length))
+            : plain(name, count);
+    }
+
+    let index = 0;
+    for (const { file, chrom: label, features } of chunks) {
+        const count = features.length;
+        if (!count) continue;
+        if ("parseLine" in file) {
+            for (const feature of features) {
+                const row = file.parseLine(label, feature);
+                for (const key of Object.keys(row))
+                    plain(key, 1)[index] = row[key];
                 index++;
             }
+            continue;
         }
 
-        columns.chrom = chrom;
+        const endIndex = index + count;
+        if (chrom) {
+            const code = codes(label);
+            if (code) chrom.codes.fill(code, index, endIndex);
+        } else {
+            plain("chrom", count).fill(label, index, endIndex);
+        }
+
+        let starts = coordinate("chromStart", count);
+        let ends = coordinate("chromEnd", count);
+        const { names, kinds } = file;
+        const buffers = names.map((name, i) =>
+            dense && kinds[i] === "number"
+                ? (columns[name] ??= new Float64Array(length))
+                : plain(name, count)
+        );
+        const numeric = buffers.every(
+            (buffer) => buffer instanceof Float64Array
+        );
+
+        for (const [name, value] of file.metadata)
+            plain(name, count).fill(value, index, endIndex);
+
+        for (const { start, end, rest } of features) {
+            // Keep plain arrays out of the hot typed coordinate writes in V8.
+            if (dense) {
+                starts = writeCoordinate(starts, index, start);
+                ends = writeCoordinate(ends, index, end);
+            } else {
+                starts[index] = start;
+                ends[index] = end;
+            }
+
+            if (numeric) writeNumbers(rest, buffers, index);
+            else writeMixed(rest, buffers, index, kinds);
+            index++;
+        }
         columns.chromStart = starts;
         columns.chromEnd = ends;
-        for (const [i, { name }] of fields.entries())
-            columns[name] = buffers[i];
-        for (const [name, value] of metadata)
-            columns[name] = new Array(length).fill(value);
-        for (const column of Object.values(columns)) markDenseColumn(column);
-
-        return { length, columns };
     }
 
-    return { parseLine, parseBlock };
+    for (const name of Object.keys(columns)) {
+        if (dense || present[name] === length) markDenseColumn(columns[name]);
+    }
+    return { length, columns: chrom ? { chrom, ...columns } : columns };
 }
 
 async function loadBigBedModules() {
@@ -409,16 +341,4 @@ async function loadBigBedModules() {
         import("generic-filehandle2"),
     ]);
     return { BigBed, RemoteFile, BED: bed.default };
-}
-
-/**
- * @param {T[]} arr
- * @param {number} size
- * @template T
- */
-function chunk(arr, size) {
-    // https://www.30secondsofcode.org/js/s/split-array-into-chunks/
-    return Array.from({ length: Math.ceil(arr.length / size) }, (_v, i) =>
-        arr.slice(i * size, i * size + size)
-    );
 }

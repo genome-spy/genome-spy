@@ -57,7 +57,7 @@ export default class BigBedSource extends IntervalUrlSource {
             this.genome.continuousToDiscreteChromosomeIntervals(interval);
         const data = await this.windowReader.read(
             handles.map(({ id }) => id),
-            { regions, columnar: !!this.acceptColumnBlock },
+            { regions },
             {
                 signal,
                 ...(handles.length === 1 && regions.length === 1 && progress),
