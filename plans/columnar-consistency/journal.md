@@ -250,3 +250,25 @@ Collect. Twelve operations per batch took 2.950 [2.928–2.969] → 2.582
 [3.174–3.218] ms with a fractional offset. With 65,536 single bases, starts
 spaced 64 apart, timings were 2.878 → 2.595 and 2.973 → 2.396 ms. The compact
 output uses four bytes per position. Wide output stays at eight.
+
+### RegexFold facet layouts
+
+For each file, take the first visible row in each facet. Later blocks in the
+facet still use that layout. Review exposed a slowdown when every facet ran the
+regular expressions again. Reuse an identical ordered set of visible names. Only
+skip discovering those names when every physical row is dense and the columns
+and length match. Moving the flat-column check outside Fold's inner loop covered
+the remaining cost. Production +33/−15.
+
+For 4,000 rows and 32 Uint32 measures, 30 folds per batch, one facet took 0.228
+[0.227–0.229] → 0.163 [0.162–0.165] ms. Splitting into 100 distinct files took
+0.646 → 0.559. For 100 blocks from the same file the first fix regressed from
+0.347 to 0.649. The final comparison was 0.347 → 0.340. For 256 selections of
+four rows from one file with 128 Float64 measures, 1.878 [1.872–1.892] → 1.830
+[1.817–1.842]. The sparse regression verifies the previously lost labels
+explicitly.
+
+A 4,096 × 16 packed-list Fold control initially looked about 4% slower (0.942 →
+0.984 ms). Running identical code in both checkouts reproduced that gap (0.944 →
+0.989). Reversing module load order gave 0.975 → 0.951 for baseline versus
+candidate. No consistent direction.
