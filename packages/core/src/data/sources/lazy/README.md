@@ -24,8 +24,9 @@ several chromosome intervals.
    can be an array of row chunks. The base method `requestWindow` handles
    cancellation, checks coverage and calls `publishWindow` for the accepted
    result.
-4. Override `publishWindow` for additional metadata or multiple files. An empty
-   descriptor list produces `[]` without calling `loadWindow`. If the source
+4. Override `publishWindow` for additional metadata or multiple files. With no
+   descriptors, Core publishes an empty result with viewport coverage and skips
+   both `loadWindow` and `publishWindow`. If the source
    supports `metadataParam`, add its initial values in
    [sourceMetadata.js](../sourceMetadata.js) and publish metadata with the data.
 
