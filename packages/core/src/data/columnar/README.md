@@ -31,6 +31,9 @@ static import cycles in Core and App.
 A [table](table.d.ts) contains ordered facets of blocks. Each block holds rows
 from one file or batch. Use [rowCount and physicalIndex](block.js) to visit
 selected rows in order, including repeats. Treat published buffers as immutable.
+In an unfaceted table an empty file can separate two runs of another file.
+Keep that boundary when a sort leaves the logical order unchanged. A genuine
+reorder forms new runs. Within a keyed facet the whole facet is one partition.
 
 | What do you need to do?                                  | Start here                                                                                                                                                                           |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
