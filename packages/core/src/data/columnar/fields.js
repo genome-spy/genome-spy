@@ -113,7 +113,7 @@ export function isFlatColumn(column) {
 }
 
 /** @param {import("./table.js").Column} column @param {number} length */
-function isDenseColumn(column, length) {
+export function isDenseColumn(column, length) {
     return (
         column.length === length &&
         (isMarkedDense(column) ||

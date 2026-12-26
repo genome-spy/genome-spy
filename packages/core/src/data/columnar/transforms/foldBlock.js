@@ -43,8 +43,11 @@ export function foldBlock(block, labels, inputs, encodeKey) {
         let out = 0;
         for (let i = 0; i < count; i++) {
             const row = physicalIndex(block, i);
-            for (let k = 0; k < width; k++)
-                column[out++] = flat ? flat[k][row] : readers[k](row);
+            if (flat) {
+                for (let k = 0; k < width; k++) column[out++] = flat[k][row];
+            } else {
+                for (let k = 0; k < width; k++) column[out++] = readers[k](row);
+            }
         }
         markDenseColumn(column);
         return column;
