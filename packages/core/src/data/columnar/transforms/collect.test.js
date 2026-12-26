@@ -2,6 +2,7 @@ import { ascending } from "vega-util";
 import { expect, test } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { snapshot } from "../collector.js";
+import { markDenseColumn } from "../fields.js";
 import { packRows } from "../fromRows.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { materializeRows } from "../block.js";
@@ -134,6 +135,65 @@ test.each(
         }
     }
 );
+
+test("groups sorted sample runs across position resets and merges returning labels", () => {
+    const collect = createCollect({
+        groupby: ["sample"],
+        sort: { field: "pos" },
+    });
+    const pos = Uint32Array.from({ length: 300 }, (_, i) => i % 100);
+    const codes = Uint8Array.from(pos, (_, i) => Math.floor(i / 100));
+    const labels = ["c", "a", "b"];
+    const plain = Array.from(codes, (code) => labels[code]);
+    markDenseColumn(plain);
+
+    // The last row of the second run ties its first position.
+    pos[199] = 0;
+    /** @param {import("../table.js").Column} sample */
+    function run(sample) {
+        const block = { length: pos.length, columns: { sample, pos } };
+        return collect.run([{ key: null, blocks: [block] }], {}, {});
+    }
+
+    for (const sample of [plain, dictionaryColumn(codes, labels)]) {
+        const groups = run(sample);
+        expect(groups.map((g) => g.key[0])).toEqual(labels);
+        const second = groups[1].blocks[0].selection;
+        expect(second.subarray(0, 3)).toEqual(Uint32Array.of(100, 199, 101));
+    }
+
+    // Merging two runs with the same label preserves input order on ties.
+    const merged = run(dictionaryColumn(codes, ["c", "a", "c"]));
+    expect(merged.map((g) => g.key[0])).toEqual(["c", "a"]);
+    const first = merged[0].blocks[0].selection;
+    expect(first).toHaveLength(200);
+    expect(first.subarray(0, 4)).toEqual(Uint32Array.of(0, 200, 1, 201));
+});
+
+test("stably groups interleaved dictionary selections with repeated rows and ties", () => {
+    const sample = dictionaryColumn(Uint8Array.of(2, 0, 0, 2), [
+        "a",
+        "unused",
+        "b",
+    ]);
+    const pos = Uint32Array.of(4, 3, 5, 4);
+    // Each repeat visits b first, then a out of descending order.
+    const selection = Uint32Array.from({ length: 400 }, (_, i) => i % 4);
+    const block = { length: 4, columns: { sample, pos }, selection, file: {} };
+    const collect = createCollect({
+        groupby: ["sample"],
+        sort: { field: "pos", order: "descending" },
+    });
+    const result = collect.run([{ key: null, blocks: [block] }], {}, {});
+    expect(result.map((f) => f.key)).toEqual([["b"], ["a"]]);
+    const [b, a] = result.map((f) => f.blocks[0]);
+    expect(b.selection).toEqual(
+        Uint32Array.from({ length: 200 }, (_, i) => (i % 2 ? 3 : 0))
+    );
+    expect(a.selection).toEqual(new Uint32Array(200).fill(2).fill(1, 100));
+    expect(a.columns).toBe(block.columns);
+    expect(b.file).toBe(block.file);
+});
 
 test("keeps the first logical group key before sorting signed zeros and equal dates", () => {
     const firstDate = new Date(0);
@@ -352,6 +412,20 @@ test("retains lexical comparison after constant leading fields", () => {
     ).toEqual(["10", "2"]);
 });
 
+test("sorts repeated rows stably without modifying the input selection", () => {
+    const selection = Uint32Array.of(3, 1, 2, 3, 0);
+    const block = {
+        length: 4,
+        columns: { pos: Uint32Array.of(4, 8, 2, 2) },
+        selection,
+    };
+    const sort = createCollect({ sort: { field: "pos" } });
+    const [result] = sort.run([{ key: null, blocks: [block] }], {}, {});
+
+    expect(result.blocks[0].selection).toEqual(Uint32Array.of(3, 2, 3, 0, 1));
+    expect(selection).toEqual(Uint32Array.of(3, 1, 2, 3, 0));
+});
+
 test("sorts selected array keys stably alongside unsigned typed keys", () => {
     const selection = Uint32Array.from({ length: 100 }, (_, i) => i % 2);
     const a = {
@@ -359,6 +433,7 @@ test("sorts selected array keys stably alongside unsigned typed keys", () => {
         columns: { key: [0xffffffff, 0, -1], id: ["a", "b", "c"] },
         selection,
     };
+    markDenseColumn(a.columns.key);
     const b = {
         length: 1,
         columns: { key: Uint32Array.of(0xffffffff), id: ["d"] },
@@ -510,6 +585,7 @@ test("preserves out-of-range keys and reports holes in sort columns", () => {
             {}
         );
     const key = [...new Array(100).fill(1), 2 ** 32, -1, 0.9, 0.1];
+    markDenseColumn(key);
     for (const column of [key, new Float64Array(key)]) {
         const [result] = run(column);
         expect(

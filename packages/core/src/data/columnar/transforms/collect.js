@@ -1,3 +1,15 @@
+/**
+ * Collect specializes grouping and sorting by column representation, input
+ * order and block layout to avoid temporary arrays and repeated comparisons.
+ *
+ * Choose paths by data properties, never by source. Keep each optimization
+ * local and removable. The general path and every applicable fast path must
+ * agree on first-seen group order, stable ties and physical row indices,
+ * including repeated selections.
+ *
+ * Benchmark new paths and changes that merge hot loops on representative
+ * inputs. Sharing work through per-row callbacks can erase the gains.
+ */
 import { compare } from "../kernels/compare.js";
 import { physicalIndex, rowCount } from "../block.js";
 import { bindDictionaryField } from "../dictionaryColumn.js";
@@ -25,6 +37,7 @@ import ascending from "../../../utils/ascending.js";
 import { radixSortIntoLookupArray } from "../../../utils/radixSort.js";
 
 /** @typedef {import("../table.js").Block} Block */
+/** @typedef {import("../table.js").DictionaryColumn} DictionaryColumn */
 /** @typedef {import("../rowIndex.js").Read} Read */
 /** @typedef {import("../rowIndex.js").Bind} Bind */
 /** @typedef {import("../../../spec/transform.js").CompareParams} Sort */
@@ -53,18 +66,21 @@ function indexRows(blocks, includeOrdinals = true) {
     };
 }
 
-/** @param {ReturnType<typeof indexRows>} input @param {ArrayLike<number>} ordered */
+/**
+ * @param {ReturnType<typeof indexRows>} input
+ * @param {number[] | Uint32Array} ordered Logical indices. A typed permutation
+ * must be freshly allocated so we can map it to physical rows in place.
+ */
 function select(input, ordered) {
     if (!ordered.length) return [];
     if ("block" in input) {
         const { block } = input;
-        const selection = new Uint32Array(ordered.length);
+        const selection =
+            ordered instanceof Uint32Array ? ordered : new Uint32Array(ordered);
         if (block.selection) {
             for (let i = 0; i < selection.length; i++) {
-                selection[i] = block.selection[ordered[i]];
+                selection[i] = block.selection[selection[i]];
             }
-        } else {
-            selection.set(ordered);
         }
         return [{ ...block, selection }];
     }
@@ -78,6 +94,113 @@ function select(input, ordered) {
     return output.finish();
 }
 
+/** @param {Block} block @param {string} name */
+function uint32Column(block, name) {
+    const values = getColumn(block, name);
+    if (values instanceof Uint32Array && values.length === block.length)
+        return values;
+}
+
+/** @param {Block} block @param {unknown} key @param {Uint32Array} selection */
+function groupFacet(block, key, selection) {
+    return { key: [key], blocks: [{ ...block, selection }] };
+}
+
+/**
+ * Slice the identity selection into runs and sort only inverted runs.
+ * Check labels at run boundaries so aliased codes and returning samples
+ * fall back to grouping together, even across a position reset.
+ * @param {Block} block
+ * @param {ArrayLike<unknown> | undefined} keys
+ * @param {Read} labelAt
+ * @param {Uint32Array} positions
+ */
+function collectRuns(block, keys, labelAt, positions) {
+    // Skip interleaved or unsupported keys before allocating.
+    if (!keys || keys[0] !== keys[1] || typeof labelAt(0) !== "string") return;
+
+    const sort = bindSingleKey((row) => positions[row], false);
+    const seen = new Set();
+    const groups = [];
+    const rows = new Uint32Array(block.length);
+    let i = 0;
+    while (i < rows.length) {
+        const start = i;
+        const key = keys[i];
+        const label = labelAt(i);
+        if (typeof label !== "string" || seen.has(label)) return;
+        seen.add(label);
+
+        let ordered = true;
+        rows[i] = i;
+        while (++i < rows.length && keys[i] === key) {
+            if (positions[i] < positions[i - 1]) ordered = false;
+            rows[i] = i;
+        }
+        const selection = rows.subarray(start, i);
+        if (!ordered) sort(selection);
+        groups.push(groupFacet(block, label, selection));
+    }
+    return groups;
+}
+
+/**
+ * Count before scattering so interleaved groups share one selection buffer.
+ * Global numeric order implies order in every group, even after filtering.
+ * Keep direct code indexing in both passes. Resolving each row through
+ * bindDictionaryGroup substantially slowed grouping on interleaved inputs.
+ * @param {Block} block
+ * @param {DictionaryColumn} column
+ * @param {Uint32Array} [positions]
+ * @param {boolean} [descending]
+ */
+function scatterGroups(block, column, positions, descending = false) {
+    const { codes, dictionary } = column;
+    const { selection } = block;
+    const length = rowCount(block);
+    const offsets = new Uint32Array(dictionary.length);
+    const used = [];
+    let ordered = true;
+    let previous = descending ? Infinity : -Infinity;
+    for (let i = 0; i < length; i++) {
+        const row = selection ? selection[i] : i;
+        if (positions && ordered) {
+            const value = positions[row];
+            ordered = descending ? value <= previous : value >= previous;
+            previous = value;
+        }
+        const code = codes[row];
+        const count = offsets[code]++;
+        if (count) continue;
+        if (count !== 0) return; // Out-of-range code
+        used.push(code);
+    }
+
+    // Preserve first-seen order and let the general path merge aliases.
+    const groups = new Map();
+    for (const code of used) groups.set(dictionary[code], code);
+    if (groups.size !== used.length) return;
+
+    const rows = new Uint32Array(length);
+    let next = 0;
+    const facets = Array.from(groups, ([key, code]) => {
+        const start = next;
+        next += offsets[code];
+        offsets[code] = start;
+        return groupFacet(block, key, rows.subarray(start, next));
+    });
+    for (let i = 0; i < length; i++) {
+        const row = selection ? selection[i] : i;
+        rows[offsets[codes[row]]++] = row;
+    }
+
+    if (!ordered) {
+        const sort = bindSingleKey((row) => positions[row], descending);
+        for (const facet of facets) sort(facet.blocks[0].selection);
+    }
+    return facets;
+}
+
 /**
  * Group and sort physical row indices directly when all rows share a block.
  * @param {Block} block
@@ -87,6 +210,23 @@ function select(input, ordered) {
  */
 function collectBlockGroups(block, field, reader, order) {
     const column = getRepeatedDictionaryColumn(block, field);
+    const length = rowCount(block);
+    // Amortize setup over enough rows and keep offsets within Uint32 range.
+    if (!column?.validity && length >= 256 && length <= 0xffffffff) {
+        const single = order?.single;
+        const positions = single && uint32Column(block, single.path[0]);
+        const descending = single?.descending;
+        if (positions && !descending && !block.selection) {
+            const keys = column?.codes ?? getDenseFlatColumn(block, field);
+            const runs = collectRuns(block, keys, reader(block), positions);
+            if (runs) return runs;
+        }
+        if (column && (!order || positions)) {
+            const groups = scatterGroups(block, column, positions, descending);
+            if (groups) return groups;
+        }
+    }
+
     const read = column ? undefined : internDates([reader(block)])[0];
     const sortGroup = order?.bindSort((reader) => reader(block));
     /** @type {Map<unknown, number[]>} */
@@ -103,7 +243,7 @@ function collectBlockGroups(block, field, reader, order) {
         return rows;
     }
 
-    for (let i = 0, length = rowCount(block); i < length; i++) {
+    for (let i = 0; i < length; i++) {
         const row = physicalIndex(block, i);
         groupAt(row).push(row);
     }
@@ -112,10 +252,7 @@ function collectBlockGroups(block, field, reader, order) {
         // Map normalizes -0 to +0. Keep the first logical key before sorting.
         const key = read ? read(rows[0]) : label;
         sortGroup?.(rows);
-        return {
-            key: [key],
-            blocks: [{ ...block, selection: Uint32Array.from(rows) }],
-        };
+        return groupFacet(block, key, Uint32Array.from(rows));
     });
 }
 
@@ -162,7 +299,7 @@ function isConstantKey(blocks, path) {
  * Positions may restart at each chromosome. Check the complete order before
  * spending a radix pass on positions that are already sorted within labels.
  * @param {Block} block
- * @param {import("../table.js").DictionaryColumn} column
+ * @param {DictionaryColumn} column
  * @param {boolean} descending
  * @param {Uint32Array} values
  * @param {boolean} reverseValues
@@ -208,9 +345,8 @@ function sortDictionary(facet, { path, descending }, secondary) {
             path: [name],
             descending: reverse,
         } = secondary;
-        const values = getColumn(block, name);
-        if (!(values instanceof Uint32Array) || values.length !== block.length)
-            return;
+        const values = uint32Column(block, name);
+        if (!values) return;
         if (orderedPairs(block, column, descending, values, reverse))
             return facet;
 
@@ -301,11 +437,12 @@ function radixKeys(blocks, name) {
         } else if (Array.isArray(column) || column instanceof Float64Array) {
             // For short arrays, validation and radix setup cost more than sorting.
             if (length < 64) return;
+            const dense = getDenseFlatColumn(block, name);
             // Validate selected values before conversion can truncate or wrap
             // them. Fall back to the comparator for holes and non-uint32 keys.
             for (let j = 0; j < count; j++) {
                 const row = physicalIndex(block, j);
-                if (!Object.hasOwn(column, row)) return;
+                if (!dense && !Object.hasOwn(column, row)) return;
                 const key = column[row];
                 if (typeof key !== "number" || key !== key >>> 0) return;
                 keys ??= new Uint32Array(length);
@@ -339,16 +476,23 @@ function bindSingleKey(read, descending) {
     /** @param {number} a @param {number} b */
     const general = (a, b) => sign * ascending(read(a), read(b));
 
-    return (/** @type {number[]} */ rows) => {
+    return (/** @type {number[] | Uint32Array} */ rows) => {
         let previous = descending ? Infinity : -Infinity;
         let ordered = true;
-        for (const row of rows) {
-            const key = read(row);
+        for (let i = 0; i < rows.length; i++) {
+            const key = read(rows[i]);
             if (!Number.isFinite(key)) return rows.sort(general);
             ordered &&= descending ? key <= previous : key >= previous;
             previous = key;
         }
-        return ordered ? rows : rows.sort(numeric);
+        if (ordered) return rows;
+        if (Array.isArray(rows)) return rows.sort(numeric);
+
+        // Ordinary arrays use an adaptive sort for nearly ordered groups.
+        const copy = new Array(rows.length);
+        for (let i = 0; i < rows.length; i++) copy[i] = rows[i];
+        rows.set(copy.sort(numeric));
+        return rows;
     };
 }
 
@@ -405,6 +549,7 @@ function compileSort(sort, locate, wholeFacet) {
 
     return {
         paths,
+        single: last === 0 ? numericKey : undefined,
         /** @param {readonly Block[]} blocks */
         forFacet(blocks) {
             let skip = 0;
