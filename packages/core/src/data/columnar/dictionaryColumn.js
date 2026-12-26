@@ -206,6 +206,8 @@ export function gatherDictionaryColumn(sources, rows, slots) {
     for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         const source = sources[slots ? slots[i] : 0];
+        // A missing code is neither code zero nor an explicit null.
+        if (row >= source.length) return;
         if (
             row < 0 ||
             (source.validity && !isValidCode(source.validity, row))

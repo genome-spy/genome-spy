@@ -110,7 +110,11 @@ export function combineColumns(sources, slots, rows) {
         )
     ) {
         const values = allocateTypedColumn(first, length);
-        for (let i = 0; i < length; i++) values[i] = sources[slots[i]][rows[i]];
+        for (let i = 0; i < length; i++) {
+            const value = sources[slots[i]][rows[i]];
+            if (value === undefined) return indexedColumn(sources, slots, rows);
+            values[i] = value;
+        }
         return values;
     }
     if (sources.every(Array.isArray)) {
@@ -340,7 +344,10 @@ export function gatherColumn(column, order, missingAsUndefined = false) {
         return composeColumns([column], undefined, order, missingAsUndefined);
     if (isLazyStringColumn(column)) return gatherLazyStrings(column, order);
     if (isDictionaryColumn(column))
-        return gatherDictionaryColumn([column], order);
+        return (
+            gatherDictionaryColumn([column], order) ??
+            composeColumns([column], undefined, order, missingAsUndefined)
+        );
     if (isList(column) || isStruct(column)) {
         /** @type {(true | null | undefined)[] | undefined} */
         let presence;

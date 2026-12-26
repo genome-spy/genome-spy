@@ -1,5 +1,46 @@
 import { expect, test } from "vitest";
-import { composeColumns, readCell } from "./nestedColumns.js";
+import { dictionaryColumn } from "./dictionaryColumn.js";
+import { materializeRows } from "./block.js";
+import {
+    combineColumns,
+    gatherColumn,
+    composeColumns,
+    readCell,
+} from "./nestedColumns.js";
+
+test("short typed and dictionary inputs preserve absent cells through a merge", () => {
+    const code = dictionaryColumn(
+        Uint8Array.of(0, 0),
+        ["first"],
+        Uint8Array.of(1)
+    );
+    const numbers = Uint32Array.of(0, 1);
+    const rows = Uint32Array.of(2, 0, 1);
+    const slots = Uint32Array.of(0, 1, 0);
+    const columns = {
+        x: combineColumns([numbers, numbers], slots, rows),
+        label: combineColumns([code, code], slots, rows),
+    };
+    expect(Array.from(materializeRows([{ length: 3, columns }]))).toStrictEqual(
+        [{}, { x: 0, label: "first" }, { x: 1, label: null }]
+    );
+});
+
+test("dictionary gathers distinguish missing rows, padding and explicit undefined", () => {
+    const code = dictionaryColumn(Uint8Array.of(0), ["first"]);
+    const order = [1, -1, 0];
+    const columns = {
+        sparse: gatherColumn(code, order),
+        filled: gatherColumn(code, order, true),
+    };
+    expect(Array.from(materializeRows([{ length: 3, columns }]))).toStrictEqual(
+        [
+            { filled: undefined },
+            { sparse: null, filled: null },
+            { sparse: "first", filled: "first" },
+        ]
+    );
+});
 
 test("composition reuses leaf identities through interleaving and padding", () => {
     const a = [1, 2];
