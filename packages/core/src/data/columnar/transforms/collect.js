@@ -1,3 +1,15 @@
+/**
+ * Collect specializes grouping and sorting by column representation, input
+ * order and block layout to avoid temporary arrays and repeated comparisons.
+ *
+ * Choose paths by data properties, never by source. Keep each optimization
+ * local and removable. The general path and every applicable fast path must
+ * agree on first-seen group order, stable ties and physical row indices,
+ * including repeated selections.
+ *
+ * Benchmark new paths and changes that merge hot loops on representative
+ * inputs. Sharing work through per-row callbacks can erase the gains.
+ */
 import { compare } from "../kernels/compare.js";
 import { physicalIndex, rowCount } from "../block.js";
 import { bindDictionaryField } from "../dictionaryColumn.js";
@@ -54,18 +66,21 @@ function indexRows(blocks, includeOrdinals = true) {
     };
 }
 
-/** @param {ReturnType<typeof indexRows>} input @param {ArrayLike<number>} ordered */
+/**
+ * @param {ReturnType<typeof indexRows>} input
+ * @param {number[] | Uint32Array} ordered Logical indices. A typed permutation
+ * must be freshly allocated so we can map it to physical rows in place.
+ */
 function select(input, ordered) {
     if (!ordered.length) return [];
     if ("block" in input) {
         const { block } = input;
-        const selection = new Uint32Array(ordered.length);
+        const selection =
+            ordered instanceof Uint32Array ? ordered : new Uint32Array(ordered);
         if (block.selection) {
             for (let i = 0; i < selection.length; i++) {
-                selection[i] = block.selection[ordered[i]];
+                selection[i] = block.selection[selection[i]];
             }
-        } else {
-            selection.set(ordered);
         }
         return [{ ...block, selection }];
     }
@@ -132,6 +147,8 @@ function collectRuns(block, keys, labelAt, positions) {
 /**
  * Count before scattering so interleaved groups share one selection buffer.
  * Global numeric order implies order in every group, even after filtering.
+ * Keep direct code indexing in both passes. Resolving each row through
+ * bindDictionaryGroup substantially slowed grouping on interleaved inputs.
  * @param {Block} block
  * @param {DictionaryColumn} column
  * @param {Uint32Array} [positions]

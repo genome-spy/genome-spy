@@ -412,6 +412,20 @@ test("retains lexical comparison after constant leading fields", () => {
     ).toEqual(["10", "2"]);
 });
 
+test("sorts repeated rows stably without modifying the input selection", () => {
+    const selection = Uint32Array.of(3, 1, 2, 3, 0);
+    const block = {
+        length: 4,
+        columns: { pos: Uint32Array.of(4, 8, 2, 2) },
+        selection,
+    };
+    const sort = createCollect({ sort: { field: "pos" } });
+    const [result] = sort.run([{ key: null, blocks: [block] }], {}, {});
+
+    expect(result.blocks[0].selection).toEqual(Uint32Array.of(3, 2, 3, 0, 1));
+    expect(selection).toEqual(Uint32Array.of(3, 1, 2, 3, 0));
+});
+
 test("sorts selected array keys stably alongside unsigned typed keys", () => {
     const selection = Uint32Array.from({ length: 100 }, (_, i) => i % 2);
     const a = {
