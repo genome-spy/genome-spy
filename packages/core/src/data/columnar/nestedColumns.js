@@ -300,6 +300,7 @@ export function readCell(column, row) {
 
     if (isLazyStringColumn(column)) return readLazyString(column, row);
     if (isDictionaryColumn(column)) {
+        if (row >= column.length) return undefined;
         return !column.validity || isValidCode(column.validity, row)
             ? column.dictionary[column.codes[row]]
             : null;

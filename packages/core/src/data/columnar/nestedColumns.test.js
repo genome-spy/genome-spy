@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { dictionaryColumn } from "./dictionaryColumn.js";
 import { materializeRows } from "./block.js";
 import {
+    bindCellReader,
     combineColumns,
     gatherColumn,
     composeColumns,
@@ -21,6 +22,9 @@ test("short typed and dictionary inputs preserve absent cells through a merge", 
         x: combineColumns([numbers, numbers], slots, rows),
         label: combineColumns([code, code], slots, rows),
     };
+    // Fold reads every position, including absent cells.
+    expect(bindCellReader(code)(2)).toBeUndefined();
+    expect(bindCellReader(columns.label)(0)).toBeUndefined();
     expect(Array.from(materializeRows([{ length: 3, columns }]))).toStrictEqual(
         [{}, { x: 0, label: "first" }, { x: 1, label: null }]
     );

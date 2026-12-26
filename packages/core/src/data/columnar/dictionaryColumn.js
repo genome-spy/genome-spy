@@ -187,7 +187,11 @@ export function usedDictionaryValues(column, selection) {
 export function bindDictionaryField({ codes, dictionary, validity }) {
     return validity
         ? (/** @type {number} */ row) =>
-              isValidCode(validity, row) ? dictionary[codes[row]] : null
+              row >= codes.length
+                  ? undefined
+                  : isValidCode(validity, row)
+                    ? dictionary[codes[row]]
+                    : null
         : (/** @type {number} */ row) => dictionary[codes[row]];
 }
 
@@ -206,15 +210,15 @@ export function gatherDictionaryColumn(sources, rows, slots) {
     for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         const source = sources[slots ? slots[i] : 0];
-        // A missing code is neither code zero nor an explicit null.
-        if (row >= source.length) return;
+        const code = source.codes[row];
+        // Padding is null, but a short column has no cell here.
+        if (code === undefined && row >= 0) return;
         if (
             row < 0 ||
             (source.validity && !isValidCode(source.validity, row))
         ) {
             validity = invalidateCode(validity, rows.length, i);
         } else {
-            const code = source.codes[row];
             if (
                 source.dictionary !== dictionary &&
                 !Object.is(source.dictionary[code], dictionary[code])
