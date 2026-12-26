@@ -332,6 +332,63 @@ describe("BigBedSource", () => {
         }
     );
 
+    it.each([
+        { parser: "fast", acceptColumns: true },
+        { parser: "fast", acceptColumns: false },
+        { parser: "fallback", acceptColumns: true },
+        { parser: "fallback", acceptColumns: false },
+    ])(
+        "normalizes missing custom text fields with the $parser parser (acceptColumns=$acceptColumns)",
+        async ({ parser, acceptColumns }) => {
+            const url = `https://example.org/genes-${parser}.bb`;
+            const extraSchema =
+                parser === "fallback"
+                    ? `int count; "Count"
+                       int[count] lengths; "Lengths"`
+                    : "";
+            autoSqlByUrl.set(
+                url,
+                `table genes
+                "Genes"
+                (
+                    string chrom; "Chromosome"
+                    uint chromStart; "Start"
+                    uint chromEnd; "End"
+                    string name; "Name"
+                    int score; "Score"
+                    char[1] strand; "Strand"
+                    string geneName; "Gene"
+                    ${extraSchema}
+                )`
+            );
+            const extraRest = parser === "fallback" ? "\t2\t1,2," : "";
+            featuresByUrl.set(url, [
+                { start: 1, end: 2, rest: ".\t10\t+\t." + extraRest },
+                { start: 3, end: 4, rest: "a\t20\t-\t" + extraRest },
+                { start: 5, end: 6, rest: "b\t0\t+\tHBB" + extraRest },
+            ]);
+            const source = new BigBedSource(
+                { type: "bigbed", url },
+                /** @type {any} */ (createViewStub())
+            );
+            const readout = readoutForSource(source, { acceptColumns });
+            await source.requestWindow([0, 100]);
+            const rows = Array.from(readout.getData());
+            expect(rows).toMatchObject([
+                { name: null, score: 10, geneName: null },
+                { name: "a", score: 20, geneName: null },
+                { name: "b", score: 0, geneName: "HBB" },
+            ]);
+            if (parser === "fallback") {
+                expect(rows.map(({ lengths }) => lengths)).toEqual([
+                    [1, 2],
+                    [1, 2],
+                    [1, 2],
+                ]);
+            }
+        }
+    );
+
     it("preserves sample order and missing values across integer columns", async () => {
         const url = "https://example.org/samples.bb";
         autoSqlByUrl.set(

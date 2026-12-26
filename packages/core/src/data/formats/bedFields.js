@@ -15,17 +15,33 @@ export function parseBedRow(parser, fields, hasAutoSql = false) {
     const schema = parser.autoSql.fields;
     const end = hasAutoSql || row.blockSizes ? schema.length : 5;
     for (let i = 3; i < end && i < fields.length; i++) {
-        const { name, isNumeric } = schema[i];
+        const field = schema[i];
+        const { name, isNumeric } = field;
         if (!isBedPlaceholder(fields[i])) continue;
         if (i === 8 && isBedItemColor(name)) {
             row[name] = null;
         } else if (isNumeric) {
             row[name] = NaN;
-        } else if (name === "name") {
+        } else if (isBedScalarTextField(field)) {
             row[name] = null;
         }
     }
     return row;
+}
+
+/**
+ * Declared scalar text fields normalize missing placeholders to null. Strand
+ * keeps its existing representation; see issue #459.
+ *
+ * @param {{ name: string, type: string, isNumeric: boolean, isArray: boolean }} field
+ */
+export function isBedScalarTextField(field) {
+    return (
+        !field.isNumeric &&
+        !field.isArray &&
+        ["char", "string", "lstring"].includes(field.type) &&
+        field.name.toLowerCase() !== "strand"
+    );
 }
 
 /** Column 9 can contain RGB text even when declared as uint.

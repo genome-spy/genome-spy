@@ -1,6 +1,7 @@
 import {
     isBedItemColor,
     isBedPlaceholder,
+    isBedScalarTextField,
     parseBedRow,
 } from "../../formats/bedFields.js";
 import { createDescriptorFieldAttacher } from "../urlDescriptor.js";
@@ -259,7 +260,7 @@ function makeFastParser(bed, descriptorFields) {
         if (isArray) throw new Error("Array fields require the BED parser.");
         if (["ubyte", "int", "uint"].includes(type)) return "parseInt()";
         if (isNumeric) return "parseNumber()";
-        if (field.name === "name" || field === itemColor)
+        if (field === itemColor || isBedScalarTextField(field))
             return "parseOptionalString()";
         if (["char", "string", "lstring"].includes(type))
             return "parseString()";
