@@ -1,9 +1,9 @@
-# Domain buffer
+# FilterViewport
 
-The `"domainBuffer"` transform keeps points and intervals near the visible part
-of an index or locus scale. It retains the input and passes a subset to later
-transforms and marks. This reduces the amount of geometry to prepare for a large
-annotation track.
+The `"filterViewport"` transform passes points and intervals in a padded window
+around the visible part of an index or locus scale. The extra rows let you pan
+short distances without rerunning downstream transforms or rebuilding mark
+geometry. The full input stays available when the window moves.
 
 ## Example
 
@@ -16,7 +16,7 @@ their labels.
   "transform": [
     { "type": "pileup", "start": "start", "end": "end" },
     {
-      "type": "domainBuffer",
+      "type": "filterViewport",
       "chrom": "chrom",
       "start": "start",
       "end": "end",
@@ -33,7 +33,7 @@ substantial zoom. In this example, zooming out beyond 1 Mb empties the output.
 
 ## Parameters
 
-SCHEMA DomainBufferParams
+SCHEMA FilterViewportParams
 
 Use a literal domain on an index scale. A locus scale can also use its assembly
 extent. If layers can be removed, declare the shared domain on a parent that

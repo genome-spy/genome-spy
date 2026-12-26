@@ -1723,7 +1723,7 @@ test("worker selects expanded mismatches using the scoped locus window", async (
         transform: [
             { type: "alignmentMismatches", copyFields: ["chrom", "lane"] },
             {
-                type: "domainBuffer",
+                type: "filterViewport",
                 chrom: "chrom",
                 start: "mismatchStart",
                 end: "mismatchEnd",

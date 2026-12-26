@@ -754,7 +754,7 @@
                   ]
                 },
                 {
-                  "type": "domainBuffer",
+                  "type": "filterViewport",
                   "description": "Keep expanded mismatches in the worker and send only those near the visible region.",
                   "chrom": "chrom",
                   "start": "mismatchStart",

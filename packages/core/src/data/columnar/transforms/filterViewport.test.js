@@ -3,11 +3,11 @@ import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { getRequiredScaleResolution } from "../../../scales/scaleResolutionTestUtils.js";
 import { packRows } from "../fromRows.js";
 import { readRows } from "../tests/fixtures.js";
-import { createDomainBuffer, windowInput } from "./domainBuffer.js";
+import { createFilterViewport, windowInput } from "./filterViewport.js";
 
 test("keeps overlapping intervals in logical order across exact edges", () => {
-    const operator = createDomainBuffer({
-        type: "domainBuffer",
+    const operator = createFilterViewport({
+        type: "filterViewport",
         start: "a",
         end: "b",
     });
@@ -35,7 +35,7 @@ test("reuses padded points and reacts to cap changes and replacement data", asyn
         params: [{ name: "cap", value: 0 }],
         data: { values },
         transform: [
-            { type: "domainBuffer", start: "pos", maxSpan: { expr: "cap" } },
+            { type: "filterViewport", start: "pos", maxSpan: { expr: "cap" } },
         ],
         mark: "point",
         encoding: {
@@ -87,7 +87,7 @@ test.each(
         await expect(
             createHeadlessEngine({
                 data: { values: [{ pos: 1 }] },
-                transform: [{ type: "domainBuffer", start: "pos" }],
+                transform: [{ type: "filterViewport", start: "pos" }],
                 mark: "point",
                 encoding: { x: { field: "pos", type: "index", scale } },
             })

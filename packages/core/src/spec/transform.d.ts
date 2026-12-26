@@ -246,8 +246,8 @@ export interface SelectionFilterParams
 export type FilterParams = ExprFilterParams | SelectionFilterParams;
 
 /** Keep rows in a padded window around an independently defined index or locus domain. */
-export interface DomainBufferParams extends TransformParamsBase {
-    type: "domainBuffer";
+export interface FilterViewportParams extends TransformParamsBase {
+    type: "filterViewport";
 
     /**
      * Positional scale to follow.
@@ -1549,7 +1549,7 @@ export type TransformParams =
     | FlattenDelimitedParams
     | FormulaParams
     | LookupParams
-    | DomainBufferParams
+    | FilterViewportParams
     | FilterParams
     | AxisLabelLayoutParams
     | FilterScoredLabelsParams

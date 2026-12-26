@@ -43,7 +43,7 @@ async function launch(spec, getSpecOrigin) {
 test.each(
     /** @type {import("../../spec/transform.js").TransformParams[]} */ ([
         { type: "project", fields: ["value", "missing"] },
-        { type: "domainBuffer", start: "value", end: "missing" },
+        { type: "filterViewport", start: "value", end: "missing" },
         {
             type: "aggregate",
             fields: ["value", "missing"],
@@ -69,7 +69,7 @@ test.each(
             mark: "point",
         };
 
-        if (transform.type === "domainBuffer") {
+        if (transform.type === "filterViewport") {
             spec.encoding = {
                 x: { field: "value", type: "index", scale: { domain: [0, 9] } },
             };
@@ -83,7 +83,7 @@ test.each(
             expect(getSpecErrorLocation(error)).toEqual({
                 origin,
                 path:
-                    transform.type === "domainBuffer"
+                    transform.type === "filterViewport"
                         ? ["end"]
                         : [sort ? "field" : "fields", 1],
             });

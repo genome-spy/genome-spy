@@ -16,7 +16,7 @@ import {
     createDendrogram,
     createDisplace1D,
     createDisplace2D,
-    createDomainBuffer,
+    createFilterViewport,
     windowInput,
     offsetsInput,
     createFilter,
@@ -264,9 +264,9 @@ function createOperator(
             return createValues(spec, locate);
         case "identifier":
             return createIdentifier(identifierPool);
-        case "domainBuffer":
-            bindDomainBuffer(spec, view, refs);
-            return createDomainBuffer(spec, locate);
+        case "filterViewport":
+            bindFilterViewport(spec, view, refs);
+            return createFilterViewport(spec, locate);
         case "linearizeGenomicCoordinate": {
             const input = "\0assembly";
             refs.set(
@@ -358,18 +358,18 @@ function createOperator(
 /**
  * Publish a new graph parameter only when the old window runs short of
  * padding or the zoom level has changed substantially.
- * @param {import("../spec/transform.js").DomainBufferParams} spec
+ * @param {import("../spec/transform.js").FilterViewportParams} spec
  * @param {import("../view/view.js").default} view
  * @param {Map<string, ParamRef>} refs
  */
-function bindDomainBuffer({ channel = "x", chrom, maxSpan }, view, refs) {
+function bindFilterViewport({ channel = "x", chrom, maxSpan }, view, refs) {
     const resolution = view.getScaleResolution(channel);
     if (!resolution || (channel !== "x" && channel !== "y"))
-        throw new Error("domainBuffer requires an x or y scale.");
+        throw new Error("filterViewport requires an x or y scale.");
 
     const { type, props } = resolution.getScale();
     if (!isIndexLikeDomainType(type))
-        throw new Error("domainBuffer requires an index or locus scale.");
+        throw new Error("filterViewport requires an index or locus scale.");
 
     const fixed = resolution.domainSources.every(
         ({ domain }) =>
@@ -382,7 +382,7 @@ function bindDomainBuffer({ channel = "x", chrom, maxSpan }, view, refs) {
         (typeof props.zoom === "object" && props.zoom.extent === "data")
     ) {
         throw new Error(
-            "domainBuffer requires an independent scale domain and zoom extent. Use a literal domain or the locus assembly extent."
+            "filterViewport requires an independent scale domain and zoom extent. Use a literal domain or the locus assembly extent."
         );
     }
 
@@ -394,14 +394,14 @@ function bindDomainBuffer({ channel = "x", chrom, maxSpan }, view, refs) {
     const limit = isExprRef(maxSpan)
         ? runtime.createExpression(maxSpan)
         : undefined;
-    /** @type {import("./columnar/transforms/domainBuffer.js").BufferWindow | null} */
+    /** @type {import("./columnar/transforms/filterViewport.js").BufferWindow | null} */
     let previous = null;
 
     function updateWindow() {
         const cap = limit ? limit() : maxSpan;
         if (maxSpan !== undefined && (!Number.isFinite(cap) || cap < 0))
             throw new Error(
-                "domainBuffer maxSpan must be finite and nonnegative."
+                "filterViewport maxSpan must be finite and nonnegative."
             );
 
         const [a, b] = /** @type {number[]} */ (domain.get());

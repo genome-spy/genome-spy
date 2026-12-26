@@ -868,7 +868,7 @@ export default class ColumnarViewBinding {
                 if (spec.type === "identifier")
                     this.#authoredIdentifiers.add(relation);
                 if (
-                    spec.type === "domainBuffer" ||
+                    spec.type === "filterViewport" ||
                     spec.type === "filterScoredLabels" ||
                     spec.type === "axisLabelLayout"
                 )

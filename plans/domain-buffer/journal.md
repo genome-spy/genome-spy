@@ -1,4 +1,4 @@
-# Domain buffer experiments
+# Viewport filtering experiments
 
 ## Pfam
 
@@ -77,7 +77,7 @@ beginning at 60 Mb. All variants returned the same total row count.
 
 | Median ms per call  | Baseline | Shared predicate | Shared finalizer |
 | ------------------- | -------: | ---------------: | ---------------: |
-| Domain buffer       |    0.590 |            0.737 |            0.590 |
+| Viewport filtering  |    0.590 |            0.737 |            0.590 |
 | Coordinate lookup   |    0.194 |            0.360 |            0.200 |
 | Expression fallback |    0.395 |            0.348 |            0.400 |
 
