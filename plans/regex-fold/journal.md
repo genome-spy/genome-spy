@@ -1,7 +1,8 @@
 # RegexFold investigation
 
-The [final measurements](#final-implementation) compare the reviewed and trimmed
-operator with merged master. The original investigation used prototypes.
+The [shared expansion results](#shared-expansion) cover the current code. The
+earlier measurements compare the original operator, local prototypes and the
+first reviewed implementation.
 
 ## Original investigation
 
@@ -163,7 +164,7 @@ node tmp/load.mjs
 node tmp/profile.mjs tmp/node-*.cpuprofile
 ```
 
-## Final implementation
+## First implementation
 
 Compared `40be592e7` with `7e04fc3b8`. The implementation in `d247abc59` writes
 a single projected measure directly into a Float64Array when all sample columns
@@ -222,4 +223,77 @@ node tmp/report.mjs tmp/production-bookmark*.cpuprofile
 node tmp/full.mjs
 node tmp/verify.mjs
 node tmp/differential.mjs
+```
+
+## Shared expansion
+
+`fold` and `regexFold` now share the code that writes one column per measure.
+They resolve input columns and projection separately. Both folds and `cross`
+repeat inherited fields with the same helper. It preserves sparse cells for
+`fold` and `cross`, fills missing file fields in `regexFold`, and records runs
+of primitive values so Aggregate can reuse them. Cross still owns its caches.
+Variable-length expansions still use the existing gather helpers.
+
+The first version used an array fill per source row. On a two-column string fold
+this cost 1.19 ms in Node compared with 0.69 ms before sharing. A short loop now
+copies plain values. Keeping a typed output for each compatible measure in a
+mixed fold raised the WebKit bookmark control from 0.21 to 0.50 ms. Limiting
+typed output to single measures removed that regression. The typed key codes and
+numeric foreign columns repeat by doubling a filled prefix.
+
+### Compatibility
+
+Compared 2,712 rows with the local Vega Fold transform at `1f8b7396`. Field
+order, repeated fields, nested paths, escaped names, nulls, missing leaves,
+alias collisions and output order matched. The unpublished `fold` now uses the
+same path resolution as Project, with optional top-level inputs. Repeated labels
+use plain keys to avoid assigning distinct codes to the same label. A
+main-thread and worker test combines a literal dotted name and a nested path
+into one aggregate group. GenomeSpy still validates nonempty inputs and reserves
+internal and unsafe output names.
+
+A missing measure in `regexFold` could previously pick up the literal column
+`undefined`. A focused test covers this correction. The 300 other differential
+cases matched master across 4,815,360 rows. The benchmark checks decoded values
+and presence for Fold and Cross, and repeats the earlier FUSE checks.
+
+### Measurements
+
+Median milliseconds over 21 alternating rounds against `8e980d0e4`. Synthetic
+inputs have 17,000 primary rows, a Uint32 identifier and a dictionary
+chromosome. The projected fold retains just those parents. Cross gets a new
+primary block and reuses a prepared numeric side. The grid control uses 9,191
+rows with plain and Float64 keys. The two regex controls use FUSE input or the
+same synthetic mixed measures as above. Coarse clocks limit sub-millisecond
+comparisons.
+
+| Operation                             | Chromium      | Firefox       | WebKit        |
+| ------------------------------------- | ------------- | ------------- | ------------- |
+| Fold, 61 numeric fields projected     | 5.9 → 2.6     | 5 → 3         | 3 → 1         |
+| Fold, 8 numeric fields all retained   | 2.2 → 2.15    | 4.5 → 4.5     | 4.5 → 4       |
+| Fold, 2 strings all retained          | 0.567 → 0.383 | 0.5 → 0.5     | 2.667 → 2.167 |
+| Cross, 61 copies                      | 4.2 → 1.4     | 5 → 2         | 2 → 1         |
+| Cross, 101-copy grid                  | 1.9 → 1.7     | 5 → 3         | 1 → 1         |
+| RegexFold, dense chr1                 | 4.8 → 4.8     | 5 → 5         | 3 → 3         |
+| RegexFold, 3 measures and 2 endpoints | 0.421 → 0.186 | 0.571 → 0.357 | 0.214 → 0.143 |
+
+A separate run compares the final shared code with merged master at `40be592e7`.
+The pipeline has the same boundaries as the first implementation.
+
+| Operation           | Chromium    | Firefox | WebKit  |
+| ------------------- | ----------- | ------- | ------- |
+| Bookmark fold       | 7.4 → 2.6   | 7 → 2   | 3 → 1   |
+| Bookmark pipeline   | 19.7 → 15.5 | 28 → 24 | 14 → 12 |
+| Dense chr1 fold     | 13.6 → 5    | 12 → 5  | 6 → 3   |
+| Dense chr1 pipeline | 38.7 → 30.5 | 53 → 46 | 25 → 22 |
+
+The comparison scripts, browser logs and local fixtures are outside Git.
+
+```sh
+node tmp/vega-compare.mjs
+node tmp/differential.mjs
+N=21 node tmp/share.mjs chromium firefox webkit
+REF=8e980d0e4 N=21 STAGES=fold WINDOWS=dense,dense-2 node tmp/final.mjs chromium firefox webkit
+REF=8e980d0e4 N=21 STAGES=fold MULTI=1 WINDOWS=bookmark-2 node tmp/final.mjs chromium firefox webkit
+N=21 STAGES=fold,pipeline node tmp/final.mjs chromium firefox webkit
 ```

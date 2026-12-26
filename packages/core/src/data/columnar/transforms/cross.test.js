@@ -53,3 +53,26 @@ test("rejects duplicate output fields and heterogeneous foreign fields", () => {
         /must have homogeneous fields/
     );
 });
+
+test("repeats selected rows without turning holes into explicit undefined", () => {
+    const sparse = new Array(2);
+    sparse[1] = undefined;
+    const block = {
+        length: 2,
+        selection: Uint32Array.of(1, 0, 1),
+        columns: { x: Float64Array.of(-0, 3), sparse },
+    };
+    const output = createCross().run(
+        [{ key: null, blocks: [block] }],
+        {},
+        { cross: [{ key: null, blocks: [packRows([{ y: 1 }, { y: 2 }])] }] }
+    );
+    expect(readRows(output)).toStrictEqual([
+        { x: 3, sparse: undefined, y: 1 },
+        { x: 3, sparse: undefined, y: 2 },
+        { x: -0, y: 1 },
+        { x: -0, y: 2 },
+        { x: 3, sparse: undefined, y: 1 },
+        { x: 3, sparse: undefined, y: 2 },
+    ]);
+});

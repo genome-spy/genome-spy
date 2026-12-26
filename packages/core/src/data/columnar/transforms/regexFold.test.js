@@ -176,11 +176,12 @@ describe("RegexFold", () => {
             columnRegex: ["^(.*)_a$", "^(.*)_b$"],
             asValue: ["a", "b"],
         });
+        // An absent measure must not read the literal column "undefined".
         expect(
-            runRows(fold, [{ s2_a: 2, s1_a: 1, s1_b: "x", s2_b: "y" }])
-        ).toEqual([
-            { sample: "s2", a: 2, b: "y" },
-            { sample: "s1", a: 1, b: "x" },
+            runRows(fold, [{ s2_a: 2, s1_a: 1, s1_b: "x", undefined: 5 }])
+        ).toStrictEqual([
+            { sample: "s2", a: 2, b: undefined, undefined: 5 },
+            { sample: "s1", a: 1, b: "x", undefined: 5 },
         ]);
     });
 

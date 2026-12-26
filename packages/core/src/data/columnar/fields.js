@@ -108,7 +108,7 @@ export function getRepeatedDictionaryColumn(block, name) {
 }
 
 /** @param {import("./table.js").Column | undefined} column @returns {column is import("./table.js").FlatColumn} */
-function isFlatColumn(column) {
+export function isFlatColumn(column) {
     return !!column && column.kind === undefined;
 }
 

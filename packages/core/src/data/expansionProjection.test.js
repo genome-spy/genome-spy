@@ -618,6 +618,44 @@ test.each(/** @type {const} */ (["main", "worker"]))(
     }
 );
 
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "fold retains nested inputs and groups repeated labels once (%s)",
+    async (execution) => {
+        const { views } = await createTestEmbed(
+            {
+                execution,
+                data: {
+                    values: Array.from({ length: 64 }, () => ({
+                        seq: "A",
+                        tags: { score: 2 },
+                        "tags.score": 3,
+                    })),
+                },
+                transform: [
+                    { type: "flattenSequence", field: "seq" },
+                    {
+                        type: "fold",
+                        fields: ["tags.score", "tags\\.score"],
+                    },
+                    {
+                        type: "aggregate",
+                        groupby: ["key"],
+                        fields: ["value"],
+                        ops: ["sum"],
+                        as: ["total"],
+                    },
+                ],
+                mark: "point",
+                encoding: { retain: [{ field: "key" }, { field: "total" }] },
+            },
+            { contextOptions: encodedContext(execution) }
+        );
+        expect(views.root().data.read(all).rows).toEqual([
+            { key: "tags.score", total: 320 },
+        ]);
+    }
+);
+
 test("project narrows fold until a sibling needs an original column", async () => {
     const { context, views } = await createTestEmbed({
         data: { values: [{ a: 1, b: 2, extra: 3 }] },

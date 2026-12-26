@@ -4,4 +4,4 @@
 
 <!-- category: improvement -->
 
-Speed up `regexFold` when expanding numeric sample columns from BigBed tracks.
+Speed up `regexFold` and `cross` when expanding wide numeric data.

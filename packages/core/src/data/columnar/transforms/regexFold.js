@@ -1,58 +1,8 @@
-import { gatherPresentFields } from "./expandBlock.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import {
-    allocateDictionaryColumn,
-    isDictionaryColumn,
-    repeatedDictionary,
-} from "../dictionaryColumn.js";
-import { getColumn, markDenseColumn } from "../fields.js";
-import { bindCellReader, hasCell, projectFields } from "../nestedColumns.js";
-
-/** @typedef {import("../table.js").Block} Block */
-/** @typedef {import("../table.js").DictionaryCodes} DictionaryCodes */
-
-/**
- * Avoid one parent index per output row and one gather per inherited field.
- * Per-row fills are slower than gathering on narrow folds. Leave incomplete
- * columns and dictionary validity to the general gather.
- * @param {Block} block
- * @param {string[]} fields
- * @param {number} width
- */
-function repeatParents(block, fields, width) {
-    if (width < 32) return;
-    const inputs = fields.map((name) => getColumn(block, name));
-    if (!inputs.every((c) => c instanceof Uint32Array || isDictionaryColumn(c)))
-        return;
-    for (const column of inputs) {
-        if (column.length !== block.length) return;
-        if (isDictionaryColumn(column) && column.validity) return;
-    }
-
-    const count = rowCount(block);
-    const length = count * width;
-
-    /** @param {DictionaryCodes} source @param {DictionaryCodes} target */
-    function repeat(source, target) {
-        for (let i = 0, start = 0; i < count; i++, start += width) {
-            target.fill(source[physicalIndex(block, i)], start, start + width);
-        }
-        return target;
-    }
-
-    /** @type {Record<string, import("../table.js").Column>} */
-    const output = Object.create(null);
-    for (const [i, column] of inputs.entries()) {
-        if (isDictionaryColumn(column)) {
-            const result = allocateDictionaryColumn(length, column.dictionary);
-            repeat(column.codes, result.codes);
-            output[fields[i]] = result;
-        } else {
-            output[fields[i]] = repeat(column, new Uint32Array(length));
-        }
-    }
-    return output;
-}
+import { getColumn } from "../fields.js";
+import { hasCell, projectFields } from "../nestedColumns.js";
+import { foldBlock } from "./foldBlock.js";
+import { repeatFields } from "./repeatFields.js";
 
 /**
  * @param {Omit<import("../../../spec/transform.js").RegexFoldParams, "type">} spec
@@ -80,7 +30,7 @@ export function createRegexFold({
 
     /** @param {string[]} fields @param {import("../operator.js").ColumnProjection} [projection] */
     function schema(fields, projection) {
-        /** @type {Map<string, string[]>} */
+        /** @type {Map<string, (string | undefined)[]>} */
         const samples = new Map();
         for (const [i, pattern] of patterns.entries()) {
             let matched = false;
@@ -140,65 +90,30 @@ export function createRegexFold({
                 }
 
                 const { labels, sources, measures, retained } = layout;
-                const width = labels.length;
-                const length = count * width;
-                const encoded = keyFields && repeatedDictionary(length, labels);
-                const keys = encoded?.codes ?? new Array(length);
 
                 // Recheck each block. A later block of the same file may
                 // have missing samples or a different storage type.
                 const inputs = measures.map((i) =>
-                    sources.map((fields) => getColumn(block, fields[i]))
+                    sources.map((fields) => {
+                        const field = fields[i];
+                        return field === undefined
+                            ? undefined
+                            : getColumn(block, field);
+                    })
                 );
-                const [first] = inputs;
-                const numeric =
-                    encoded &&
-                    inputs.length === 1 &&
-                    first.every((c) => c instanceof Float64Array) &&
-                    first.every((c) => c.length === block.length)
-                        ? first
-                        : undefined;
-                const repeated =
-                    numeric && repeatParents(block, retained, width);
-                const parents =
-                    retained.length && !repeated
-                        ? new Uint32Array(length)
-                        : undefined;
+                const { length, keys, values } = foldBlock(
+                    block,
+                    labels,
+                    inputs,
+                    !!keyFields
+                );
 
-                const values = numeric
-                    ? [new Float64Array(length)]
-                    : measures.map(() => new Array(length));
-                const readers = numeric
-                    ? []
-                    : inputs.map((cols) => cols.map(bindCellReader));
-
-                let out = 0;
-                for (let i = 0; i < count; i++) {
-                    const row = physicalIndex(block, i);
-                    for (let k = 0; k < width; k++) {
-                        if (parents) parents[out] = row;
-                        keys[out] = encoded ? k : labels[k];
-                        if (numeric) {
-                            values[0][out] = numeric[k][row];
-                        } else {
-                            for (let j = 0; j < readers.length; j++)
-                                values[j][out] = readers[j][k](row);
-                        }
-                        out++;
-                    }
-                }
-
-                if (!encoded) markDenseColumn(keys);
-                for (const column of values) markDenseColumn(column);
-                const inherited = parents
-                    ? gatherPresentFields(block, retained, parents)
-                    : repeated;
                 return {
                     length,
                     file: block.file,
                     columns: {
-                        ...inherited,
-                        [asKey]: encoded ?? keys,
+                        ...repeatFields(block, labels.length, retained, true),
+                        [asKey]: keys,
                         ...Object.fromEntries(
                             measures.map((m, i) => [names[m], values[i]])
                         ),

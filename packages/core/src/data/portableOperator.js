@@ -30,7 +30,7 @@ export function createPortableOperator(spec, compile, locate, facetBindings) {
         case "flattenSequence":
             return columnar.createFlattenSequence(spec, locate);
         case "fold":
-            return columnar.createFold(spec);
+            return columnar.createFold(spec, locate);
         case "formula":
             return columnar.createFormula(spec, compile, facetBindings);
         case "pileup":

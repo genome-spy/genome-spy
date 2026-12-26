@@ -1,40 +1,52 @@
-import { mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { repeatedDictionary } from "../dictionaryColumn.js";
-import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
-import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
+import { mapBlocks } from "../block.js";
 import {
-    allocateTypedColumn,
-    bindCellReader,
-    gatherFields,
-} from "../nestedColumns.js";
+    completeProjection,
+    fieldPath,
+    getColumn,
+    requireColumn,
+} from "../fields.js";
+import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import { expansionFields } from "./expandBlock.js";
+import { foldBlock } from "./foldBlock.js";
+import { repeatFields } from "./repeatFields.js";
 
-const reservedOutputs = new Set([UNIQUE_ID_KEY, "__proto__"]);
-
-/** @param {string[]} names @param {string} property */
-function columnNames(names, property) {
-    const message = `Fold "${property}" requires a nonempty list of distinct column names.`;
-    if (!Array.isArray(names) || !names.length) throw new Error(message);
-
-    const unique = new Set(names);
-    if (unique.size !== names.length) throw new Error(message);
-    for (const name of unique) {
-        if (typeof name !== "string" || !name) throw new Error(message);
-    }
-    return unique;
+/** @param {string[]} names */
+function validNames(names) {
+    if (!Array.isArray(names)) return false;
+    for (const name of names)
+        if (typeof name !== "string" || !name) return false;
+    return true;
 }
 
 /**
  * @param {Pick<import("../../../spec/transform.js").FoldParams, "fields" | "as">} spec
+ * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../operator.js").Operator}
  */
-export function createFold({ fields: inputFields, as = ["key", "value"] }) {
-    const preserveFields = columnNames(inputFields, "fields");
-    const fields = Object.freeze(Array.from(preserveFields));
-    const generatedFields = columnNames(as, "as");
-    if (as.length !== 2 || !generatedFields.isDisjointFrom(reservedOutputs)) {
+export function createFold(
+    { fields, as = ["key", "value"] },
+    locate = fieldPath
+) {
+    if (!validNames(fields) || !fields.length)
+        throw new Error(
+            'Fold "fields" requires a nonempty list of field names.'
+        );
+    if (
+        !validNames(as) ||
+        as.length !== 2 ||
+        as.includes(UNIQUE_ID_KEY) ||
+        as.includes("__proto__")
+    )
         throw new Error('Fold "as" requires two non-reserved column names.');
-    }
+
+    const paths = fields.map((name, i) => locate(name, "fields", i));
+    const labels = Object.freeze(
+        paths.map((path, i) => (path.length === 1 ? path[0] : fields[i]))
+    );
+
+    // Repeated labels must not become distinct dictionary levels.
+    const unique = new Set(labels).size === labels.length;
+    const generatedFields = new Set(as);
 
     return {
         name: "fold",
@@ -44,47 +56,31 @@ export function createFold({ fields: inputFields, as = ["key", "value"] }) {
         collectorProjection: {
             ...expansionFields(generatedFields, []),
             // Missing cells yield undefined, so the inputs are optional.
-            preserveFields,
+            preserveFields: new Set(paths.map((path) => path[0])),
         },
         run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
-                const count = rowCount(block);
-                const length = count * fields.length;
-                const parents = new Uint32Array(length);
-                const encoded = repeatedDictionary(length, fields);
-                const keys = encoded?.codes ?? new Array(length);
-                const sources = fields.map((name) => getColumn(block, name));
-                const readers = sources.map(bindCellReader);
-
-                // A short or missing column must still emit undefined.
-                const first = sources[0];
-                const values =
-                    ArrayBuffer.isView(first) &&
-                    sources.every(
-                        (column) =>
-                            column?.constructor === first.constructor &&
-                            column.length === block.length
-                    )
-                        ? allocateTypedColumn(first, length)
-                        : new Array(length);
-
-                let out = 0;
-                for (let i = 0; i < count; i++) {
-                    const row = physicalIndex(block, i);
-                    for (let j = 0; j < fields.length; j++) {
-                        parents[out] = row;
-                        keys[out] = encoded ? j : fields[j];
-                        values[out] = readers[j](row);
-                        out++;
-                    }
-                }
-
                 const retained = completeProjection(block, projection);
-                const columns = gatherFields(block.columns, parents, retained);
-                if (!encoded) markDenseColumn(keys);
-                markDenseColumn(values);
-                columns[as[0]] = encoded ?? keys;
-                columns[as[1]] = values;
+                const names = Object.keys(block.columns);
+                const inherited = retained
+                    ? names.filter((name) => retained.has(name))
+                    : names;
+
+                const sources = paths.map((path) =>
+                    path.length === 1
+                        ? getColumn(block, path[0])
+                        : requireColumn(block, path)
+                );
+                const { length, keys, values } = foldBlock(
+                    block,
+                    labels,
+                    [sources],
+                    unique
+                );
+
+                const columns = repeatFields(block, labels.length, inherited);
+                columns[as[0]] = keys;
+                columns[as[1]] = values[0];
                 return { length, file: block.file, columns };
             });
         },

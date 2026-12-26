@@ -432,20 +432,20 @@ export interface FoldParams extends TransformParamsBase {
     type: "fold";
 
     /**
-     * Distinct, nonempty column names in output order. Names are literal,
-     * so dots and brackets are part of the name. Missing values yield
-     * `undefined` and nulls remain null.
+     * Field paths in output order. Repeating a field emits another row.
+     * For example, `"sample.score"` reads a nested property and
+     * `"sample\\.score"` reads a literal dot in a JSON specification.
+     * Missing leaf values yield `undefined` and nulls remain null.
+     * Intermediate properties must exist and be non-null.
      * @minItems 1
-     * @uniqueItems true
      */
-    fields: string[];
+    fields: Field[];
 
     /**
      * Names for the key and value columns. They overwrite existing columns
-     * after reading the inputs.
+     * after reading the inputs. If both names match, the value wins.
      *
      * __Default value:__ `["key", "value"]`
-     * @uniqueItems true
      */
     as?: [string, string];
 }
