@@ -318,3 +318,94 @@ node tmp/check-runs-branch.mjs
 node tmp/parity-branch.mjs
 node tmp/run-controls.mjs base trimmed
 ```
+
+## Consolidation experiments
+
+Compared isolated local variants with the trimmed branch at `7e26815d9`. Keep
+the main paths separate. The useful simplification is to reuse the single-block
+radix permutation in
+[select](../../packages/core/src/data/columnar/transforms/collect.js#L58). No
+runtime changes were made in this investigation.
+
+### Cost of removing paths
+
+Median milliseconds per Collect call in Chromium 156. The first four rows use
+App inputs. The fifth uses a modified FUSE window with a validity mask. The rest
+use generated inputs with 65,536 rows. Each row compares the branch with one
+variant and checks output order.
+
+| Workload                               | Change                                                      | Branch | Variant |
+| -------------------------------------- | ----------------------------------------------------------- | -----: | ------: |
+| FigWig, 256 tracks                     | Skip contiguous runs                                        |   0.33 |    1.58 |
+| MCCA copy ratios                       | Skip contiguous runs                                        |  0.108 |   1.025 |
+| MCCA mutations                         | Skip contiguous runs                                        |  0.166 |   1.857 |
+| MCCA annotation exons                  | Drop radix sorting of ordinary arrays                       |   3.20 |    8.50 |
+| Masked FUSE, 78,771 selected           | Replace the single-block fallback with generic partitioning |    0.6 |     2.5 |
+| Unsigned positions                     | Use the multi-block index everywhere                        |   0.44 |    0.88 |
+| Finite Float32 positions               | Drop float radix keys                                       |   0.59 |    11.7 |
+| Plain constant prefix, random position | Keep the prefix in comparisons                              |   0.50 |    22.9 |
+| Repeated text dictionary               | Compare rows directly                                       |   0.41 |     8.7 |
+| Repeated text and position             | Compare rows directly                                       |   0.92 |    14.6 |
+| Already ordered chromosome runs        | Skip the pair order check                                   |   0.23 |    0.68 |
+| Lazy text, full block                  | Disable bulk decoding                                       |   13.9 |    32.4 |
+| Lazy text, half selected               | Disable the sparse cache                                    |   18.4 |    71.2 |
+
+Skipping the ordered pair check also lost facet identity. Replacing the pair
+comparison with the shared two-key comparator retained identity but took 0.69
+ms. Directly sorting typed group selections gave mixed results. A single late
+inversion improved from 0.43 to 0.30 ms, but reversed groups slowed from 0.93 to
+2.33 ms. The latter penalty varied by engine.
+
+### Why keep the dictionary loops separate
+
+Grouping needs encounter order. Sorting needs label order, sometimes after a
+stable position permutation. Both must merge equal labels across codes. The
+existing logical bucket helper is already shared with Aggregate. Sharing the
+full count and scatter loops through that helper saved 17 non-comment lines in
+the formatted prototype but slowed dense FUSE from 2.9 to 12.5 ms in Chromium, 4
+to 14 ms in Firefox and 4 to 11 ms in WebKit. Reusing the general partitioner
+from Window saved 19 lines but slowed the masked case above. These are prototype
+estimates from the repository token counter, without final typing or tests.
+
+A shared raw-code histogram preserved dense FUSE speed and improved the Chromium
+label sort from 0.41 to 0.10 ms. Its comparator fallback cost 10 ms for aliased
+labels and 15.6 ms for masked pairs, up from 0.37 and 0.63 ms. Resolving aliases
+per used code and expanding masked codes up front took 3.3 ms versus 3.0 ms on
+dense FUSE and added three lines. It also scales with the whole physical block
+for a sparse masked selection. That tradeoff does not justify merging the two
+loops.
+
+### One redundant copy
+
+[radixSortIntoLookupArray](../../packages/core/src/utils/radixSort.js#L88)
+returns a fresh Uint32Array. For one block, Collect can publish it directly,
+mapping logical indices to physical rows in place when the input has a
+selection. Keep borrowed input selections immutable and keep ordinary comparator
+output and multi-block publication separate.
+
+A constructor counter on 290,812 generated ordinary array keys measured
+4,661,184 → 3,497,936 bytes allocated in Uint32Arrays. This saves four bytes per
+sorted row. On 131,072 unsigned keys Chromium took 0.90 → 0.88 ms, with little
+change in the other browsers. A local probe matched the current branch on 1,344
+cases including repeated and reordered selections, input immutability, facet
+identity and column reuse. The saving is in allocation, with no meaningful SLOC
+reduction.
+
+### Reproduction
+
+The ignored `tmp/consolidate.py` generates variants from the current file. The
+App probe uses 25 rotating rounds with batches of at least 12 ms after eight
+warmups. The synthetic probe uses 11 rotating rounds with batches of at least 5
+ms after five warmups. Its smaller differences are indicative. The FUSE and
+generated sort comparisons ran in Chromium, Firefox and WebKit.
+
+```sh
+python3 tmp/consolidate.py
+N=17 WARM=8 WINDOWS=bookmark,dense,medium-mask,medium-float,medium-plain ARMS=branch,unified,unifiedRaw,generalGroup,mapGroup,plainMap STAGES=collect node tmp/bench.mjs chromium firefox webkit
+N=17 WARM=8 WINDOWS=bookmark,dense,medium-mask,medium-plain ARMS=branch,slotsSafe,slots,slotsRaw,insert STAGES=collect node tmp/bench.mjs chromium firefox webkit
+node tmp/sortprobe.mjs chromium firefox webkit
+BENCH=1 ARMS=noRun,reuseTrim,noArray node tmp/cons-app.mjs fig mc
+ALL=1 ARMS=current,lean,reuse,directPerm,typedPerm CASES=uint,selected,float,array,plainConstant,mixed,reverseGroup TIME=12 LEN=131072 N=15 node tmp/sortprobe.mjs chromium firefox webkit
+node tmp/check-reuse.mjs
+node tmp/variant-size.mjs current unified unifiedRaw slotsRaw generalGroup reuse
+```
