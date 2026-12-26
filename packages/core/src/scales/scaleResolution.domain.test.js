@@ -1,6 +1,6 @@
 // @ts-nocheck
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { toRegularArray as r } from "../utils/domainArray.js";
 import GenomeStore from "../genome/genomeStore.js";
@@ -735,6 +735,175 @@ describe("Scale resolution domain handling", () => {
         expect(
             r(getRequiredScaleResolution(view, "x").getComplexDomain())
         ).toEqual([4, 8]);
+    });
+
+    test("pasted and structured intervals share a reset target on the scale assembly", async () => {
+        const assembly = {
+            contigs: [
+                { name: "a", size: 10 },
+                { name: "b", size: 2000 },
+            ],
+        };
+        const { view } = await createHeadlessEngine({
+            data: { values: [{ x: 10 }] },
+            layer: [
+                "a:10-b:1,000",
+                [
+                    { chrom: "a", pos: 2 },
+                    { chrom: "a", pos: 5 },
+                ],
+            ].map((domain) => ({
+                mark: "point",
+                encoding: {
+                    x: {
+                        field: "x",
+                        type: "locus",
+                        scale: { assembly, domain, zoom: true },
+                    },
+                },
+            })),
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const x = getRequiredScaleResolution(view, "x");
+        expect(x.getDomain()).toEqual([2, 1010]);
+        await x.zoomTo([30, 50], 0);
+        expect(x.getDomain()).toEqual([30, 51]);
+        x.resetZoom();
+        expect(x.getDomain()).toEqual([2, 1010]);
+    });
+
+    test("a literal view-level locus can drive single-base visibility", async () => {
+        const { view } = await createHeadlessEngine({
+            scales: {
+                x: { type: "locus", assembly: "hg38", domain: "chr1:1-1" },
+            },
+            vconcat: [
+                {
+                    name: "detail",
+                    data: { values: [{}] },
+                    visible: { expr: "span(domain('x')) == 1" },
+                    mark: "point",
+                    encoding: { x: { datum: 0, type: "locus" } },
+                },
+            ],
+        });
+        onTestFinished(() => view.disposeSubtree());
+        expect(getRequiredScaleResolution(view, "x").getDomain()).toEqual([
+            0, 1,
+        ]);
+        expect(
+            view
+                .getDescendants()
+                .find((child) => child.name === "detail")
+                .isConfiguredVisible()
+        ).toBe(true);
+    });
+
+    test("literal locus bounds initialize the brush and constrain navigation", async () => {
+        const { view } = await createHeadlessEngine({
+            data: { values: [{}] },
+            params: [
+                {
+                    name: "brush",
+                    value: { type: "interval", intervals: { x: null } },
+                },
+            ],
+            scales: {
+                x: {
+                    type: "locus",
+                    assembly: {
+                        contigs: [
+                            { name: "a", size: 10 },
+                            { name: "b", size: 10 },
+                        ],
+                    },
+                    domain: { param: "brush", initial: "a:10-b:1" },
+                    zoom: { extent: "a:8-b:4" },
+                },
+            },
+            mark: "point",
+            encoding: { x: { datum: 0, type: "locus" } },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const x = getRequiredScaleResolution(view, "x");
+        expect(x.getDomain()).toEqual([9, 11]);
+        expect(view.paramRuntime.getValue("brush").intervals.x).toEqual([
+            9, 11,
+        ]);
+        expect(x.zoomExtent).toEqual([7, 14]);
+    });
+
+    test.each([
+        ["locus", { domain: "" }, /Invalid locus domain ""/],
+        ["locus", { domain: "a:11" }, /a:11.*bounds/],
+        [
+            "locus",
+            { domain: { expr: "'a:1-2'" } },
+            /domain expression must return an array/,
+        ],
+        ["locus", { domain: [0, { expr: "'9'" }] }, /Locus domain endpoints/],
+        ["quantitative", { domain: "a:1-2" }, /require a locus scale/],
+        [
+            "quantitative",
+            { zoom: { extent: "a:1-2" } },
+            /zoom.extent require a locus scale/,
+        ],
+        ["locus", { zoom: { extent: "a:11" } }, /zoom.extent.*bounds/],
+        ["locus", { zoom: { extent: ["1", "9"] } }, /zoom.extent endpoints/],
+        [
+            "locus",
+            { domain: { param: "brush", initial: { expr: "'a:1-2'" } } },
+            /domain.initial must be a literal/,
+        ],
+        [
+            "locus",
+            { zoom: { extent: { expr: "'a:1-2'" } } },
+            /zoom.extent must be a literal/,
+        ],
+    ])("rejects invalid %s intervals (%j)", async (type, scale, error) => {
+        await expect(
+            createHeadlessEngine({
+                params: [
+                    {
+                        name: "brush",
+                        value: { type: "interval", intervals: { x: [1, 3] } },
+                    },
+                ],
+                mark: "point",
+                encoding: {
+                    x: {
+                        field: "x",
+                        type,
+                        scale: {
+                            assembly:
+                                type === "locus"
+                                    ? { contigs: [{ name: "a", size: 10 }] }
+                                    : undefined,
+                            ...scale,
+                        },
+                    },
+                },
+            })
+        ).rejects.toThrow(error);
+    });
+
+    test("categorical domain expressions can supply string labels", async () => {
+        const { view } = await createHeadlessEngine({
+            data: { values: [{ group: "a" }] },
+            mark: "point",
+            encoding: {
+                x: {
+                    field: "group",
+                    type: "nominal",
+                    scale: { domain: ["a", { expr: "'b'" }] },
+                },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        expect(getRequiredScaleResolution(view, "x").getDomain()).toEqual([
+            "a",
+            "b",
+        ]);
     });
 
     test("explicit locus domains use inclusive end positions and keep the genome extent intact", async () => {

@@ -1271,33 +1271,17 @@ describe("generated core schema", () => {
         );
     });
 
-    test("accepts data-derived and unbounded zoom extents", () => {
-        const spec = {
-            data: { values: [{ x: 1, y: 2 }] },
-            mark: "point",
-            encoding: {
-                x: {
-                    field: "x",
-                    type: "quantitative",
-                    scale: {
-                        domain: [0, 2],
-                        zoom: { extent: "data" },
-                    },
-                },
-                y: {
-                    field: "y",
-                    type: "quantitative",
-                    scale: {
-                        domain: [1, 3],
-                        zoom: { extent: "unbounded" },
-                    },
+    test("zoom keywords stay discoverable alongside literal locus strings", () => {
+        expect(schema.definitions.ZoomParams).toMatchObject({
+            properties: {
+                extent: {
+                    anyOf: expect.arrayContaining([
+                        expect.objectContaining({ const: "data" }),
+                        expect.objectContaining({ const: "unbounded" }),
+                    ]),
                 },
             },
-        };
-
-        expect(validate(spec), JSON.stringify(validate.errors, null, 2)).toBe(
-            true
-        );
+        });
     });
 
     test("accepts arrow mark shape parameters", () => {

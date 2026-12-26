@@ -5,6 +5,16 @@
     "Data source: ENCODE H3K27ac file ENCFF549YDI, experiment ENCSR966AIB, Bing Ren laboratory, Gorkin et al. (2020), https://doi.org/10.1038/s41586-020-2093-3. Regional mm10 extract retaining four windows; missing data outside them does not indicate biological absence of H3K27ac. Provenance: https://data.genomespy.app/datasets/encode-mouse-fetal-development-mm10/v4/README.md"
   ],
 
+  "scales": {
+    "x": {
+      "type": "locus",
+      "assembly": "mm10",
+      "domain": {
+        "expr": "region === 'Signal' ? [{chrom: 'chr10', pos: 82400000}, {chrom: 'chr10', pos: 82500000}] : [{chrom: 'chr10', pos: 100000000}, {chrom: 'chr10', pos: 100100000}]"
+      }
+    }
+  },
+
   "params": [
     {
       "name": "region",
@@ -16,16 +26,6 @@
       }
     }
   ],
-
-  "scales": {
-    "x": {
-      "type": "locus",
-      "assembly": "mm10",
-      "domain": {
-        "expr": "region === 'Signal' ? [{chrom: 'chr10', pos: 82400000}, {chrom: 'chr10', pos: 82500000}] : [{chrom: 'chr10', pos: 100000000}, {chrom: 'chr10', pos: 100100000}]"
-      }
-    }
-  },
 
   "vconcat": [
     {

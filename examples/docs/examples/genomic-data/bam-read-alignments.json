@@ -7,12 +7,7 @@
   "assembly": "hg38",
 
   "scales": {
-    "x": {
-      "domain": [
-        { "chrom": "chr20", "pos": 10031817 },
-        { "chrom": "chr20", "pos": 10031936 }
-      ]
-    }
+    "x": { "domain": "chr20:10,031,818-10,031,937" }
   },
 
   "params": [

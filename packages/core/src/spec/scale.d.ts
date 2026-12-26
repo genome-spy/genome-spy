@@ -95,14 +95,19 @@ export interface Scale {
      * For _quantitative_ fields, `domain` can take the form of a two-element array with minimum and maximum values. [Vega-Lite piecewise scales](https://vega.github.io/vega-lite/docs/scale.html#piecewise) can be created by providing a `domain` with more than two entries.
      *
      * For _ordinal_ and _nominal_ fields, `domain` can be an array that lists valid input values.
-
-     * The domain can also be defined by an expression reference that evaluates to the domain array.
+     *
+     * For hand-authored locus scales, paste a one-based inclusive coordinate string
+     * such as `"chr3:450,001-950,001"` directly into `domain`. For programmatic
+     * use, supply an array of `{ chrom, pos }` objects with zero-based inclusive positions.
+     *
+     * A domain expression must return an array. Coordinate strings are literal only.
      * Array elements may also be expression references. All parameter names referenced by a scale,
      * including selection-domain parameters, resolve from the view that owns the scale resolution.
      * For a shared scale, declare controlling parameters on that owning composed view or an ancestor.
      *
      */
     domain?:
+        | LocusIntervalString
         | ScalarDomain
         | ComplexDomain
         | SelectionDomainRef
@@ -344,12 +349,14 @@ export interface SelectionDomainRef {
      * Initial configured domain for the linked scale when the linked interval
      * selection is empty.
      *
-     * Only supported when the linked scale is zoomable.
+     * Only supported when the linked scale is zoomable. On locus scales, spec
+     * authors can paste a one-based inclusive range such as `"chr3:1-100"`.
+     * For programmatic use, supply zero-based inclusive endpoint objects.
      *
      * Clearing the linked interval selection resets the domain to the normal
      * default/data-derived domain instead of restoring `initial`.
      */
-    initial?: ScalarDomain | ComplexDomain;
+    initial?: ScalarDomain | ComplexDomain | LocusIntervalString;
 
     /**
      * Selection interval channel to use.
@@ -425,6 +432,13 @@ export type ScalarDomain = NumericDomain | string[] | boolean[];
  */
 export type ComplexDomain = ChromosomalLocus[];
 
+/**
+ * A literal genome-browser interval for spec authors, such as `"chr3:1-100"`.
+ * Positions are one-based and inclusive. For programmatic use, supply an array
+ * of zero-based inclusive endpoint objects instead.
+ */
+export type LocusIntervalString = string;
+
 export interface ZoomParams {
     /**
      * The boundaries that limit zoom and pan interactions on continuous scales.
@@ -436,6 +450,11 @@ export interface ZoomParams {
      * quantitative scales, `"unbounded"` allows zooming and panning without
      * fixed boundaries. Locus scales do not support unbounded zoom.
      *
+     * On locus scales, spec authors can also paste a one-based inclusive range
+     * such as `"chr3:1-100"`. The keywords `"data"` and `"unbounded"` take
+     * precedence over chromosome names. Use endpoint objects for chromosomes
+     * with those names and for programmatic use.
+     *
      * With an unbounded extent, the initial scale domain is used as the
      * reference for the `zoomLevel()` expression helper and its
      * channel-specific form, such as `zoomLevel("x")`.
@@ -443,5 +462,10 @@ export interface ZoomParams {
      * __Default value:__ The initial scale domain, except the whole genome for
      * locus scales.
      */
-    extent?: ScalarDomain | ComplexDomain | "data" | "unbounded";
+    extent?:
+        | ScalarDomain
+        | ComplexDomain
+        | "data"
+        | "unbounded"
+        | LocusIntervalString;
 }

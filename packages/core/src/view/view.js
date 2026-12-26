@@ -1029,7 +1029,9 @@ export default class View {
                 const props = resolution.getViewLevelScaleProps()?.props;
                 const fixedExtent = Array.isArray(props?.domain)
                     ? !collectConfiguredDomainExprRefs(props.domain).length
-                    : props?.type === "locus" && props.domain === undefined;
+                    : props?.type === "locus" &&
+                      (props.domain === undefined ||
+                          typeof props.domain === "string");
                 if (!fixedExtent || !resolution.isExplicitlyOwned()) {
                     throw new ViewError(
                         `visible.expr requires domain('${resolution.channel}') to read a typed view-level scale with a literal domain or a locus assembly extent.`,
