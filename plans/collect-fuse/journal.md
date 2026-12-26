@@ -152,3 +152,85 @@ TAG=v8 WINDOWS=dense ARMS=base,defer node tmp/v8.mjs node
 TAG=v8outline WINDOWS=dense ARMS=base,defer node --no-turbo-inlining tmp/v8.mjs node
 node tmp/profile.mjs tmp/v8*.cpuprofile
 ```
+
+## FigWig and MCCA
+
+Both specifications have a simpler grouping case than FUSE. Each sample occupies
+one contiguous run, already sorted by linearized genomic position. Positions
+restart between samples. These blocks have no selection. FigWig uses byte
+dictionary codes, while both MCCA Parquet sources deliver ordinary string
+arrays. The dictionary prototype therefore leaves both MCCA tracks on master’s
+path.
+
+The local `runs` probe checks for contiguous samples before trying `repair`. For
+a single block with a direct ascending Uint32 key, it writes physical indices in
+order, compares positions within runs and checks each new label against a Set.
+Disjoint views of those indices become the selections. A reappearing label, an
+inversion or unsupported storage sends the input back through the existing
+paths. A late failure can waste the scan and allocations. The probe limits
+speculation to unselected blocks with at least 256 rows, string labels and
+matching first two keys. FUSE has interleaved samples and uses the counting
+approach. No new ordering metadata is needed.
+
+### Warm Collect timings
+
+Loaded the local App with the full FigWig and MCCA specs at 1250 × 840. Captured
+the inputs at Collect and replayed the same blocks through separate versions of
+the operator. Times are median milliseconds per call over 25 rotating rounds
+after eight warmups, in batches of at least 10 ms. These measure repeated
+operator calls and exclude loading, rendering and other transforms. For FigWig
+the table uses the larger input when startup issued multiple queries.
+
+| Chromium 156           |    Rows | Groups | Master | Dictionary |  Runs |
+| ---------------------- | ------: | -----: | -----: | ---------: | ----: |
+| FigWig Prrx1 landscape | 315,392 |    256 |   3.10 |       1.88 |  0.32 |
+| FigWig whole chr1      | 190,976 |    256 |   1.95 |       1.16 |  0.19 |
+| FigWig Prrx1 detail    |  12,800 |      8 |  0.137 |      0.081 | 0.012 |
+| MCCA copy ratios       |  62,693 |    590 |   1.05 |       1.05 |  0.10 |
+| MCCA mutations         | 130,380 |    200 |   1.90 |       1.90 |  0.15 |
+
+| Master → runs          | Firefox 157 | WebKit 27.2 |
+| ---------------------- | ----------: | ----------: |
+| FigWig Prrx1 landscape | 3.33 → 0.48 | 1.83 → 0.26 |
+| MCCA copy ratios       | 1.11 → 0.18 | 0.56 → 0.07 |
+| MCCA mutations         | 2.00 → 0.23 | 1.00 → 0.10 |
+
+Chromium CPU profiles of the initial probes attributed about 70–75% of master
+samples to `collectBlockGroups` including its callees. On FigWig the dictionary
+probe still spent 21% in the comparator checking groups after the first reset.
+Every compared output matched master for facet order, keys, selections and
+column and file identity. Another 264 generated comparisons passed, including
+late inversions, a label reappearing at the end, aliases, masks and short keys.
+
+### Shared annotation cost
+
+Both specs also sort 290,812 exons by `exonStart` without grouping. Chromium
+profiles attributed about 49% to radix sorting and 32% to gathering and
+validating keys.
+[expandBlock](../../packages/core/src/data/columnar/transforms/expandBlock.js#L49)
+already marks the generated arrays dense. A separate probe asked
+`getDenseFlatColumn` once per block in `radixKeys`, skipping the per-row
+`Object.hasOwn` only for known dense columns. The numeric range and type checks
+remained. This is independent of sample grouping.
+
+WebKit varied substantially but consistently benefited. The first paired run
+took 25 → 2.5 ms on FigWig and 22 → 2.5 ms on MCCA. A repeat on FigWig took 30 →
+2.75 ms. Chromium measured 4.18 → 3.47 ms. Firefox initially measured 3.67 →
+4.00 ms. Longer batches showed little difference. At 60 ms per batch Firefox
+measured 3.94 → 3.88 ms on FigWig and 3.71 → 3.88 ms on MCCA, with overlapping
+interquartile ranges for both.
+
+The branch worktree retains these local probes under ignored `tmp/`. The FigWig
+suffixes select zero-based bookmark indices. The profiling command uses the
+original dictionary comparison. The exon probe now uses 60 ms batches.
+
+```sh
+python3 tmp/runs.py
+BENCH=1 node tmp/other.mjs fig fig3 fig1 mc
+BROWSER=firefox BENCH=1 node tmp/other.mjs fig mc
+BROWSER=webkit BENCH=1 node tmp/other.mjs fig mc
+BENCH=1 PROFILE=1 ARMS=repair node tmp/other.mjs mc fig
+node tmp/profile.mjs tmp/other-*.cpuprofile
+node tmp/check-runs.mjs
+BROWSER=webkit BENCH=1 ARMS=certified node tmp/exon.mjs fig mc
+```
