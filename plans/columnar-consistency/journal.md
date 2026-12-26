@@ -232,3 +232,21 @@ ms. Ordinary arrays took 0.177 → 0.169 and Float64 0.178 → 0.168. Alternatin
 two cached side tables (90 updates per batch), Uint32 took 0.052 → 0.027 ms
 while ordinary and Float64 inputs stayed at 0.052 and 0.053 ms respectively. The
 expanded Uint32 side occupies 1 MiB instead of 2 MiB.
+
+### FlattenSequence positions
+
+The selected span ends at the last base. CIGAR keeps its exclusive end. The
+first implementation retained all starts, adding eight temporary bytes per input
+row. Review prompted one-base controls. The final sizing pass checks starts
+until one requires Float64, then rereads starts during emission. Writing the
+parent index in the base loop removed a separate fill per sequence. Tests cover
+the Uint32 boundary, late overflow, fractions, negatives, selections and packed
+worker replies. Production +29/−12. Land Collect #1025 first to keep the same
+partition behavior when short coordinate blocks use radix sorting.
+
+Expand 2,048 sequences of 64 bases then sort the resulting positions with
+Collect. Twelve operations per batch took 2.950 [2.928–2.969] → 2.582
+[2.568–2.596] ms for contiguous integer starts and 3.311 [3.289–3.339] → 3.189
+[3.174–3.218] ms with a fractional offset. With 65,536 single bases, starts
+spaced 64 apart, timings were 2.878 → 2.595 and 2.973 → 2.396 ms. The compact
+output uses four bytes per position. Wide output stays at eight.
