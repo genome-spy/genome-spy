@@ -2,7 +2,6 @@ import { coversDomain, quantizeWindow } from "../columnar/domainCoverage.js";
 import { isExprRef, makeConstantExprRef } from "../../paramRuntime/exprRef.js";
 import { collectConfiguredDomainExprRefs } from "../../scales/domainExpressions.js";
 import { isIndexLikeDomainType } from "../../scales/indexLikeDomainUtils.js";
-import { windowInput } from "../columnar/transforms/filterViewport.js";
 
 /**
  * Keep the same parameter identity while the aligned window covers the viewport.
@@ -65,5 +64,5 @@ export function createViewportWindowRef({ channel = "x", windowSize }, view) {
     }
 
     const dependencies = [domain, ...getSize.dependencies];
-    return runtime.computed(windowInput, dependencies, updateWindow);
+    return runtime.computed("viewport window", dependencies, updateWindow);
 }
