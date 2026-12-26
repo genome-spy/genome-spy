@@ -1,4 +1,8 @@
-# Collect on FUSE windows
+# Collect on FUSE, FigWig and MCCA
+
+See the [final branch results](#final-branch-results) for the implementation,
+review findings, tradeoffs and comparison with master. Earlier entries describe
+the local prototypes.
 
 ## Recommendation
 
@@ -233,4 +237,84 @@ BENCH=1 PROFILE=1 ARMS=repair node tmp/other.mjs mc fig
 node tmp/profile.mjs tmp/other-*.cpuprofile
 node tmp/check-runs.mjs
 BROWSER=webkit BENCH=1 ARMS=certified node tmp/exon.mjs fig mc
+```
+
+## Final branch results
+
+Compared `7e26815d9` with `1751d157e` on the same fixtures. All three changes
+stay in Collect. Each can be removed locally. Interleaved dictionary groups use
+stable counting, contiguous sample runs share slices of one index buffer and
+radix key validation reuses the existing density guarantee. The generic path
+still handles unsupported inputs. A single surviving facet can retain all
+sibling selection indices, though their total byte size is unchanged.
+
+Review identified a restart after a late position inversion. The final code
+sorts just the affected run, checks the first label before allocating and
+iterates by index in the shared single-key sorter. Tests cover a nonzero run
+offset, ties, returning labels, sparse selections and dense sort columns.
+Trimming reduced the net production change from 113 to 93 non-comment lines (106
+added, 13 deleted in Core JavaScript, excluding tests). Using `physicalIndex`
+for both scatter loops increased dense FUSE time from 3.0 to 7.0 ms in Chromium,
+so both keep direct selection indexing.
+
+### Final median milliseconds, master → branch
+
+| Operation                |  Chromium 156 | Firefox 157 | WebKit 27.2 |
+| ------------------------ | ------------: | ----------: | ----------: |
+| FUSE bookmark Collect    |     5.7 → 1.6 |      10 → 2 |       5 → 2 |
+| FUSE bookmark pipeline   |   13.8 → 10.0 |     23 → 14 |      12 → 9 |
+| FUSE dense Collect       |    11.8 → 2.9 |      23 → 4 |       9 → 4 |
+| FUSE dense pipeline      |   28.4 → 19.6 |     44 → 25 |     20 → 15 |
+| FigWig Prrx1, 256 tracks |   3.02 → 0.33 | 3.56 → 0.63 | 1.77 → 0.22 |
+| MCCA copy ratios         | 1.052 → 0.107 | 1.11 → 0.17 | 0.57 → 0.08 |
+| MCCA mutations           | 1.847 → 0.165 | 2.07 → 0.21 | 1.03 → 0.12 |
+| FigWig annotation exons  |   3.88 → 3.08 | 3.75 → 3.56 | 18.5 → 2.29 |
+| MCCA annotation exons    |   3.85 → 3.19 | 3.75 → 3.75 | 19.5 → 2.31 |
+
+The FUSE harness used 25 alternating rounds after nine warmups, starting with
+the bookmark. The dense-only Chromium repeat, starting with the branch, took
+11.3 → 3.0 ms in Collect and 29.1 → 19.4 ms from decoded features through
+Collect. Node heap allocations averaged 40.3 MB → 62 kB per dense call, plus
+5,233,644 bytes of typed index storage in both versions.
+
+The other rows measure isolated Collect on App inputs with 25 rotating rounds
+after eight warmups, increasing the batch minimum to 30 ms. Chromium also
+measured 1.89 → 0.19 ms on whole chr1 and 0.132 → 0.017 ms on the eight-track
+detail. No timings include rendering or network transfers.
+
+### Controls and limitations
+
+In Chromium, the late FUSE inversion measured 5.9 → 2.9 ms, reversed input 10.2
+→ 7.6 ms and the shuffled control 7.8 → 7.7 ms. Synthetic Node controls with
+400,000 rows and 100 runs confirmed the benefit of sorting one inverted run
+(3.29 → 0.45 ms). A plain label returning at the last row cost 3.78 → 5.29 ms, a
+final code aliasing the first label 3.68 → 6.41 ms, and an identity selection
+over otherwise contiguous dictionary groups 3.64 → 4.28 ms. Late discoveries can
+waste speculative work before regrouping. These cases were absent from the three
+real inputs. Avoid assuming that a contiguous prefix guarantees the rest of the
+block.
+
+The App bookmark checksum matched the original. The three workloads matched on
+facet keys, ordering, physical indices, columns and files. Both differential
+probes passed (2,312 cases), as did 585 columnar and worker tests, Core
+TypeScript, focused lint, formatting and release checks. The patch changeset
+covers all three optimizations.
+
+The local harness uses the original Collect file in ignored `tmp/base.js` and
+reads `branch` from the worktree. The prototype entries above describe earlier
+runs. Reproduce the final comparison in this worktree with the original private
+fixtures.
+
+```sh
+N=25 WARM=9 ARMS=base,branch STAGES=collect,pipeline node tmp/bench.mjs chromium firefox webkit
+N=19 WARM=10 WINDOWS=dense ARMS=branch,base STAGES=collect,pipeline node tmp/bench.mjs chromium
+N=17 WARM=9 WINDOWS=bookmark-late,bookmark-reverse,medium-shuffle ARMS=base,branch STAGES=collect node tmp/bench.mjs chromium
+ARMS=base,branch node --expose-gc tmp/heap.mjs node
+BENCH=1 ARMS=branch node tmp/other.mjs fig fig3 fig1 mc
+BROWSER=firefox BENCH=1 ARMS=branch node tmp/other.mjs fig mc
+BROWSER=webkit BENCH=1 ARMS=branch node tmp/other.mjs fig mc
+node tmp/verify.mjs
+node tmp/check-runs-branch.mjs
+node tmp/parity-branch.mjs
+node tmp/run-controls.mjs base trimmed
 ```
