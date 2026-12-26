@@ -9,18 +9,23 @@ export function createFlattenCompressedExons(
 ) {
     const exonsPath = locate(exons, "exons");
     const startPath = locate(start, "start");
-    return expandBlock("flattenCompressedExons", as, (block) => {
-        const readExons = bindField(block, exonsPath);
-        const readStart = bindField(block, startPath);
-        return (row, emit) => {
-            let position = readStart(row);
-            let startOfExon = false;
-            for (const size of numberExtractor(readExons(row))) {
-                const next = position + size;
-                if (startOfExon) emit(position, next);
-                position = next;
-                startOfExon = !startOfExon;
-            }
-        };
-    });
+    return expandBlock(
+        "flattenCompressedExons",
+        as,
+        [exonsPath, startPath],
+        (block) => {
+            const readExons = bindField(block, exonsPath);
+            const readStart = bindField(block, startPath);
+            return (row, emit) => {
+                let position = readStart(row);
+                let startOfExon = false;
+                for (const size of numberExtractor(readExons(row))) {
+                    const next = position + size;
+                    if (startOfExon) emit(position, next);
+                    position = next;
+                    startOfExon = !startOfExon;
+                }
+            };
+        }
+    );
 }

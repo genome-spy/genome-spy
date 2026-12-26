@@ -18,7 +18,7 @@ export function createFlattenDelimited(
             'FlattenDelimited "field", "separator", and "as" must have matching lengths.'
         );
     }
-    return expandBlock("flattenDelimited", names, (block) => {
+    return expandBlock("flattenDelimited", names, paths, (block) => {
         const reads = paths.map((path) => bindField(block, path));
         return (row, emit) => {
             const values = reads.map((read) => read(row));

@@ -14,13 +14,15 @@ import {
  * Expand selected rows into new positions. Only the output columns and parent
  * indices are created in the loop. Inherited fields gather once afterwards.
  * @param {string} name
- * @param {readonly (string | undefined)[]} names
+ * @param {readonly string[]} names
+ * @param {import("../fields.js").FieldPath[]} paths
  * @param {(block: Block) => (row: number, emit: (...values: unknown[]) => void) => void} bind
  * @returns {import("../graph.js").Operator}
  */
-export function expandBlock(name, names, bind) {
+export function expandBlock(name, names, paths, bind) {
     return {
         name,
+        ...expansionFields(new Set(names), paths),
         run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
                 const expand = bind(block);
