@@ -15,7 +15,7 @@ const empty = new Uint32Array(0);
 /**
  * @param {import("../../../spec/transform.js").FilterViewportParams} spec
  * @param {import("../fields.js").LocateField} [locate]
- * @returns {import("../graph.js").Operator}
+ * @returns {import("../operator.js").Operator}
  */
 export function createFilterViewport(spec, locate = fieldPath) {
     const start = locate(spec.start, "start");

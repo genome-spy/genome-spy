@@ -86,3 +86,12 @@ the loops inline. Share only full-block reuse and selection storage. The
 retained domain window still copies its indices so it can release the unused
 capacity. These timings describe CPU work in this microbenchmark. The browser
 measurements above predate the rebase.
+
+## Final WebGL check
+
+After rebasing onto 13876e5df, repeat the Pfam trace on one build with the
+transform disabled and enabled. Peak requested array buffer sizes reproduced
+exactly. Visible row and lane checksums, picking and SVG element counts agreed.
+Pan p95 changed from 17.2 to 17.7 ms and zoom p95 from 17.5 to 18.7 ms.
+This comparison isolates the spec change within the feature build. The WebGPU
+and long-read results above are from the earlier build.

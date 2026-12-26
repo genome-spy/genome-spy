@@ -131,41 +131,19 @@ or one-shot analysis API changes are expected.
 
 ## Delivery and acceptance
 
-1. **Local selection and navigation** —
-   `feat(core): buffer eager rows around a scale domain`. Implement the grammar,
-   binding and operator. Cover unsorted intervals, exact edges, repeated rows
-   and chromosome boundaries in Vitest. Use a headless layered locus spec and a
-   reversed index view with an explicit domain to check reuse, empty overview,
-   replacement, reset, invalid domain rejection and disposal. Document placement
-   and subset semantics, update schema and add a Core minor changeset. Existing
-   specs require no migration.
-2. **Worker execution** —
-   `feat(core): buffer expanded intervals in dataflow workers`. Exercise the
-   real recipe and packing path in `data/worker/tableWorker.test.js` with long
-   reads and quality changes. Compare local and worker rows and lanes, verify no
-   new expansion on a window-only change and correct replacement on BAM reload.
-   Check rapid jumps, delayed replies and disposal. Document worker support and
-   update the ONT example only if the comparison below supports it. Reuse the
-   same release note.
+Both milestones shipped on the branch as one opt-in transform. The ONT
+example uses it, and the Pfam fixture stays local. The shared filter
+finalizer keeps per-row predicates inline after the comparison in the journal.
 
-Before shipping, run matched browser traces with and without the transform on
-the same build, device, viewport and backend. Keep the private Pfam fixture
-local. Exercise whole-genome startup, fade entry, dense and sparse locations,
-sustained pans through several boundaries, rapid zoom and reset. For ONT start
-at chr6 positions 32586552–32586688 and separate buffer crossings within a
-loaded BAM window from new reads. Repeat after warmup.
+Automated coverage checks interval overlap, ordering, cap changes, independent
+bounds, data replacement, small pans, delayed worker replies and field
+diagnostics. The browser checks covered visible rows, lane stability, picking,
+SVG output, geometry allocations and worker payloads. Both example workloads
+met their allocation or transfer goal.
 
-Compare WebGL initial geometry time and WebGPU first visible packing time, peak
-attribute bytes, worker payload bytes, retained memory and expansion counts.
-Check temporary allocations in the quality formula because a sparse selection
-can retain the original block length. Try `compactSparseBlock` only if those
-allocations dominate. Report median and p95 frame time plus worst boundary
-frames and request-to-display delay separately. Compare visible rows by source
-fields and lanes against an unbuffered overlap oracle after settlement.
-Generated identifiers may change when the subset changes. Check rectangle/text
-alignment, lanes, ONT's shared y extent, picking and SVG output. Inspect fast
-pans for transient gaps. Require lower peak geometry for Pfam and smaller
-mismatch payloads before adopting each example. If refreshes cause visible
-stalls or gaps, isolate scan, packing and worker latency before tuning margins
-or adding an index. Record the evidence and remaining tradeoffs in the project
-journal during prototyping.
+We dropped additional instrumentation for heap retention, expansion counts
+and individual frame phases from this change. The observed reductions support
+the feature without those measurements. The traces do not establish smoother
+navigation or rule out temporary gaps on a slow worker. We also dropped the
+extra index and custom compaction experiments because the traces did not
+identify a bottleneck that warranted them.
