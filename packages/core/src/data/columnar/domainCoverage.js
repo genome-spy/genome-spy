@@ -15,3 +15,15 @@ export function coversDomain([from, to], [a, b], genomeSize) {
 
     return start >= Math.min(from, to) && end <= Math.max(from, to);
 }
+
+/**
+ * Round either domain direction outwards to whole windows.
+ * @param {readonly number[]} interval
+ * @param {number} size
+ */
+export function quantizeWindow([a, b], size) {
+    return [
+        Math.floor(Math.min(a, b) / size) * size,
+        Math.ceil(Math.max(a, b) / size) * size,
+    ];
+}

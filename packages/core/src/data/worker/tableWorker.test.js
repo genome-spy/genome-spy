@@ -1702,3 +1702,72 @@ test("a delayed transform advances locus marks but holds back the lookup", async
         2, 1, 0,
     ]);
 });
+
+test("worker selects expanded mismatches using the scoped locus window", async () => {
+    const { view, readout, sent, reply } = await setup({
+        assembly: "hg38",
+        execution: "worker",
+        data: {
+            values: [
+                {
+                    chrom: "chr2",
+                    start: 100,
+                    end: 200,
+                    cigar: "100M",
+                    seq: "A".repeat(100),
+                    md: "4C89G5",
+                    lane: 3,
+                },
+            ],
+        },
+        transform: [
+            { type: "alignmentMismatches", copyFields: ["chrom", "lane"] },
+            {
+                type: "filterViewport",
+                chrom: "chrom",
+                start: "mismatchStart",
+                end: "mismatchEnd",
+                windowSize: 10,
+            },
+        ],
+        encoding: {
+            x: { chrom: "chrom", pos: "mismatchStart", type: "locus" },
+            x2: { chrom: "chrom", pos: "mismatchEnd" },
+        },
+        layer: [
+            { name: "boxes", mark: "rect" },
+            {
+                name: "labels",
+                mark: "text",
+                encoding: { text: { field: "lane" } },
+            },
+        ],
+    });
+    const x = getRequiredScaleResolution(view, "x");
+    /** @param {number} pos */
+    const zoom = (pos) =>
+        x.zoomTo([
+            { chrom: "chr2", pos },
+            { chrom: "chr2", pos: pos + 9 },
+        ]);
+    expect(readout("boxes").getItemCount()).toBe(0);
+    await zoom(100);
+    reply();
+    expect(Array.from(readout("labels").getData())).toMatchObject([
+        { lane: 3, mismatchStart: 104 },
+    ]);
+    const requests = sent.length;
+    await zoom(101);
+    expect(sent).toHaveLength(requests);
+    // A rapid jump can cross another window while the first reply is in flight.
+    await zoom(150);
+    await zoom(190);
+    reply();
+    expect(sent.at(-1).table).toBeUndefined();
+    reply();
+    for (const name of ["boxes", "labels"]) {
+        expect(Array.from(readout(name).getData())).toMatchObject([
+            { lane: 3, mismatchStart: 194 },
+        ]);
+    }
+});

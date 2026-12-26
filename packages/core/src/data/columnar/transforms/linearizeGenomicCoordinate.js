@@ -57,6 +57,17 @@ function linearizeDense(input, column, offset, adjustment, selection) {
  * }} LinearizationAssembly
  */
 
+/** @param {LinearizationAssembly["chromosomeOffsets"]} offsets */
+export function bindChromosomeOffsets(offsets) {
+    /** @param {string | number} chromosome */
+    return function getOffset(chromosome) {
+        const offset = offsets.get(chromosome);
+        if (offset === undefined)
+            throw new Error(`Unknown chromosome/contig "${chromosome}".`);
+        return offset;
+    };
+}
+
 /**
  * The host supplies the scoped assembly without sharing loader or view state.
  * @param {Pick<import("../../../spec/transform.js").LinearizeGenomicCoordinateParams, "chrom" | "pos" | "as" | "offset">} spec
@@ -95,18 +106,9 @@ export function createLinearizeGenomicCoordinate(
                 typeof assembly === "string"
                     ? /** @type {LinearizationAssembly} */ (values[assembly])
                     : assembly;
+            const getOffset = bindChromosomeOffsets(chromosomeOffsets);
             const Storage =
                 totalSize <= 0xffffffff ? Uint32Array : Float64Array;
-
-            /** @param {string | number} chromosome */
-            function getOffset(chromosome) {
-                const offset = chromosomeOffsets.get(chromosome);
-                if (offset === undefined)
-                    throw new Error(
-                        `Unknown chromosome/contig "${chromosome}".`
-                    );
-                return offset;
-            }
 
             return mapBlocks(table, (input) => {
                 const block = compactSparseBlock(input, names.length);

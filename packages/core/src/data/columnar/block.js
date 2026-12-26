@@ -19,6 +19,23 @@ export function physicalIndex(block, index) {
     return block.selection?.[index] ?? index;
 }
 
+/**
+ * Finish a subsequence of physical row indices in input order. A long-lived
+ * selection can release unused capacity by requesting a copy.
+ * @param {Block} block
+ * @param {Uint32Array} rows
+ * @param {number} [size]
+ * @param {{compact?: boolean}} [options]
+ */
+export function finishFilter(block, rows, size = rows.length, options) {
+    if (size === rowCount(block)) return block;
+    if (size === rows.length) return { ...block, selection: rows };
+    const selection = options?.compact
+        ? rows.slice(0, size)
+        : rows.subarray(0, size);
+    return { ...block, selection };
+}
+
 /** @param {Block} block */
 function recordColumnEntries(block) {
     if (block.root)
