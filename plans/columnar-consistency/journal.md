@@ -183,3 +183,19 @@ tests cover Uint32 parity, real reordering and a keyed facet after review.
 Production +7/−0. On 64 blocks of 1,024 fractional keys, 12 sorts per batch,
 ordered runs took 0.384 [0.372–0.401] → 0.389 [0.376–0.418] and reversed block
 order took 1.435 [1.431–1.450] → 1.419 [1.414–1.432].
+
+### Missing cells in gathers and combines
+
+Bin review exposed a dependency. Compaction of an internal short dictionary
+could emit code zero for an absent cell. Land the gather PR before Bin. Preserve
+absence through indexed fallback and keep padding and explicit undefined
+distinct. Review also caught a bitmap reader treating an absent cell as null.
+The regression covers direct and indexed readers. Production +21/−12.
+
+Reverse 65,536 positions in one column or combine two inputs using alternating
+slots, 100 operations per batch. For Uint32, combine took 0.076 [0.066–0.093] →
+0.073 [0.065–0.090] and gather 0.037 [0.036–0.044] → 0.040 [0.037–0.045] on the
+unchanged typed gather path. For a two-label dictionary, combine took 0.257
+[0.234–0.287] → 0.251 [0.237–0.287] and gather 0.201 [0.193–0.221] → 0.203
+[0.194–0.230]. An initial bounds check cost about 5% on dictionary gathers.
+Reusing the code load removed the repeatable difference.
