@@ -67,7 +67,6 @@ export default class MockLazySource extends SingleAxisLazySource {
                 .then((data) => {
                     this.publishData([data]);
                     this.setLoadingStatus("complete");
-                    this.requestRender();
                 })
                 .catch((e) => {
                     this.load();

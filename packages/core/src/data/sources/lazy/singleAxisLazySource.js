@@ -144,16 +144,6 @@ export default class SingleAxisLazySource extends DataSource {
         // Override me
     }
 
-    /**
-     * TODO: Get rid of this method.
-     * Rendering should be requested by the collector.
-     *
-     * @protected
-     */
-    requestRender() {
-        // An awfully hacky way.
-        this.view.context.animator.requestRender();
-    }
 
     async load() {
         // Stay pending until the first viewport has been read.
