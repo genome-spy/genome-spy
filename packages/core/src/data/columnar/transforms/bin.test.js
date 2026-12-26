@@ -1,6 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { createBin } from "./bin.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
 import { createCollect } from "./collect.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
@@ -38,6 +39,18 @@ test("bounds edge storage when sorted files alternate on every row", () => {
         bin0: 510,
         bin1: 520,
     });
+});
+
+test("compaction cannot substitute the first label for a missing bin input", () => {
+    const block = {
+        length: 4,
+        selection: Uint32Array.of(3),
+        columns: { x: dictionaryColumn(Uint8Array.of(0), [19]) },
+    };
+    const bin = createBin({ field: "x", step: 10 });
+    expect(() => bin.run([{ key: null, blocks: [block] }], {}, {})).toThrow(
+        'Invalid field "x"'
+    );
 });
 
 test("infers bins from selected rows across blocks, separately for each facet", () => {
