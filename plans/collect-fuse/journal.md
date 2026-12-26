@@ -1,8 +1,40 @@
 # Collect on FUSE, FigWig and MCCA
 
-See the [final branch results](#final-branch-results) for the implementation,
-review findings, tradeoffs and comparison with master. Earlier entries describe
-the local prototypes.
+## Final revision
+
+The final implementation at `f60359332` keeps the three optimizations described
+in [the cross-browser results](#final-branch-results). After the
+[consolidation experiments](#consolidation-experiments) we removed the
+[redundant permutation copy](#one-redundant-copy) and documented the criteria
+for specializing Collect. The net increase is 92 production lines in one file.
+Earlier entries record intermediate experiments and decisions.
+
+Warm Chromium 156 medians in milliseconds against `1751d157e`, with 25 rounds
+using the same setup as the cross-browser comparison. The dense FUSE baseline
+varied between runs. The branch stayed near 3 ms in Collect.
+
+| Operation                | Master | Final |
+| ------------------------ | -----: | ----: |
+| FUSE bookmark Collect    |    5.7 |   1.5 |
+| FUSE bookmark pipeline   |   16.1 |   9.9 |
+| FUSE dense Collect       |   15.0 |   2.9 |
+| FUSE dense pipeline      |   31.7 |  19.3 |
+| FigWig Prrx1, 256 tracks |  3.110 | 0.333 |
+| FigWig annotation exons  |  3.825 | 3.090 |
+| MCCA mutations           |  1.865 | 0.160 |
+| MCCA copy ratios         |  1.027 | 0.106 |
+| MCCA annotation exons    |  3.775 | 3.010 |
+
+The FUSE pipeline starts with decoded features and ends at Collect. All other
+rows time Collect alone. No timings include rendering or network transfers.
+
+The final revision matched master on all three workloads and 2,312 grouping
+cases. It matched the preceding implementation on 1,344 sort cases. The
+allocation probe confirmed a saving of 1,163,248 bytes for 290,812 rows with and
+without an input selection. All 586 columnar and worker tests, Core TypeScript,
+focused lint, formatting and release checks passed. See the
+[controls and limitations](#controls-and-limitations) for slower fallback cases.
+The grouping paths did not change after those measurements.
 
 ## Recommendation
 
@@ -42,7 +74,7 @@ the number of sites.
 
 ## Where time goes
 
-[collectBlockGroups](../../packages/core/src/data/columnar/transforms/collect.js#L88)
+[collectBlockGroups](../../packages/core/src/data/columnar/transforms/collect.js#L211)
 appends each selected physical row to a JavaScript array, then checks each
 group's order and converts its array to a typed selection. The ungrouped
 dictionary sort and radix sort are outside this path.
@@ -324,7 +356,7 @@ node tmp/run-controls.mjs base trimmed
 Compared isolated local variants with the trimmed branch at `7e26815d9`. Keep
 the main paths separate. The useful simplification is to reuse the single-block
 radix permutation in
-[select](../../packages/core/src/data/columnar/transforms/collect.js#L58). No
+[select](../../packages/core/src/data/columnar/transforms/collect.js#L74). No
 runtime changes were made in this investigation.
 
 ### Cost of removing paths
