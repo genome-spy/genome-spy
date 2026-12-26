@@ -1,24 +1,11 @@
+import { createPortableOperator } from "../portableOperator.js";
 import {
-    createAggregate,
-    createAlignmentMismatches,
-    createBin,
-    createCollect,
-    createCoverage,
     createFilterViewport,
     createFilter,
-    createFlatten,
-    createFlattenCigar,
-    createFlattenSequence,
-    createFold,
-    createFormula,
     createIdentifier,
     createLinearizeGenomicCoordinate,
     createLookup,
-    createPileup,
-    createProject,
     createPublish,
-    createStack,
-    createWindow,
 } from "../columnar/index.js";
 import {
     isIntervalSelection,
@@ -79,28 +66,8 @@ function buildTableRunner(recipe, initial, requests) {
     return buildRunner(recipe, (spec, slots, facetBindings) => {
         const { type } = spec;
         switch (type) {
-            case "aggregate":
-                return createAggregate(spec, locate);
-            case "alignmentMismatches":
-                return createAlignmentMismatches(spec, locate);
-            case "bin":
-                return createBin(spec, compileExpression, locate);
-            case "collect":
-                return createCollect(spec, locate);
-            case "coverage":
-                return createCoverage(spec, locate);
             case "filterViewport":
                 return createFilterViewport(spec, locate);
-            case "flatten":
-                return createFlatten(spec, locate);
-            case "flattenCigar":
-                return createFlattenCigar(spec, locate);
-            case "flattenSequence":
-                return createFlattenSequence(spec, locate);
-            case "fold":
-                return createFold(spec);
-            case "formula":
-                return createFormula(spec, compileExpression, facetBindings);
             case "identifier":
                 return workerIdentifier(
                     requests,
@@ -115,16 +82,8 @@ function buildTableRunner(recipe, initial, requests) {
                 );
             case "lookup":
                 return createLookup(spec, { self: spec.self }, locate);
-            case "pileup":
-                return createPileup(spec, locate);
-            case "project":
-                return createProject(spec, locate);
             case "publish":
                 return createPublish(spec);
-            case "stack":
-                return createStack(spec, locate);
-            case "window":
-                return createWindow(spec, locate);
             case "filter": {
                 if ("expr" in spec)
                     return createFilter(spec, compileExpression, facetBindings);
@@ -141,7 +100,12 @@ function buildTableRunner(recipe, initial, requests) {
                 );
             }
             default:
-                void (/** @satisfies {never} */ (type));
+                return createPortableOperator(
+                    spec,
+                    compileExpression,
+                    locate,
+                    facetBindings
+                );
         }
         throw Error("Unsupported table worker operation " + type);
     });
