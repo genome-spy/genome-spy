@@ -1,0 +1,292 @@
+# Genomic tracks
+
+The experimental `@genome-spy/tracks` workspace generates GenomeSpy views
+from genomic files. Use `genes()` for transcripts, `intervals()` for other
+BigBed features and `signal()` for BigWig scores. Inspect reference bases with
+`sequence()` and all six reading frames with `translation()`. Each function
+returns an ordinary specification synchronously. Supply the assembly when embedding
+the views. GenomeSpy fetches data as you pan and zoom.
+
+```js
+import { embed } from "@genome-spy/core";
+import { signal } from "@genome-spy/tracks";
+
+const url = "https://data.genomespy.app/genomes/hg38/hg38.gc5Base.bw";
+await embed(container, { assembly: "hg38", ...signal({ url }) });
+```
+
+## Inspect gene annotations
+
+Each row of the [BigBed](../grammar/data/lazy/bigbed.md) file describes one
+transcript. At the beta-globin locus, several rows labeled **HBB** share exons.
+Hover over a block to see the transcript ID and strand. Thick blocks show
+coding sequence. Thin blocks show untranslated sequence, including the full
+exons of noncoding transcripts. Arrows in the gaps show strand direction.
+
+SNIPPET tracks/genes.js
+
+GENERATED_EXAMPLE examples/docs/tracks/genes.json height=auto spechidden
+
+The [GENCODE v49 annotations](https://hgdownload.soe.ucsc.edu/gbdb/hg38/gencode/)
+load directly from UCSC. This file uses `geneName` for the label and `name`
+for the Ensembl transcript ID. By default, `genes()` reads relative exon
+starts from `blockStarts`, the field GenomeSpy uses for BED12 files without
+an AutoSQL schema. GENCODE calls this field `chromStarts`, so the example
+sets `offsets` explicitly.
+
+### Choose a layout
+
+The default `pack` layout [assigns lanes](../grammar/transform/pileup.md)
+before splitting transcripts into exons. It reserves space to the right for
+each label. As you zoom, the previous lanes stay in place until the zoom
+pauses. Labels can briefly overlap or move off screen. To fit more isoforms,
+use `genes({ ...gencode, layout: "squish" })`. This hides the labels and
+shortens the lanes. Both layouts keep overlapping transcripts separate.
+
+Drag vertically to scroll through dense regions. Zoom out past `windowSize`
+to see the zoom hint. Inside that limit, a blank region can mean that the
+file contains no overlapping transcripts.
+
+SNIPPET tracks/genes-options.md.inc
+
+## Inspect regulatory elements
+
+The only columns `intervals({ url })` needs are `chrom`, `chromStart` and
+`chromEnd`. Each record draws one block. Set `strand: true` to draw arrows
+when the file includes strand information.
+
+Choose a layout based on how much the intervals overlap.
+
+- `pack` (default) places overlapping intervals in separate lanes. Set
+  `label` to reserve space beside each block for a field such as `name`.
+- `squish` keeps overlaps separate in shorter lanes and hides the labels.
+- `dense` draws a single row without labels. It works well for mostly
+  disjoint intervals such as regulatory elements or chromatin states.
+  Later blocks can cover earlier ones where intervals overlap.
+
+The example below compares ENCODE candidate cis-regulatory elements (cCREs)
+with the H3K27ac signal in blood. Look for red promoter-like signatures
+(**PLS**) and orange or yellow enhancer-like signatures (**pELS** and
+**dELS**). Hover over a block for the accession, class and score.
+
+SNIPPET tracks/intervals.js
+
+GENERATED_EXAMPLE examples/docs/tracks/intervals.json height=auto spechidden
+
+GenomeSpy mirrors the [ENCODE BigBed file from UCSC](https://hgdownload.soe.ucsc.edu/gbdb/hg38/encode3/ccre/encodeCcreCombined.bb).
+The nominal color scale maps `encodeLabel` to the five ENCODE colors.
+An explicit domain keeps the [legend](../grammar/legend.md#track-like-legends)
+stable even when only some classes appear in the visible region.
+
+The color channel’s title identifies the legend when you
+[collect legends](../grammar/legend.md#collected-legends) below several tracks.
+To hide track legend titles, set `config.legendTrack.title` to `null`.
+
+To use the file's RGB triples directly without a legend, set
+`color: { expr: "bedColor(datum.reserved)", scale: null }`.
+
+Both `intervals()` and `signal()` accept a CSS color or a reactive value
+such as `color: { expr: "trackColor" }` for a parameter named `trackColor`.
+For a per-record expression, give `intervals()` a color encoding with a
+data type or use `scale: null` for direct colors.
+
+To shade elements by their BED score from 0 to 1000, replace the `color`
+option in the example above.
+
+```js
+intervals({
+    ...ccres,
+    color: {
+        field: "score",
+        title: "BED score",
+        type: "quantitative",
+        scale: { domain: [0, 1000], range: ["#deebf7", "#08519c"] },
+    },
+});
+```
+
+SNIPPET tracks/intervals-options.md.inc
+
+## Compare peak calls with signal
+
+Set `summitOffset: "peak"` to show the called summit in a
+[bigNarrowPeak](https://genome.ucsc.edu/goldenPath/help/bigNarrowPeak.html)
+file. This example uses the indexed BigBed form of narrowPeak. The `peak`
+field counts bases from the start of the interval. Zero marks the first base.
+A value of `-1` means that no summit was called, so only the interval appears.
+
+The dark line marks the center of the summit base. Zoom in to compare it with
+the signal above. GenomeSpy reads the summit from the peak file, so the line
+stays at the called position even when BigWig summaries smooth the signal.
+Hover over a peak for enrichment and significance. A dash means the file
+does not report that statistic.
+
+SNIPPET tracks/peaks.js
+
+GENERATED_EXAMPLE examples/docs/tracks/peaks.json height=auto spechidden
+
+!!! disclaimer ""
+
+    The [CTCF peaks](https://www.encodeproject.org/files/ENCFF651WYF/) and
+    [fold change over control](https://www.encodeproject.org/files/ENCFF682MFJ/)
+    come from [ENCODE K562 ChIP-seq experiment ENCSR000EGM](https://www.encodeproject.org/experiments/ENCSR000EGM/).
+    See [gene annotations](#inspect-gene-annotations) for the GENCODE source.
+
+## Inspect bases and reading frames
+
+Turn off **Show six-frame translation** to keep just the reference bases.
+Lowercase letters preserve soft masking. Each arrow spans three bases and
+points in the reading direction. The lane number is the zero-based position
+of the leftmost base modulo three on either strand. It stays fixed as you pan.
+
+The translation uses the standard genetic code. Green marks ATG (`M`), red
+marks a stop (`*`) and `?` indicates an ambiguous triplet. These are all
+possible reading frames, independent of annotated transcripts and splicing.
+
+SNIPPET tracks/sequence.js
+
+GENERATED_EXAMPLE examples/docs/tracks/sequence.json height=auto spechidden
+
+!!! disclaimer ""
+
+    Both tracks read the same [indexed hg38 FASTA](../grammar/data/lazy/sequence.md#indexed-fasta-example)
+    mirrored from UCSC.
+
+With no arguments, both generators inherit [sequence chunks](../grammar/data/lazy/sequence.md)
+from their parent. This gives them one reader. Codons can span adjacent chunks
+on the same chromosome. A gap or a chromosome boundary breaks the sequence.
+
+To show either track alone, pass the file directly with `sequence({ url })` or
+`translation({ url, format: "twobit" })`. Start with a narrow locus to see
+individual bases. At less than one pixel per base, each track shows a zoom hint.
+
+SNIPPET tracks/sequence-options.md.inc
+
+For a browser with its own controls, omit the checkbox parameter and the
+`visible` expression. Keep the name on the translation view and use its
+visibility handle after embedding.
+
+```js
+const frames = api.views.get({ scope: [], view: "frames" });
+await frames.visibility.setOverride(false);
+```
+
+## Compare signals at the same locus
+
+The following example opens at the beta-globin locus. Drag to pan or zoom
+in to inspect individual intervals. GC content uses a fixed percentage
+scale. The other tracks rescale to the visible data. Orange bars mark
+negative phyloP scores.
+
+SNIPPET tracks/signal.js
+
+GENERATED_EXAMPLE examples/docs/tracks/signal.json height=auto spechidden
+
+Expand the generated specification to see how each view works, or open
+the JSON in Playground to edit it. Each rectangle spans one interval and
+runs from zero to its score. Gaps between intervals remain empty. At broader
+zoom levels a [BigWig](../grammar/data/lazy/bigwig.md) score can be a mean
+over bases with data, so narrow peaks may disappear.
+
+!!! disclaimer ""
+
+    GC content comes from UCSC's [hg38 five-base windows](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/latest/hg38.gc5Base.bw),
+    mirrored at data.genomespy.app. The other tracks load directly from UCSC's
+    [ENCODE H3K27ac organ averages](https://hgdownload.soe.ucsc.edu/gbdb/hg38/encode4/regulation/organAve/)
+    and [470-way phyloP](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/phyloP470way/).
+
+## Customize a signal
+
+Pass these options to `signal()`. Only `url` is required.
+
+SNIPPET tracks/signal-options.md.inc
+
+Remote BigWig and BigBed servers must allow cross-origin byte-range requests. For
+[viewport autoscaling](../grammar/scale.md#viewport-autoscaling), omit
+`domain`.
+
+For live edits, `height`, `color` and `negativeColor` also accept
+[expression references](../grammar/parameters.md). Assign each added view
+its own [scope](../api/views.md#mutating-views) so two copies of a signal
+can use the same parameter names.
+
+## Style a stack of tracks
+
+Set [named styles](../grammar/config.md#named-styles-and-resets) in the root
+`config.style` to customize all tracks, including tracks added later. The
+generators work with any built-in theme.
+
+| Style | Applies to |
+| --- | --- |
+| `track-title` | Track titles |
+| `track-label` | Labels beside packed genes and intervals |
+| `zoom-hint` | Messages shown when zoomed out |
+| `track-signal` | Signal bars |
+| `track-interval` | Interval rectangles and strand arrows |
+| `track-summit` | Summit ticks within intervals. Use `thickness` for the width in pixels. |
+| `gene-feature` | Transcript backbones and exon blocks |
+| `gene-transcript` | Transcript backbones and direction arrows |
+| `gene-exon` | All exon blocks |
+| `gene-cds` | Coding portions of exons |
+| `gene-utr` | Untranslated portions and noncoding exons |
+| `sequence-base` | Background rectangles behind the bases |
+| `sequence-label` | Nucleotide letters |
+| `translation-codon` | Arrows spanning each codon |
+| `translation-label` | Amino acid letters |
+
+Within one config, the more specific gene styles override shared properties.
+The [gene example](#inspect-gene-annotations) sets `gene-feature` to purple
+and gives `gene-utr` a lighter color. Set `gene-exon` to change the blocks
+without affecting the backbone.
+
+An explicit color or color encoding takes precedence over a style. In the
+[signal example](#compare-signals-at-the-same-locus), only GC content uses
+`track-signal` for its color. The [sequence example](#inspect-bases-and-reading-frames)
+sets `translation-codon.headAngle` to shorten the arrowheads. The color
+encodings still distinguish the four bases and highlight starts and stops.
+
+### Resize packed labels
+
+Packed genes and intervals use `track-label` for both the text mark and
+[`measureText`](../grammar/transform/measure-text.md). Define a size parameter
+at the root to change both tracks while the browser is running. This snippet
+uses the locus and shared axis from the gene example and the `ccres` settings
+from the regulatory elements example.
+
+```js
+const api = await embed(container, {
+    ...example,
+    params: [{ name: "labelSize", value: 12 }],
+    config: { style: { "track-label": { size: { expr: "labelSize" } } } },
+    vconcat: [
+        genes(gencode),
+        intervals({ ...ccres, layout: "pack", label: "encodeLabel" }),
+    ],
+});
+
+api.params.get("labelSize").setValue(16);
+```
+
+When the size changes, GenomeSpy measures the labels again and repacks the
+features. Packed lanes stay 18 px apart. The editor uses 9–16 px text to leave
+room between rows.
+
+## Try the editor
+
+[Open the track editor](/docs/api/embed-examples/signalTracks/) to compare
+dense, pack and squish layouts for the ENCODE track. Choose **Pack** and drag
+**Label size** to resize labels on both annotation tracks. Add a second GENCODE
+track to see it inherit the current size and colors. **Save stack** and
+**Restore stack** keep these settings for the session. **Generated JSON**
+includes the current values so you can reuse the view in Playground.
+
+The package is private to the repository while its API evolves. To experiment
+locally, run the following from the GenomeSpy checkout with dependencies installed.
+
+```sh
+npm -w @genome-spy/embed-examples run dev
+```
+
+Open `/signalTracks/` on the printed development URL. Edit
+the generators in `packages/tracks/src/` or the examples in
+`examples/docs/tracks/`.

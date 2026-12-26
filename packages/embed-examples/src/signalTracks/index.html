@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Genes, intervals and signals · GenomeSpy</title>
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+    <body>
+        <header>
+            <a href="../">← Embedding examples</a>
+            <label><input id="theme" type="checkbox" /> Dark mode</label>
+        </header>
+        <main>
+            <h1>Genes, intervals and signals</h1>
+            <p>
+                Drag to pan and scroll to zoom. Drag vertically to scroll
+                through annotation lanes. Hover for transcript IDs, regulatory
+                element classes and signal scores.
+            </p>
+            <section aria-label="Genome browser">
+                <div class="toolbar">
+                    <strong>hg38</strong>
+                    <output id="locus"></output>
+                    <button id="reset">Reset locus</button>
+                </div>
+                <div id="chart"></div>
+                <p id="empty" hidden>
+                    No visible tracks. Add a track or show a hidden one.
+                </p>
+            </section>
+            <p role="alert"></p>
+            <fieldset id="editor" aria-label="Track settings"></fieldset>
+            <details id="spec">
+                <summary>Generated JSON</summary>
+                <p>
+                    Copy the current locus, track order and settings into
+                    Playground. The specification works without the tracks
+                    package.
+                </p>
+                <button id="copy">Copy JSON</button>
+                <pre></pre>
+            </details>
+            <footer>
+                GC content and ENCODE cCREs from UCSC via GenomeSpy. GENCODE v49,
+                ENCODE H3K27ac and 470-way phyloP from UCSC. Zoomed-out scores
+                may be means.
+            </footer>
+        </main>
+        <script type="module" src="./index.js"></script>
+    </body>
+</html>

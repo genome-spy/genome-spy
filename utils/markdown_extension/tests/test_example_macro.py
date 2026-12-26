@@ -64,6 +64,26 @@ class ExampleMacroTest(unittest.TestCase):
         )
         self.assertNotIn('python-url=', html)
 
+    def test_generated_example_uses_staged_json_for_embed_and_playground(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            preprocessor = self.create_preprocessor(root)
+            staged = root / 'docs' / 'example-specs' / 'docs' / 'tracks' / 'signal.json'
+            staged.parent.mkdir(parents=True)
+            staged.write_text('{"mark": "rect"}', encoding='utf8')
+
+            lines = preprocessor.run([
+                'GENERATED_EXAMPLE',
+                'examples/docs/tracks/signal.json height=auto',
+            ])
+
+        html = '\n'.join(lines)
+        self.assertIn('{"mark": "rect"}', html)
+        self.assertIn(
+            'playground-url="/playground/?spec=/docs/example-specs/docs/tracks/signal.json"',
+            html,
+        )
+
     def test_auto_height_is_passed_to_the_embed(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             preprocessor = self.create_preprocessor(Path(tmpdir))

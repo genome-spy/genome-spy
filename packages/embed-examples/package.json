@@ -12,6 +12,7 @@
     "test:tsc": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@genome-spy/tracks": "*",
     "@types/react": "^18.2.66",
     "@types/react-dom": "^18.2.22"
   },
