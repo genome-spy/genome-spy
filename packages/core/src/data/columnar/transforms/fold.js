@@ -40,6 +40,9 @@ export function createFold(
         throw new Error('Fold "as" requires two non-reserved column names.');
 
     const paths = fields.map((name, i) => locate(name, "fields", i));
+    if (paths.some((path) => !path.length))
+        throw new Error('Fold "fields" cannot contain an empty field path.');
+
     const labels = Object.freeze(
         paths.map((path, i) => (path.length === 1 ? path[0] : fields[i]))
     );

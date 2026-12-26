@@ -68,6 +68,7 @@ test("fold repeats field paths in order, even when output names coincide", () =>
 
 test("fold rejects invalid names before receiving data", () => {
     expect(() => createFold({ fields: [] })).toThrow(/fields/);
+    expect(() => createFold({ fields: ["."] })).toThrow(/empty field path/);
     expect(() => createFold({ fields: new Array(1) })).toThrow(/fields/);
     expect(() => createFold({ fields: ["x"], as: ["", "y"] })).toThrow(/"as"/);
     expect(() => createFold({ fields: ["x"], as: ["__proto__", "y"] })).toThrow(
