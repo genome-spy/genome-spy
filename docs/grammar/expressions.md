@@ -151,6 +151,19 @@ Returns `1` for positive values and `-1` for negative values. Like JavaScript's
 `reverse` also accepts strings. It returns a reversed string without modifying
 the input and reverses by Unicode code point rather than UTF-16 code unit.
 
+<a name="compact" href="#compact">#</a>
+<b>compact</b>(<i>array</i>)<br/>
+Returns a new array without `null`, `undefined`, `NaN` or empty strings.
+It keeps `0` and `false` and preserves the order of the remaining values.
+A typed array produces a typed array of the same kind.
+
+Combine `compact` with `join` to skip missing label parts without leaving
+extra separators.
+
+```javascript
+join(compact(['HBB', null, 0]), ' / ') // 'HBB / 0'
+```
+
 #### String Functions
 
 [`parseFloat`](https://vega.github.io/vega/docs/expressions/#parseFloat),

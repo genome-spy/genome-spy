@@ -256,6 +256,25 @@ describe("expression helpers", () => {
         expect(createFunction("span([2, 7])")()).toBe(5);
     });
 
+    test("compact removes missing values and empty strings from a copy", () => {
+        const compact = createFunction("compact(datum.values)");
+        const values = Object.freeze([null, 0, "", false, undefined, ".", NaN]);
+        expect(compact({ values })).toEqual([0, false, "."]);
+        expect(compact({ values: Float32Array.of(NaN, 0, 3) })).toEqual(
+            Float32Array.of(0, 3)
+        );
+    });
+
+    test("compact skips absent label parts before joining", () => {
+        const label = createFunction(
+            "join(compact([datum.gene, datum.transcript, datum.score]), ' / ')"
+        );
+        expect(label({ gene: "HBB", transcript: null, score: 0 })).toBe(
+            "HBB / 0"
+        );
+        expect(label({ gene: "", transcript: null, score: NaN })).toBe("");
+    });
+
     test("sorts a copy with nulls before NaN and numbers", () => {
         const values = Object.freeze([10, NaN, 2, null]);
         const sort = createFunction("sort(datum.values)");

@@ -49,6 +49,11 @@ function sequence(value) {
     return array(value) || (isString(value) ? value : null);
 }
 
+/** @param {unknown} value */
+function isNonEmpty(value) {
+    return functionContext.isValid(value) && value !== "";
+}
+
 const functionContext = {
     selectionActive: isSelectionActive,
     selectionValues,
@@ -62,6 +67,9 @@ const functionContext = {
         return d3format(format)(value);
     },
     formatUnit,
+    compact(/** @type {unknown} */ seq) {
+        return array(seq).filter(isNonEmpty);
+    },
     /**
      * Vega's expression docs list these as basic sequence helpers, but the
      * bundled `vega-expression` version does not currently include them in the
