@@ -13,10 +13,7 @@ coordinate range. A window is the region loaded for a viewport and can span
 several chromosome intervals.
 
 1. Add the options and a literal `type` to `LazyDataParams` in
-   [data.d.ts](../../../spec/data.d.ts). Register the class in its module with
-   `registerBuiltInLazyDataSource("bigbed", BigBedSource)` and import the module
-   in [registerBuiltInLazySources.js](registerBuiltInLazySources.js). Custom
-   sources use `registerLazyDataSource(guard, Source)` and take priority.
+   [data.d.ts](../../../spec/data.d.ts). Choose a registration method below.
 2. Extend [IntervalUrlSource](intervalUrlSource.js). Set the channel and window
    defaults, activate reactive options with `activateUrlParams`, then call
    `setupUrlLoading`. Put options that change the open file in `descriptorKeys`
@@ -27,14 +24,31 @@ several chromosome intervals.
    can be an array of row chunks. The base method `requestWindow` handles
    cancellation, checks coverage and calls `publishWindow` for the accepted
    result.
-4. Override `publishWindow` for additional metadata or multiple files. An empty
-   descriptor list produces `[]` without calling `loadWindow`. If the source
-   supports `metadataParam`, add its initial values in
+4. Override `publishWindow` for additional metadata or multiple files. With no
+   descriptors, Core publishes an empty result with viewport coverage and skips
+   both `loadWindow` and `publishWindow`. If the source supports
+   `metadataParam`, add its initial values in
    [sourceMetadata.js](../sourceMetadata.js) and publish metadata with the data.
 
 If you subclassed `IntervalUrlSource` in 1.4, change `requestInterval` calls to
 `requestWindow` and rename `publishInterval` overrides to `publishWindow`. The
 base class only calls the new hook.
+
+## Registering a built-in source
+
+Import the registration module in
+[registerBuiltInLazySources.js](registerBuiltInLazySources.js).
+
+- [BigBed](bigBedSource.js) registers its class directly with
+  `registerBuiltInLazyDataSource("bigbed", BigBedSource)`.
+- [Hi-C](hicSource.js) defers loading its adapter with
+  `registerBuiltInLazyDataSourceLoader("hic", () => import("./hicTileSource.js"))`.
+  Keep the class in a separate module and export it as the default.
+
+[ViewFactory](../../../view/viewFactory.js) awaits the loader before
+construction. The [registry](lazyDataSourceRegistry.js) caches the constructor.
+A matching custom source registered with `registerLazyDataSource(guard, Source)`
+takes priority and skips the loader.
 
 ## Running the read in a worker
 
