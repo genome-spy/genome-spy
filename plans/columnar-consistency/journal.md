@@ -1,0 +1,166 @@
+# Columnar consistency journal
+
+## Phase 0 · evidence and design decisions
+
+See the [plan](columnar-consistency-plan.md) for the proposed contracts and
+delivery order. The audit started at `1751d157e`. Only Collect and its tests
+changed under Core data during the audit. We rechecked the sort result on
+[`9f2450400`](https://github.com/genome-spy/genome-spy/commit/9f245040001716d9dd76abd9693f3c4ad27d71eb),
+the comparison point for future columnar work. The probes below ran in memory on
+Node 26.8.1. They establish behavior or storage shape. No elapsed-time baseline
+or end-to-end browser comparison has been taken for this project.
+
+### Findings that constrain the design
+
+- **Partition identity.** Sort two unfaceted files A [1, 3] and B [2] by x,
+  filter out x = 2, sort again, then compute Window row numbers. Uint32 retains
+  A, empty B, A and returns [1, 1]. Array and Float64 rebuild the runs and
+  return [1, 2]. The
+  [Window batch contract](../../docs/grammar/transform/window.md#batches) and
+  the empty-tree precedent in
+  [Dendrogram](../../packages/core/src/data/columnar/transforms/dendrogram.js)
+  favor keeping the boundary on an unchanged sort. Reordering and regrouping
+  have different semantics.
+- **Storage amplification.** Interleave two equal-sized files of even and odd
+  Uint32 positions with Collect, then Bin with step 10. For 64, 128 and 512
+  logical rows the sums of both edge column lengths were 4,096, 16,384 and
+  262,144. These are slots, not heap bytes. Use the
+  [Stack precedent](../../packages/core/src/data/columnar/transforms/stack.test.js)
+  and compare a dense control. Label writers also allocate per physical run.
+- **Empty schemas.** Filter all rows, Project known fields, then retain a typo.
+  Formula, Bin and Coverage reject it. RegexExtract, Window, Pileup, field
+  Flatten, SetIntersection and CategoricalCoverage accepted it. This is a
+  difference in what the binding knows, independent of how many columns we
+  should decode. Empty CSV and Arrow also lose known names at ingestion.
+- **Sparse layout.** Group `[{g:"a", s1:1}, {g:"b", s2:2}]` by g and apply
+  RegexFold with `^(s[12])$`. The first group's layout supplies both labels.
+  Reversing the groups changes which value disappears. The legacy FileBatch
+  comment assumes homogeneity while
+  [RegexFold tests](../../packages/core/src/data/columnar/transforms/regexFold.test.js)
+  allow missing fields. Pin the supported sparse cases without redefining all
+  layouts from a union of keys.
+- **Presence and identity.** Internal short typed or dictionary columns can
+  produce a zero or first label after combine.
+  [Fold tests](../../packages/core/src/data/columnar/transforms/fold.test.js)
+  expect short measures to yield undefined. Two Project aliases of a list
+  compare equal by reference on ordinary arrays and unequal on packed lists.
+  Grouping repeated visits to one such value produces one group versus two.
+  Lookup object defaults on repeated rows can similarly change identity when
+  compacted. Preserve the presence rules now. Broader identity changes need a
+  defined consumer contract.
+
+### Phase 0 revision · physical column types
+
+The original plan checked logical results and allocation lengths. Both can stay
+unchanged when a four-byte value becomes an eight-byte value. Phase 2 now checks
+[storage and promotion](columnar-consistency-plan.md#column-types-and-promotion)
+at the output of the operation that chooses the representation.
+
+- **Inherited values.** On the same baseline, cross Uint32 positions
+  `[10, 4000000000]` with a Uint32 field containing 0 through 299. The two
+  600-element outputs used 2,400 bytes on the primary side and 4,800 bytes on
+  the foreign side.
+  [Cross](../../packages/core/src/data/columnar/transforms/cross.js) converts
+  numeric foreign fields to Float64 before repetition. Packing that result and
+  structured cloning preserved both types. This exercised the packer directly.
+  Cross itself ran locally.
+- **Side updates.** Holding the primary block fixed, replace a Float64 side with
+  equal Uint32 values. Cross reused the previous wide output. Once layouts can
+  differ, check storage compatibility before reusing a result.
+- **Generated values.** FlattenSequence emitted Float64 for `"AC"` at starts 10,
+  4,294,967,294, 4,294,967,295, −1 and 0.5. Only the first two spans fit Uint32.
+  The
+  [existing test](../../packages/core/src/data/columnar/transforms/flattenSequence.test.js)
+  also expects Float64 for in-range positions. Revise that expectation with the
+  implementation and keep an explicit overflow case.
+
+Use the column's own representation for copies and a range proof for new
+coordinates. A field-level type declaration would have to reconcile different
+blocks, selections and source replacements. The inspector can read observed
+types from published blocks on demand. The byte counts above describe typed
+views. They establish neither peak memory nor elapsed time.
+
+### Independent proposals and cross-critique
+
+Four reviewers proposed designs independently, then tested the competing choices
+against the graph, storage, transform and source interfaces.
+
+| Proposal                                               | Counterexample or cost                                                                                                                   | Decision                                                                                         |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Move every field rule to a new descriptor              | Moving ten options can leave authors making the same ten decisions.                                                                      | Keep factories. Derive several facts from one set of names before changing storage of the rules. |
+| Always apply collector mappings                        | A new sibling can cause volatile computation to run again. A fixed reader can lose collision evidence.                                   | Explicit planning lifetime and replay choice. Preserve existing source opt-ins.                  |
+| Prepare every output per occurrence                    | A deterministic physical-row calculation can safely share a value. Gathering its repeated parent rows can duplicate wide packed columns. | Select the row contract in the helper. Measure the multi-output case before adding it.           |
+| Enforce alignment everywhere                           | Public ingress already checks lengths, but internal operators have short-column tests.                                                   | Aligned producer contract plus a presence-preserving fallback where short inputs are supported.  |
+| Make every reader return a new files or resident union | Changes URL, sequence and window protocols for a small reduction in staging branches.                                                    | Adapt the current shapes at publication and keep the acceptance handshake.                       |
+
+Three counterexamples were particularly useful.
+
+1. **Late attachment.** Source `{seq:"A", spare:1}` → FlattenSequence on seq →
+   Formula `random()` as r → Project r. Attach a sibling Project spare at
+   FlattenSequence and settle with no input update. With named collectors the
+   original result stayed unchanged. Simulating unconditional use of the
+   collector overrides republished a different r. A different probe showed an
+   unrelated collector with a field callback can change the initial expansion
+   width. Hence the binding should explicitly select the planning mode.
+2. **Optional data.** For a primary BAM record with `start` and `name`, a
+   foreign Lookup keyed by start writing name must fail on collision. Applying
+   only its collector input map upstream of Project start drops name and makes
+   the same record succeed. Also, removing fixed mapping from Filter and CIGAR
+   expansion would undo already tested selective BAM decoding.
+3. **File splitting.** On the baseline, create eight samples with 1,024 rows
+   each, dictionary sample labels and `x = 8 * row + sampleIndex`. Collect by
+   sample, sort by x, then MergeFacets on x. One shared block gave one merged
+   block. A block per file gave 8,192 merged blocks. Both emitted 8,192 rows and
+   sampleCount 8. Summed physical lengths rose from 8,192 to 8,388,608, counting
+   shared storage repeatedly. This is potential downstream allocation pressure,
+   not a measured heap increase. Multiple BigBed files with disjoint measurement
+   schemas also reproduced incorrect RegexFold labels when collapsed. Review
+   correctness and fragmentation together.
+
+### Comparisons and constraints
+
+- [DuckDB's vector formats](https://duckdb.org/docs/stable/internals/vector)
+  provide a generic access path for different layouts. GenomeSpy already has
+  binders and gathers, so use them as the common fallback.
+- [Arrow's columnar format](https://arrow.apache.org/docs/format/Columnar.html)
+  separates logical values, validity and physical layout. GenomeSpy must also
+  retain JavaScript property absence and explicit undefined.
+- [DataFusion's scan contract](https://docs.rs/datafusion/latest/datafusion/datasource/trait.TableProvider.html)
+  distinguishes returned columns from inputs needed by pushed filters. Here a
+  second constraint is dynamic attachment to a retained result.
+
+These are conceptual comparisons. No external code or dependencies are needed.
+Existing [projection work](https://github.com/genome-spy/genome-spy/issues/815)
+and
+[Arrow batch measurements](https://github.com/genome-spy/genome-spy/issues/803)
+inform the design. Recheck the current typed path before taking historical
+reports such as [#879](https://github.com/genome-spy/genome-spy/issues/879) as a
+current implementation gap.
+
+## Separate findings to track
+
+- [Inline text](../../packages/core/src/data/sources/inlineSource.js) iterates
+  promises returned by BED and VCF readers. URL decoding awaits them after Vega
+  has already tried to parse fields. Share async row decoding while preserving
+  synchronous inline arrays. Related
+  [#783](https://github.com/genome-spy/genome-spy/issues/783).
+- [Tabix TSV](../../packages/core/src/data/sources/lazy/tabixTsv.js) infers
+  `"01"` as numeric and returns `"1"`. Preserve the original index name before
+  inference. Test both prefix modes.
+- [Scored labels](../../packages/core/src/data/columnar/kernels/scoredLabelSelection.js)
+  bisect interval ends in start order. On domain [70, 100], adding [1, 10] made
+  a visible [0, 100] disappear. Candidate pruning needs an overlap-safe bound
+  and exact overlap checks before top-k selection.
+- [Worker packing](../../packages/core/src/data/worker/packTable.js) retained a
+  2 KiB view but cloned its entire 16 MiB buffer. Assess shared buffers across
+  exports before copying. The existing worker guide documents whole-backing lazy
+  string decoding. FilterViewport sent columns where Filter sent only indices
+  over a host table. Measure transfer and subsequent host work together.
+- URL descriptors with attached fields can disable Parquet projection. Attached
+  sample names can also defeat VCF genotype pruning. Require collision checks
+  and known descriptor fields before narrowing. Worker-resident source encoding
+  hints and broader ordering propagation remain measurement-driven.
+- Refresh the
+  [worker transform list](../../docs/api/worker-execution.md#transforms) for
+  Fold and FilterViewport. Check debounced worker transforms during placement so
+  the error identifies the authored constraint.
