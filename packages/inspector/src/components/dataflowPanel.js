@@ -16,7 +16,11 @@ export class GsInspectorDataflowPanel extends LitElement {
     static styles = [
         inspectorPanelStyles,
         css`
-            td {
+            table {
+                color: inherit;
+                font: inherit;
+            }
+            td:first-child {
                 overflow-wrap: anywhere;
             }
             td:last-child,
