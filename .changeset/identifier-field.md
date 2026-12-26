@@ -4,5 +4,6 @@
 
 <!-- category: fix -->
 
-Remove the ignored `as` option from the `identifier` transform’s TypeScript
-definition and JSON Schema. The transform always writes to `__uniqueId`.
+The TypeScript definition and JSON Schema for `identifier` now reject the
+ignored `as` option. Remove it from existing specs to pass validation.
+The transform still writes to `__uniqueId`.
