@@ -1,11 +1,17 @@
 # RegexFold investigation
 
+The [final measurements](#final-implementation) compare the reviewed and trimmed
+operator with merged master. The original investigation used prototypes.
+
+## Original investigation
+
 On `40be592e7` (merged #1022), the expensive work in
 [RegexFold](../../packages/core/src/data/columnar/transforms/regexFold.js) is
 expanding the data. Schema matching accounted for less than 0.1% of the baseline
 Chromium samples. A local prototype cut the dense 61-sample fold from 13.5 to
 5.0 ms in Chromium. The pipeline from decoded BigBed features through sample
-grouping went from 38.9 to 30.5 ms. No product code changed.
+grouping went from 38.9 to 30.5 ms. This initial trial left product code
+unchanged.
 
 **Recommendation.** Keep the existing schema discovery, field projection and
 sample dictionary. Try a flat loop for one complete numeric measure. For wide
@@ -134,6 +140,8 @@ Collect at 26.3% → 33.0% of samples.
 
 ## Reproduction and limits
 
+These prototype commands describe the checkout at `57d191e47`.
+
 The investigation worktree keeps the local input paths, experiment scripts, raw
 timings and profiles under ignored `tmp/`. Run from its root with the original
 local fixtures available. The scripts bundle the source with esbuild and swap
@@ -155,9 +163,63 @@ node tmp/load.mjs
 node tmp/profile.mjs tmp/node-*.cpuprofile
 ```
 
-A production change would need fallback coverage for missing and short columns,
-sparse inherited fields, nonnumeric measures, key collisions, dictionary
-validity and nested values. Preserve file-level schema discovery before
-projection and the existing diagnostics. Keep changes local to the operator. The
-measurements do not justify changing the public field policy, the graph planner
-or the BigBed reader.
+## Final implementation
+
+Compared `40be592e7` with `7e04fc3b8`. The implementation in `d247abc59` writes
+a single projected measure directly into a Float64Array when all sample columns
+are complete Float64Arrays and the sample key uses a dictionary. At 32 or more
+samples, complete Uint32Array and unmasked dictionary parents can be repeated
+directly. This saves a 5,313,344-byte temporary index on the dense window. Other
+layouts keep the general readers or gather.
+
+Independent review found no correctness blockers. In `640320964` the operator
+resolves source columns once per block and tests distinguish absent samples,
+short columns and dictionary validity. Sharing the expansion loop in `7e04fc3b8`
+removed 21 production lines. The final operator has 171 production lines
+compared with 120 on master. Schema discovery, projection policy, BigBed and
+Collect are unchanged.
+
+### Browser timings
+
+Median milliseconds [p25, p75] over 21 rounds with rotating order after seven
+warmups per arm. Fold reuses linearized input. Pipeline includes parsing decoded
+BigBed features, linearizing coordinates, folding, filtering and grouping and
+sorting by sample. It excludes file reads, decompression, transport and
+rendering.
+
+| Window and stage    | Chromium 156                        | Firefox 157               | WebKit 27.2               |
+| ------------------- | ----------------------------------- | ------------------------- | ------------------------- |
+| Bookmark fold       | 6.9 [6.8, 7.4] → 2.6 [2.6, 2.7]     | 7 [7, 7] → 3 [2, 3]       | 3 [3, 3] → 2 [1, 2]       |
+| Bookmark pipeline   | 19.3 [19, 20.5] → 16.1 [14.9, 19.7] | 27 [27, 28] → 23 [23, 24] | 14 [13, 15] → 12 [12, 13] |
+| Dense chr1 fold     | 13.6 [13.3, 14.3] → 5.2 [5.1, 5.3]  | 13 [12, 14] → 5 [5, 6]    | 6 [6, 8] → 4 [3, 4]       |
+| Dense chr1 pipeline | 37.9 [37.3, 38.6] → 31 [30, 31.8]   | 59 [58, 59] → 52 [51, 54] | 24 [24, 24] → 22 [21, 23] |
+
+Two and eight samples improved in all three engines. The synthetic three-measure
+control took 0.779 → 0.814 ms in Chromium and tied in Firefox and WebKit. The
+App bookmark checksum matched across values, dictionary codes, labels and facet
+order. A separate comparison with master matched all 4,815,360 decoded rows
+across 300 cases, including reordered selections, masks, sparse and nested
+values, projection and key collisions.
+
+### Where time went
+
+In Chromium profiles of fold, filter and Collect at the bookmark, the inclusive
+share of RegexFold fell from 53.0% to 32.5%. Collect now leads at 53.7%, up from
+38.6%. A higher share alone does not establish a slowdown.
+
+With the warm local file in Node 26.8.1, median read through Collect over 21
+rounds fell from 28.40 to 25.07 ms at the bookmark and 54.69 to 46.74 ms on
+dense chr1. Dense fold went from 18.99 to 7.74 ms, filter from 1.53 to 1.89 ms
+and Collect from 14.59 to 16.37 ms. File read medians varied from 10.30 to 8.04
+ms. Use the isolated browser timings to estimate the fold improvement.
+
+The final runs used these local scripts in the same ignored directory.
+
+```sh
+STAGES=fold,pipeline N=21 node tmp/final.mjs chromium firefox webkit
+PROFILE=1 WINDOWS=bookmark STAGES=fold,chain node tmp/final.mjs chromium
+node tmp/report.mjs tmp/production-bookmark*.cpuprofile
+node tmp/full.mjs
+node tmp/verify.mjs
+node tmp/differential.mjs
+```
