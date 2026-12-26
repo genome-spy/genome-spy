@@ -187,7 +187,7 @@ export default class HicTileSource extends DataSource {
     }
 
     async #refresh(deferFetch = false) {
-        if (this.disposed || !this.view.isVisible()) return;
+        if (this.disposed || !this.hasVisibleConsumer()) return;
         const window = this.#window();
         if (
             window === undefined ||

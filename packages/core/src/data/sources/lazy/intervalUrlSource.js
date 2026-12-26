@@ -352,7 +352,10 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      */
     async requestWindow(domain, windowSize) {
         if (this.disposed) return;
-        if (windowSize !== undefined && !this.#coversCurrentDomain(domain)) {
+        if (
+            (this.viewportConsumers && !this.hasVisibleConsumer()) ||
+            (windowSize !== undefined && !this.#coversCurrentDomain(domain))
+        ) {
             this.#completeSkippedReload();
             return;
         }

@@ -73,7 +73,7 @@ export default class SingleAxisLazySource extends DataSource {
         }
 
         this.#fireDomainChanged = () => {
-            if (!this.disposed && this.view.isVisible()) {
+            if (!this.disposed && this.hasVisibleConsumer()) {
                 // Axis-only sources may use resolutions that expose only a
                 // numeric domain. Genomic sources receive the complex
                 // chromosome/position domain when it is available.

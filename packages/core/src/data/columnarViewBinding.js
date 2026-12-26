@@ -628,6 +628,21 @@ export default class ColumnarViewBinding {
         return relation;
     }
 
+    /** @param {BoundView} owner @param {Handle} relation @param {View} consumer */
+    #trackConsumers(owner, relation, consumer) {
+        for (const handle of this.#graph.sourceDependencies(
+            relation,
+            "lineage"
+        )) {
+            const consumers =
+                this.#sourcesByHandle.get(handle).source.viewportConsumers;
+            if (consumers) {
+                consumers.add(consumer);
+                owner.subscriptions.push(() => consumers.delete(consumer));
+            }
+        }
+    }
+
     /** @param {BoundView} owner @param {Handle} relation */
     #collect(owner, relation) {
         const { view } = owner;
@@ -665,6 +680,7 @@ export default class ColumnarViewBinding {
                 (field) => this.#traceField(relation, field)
             );
         }
+        this.#trackConsumers(owner, relation, view);
         owner.readout = readout;
         this.#readouts.set(handle, readout);
         this.#initializingEndpoints.add(handle);
@@ -745,6 +761,11 @@ export default class ColumnarViewBinding {
                     handle,
                     source.domainSensitiveScaleChannels
                 );
+            if ("ensureViewportData" in source) {
+                source.viewportConsumers = new Set();
+                if (data === view.spec.data && view.setSourceMetadata)
+                    source.viewportConsumers.add(view);
+            }
             connection = { handle, source, owners: new Set() };
             this.#sources.set(key, connection);
             this.#sourcesByHandle.set(handle, connection);
@@ -886,6 +907,7 @@ export default class ColumnarViewBinding {
                     const output = view.paramRuntime.resolveOutput(
                         declaration.value.target
                     );
+                    this.#trackConsumers(owner, relation, output.owner);
                     this.#produced.set(output, relation);
                     this.#outputs.set(relation, output);
                     this.#initializingEndpoints.add(relation);
