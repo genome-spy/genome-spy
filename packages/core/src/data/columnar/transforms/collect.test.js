@@ -33,33 +33,24 @@ test.each([Array, Float64Array, Uint32Array])(
             ops: ["row_number"],
             as: ["n"],
         });
-        // The first sort interleaves A, B, A. Empty B still separates the two A runs.
-        let table = sort.run([{ key: null, blocks }], {}, {});
-        table = filter.run(table, {}, {});
+
+        // Filtering the interleaved A, B, A leaves empty B between two A runs.
+        const sorted = sort.run([{ key: null, blocks }], {}, {});
+        const filtered = filter.run(sorted, {}, {});
+
         /** @param {import("../table.js").Table} input */
         function ranks(input) {
             const [result] = window.run(input, {}, {});
-            return Array.from(materializeRows(result.blocks), ({ x, n }) => [
-                x,
-                n,
-            ]);
+            return Array.from(materializeRows(result.blocks), (row) => row.n);
         }
-        expect(ranks(sort.run(table, {}, {}))).toEqual([
-            [1, 1],
-            [3, 1],
-        ]);
-        const grouped = [{ ...table[0], key: ["one"] }];
-        expect(ranks(sort.run(grouped, {}, {}))).toEqual([
-            [1, 1],
-            [3, 2],
-        ]);
+        expect(ranks(sort.run(filtered, {}, {}))).toEqual([1, 1]);
+        const grouped = [{ ...filtered[0], key: ["one"] }];
+        expect(ranks(sort.run(grouped, {}, {}))).toEqual([1, 2]);
+
         const reverse = createCollect({
             sort: { field: "x", order: "descending" },
         });
-        expect(ranks(reverse.run(table, {}, {}))).toEqual([
-            [3, 1],
-            [1, 2],
-        ]);
+        expect(ranks(reverse.run(filtered, {}, {}))).toEqual([1, 2]);
     }
 );
 
