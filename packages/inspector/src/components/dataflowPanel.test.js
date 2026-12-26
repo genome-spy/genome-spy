@@ -22,6 +22,10 @@ test("highlights unfinished nodes even when completed nodes also have zero rows"
         fields: {
             available: ["SAMPLES", "POS"],
             loaded: ["POS"],
+            storage: [
+                { field: "POS", type: "Uint32Array", bytes: 8 },
+                { field: "POS", type: "Array" },
+            ],
             complete: true,
             requested: [["POS"]],
         },
@@ -62,6 +66,15 @@ test("highlights unfinished nodes even when completed nodes also have zero rows"
             "SAMPLES, POS"
         );
         expect(loaded.nextElementSibling.textContent.trim()).toBe("POS");
+        const rows = panel.shadowRoot.querySelectorAll("tbody tr");
+        expect(
+            Array.from(rows, (row) =>
+                Array.from(row.cells, (cell) => cell.textContent.trim())
+            )
+        ).toEqual([
+            ["POS", "Uint32Array", "8"],
+            ["POS", "Array", "Unknown"],
+        ]);
     } finally {
         panel.remove();
     }

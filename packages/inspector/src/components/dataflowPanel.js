@@ -1,4 +1,4 @@
-import { LitElement, html, nothing } from "lit";
+import { LitElement, css, html, nothing } from "lit";
 import { formatValue } from "./formatters.js";
 import { inspectorPanelStyles } from "./sharedStyles.js";
 
@@ -13,7 +13,18 @@ export class GsInspectorDataflowPanel extends LitElement {
         selectedFlowNodeId: { attribute: false },
     };
 
-    static styles = inspectorPanelStyles;
+    static styles = [
+        inspectorPanelStyles,
+        css`
+            td {
+                overflow-wrap: anywhere;
+            }
+            td:last-child,
+            th:last-child {
+                text-align: right;
+            }
+        `,
+    ];
 
     constructor() {
         super();
@@ -204,6 +215,32 @@ ${formatValue(node.first)}</pre>`
                             <dd>${value}</dd>`
                 )}
             </dl>
+            ${
+                fields.storage?.length
+                    ? html` <h3>Column storage</h3>
+                          <table aria-label="Column storage">
+                              <thead>
+                                  <tr>
+                                      <th>Field</th>
+                                      <th>Type</th>
+                                      <th>View bytes</th>
+                                  </tr>
+                              </thead>
+                              <tbody>
+                                  ${fields.storage.map(
+                                      ({ field, type, bytes }) =>
+                                          html` <tr>
+                                              <td>${field}</td>
+                                              <td>${type}</td>
+                                              <td>
+                                                  ${bytes?.toLocaleString() ?? "Unknown"}
+                                              </td>
+                                          </tr>`
+                                  )}
+                              </tbody>
+                          </table>`
+                    : nothing
+            }
         `;
     }
 

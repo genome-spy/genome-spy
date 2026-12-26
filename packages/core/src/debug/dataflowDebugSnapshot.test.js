@@ -20,6 +20,45 @@ function inspectDataflow(view) {
 }
 
 describe("createDataflowDebugSnapshot", () => {
+    test("counts shared typed views once per field without reading lazy values", () => {
+        const x = Uint32Array.of(10, 20);
+        const decoder = { read: vi.fn(), decodeAll: vi.fn() };
+        const lazy = {
+            kind: "lazyString",
+            length: 2,
+            backing: { data: decoder },
+        };
+        const shared = { length: 2, columns: { x, label: lazy } };
+        const blocks = [
+            { ...shared, selection: Uint32Array.of(1) },
+            { length: 1, columns: { x: Float64Array.of(0.5) } },
+            { ...shared, selection: Uint32Array.of(0) },
+        ];
+        const columnarBinding = {
+            *debugNodes() {
+                yield {
+                    handle: Symbol("test"),
+                    kind: "transform",
+                    identity: {},
+                    domainSensitiveScaleChannels: ["x"],
+                    table: [{ key: ["group"], blocks }],
+                };
+            },
+        };
+        const { nodes } = createDataflowDebugSnapshot(undefined, {
+            rootView: /** @type {any} */ ({ context: { columnarBinding } }),
+            getDebugId: () => "test",
+            includeValues: false,
+        });
+        expect(nodes[0].fields.storage).toEqual([
+            { field: "x", type: "Uint32Array", bytes: 8 },
+            { field: "x", type: "Float64Array", bytes: 8 },
+            { field: "label", type: "lazyString" },
+        ]);
+        expect(decoder.read).not.toHaveBeenCalled();
+        expect(decoder.decodeAll).not.toHaveBeenCalled();
+    });
+
     test("summarizes columnar dataflow nodes and publications", async () => {
         const { root: view } = await createTestEmbed({
             data: { values: [{ x: 1 }, { x: 2 }] },

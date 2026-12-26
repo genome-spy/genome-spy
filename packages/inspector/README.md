@@ -6,9 +6,14 @@ encodings, scale/axis/legend resolutions, dataflow, params, and unit mark state.
 The goal is to make the live runtime easier to understand without adding debug
 UI or heavy inspection code to the default Core or App bundles.
 
-The initial implementation was largely vibe-coded with Codex. The tool is
-usable for development work, but the package API may still change as the
-integration points are refined.
+The initial implementation was largely vibe-coded with Codex. The tool is usable
+for development work, but the package API may still change as the integration
+points are refined.
+
+In the Dataflow panel, **Column storage** shows each field's storage types
+across the selected node's blocks. View bytes count each distinct typed array
+once per field. Dictionary sizes cover codes only. Fields can share buffers, so
+adding these sizes can overstate memory use.
 
 ## Package Integrations
 
