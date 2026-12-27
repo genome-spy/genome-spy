@@ -33,6 +33,16 @@ table. The labels layer uses a [lookup](transform/lookup.md) to join each
 interval with its group's mean. The original intervals remain available
 alongside the summary.
 
+## Multiple files
+
+When a data source loads several files, transforms process their rows as one
+dataset within each [facet](facet.md#transforms-and-data-scope). Sorting
+requirements apply to the combined rows, even if each file is already sorted.
+
+To keep samples separate, use a sample ID for faceting, grouping or composite
+lookup keys. A [URL template](data/multi-url.md#url-templates) can add the ID
+to each row.
+
 ## What changes during interaction?
 
 A [parameter](parameters.md) can change the rows that reach a mark. For

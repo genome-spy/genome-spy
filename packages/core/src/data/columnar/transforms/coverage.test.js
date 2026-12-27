@@ -309,12 +309,13 @@ test("uses output aliases and combines files only within a facet", () => {
     ]);
 });
 
-test("coverage spans retain their file partitions for self-input lookup", async () => {
-    const interval = { start: 0, end: 1 };
+test("self-input lookup matches consecutive coverage spans across files", async () => {
     vi.stubGlobal("fetch", async (/** @type {string} */ url) =>
-        Response.json(
-            url.endsWith("first.json") ? [interval] : [interval, interval]
-        )
+        Response.json([
+            url.endsWith("first.json")
+                ? { start: 0, end: 1 }
+                : { start: 1, end: 3 },
+        ])
     );
     onTestFinished(() => {
         vi.unstubAllGlobals();
@@ -328,9 +329,9 @@ test("coverage spans retain their file partitions for self-input lookup", async 
                 type: "lookup",
                 from: { source: "input" },
                 key: "start",
-                fields: "start",
-                values: ["coverage"],
-                as: ["matchedCoverage"],
+                fields: "end",
+                values: ["end"],
+                as: ["nextEnd"],
             },
         ],
         mark: "rect",
@@ -341,16 +342,9 @@ test("coverage spans retain their file partitions for self-input lookup", async 
     });
     onTestFinished(() => view.disposeSubtree());
 
-    // Both files contain the same start key. Each span must match its own file.
     expect(
-        Array.from(
-            view.getDataReadout().getData(),
-            ({ coverage, matchedCoverage }) => [coverage, matchedCoverage]
-        )
-    ).toEqual([
-        [1, 1],
-        [2, 2],
-    ]);
+        Array.from(view.getDataReadout().getData(), ({ nextEnd }) => nextEnd)
+    ).toEqual([3, null]);
 });
 
 test("generated coverage spans have independent picking identities", async () => {

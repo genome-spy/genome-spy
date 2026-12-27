@@ -11,24 +11,23 @@ import {
     bindBlockRowField,
     bindSharedFields,
     blockRows,
-    iterateFilePartitions,
 } from "../blockRows.js";
 import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
 
 /** @typedef {import("../table.js").Block} Block */
 /** @typedef {import("../table.js").Table} Table */
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
-/** @typedef {{children: Map<unknown, KeyNode>, match?: BlockRow}} KeyNode */
+/** @typedef {{children?: Map<unknown, KeyNode>, match?: BlockRow}} KeyNode */
 
 /** @param {KeyNode} root @param {readonly unknown[]} key @param {BlockRow} [match] */
 function findKey(root, key, match) {
     let node = root;
     for (const value of key) {
-        let next = node.children.get(value);
+        let next = node.children?.get(value);
         if (!next) {
             if (!match) return;
-            next = { children: new Map() };
-            node.children.set(value, next);
+            next = {};
+            (node.children ??= new Map()).set(value, next);
         }
         node = next;
     }
@@ -41,7 +40,7 @@ function findKey(root, key, match) {
 }
 
 /**
- * Build one key index per accepted side table or self-lookup batch.
+ * Build one key index per accepted side table or self-lookup facet.
  * @param {{key: string | string[], fields?: string | string[], values?: string[], as?: string[], default?: unknown}} spec
  * @param {{side?: string, self?: boolean}} [binding]
  * @param {import("../fields.js").LocateField} [locate]
@@ -85,7 +84,7 @@ export function createLookup(
         /** @type {Map<unknown, BlockRow | number> | undefined} */
         const singleIndex = singleKey ? new Map() : undefined;
         /** @type {KeyNode | undefined} */
-        const tupleIndex = singleKey ? undefined : { children: new Map() };
+        const tupleIndex = singleKey ? undefined : {};
         /** @type {BlockRow | undefined} */
         let first;
         for (const row of blockRows(blocks)) {
@@ -232,15 +231,13 @@ export function createLookup(
             : undefined,
         run(table, _parameters, sides) {
             if (self) {
-                return table.map((facet) => ({
-                    ...facet,
-                    blocks: iterateFilePartitions(facet)
-                        .flatMap(({ blocks }) => {
-                            const lookup = prepare(blocks);
-                            return blocks.map((block) => extend(block, lookup));
-                        })
-                        .toArray(),
-                }));
+                return table.map((facet) => {
+                    const lookup = prepare(facet.blocks);
+                    const blocks = facet.blocks.map((block) =>
+                        extend(block, lookup)
+                    );
+                    return { ...facet, blocks };
+                });
             }
             const foreign = sides[side];
             if (!foreign)

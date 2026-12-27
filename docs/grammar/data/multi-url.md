@@ -1,6 +1,7 @@
 # URL Templates and Multiple Files
 
-Choose how the view finds its files.
+Choose how the view finds its files. See how the
+[dataflow combines their rows](../dataflow.md#multiple-files).
 
 | When to use it | What to put in `url` |
 | --- | --- |

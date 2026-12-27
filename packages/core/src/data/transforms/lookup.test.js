@@ -120,7 +120,7 @@ test("loads a CSV lookup table through the regular data source", async () => {
     ]);
 });
 
-test("loads and parses each VCF once while matching within file batches", async () => {
+test("matches breakends by sample after sorting two VCFs with reused IDs", async () => {
     const header = `##fileformat=VCFv4.3
 ##INFO=<ID=SVTYPE,Number=1,Type=String,Description="Type">
 ##INFO=<ID=MATE_ID,Number=1,Type=String,Description="Mate identifier">
@@ -131,8 +131,8 @@ test("loads and parses each VCF once while matching within file batches", async 
         "\nchr2\t202\tbnd2\tN\tN]chr1:101]\t60\tPASS\tSVTYPE=BND;MATE_ID=bnd1\n";
     const second =
         header +
-        "\nchr3\t303\tbnd1\tN\tN]chr4:404]\t60\tPASS\tSVTYPE=BND;MATE_ID=bnd2" +
-        "\nchr4\t404\tbnd2\tN\tN]chr3:303]\t60\tPASS\tSVTYPE=BND;MATE_ID=bnd1\n";
+        "\nchr3\t151\tbnd1\tN\tN]chr4:252]\t60\tPASS\tSVTYPE=BND;MATE_ID=bnd2" +
+        "\nchr4\t252\tbnd2\tN\tN]chr3:151]\t60\tPASS\tSVTYPE=BND;MATE_ID=bnd1\n";
     const fetchMock = vi.fn(async (url) => {
         if (url == "first.vcf") {
             return new Response(first);
@@ -145,15 +145,20 @@ test("loads and parses each VCF once while matching within file batches", async 
 
     const { view, context } = await createHeadlessEngine({
         data: {
-            url: ["first.vcf", "second.vcf"],
+            url: {
+                template: "{sample}.vcf",
+                values: ["first", "second"],
+                field: "sample",
+            },
             format: { type: "vcf" },
         },
         transform: [
+            { type: "collect", sort: { field: "POS" } },
             {
                 type: "lookup",
                 from: { source: "input" },
-                key: "ID[0]",
-                fields: "INFO.MATE_ID[0]",
+                key: ["sample", "ID[0]"],
+                fields: ["sample", "INFO.MATE_ID[0]"],
                 values: ["CHROM", "POS"],
                 as: ["mateChrom", "matePos"],
             },
@@ -167,9 +172,9 @@ test("loads and parses each VCF once while matching within file batches", async 
 
     expect([...view.getDataReadout().getData()]).toMatchObject([
         { CHROM: "chr1", mateChrom: "chr2", matePos: 202 },
+        { CHROM: "chr3", mateChrom: "chr4", matePos: 252 },
         { CHROM: "chr2", mateChrom: "chr1", matePos: 101 },
-        { CHROM: "chr3", mateChrom: "chr4", matePos: 404 },
-        { CHROM: "chr4", mateChrom: "chr3", matePos: 303 },
+        { CHROM: "chr4", mateChrom: "chr3", matePos: 151 },
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(context.dataFlow.dataSources).toHaveLength(1);
