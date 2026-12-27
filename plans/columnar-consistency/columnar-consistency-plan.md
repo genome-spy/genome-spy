@@ -9,13 +9,11 @@ correctness. To resume work, start with the
 
 ## Decision after the file experiment
 
-**[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is open for
-review.** See the
-[implementation measurements](journal.md#delimited-source-projection). Resolve
-field names separately for each input header. The synthetic cohort halved
-processing time with 80 unrelated columns. Almost all the saving came from the
-reader. This work can proceed while file-sensitive computations retain their
-current behavior. See the [experiment](journal.md#file-boundary-experiment) and
+**[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is on hold.**
+The [measurements](journal.md#delimited-source-projection) support pruning
+unrelated columns at the reader. The PR's pipeline detector violates the
+[optimization rule](#optimization-rule) below. Establish composable field demand
+before proceeding with TSV, CSV or Parquet pruning. See the
 [delivery order](#delivery-order).
 
 Treat a physical file, a set of measurement columns and a computation group as
@@ -49,6 +47,27 @@ typed Cross inputs and added Inspector storage details. The remaining sort and
 layout decisions need independent migrations. Keep the broader field-origin
 migration separate from reader pruning so empty-table validation can ship
 without changing decoding or replay.
+
+### Optimization rule
+
+**Do not add ad hoc detectors for specific transform sequences.** This applies
+to the planner, bindings, readers and workers. For example, #1033 looks for an
+optional Filter, then RegexFold, then Project at the start of a view. Adding
+another static Filter disables the optimization even when every dependency is
+known. Supporting each variation with another special case makes the planner
+unmaintainable. A benchmark win does not justify this design.
+
+Broad patterns can be appropriate when a shared property explains why the
+optimization is safe. For example, propagate field requirements through any
+number of operators that preserve field names and declare all their reads. An
+operator owns its field mapping. The planner composes those mappings and the
+reader resolves names and patterns against its schema. When a guarantee is
+missing, fall back to a safe wider read.
+
+**Review test.** Insert a second compatible operator or substitute one with the
+same guarantees. The optimization should still apply without another planner
+branch. If it stops, identify the semantic constraint that changed. A different
+transform name, position or count alone is insufficient.
 
 ### Scope and ownership
 
@@ -318,14 +337,15 @@ visibility or invalidate cached results.
 **Two decisions govern pruning.**
 
 1. **Fixed source request.** Start with all fields at the output of the
-   source-owning view. Use only a mapping proven safe for future readers. Keep
-   the
-   [early Project analysis](../../packages/core/src/data/columnarViewBinding.js#L98-L116)
-   before URL sharing. Reuse root parsing without moving validation away from
-   the authored spec. For the later unshared interval-source walk, retain the
-   branch and publish guards. An unknown step resets upstream demand to all.
-   Continue walking because an earlier closed Project can still bound it. Named
-   and shared inputs must never narrow in response to a temporary reader.
+   source-owning view. Use only a mapping proven safe for future readers.
+   Preserve URL sharing, root parsing and diagnostics at the authored spec
+   location when replacing the
+   [early Project analysis](../../packages/core/src/data/columnarViewBinding.js#L98-L116).
+   Do not extend that detector with more sequences. For the later unshared
+   interval-source walk, retain the branch and publish guards. An unknown step
+   resets upstream demand to all. Continue walking because an earlier closed
+   Project can still bound it. Named and shared inputs must never narrow in
+   response to a temporary reader.
 2. **Replayable intermediate result.** Seed the graph with actual collectors and
    reserved exports. Preserve the current distinction between reserved outputs
    and opt-in active-reader replay. Separate whether an expansion can omit
@@ -363,14 +383,14 @@ nested override only if a simpler representation preserves this table.
 | RegexFold                                                                        | Full              | Discover the complete layout before selecting measures. Disable pruning when `asKey` overlaps `asValue`. | Same                             |
 | Unknown operator, dynamic reads, self-Lookup                                     | Full              | Full input                                                                                               | Full input                       |
 
-The table records the baseline. The first extension is a fixed source read with
-finite demand and a per-header RegexFold selector. The source owner must bound
-its output even for future readers. Preserve the entire diagnostic alternative
-list when a post-fold field is missing, consumed or skipped. Initial competing
-readers share a wider read. When an independent reader attaches after a narrow
-load starts, leave the original result intact and share a fresh full read with
-subsequent unbounded readers. Pass only names and patterns to the worker. Keep
-the existing graph demand rules unchanged.
+The table records the baseline. Compose literal and pattern-based field
+requirements in the same upstream walk. The source owner must bound its output
+even for future readers. Preserve the entire diagnostic alternative list when a
+post-fold field is missing, consumed or skipped. Initial competing readers share
+a wider read. When an independent reader attaches after a narrow load starts,
+leave the original result intact and share a fresh full read with subsequent
+unbounded readers. Pass only names and patterns to the worker. Preserve the
+existing visibility and replay guarantees.
 
 These are migration constraints, not a runtime registry. Keep Project exclusion,
 explicit copy lists and dynamic filters conservative. Require evidence before
@@ -473,9 +493,10 @@ workload and any uncertainty needed to interpret measurements.
 2. **Implement.** Start a fresh branch from current `master`. If a fix depends
    on another open fix, branch from it and name the dependency in both the plan
    and the PR. Commit the implementation, have a subagent review it and commit
-   any fixes. Then simplify, check production SLOC and commit the cleanup.
-   Verify the final change and benchmark plausible performance risks against the
-   PR base.
+   any fixes. For optimizations, apply the [review test](#optimization-rule)
+   before accepting the design. Then simplify, check production SLOC and commit
+   the cleanup. Verify the final change and benchmark plausible performance
+   risks against the PR base.
 3. **Record.** In the planning worktree, reconcile the plan and journal with the
    verified change. Mark the slice ready for review and identify what remains
    open. Commit the records together and push the planning branch.
@@ -522,20 +543,22 @@ with an actual migration and removal of the displaced logic. Use the
 [developer guide](../../packages/core/src/data/columnar/README.md) to document
 the contract alongside its first supported example.
 
-1. **File experiment follow-ups.** These can land separately. Start with the
-   measured cohort benefit. Require an explicit decision before any user-visible
-   change to file partitioning.
+1. **Field planning and file experiment follow-ups.** Require an explicit
+   decision before any user-visible change to file partitioning.
 
+   - **Composable field demand first.** Under
+     [#815](https://github.com/genome-spy/genome-spy/issues/815), extend
+     operator declarations to express literal and pattern-based requirements.
+     Apply the [optimization rule](#optimization-rule). Verify that adding a
+     second static Filter still prunes unused columns and retains both filters'
+     inputs. Check that dynamic access widens demand. Keep fixed source
+     requirements independent of temporary readers.
+     `refactor(core): compose source field requirements across operators`
    - **TSV and CSV pruning.**
-     [PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) open at
-     [`0f9cd5211`](https://github.com/genome-spy/genome-spy/commit/0f9cd5211fa625891823a0b813b60271044fad41)
-     under [#815](https://github.com/genome-spy/genome-spy/issues/815). The
-     source owner can use an optional static Filter, RegexFold and inclusive
-     Project. Project and Filter declare demand through their existing
-     `inputFields` rules. RegexFold contributes the pattern set and required
-     literal fields. The built-in reader resolves these against each header.
-     Main and worker execution use the same factory. Leave other pipelines
-     conservative. See the [journal](journal.md#delimited-source-projection).
+     [PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is on hold.
+     Replace the detector before merging. Reuse the reader work and the
+     [cohort checks](journal.md#delimited-source-projection). Verify equivalent
+     results on the main thread and in workers.
    - **Parquet.** Reuse the field rules after reading each footer in
      [parquetColumns](../../packages/core/src/data/formats/parquetColumns.js).
      Check full and range responses, missing roots, different headers, nulls and
@@ -607,10 +630,10 @@ the contract alongside its first supported example.
    [worker documentation](../../docs/api/worker-execution.md).
    `perf(core): return viewport selections over host tables`
 
-Reader pruning can use today's field rules. Steps 3–4 must preserve the same
-fallbacks. Source freshness and empty schemas can proceed independently. Keep
-independent reader and label bugs in the [journal](journal.md) separate.
-Benchmark only plausible performance risks.
+Reader pruning depends on the composable field rules in step 1. Steps 3–4 must
+preserve their fallbacks. Source freshness and empty schemas can proceed
+independently. Keep independent reader and label bugs in the
+[journal](journal.md) separate. Benchmark only plausible performance risks.
 
 ## Acceptance and integration
 

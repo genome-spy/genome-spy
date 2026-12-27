@@ -523,3 +523,13 @@ narrow control in future reader work.
 All 1,148 tests in 118 files passed across Core data, facet dataflow, Inspector
 snapshots, App MergeFacets and dataflow benchmarks. Core type checking, lint on
 the changed code, release checks and release status passed.
+
+### 2026-12-27 · Hold #1033 pending composable field planning
+
+The
+[detector in #1033](https://github.com/genome-spy/genome-spy/blob/0f9cd5211fa625891823a0b813b60271044fad41/packages/core/src/data/columnar/headerProjection.js)
+recognizes one pipeline prefix. Two static filters already defeat it. The reader
+measurements remain useful, but the design fails the
+[optimization rule](columnar-consistency-plan.md#optimization-rule). Broad
+patterns based on shared guarantees remain acceptable. Require the replacement
+to compose operator declarations before extending pruning to other readers.
