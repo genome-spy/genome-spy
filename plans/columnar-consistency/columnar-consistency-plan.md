@@ -724,6 +724,8 @@ the contract alongside its first supported example.
      use explicit keys to restart calculations. Investigate peak memory on very
      large facets separately.
    - **Self-Lookup.**
+     [PR #1039](https://github.com/genome-spy/genome-spy/pull/1039) open for
+     review.
      [Implementation and measurements](journal.md#facet-wide-self-lookup). Reuse
      the existing facet-local index in
      [Lookup](../../packages/core/src/data/columnar/transforms/lookup.js) for
