@@ -1,4 +1,5 @@
 import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
+import * as delimited from "../formats/delimitedRead.js";
 import ColumnarReadout from "../columnarReadout.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../view/viewMutationApi.js";
@@ -16,9 +17,21 @@ const folded = {
 
 afterEach(() => vi.unstubAllGlobals());
 
-test.each([true, false])(
-    "keeps all fields for another reader (late = %s)",
-    async (late) => {
+test.each([
+    { late: false, requests: 1, data },
+    { late: true, requests: 2, data },
+    // An explicit parse map already keeps the whole input available.
+    {
+        late: true,
+        requests: 1,
+        data: {
+            ...data,
+            format: { parse: { A_AF: /** @type {const} */ ("number") } },
+        },
+    },
+])(
+    "keeps all fields for another reader (late = $late, requests = $requests)",
+    async ({ late, requests, data }) => {
         const fetch = vi.fn(async () => new Response("A_AF\tother\n0.1\tleft"));
         vi.stubGlobal("fetch", fetch);
         const whole = {
@@ -27,7 +40,7 @@ test.each([true, false])(
             mark: /** @type {const} */ ("point"),
         };
         const { view } = await createHeadlessEngine({
-            layer: late ? [folded] : [folded, whole],
+            layer: late ? [{ ...folded, data }] : [{ ...folded, data }, whole],
         });
         onTestFinished(() => view.disposeSubtree());
         if (late) {
@@ -39,7 +52,7 @@ test.each([true, false])(
         expect(Array.from(child.getDataReadout().getData())).toMatchObject([
             { other: "left" },
         ]);
-        expect(fetch).toHaveBeenCalledTimes(late ? 2 : 1);
+        expect(fetch).toHaveBeenCalledTimes(requests);
     }
 );
 
@@ -73,6 +86,8 @@ test("folds aliases in measure order after a dynamic filter", async () => {
         "fetch",
         async () => new Response("first\tsecond\tunused\n4\t0.5\tx")
     );
+    const read = vi.spyOn(delimited, "readDelimitedColumns");
+    onTestFinished(() => read.mockRestore());
     const { view } = await createHeadlessEngine({
         ...folded,
         params: [{ name: "key", value: "B_DP" }],
@@ -92,6 +107,10 @@ test("folds aliases in measure order after a dynamic filter", async () => {
         ],
     });
     onTestFinished(() => view.disposeSubtree());
+    expect(Object.keys(read.mock.results[0].value.columns)).toEqual([
+        "first",
+        "second",
+    ]);
     expect(Array.from(view.getDataReadout().getData())).toMatchObject([
         { sample: "A", af: 0.5 },
         { sample: "B", af: undefined },

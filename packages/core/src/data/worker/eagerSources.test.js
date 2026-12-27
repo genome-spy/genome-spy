@@ -671,7 +671,7 @@ const projectedFold = [
         columnRegex: ["^(.+)\\.AF$", "^(.+)\\.DP$"],
         asValue: ["af", "dp"],
     },
-    { type: "filter", expr: "datum.dp >= 2" },
+    { type: "filter", expr: "datum.sample !== 'skip'" },
     {
         type: "project",
         fields: ["sample", "af"],

@@ -74,10 +74,14 @@ export default class UrlSource extends DataSource {
     }
 
     get canProjectHeader() {
-        if (this.headerProjection === null) return false;
+        if (this.headerProjection === null || this.params.format?.parse)
+            return false;
         const type = this.#formatType;
         // The format of a manifest or reactive URL is known only at load time.
-        return !type || type === "tsv" || type === "csv";
+        return (
+            !type ||
+            ((type === "tsv" || type === "csv") && isBuiltInReader(type))
+        );
     }
 
     get identifier() {
