@@ -380,14 +380,16 @@ contract alone if the change would only regroup the same decisions.
    and opt-in active-reader replay. Separate whether an expansion can omit
    inherited columns **here** from how it maps requests to its **parent**.
 
-In a later replay-policy PR, make the caller choose replay explicitly. On the
-host, opt in when a unit view collector has `publicFieldPolicy === "encoded"`.
+Choose replay once for the lifetime of the graph. The
+[late facet experiment](journal.md#replay-after-the-last-unit-detaches) showed
+that removing the last encoded unit can disable the rule needed to widen a
+cached expansion. On the host, take the policy from the root context when the
+binding creates the graph. Keep it even when only a facet collector remains.
 Refresh only preferences on removal. In a
-[worker region](../../packages/core/src/data/worker/region.js#L125-L132), opt in
-only when at least one terminal request has an encoded projection. Otherwise
-reserve all possible exports, even dormant ones. Direct graph users default to
-conservative planning. An unrelated collector callback should have no say in
-this choice.
+[worker region](https://github.com/genome-spy/genome-spy/blob/ba5f7e1b98be3c6884f0459588658f4101232857/packages/core/src/data/worker/region.js#L132-L154),
+opt in if any terminal request has an encoded projection. Otherwise reserve all
+possible exports, including dormant intermediates. Direct graph users default to
+conservative planning. Collector callbacks specify field demand only.
 
 The [derived field change](journal.md#derived-field-origins) uses
 [`derivedFields(writes, reads)`](https://github.com/genome-spy/genome-spy/blob/1d30e94e4e335d214a1ed41800c29a0bfd53a53c/packages/core/src/data/columnar/derivedFields.js)
@@ -744,9 +746,9 @@ the contract alongside its first supported example.
      passed for both widths.
 
 3. **Field effects.**
-   [PR #1043](https://github.com/genome-spy/genome-spy/pull/1043) is open with
-   passing CI. [Implemented and reviewed](journal.md#derived-field-origins) for
-   Formula, RegexExtract, Window (including JoinAggregate) and Linearize.
+   [PR #1043](https://github.com/genome-spy/genome-spy/pull/1043) added
+   [derived field origins](journal.md#derived-field-origins) for Formula,
+   RegexExtract, Window (including JoinAggregate) and Linearize.
    [PR #1045](https://github.com/genome-spy/genome-spy/pull/1045) declares
    [closed output schemas](journal.md#closed-reducer-outputs) for
    CategoricalCoverage and SetIntersection. Project already tracks aliases
@@ -755,19 +757,20 @@ the contract alongside its first supported example.
 
    [PR #1044](https://github.com/genome-spy/genome-spy/pull/1044) adds
    [worker support for six transforms](journal.md#portable-table-transforms)
-   through the shared operator factory. This change can ship independently of
-   field declarations and does not change replay or pruning policy.
-   [Both PRs passed CI](journal.md#worker-and-schema-verification) and are open
-   against master.
+   through the shared operator factory. All three PRs
+   [landed on master](journal.md#replay-after-the-last-unit-detaches).
 
-4. **Replay policy.** Keep collector opt-in separate from step 1. Test a dormant
-   encoded worker export with a named first subscriber as well as an unrelated
-   collector with a field callback before changing policy. Migrate expansions,
-   explicit Lookup and the worker Identifier wrapper. Verify late widening,
-   decoder calls, publication barriers, dormant exports and parameter replay.
-   Update the
+4. **Replay policy.** First fix the stale expansion after detaching the last
+   encoded unit. Verify the hidden facet case, an unrelated collector and late
+   worker exports. Preserve reserved exports, source reads and dictionary
+   preferences. Update the
    [dataflow architecture](../../packages/core/docs/architecture/views-and-dataflow.md).
-   `refactor(core): make field planning lifetimes explicit`
+   `fix(core): preserve field planning policy when readers detach`
+
+   Then reassess expansion declarations, explicit Lookup and the worker
+   Identifier wrapper separately. Check late widening, decoder calls,
+   publication barriers and parameter replay before simplifying them.
+
 5. **Sources.** Guard stale adaptive results independently. Share local and
    resident completion, then carry known schemas through empty delimited, Arrow,
    named binary and Tabix reads. Verify file identity, cancellation, and

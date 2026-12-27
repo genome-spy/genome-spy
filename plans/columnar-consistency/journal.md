@@ -1315,3 +1315,42 @@ and the
 [site preview](https://github.com/genome-spy/genome-spy/actions/runs/52171940986).
 GitHub reported both mergeable against master at `e306f9ae6`. Either can land
 first. Neither depends on #1043.
+
+## Replay after the last unit detaches
+
+Squash-merged
+[#1043](https://github.com/genome-spy/genome-spy/commit/167f62a80c4c8b51cc8023519fd18911912282d4),
+[#1044](https://github.com/genome-spy/genome-spy/commit/cd2042e2d00b952b26326d97c08a09d15ab4abbc)
+and
+[#1045](https://github.com/genome-spy/genome-spy/commit/ba5f7e1b98be3c6884f0459588658f4101232857).
+Investigated the combined revision `ba5f7e1b9`.
+
+An encoded concat expands `{ sequence: "AC", patient: "P1", spare: 42 }` with
+FlattenSequence. Its only mark retains `pos`. Remove that mark and insert a
+facet on `patient` with `header: null` and a hidden point mark. The facet fails
+with an invalid field error listing only `pos` and `sequence`. An empty layer
+inside the facet also fails. A visible child, keeping the original mark, or
+using the default named policy each avoids the failure.
+
+[Graph planning](https://github.com/genome-spy/genome-spy/blob/ba5f7e1b98be3c6884f0459588658f4101232857/packages/core/src/data/columnar/graph.js#L338-L387)
+derives the rule from the presence of any field callback. The
+[facet collector](https://github.com/genome-spy/genome-spy/blob/ba5f7e1b98be3c6884f0459588658f4101232857/packages/core/src/data/columnarViewBinding.js#L562-L566)
+has no such callback. After the last unit detaches, planning skips the expansion
+rule and reuses a narrow cache despite wildcard demand. In a direct graph, even
+a callback on an unrelated source could trigger the original narrowing. Removing
+it and adding a full reader left two fields missing.
+
+A temporary prototype chose the policy at graph construction from the host
+context or the worker's existing terminal requests. All five facet cases and
+three worker controls passed. On master the two facet failures returned. The
+worker controls exposed a published expansion after a summary under encoded,
+named and wildcard requests. All three recovered the patient and spare fields
+without resending the table on both revisions.
+
+At the runner level, a dormant encoded request with a named first subscriber
+initially copied extra fields on master. The prototype avoided that copy. Normal
+placement activates projected readers up front in the cases tested. Treat this
+ordering as a runner check, not a demonstrated user-facing worker bug. Keep the
+existing reservation rule for workers without encoded requests. The probes were
+removed. The first fix should cover the view mutation and preserve existing
+operator declarations.
