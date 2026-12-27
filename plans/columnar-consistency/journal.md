@@ -1060,3 +1060,30 @@ one-base gaps. Checked each start, end and depth. Single file 3.01 → 2.02 ms, 
 → 78 MiB. Across 300 sorted files 3.30 → 2.01 ms, 69 → 66 MiB. These comparisons
 cover output-heavy input with a short active queue. They do not measure deeply
 overlapping intervals.
+
+### Combined facet verification
+
+#1040 targets master and passed GitHub CI. #1041 and #1042 target
+`codex/self-lookup-facets` because both touch tests updated in #1039. The
+Node.js workflow only runs for PRs targeting master or main. Move the two
+dependent PRs to master after #1039 lands and run fresh CI. After a squash
+merge, rebase only their own commits above `a063433f1`.
+
+Combined #1038 (`02b2d7947`), #1039 (`a063433f1`), #1040 (`3275240fa`), #1041
+(`27e95b1f3`) and #1042 (`86cda81c1`) locally. No callers of
+`iterateFilePartitions` remained. Local cleanup commit `4cfa9d980` on
+`codex/verify-facet-partitions` removes the iterator and corrects the
+`Block.file` comment. No individual PR base contains all five changes yet. Do
+not merge the verification branches. The five PRs remove 47 net production
+JavaScript lines against `39fc392c0`, or 68 with the cleanup.
+
+Also merged #1029 (`a9e86ad9a`) locally on `codex/verify-facets-sequence`. On
+this combined revision, 1,126 tests passed across Core data, facet dataflow,
+Dendrogram and App sample merging. Core type and both release checks passed. The
+fixed release group remains minor with the existing fragments. For the
+[sort, filter and sort case](#self-lookup-scope), verified both keyed and
+unfaceted input using actual FlattenSequence implementations. Float64 still
+produced A and Uint32 produced A, empty B, A. Both returned row numbers 1 and 2,
+lead 3 then null, sums of 4, mates 3 and 1, depth 2 on [3, 4), profile 11 of
+degree two and one edge from 1 to 3. No known storage blocker remains on the
+combined revision. The isolated #1029 base still has the old behavior.

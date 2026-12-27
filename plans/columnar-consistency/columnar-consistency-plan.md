@@ -668,14 +668,12 @@ the planning branch and retain the branch history so review links survive.
 | 2     | Inspector storage details             | [PR #1031](https://github.com/genome-spy/genome-spy/pull/1031) merged [`d5a546080`](https://github.com/genome-spy/genome-spy/commit/d5a5460801c9ed77c973cc09ee3c5a1b8fc79417) |
 
 #1027 was rebased onto `master` after #1026 and passed fresh CI. #1025 would
-preserve accidental separators and was closed. Keep #1029 on hold. The
-[Window fix](journal.md#window-and-joinaggregate) resolves the ranking
-difference. The [self-Lookup fix](journal.md#facet-wide-self-lookup) restores
-both matches.
-[Coverage, SetIntersection and Dendrogram](journal.md#self-lookup-scope) still
-depend on the sort key's storage type. Hold #1030 until layout discovery
-accounts for declared and sparse inputs. Its first-visible-row heuristic loses
-late measurements. These holds apply to the PRs, independently of implementing
+preserve accidental separators and was closed. Keep #1029 on hold until
+#1038–#1042 land. The [combined check](journal.md#combined-facet-verification)
+resolves all known storage-dependent differences. Rebase #1029 onto the updated
+master and run its CI before merging. Hold #1030 until layout discovery accounts
+for declared and sparse inputs. Its first-visible-row heuristic loses late
+measurements. These holds apply to the PRs, independently of implementing
 bounded source pruning.
 
 ## Delivery order
@@ -750,15 +748,20 @@ the contract alongside its first supported example.
      publication, duplicate IDs and multiple roots. Document facets for
      independent trees.
      `fix(core): lay out one dendrogram per facet across files`
-   - **Coverage.** Sweep sorted intervals across all files in each facet. Reject
-     decreasing starts and noncontiguous chromosomes. Preserve weight, aliases
-     and existing chromosome grouping. Keep the broader API change separate
-     under [#768](https://github.com/genome-spy/genome-spy/issues/768). Document
-     how to sort and how to keep groups separate.
+   - **Coverage.**
+     [PR #1042](https://github.com/genome-spy/genome-spy/pull/1042) on #1039.
+     [Verification](journal.md#coverage-across-files). Sweep sorted intervals
+     across all files in each facet. Reject decreasing starts and noncontiguous
+     chromosomes. Preserve weight, aliases and existing chromosome grouping.
+     Keep the broader API change separate under
+     [#768](https://github.com/genome-spy/genome-spy/issues/768). Document how
+     to sort and how to keep groups separate.
      `fix(core): compute interval coverage across files in each facet`
-   - **Cleanup.** Remove `iterateFilePartitions` with its last caller. Verify
-     the combined changes with the #1029 storage examples before lifting its
-     hold.
+   - **Cleanup.** [Verified locally](journal.md#combined-facet-verification).
+     Rebase #1041 and #1042 individually after #1039 lands and run CI against
+     master. Once all five PRs land, remove `iterateFilePartitions` and update
+     the `Block.file` comment. Apply just the cleanup commit, excluding
+     verification merges.
    - **Layouts before coalescing.** Resolve the sparse rule above and revisit
      #1030. Require split/unsplit parity for declared inputs and sort/fold
      cardinality for loose records. Preserve compact categories and packed
