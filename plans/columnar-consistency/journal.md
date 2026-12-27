@@ -982,3 +982,40 @@ combinations of sample keys, sort order and missing mates, including expected
 duplicate errors. In the #1029 probe, both position widths returned mates 3 and
 1 with and without a facet key. Keep #1029 on hold for the other three consumers
 after the Window and Lookup changes.
+
+## Remaining file partitions
+
+All three operators receive complete facets. SetIntersection and Dendrogram run
+on the main thread. Coverage is also available in workers. Reuse each operator's
+existing keyed path. A reduction emitting a combined summary cannot attribute it
+to one physical file. Dendrogram edges still copy fields from individual child
+nodes. Preserve those schemas for RegexFold. Keep Coverage's explicit chromosome
+groups and facet semantics. The v2 proposal #768 would replace the chromosome
+API on both coverage transforms and is outside this fix. Measure the larger
+working sets and check a combined candidate before revisiting #1029.
+
+### SetIntersection across files
+
+Branch `codex/set-intersection-facets` at `3275240fa` against `39fc392c0`. Use
+one membership index per facet. Retain the facet metadata and omit a file
+attribution on the combined profile table. Review prompted separate unfaceted
+and keyed checks of set order and distinct counts. Conflicting memberships now
+fail across files. The sparse case prompted reusing a bit buffer and reading
+membership from the profile key. A second review checked dense and sparse
+inputs, including repeated elements and degree zero. 25 focused tests, Core type
+checking, changed-file lint and release checks passed. Use a patch with explicit
+migration guidance as for self-Lookup.
+
+Benchmarks for these three changes use Node 26.8.1. Rotate old and new operators
+over three fresh processes each. Report median process medians of nine calls
+after five warmups, excluding input packing and checking output outside the
+timer. Measure median peak process RSS separately in three fresh processes per
+revision, one call after GC, including inputs.
+
+90,000 memberships for 30,000 elements. A single block with 12 sets took 10.82 →
+10.44 ms, 81 → 81 MiB. With 300 files sharing those sets the output changed from
+14,400 rows to 48 and cost 10.00 → 10.65 ms, 58 → 73 MiB. With a different set
+per file the combined table must include non-memberships. Output grew from 300
+rows to 90,000, taking 5.24 → 47.23 ms and 57 → 76 MiB. Before simplification
+the latter took 70.34 ms and 93 MiB. Use distinct facets for independent
+analyses. The multi-file comparisons measure different output requirements.

@@ -736,15 +736,23 @@ the contract alongside its first supported example.
      foreign lookup semantics. Allocate child maps only for composite key
      prefixes in the shared index.
      `fix(core): match self-lookup keys across files within each facet`
-   - **Other stateful transforms.** Migrate independently. Use explicit grouping
-     in Coverage, one tree per facet in Dendrogram and one membership
-     calculation per facet in SetIntersection. Remove empty separators kept
-     solely to split runs once no consumer needs them. Require sorted starts and
-     contiguous chromosomes before changing Coverage. Coordinate grouping with
-     [#768](https://github.com/genome-spy/genome-spy/issues/768). Preserve
-     duplicate-key, tree and membership diagnostics for Dendrogram and
-     SetIntersection. Show explicit alternatives in the respective transform
-     guides. Remove `iterateFilePartitions` with its last caller.
+   - **SetIntersection.** Combine memberships within each facet. Verify
+     encounter order, repeated IDs and conflicts across files. Document compound
+     elements and separate facets for independent analyses.
+     `fix(core): combine set memberships across files in a facet`
+   - **Dendrogram.** Resolve one tree per facet, retaining child file schemas on
+     the edges. Test split parent links, publication, duplicate IDs and multiple
+     roots. Document facets for independent trees.
+     `fix(core): lay out one dendrogram per facet across files`
+   - **Coverage.** Sweep sorted intervals across all files in each facet. Reject
+     decreasing starts and noncontiguous chromosomes. Preserve weight, aliases
+     and existing chromosome grouping. Keep the broader API change separate
+     under [#768](https://github.com/genome-spy/genome-spy/issues/768). Document
+     how to sort and how to keep groups separate.
+     `fix(core): compute interval coverage across files in each facet`
+   - **Cleanup.** Remove `iterateFilePartitions` with its last caller. Verify
+     the combined changes with the #1029 storage examples before lifting its
+     hold.
    - **Layouts before coalescing.** Resolve the sparse rule above and revisit
      #1030. Require split/unsplit parity for declared inputs and sort/fold
      cardinality for loose records. Preserve compact categories and packed
