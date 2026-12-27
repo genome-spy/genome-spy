@@ -24,9 +24,10 @@ positional scale type used to place those categories.
 
 ## Input tree
 
-Each input row describes a node. The root's parent is `null`; every other parent
-identifies another node. For an index scale, leaves have explicit integer
-positions along the scale. Internal nodes need no row position.
+Each facet contains one tree. Each row describes a node with a unique ID.
+The root's parent is `null`. Every other parent identifies another node in the
+tree. For an index scale, leaves have explicit integer positions along the
+scale. Internal nodes need no row position.
 
 ```json
 [
@@ -50,9 +51,6 @@ positions along the scale. Internal nodes need no row position.
 
 Each subtree's leaves must form a contiguous run in the ordered leaf sequence;
 indices may have gaps. Input row order does not determine leaf order.
-
-With faceted data, each facet is processed as a separate tree. Otherwise, each
-file batch is processed as a separate tree.
 
 For a data-preparation workflow, see the
 [clustered heatmap example](../../examples/generic/clustered-heatmap.md#preparing-the-data).

@@ -199,14 +199,20 @@ test("reactive leaf orders replay the tree and publish the new domain", async ()
     expect(view.paramRuntime.getValue("order")).toEqual(["B", "A", "C", "D"]);
 });
 
-test("publishing rejects multiple file trees and facets", () => {
+test("publishes one domain for a tree spanning files and rejects facets", () => {
     const operator = createDendrogram({ ...params, domainParam: "order" });
-    const first = packRows(tree(), { type: "file", url: "first" });
-    const second = packRows(tree(), { type: "file", url: "second" });
-    expect(() => operator.run([{ key: [1], blocks: [first] }], {}, {})).toThrow(
+    const rows = tree();
+    const blocks = [
+        packRows(rows.slice(0, 3), "first"),
+        packRows(rows.slice(3), "second"),
+    ];
+    const output = operator.run([{ key: null, blocks }], {}, {});
+    expect(operator.output.read(output)).toEqual(["A", "B", "C", "D"]);
+    expect(() => operator.run([{ key: [1], blocks }], {}, {})).toThrow(
         /facets/
     );
+    const extra = packRows([{ id: "extra", parent: null, height: 1 }], "third");
     expect(() =>
-        operator.run([{ key: null, blocks: [first, second] }], {}, {})
-    ).toThrow(/one tree/);
+        operator.run([{ key: null, blocks: [...blocks, extra] }], {}, {})
+    ).toThrow(/exactly one root/);
 });
