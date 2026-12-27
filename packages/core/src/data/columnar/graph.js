@@ -299,6 +299,24 @@ export class Graph {
     }
 
     /**
+     * Bound a fixed source read by the entire output of its owning view.
+     * Only top-level rules are safe for future readers. Keep walking after
+     * an unknown mapping, since an earlier closed schema can bound "*".
+     * @param {Handle} relation
+     * @returns {Demand}
+     */
+    fixedSourceFields(relation) {
+        /** @type {Demand} */
+        let demand = "*";
+        for (const handle of this.primaryPath(relation)) {
+            const operator = this.getOperator(handle);
+            if (!operator) break;
+            demand = propagate(undefined, demand, operator);
+        }
+        return demand;
+    }
+
+    /**
      * Run after binding new readers, before settlement. Exports reserved
      * outside the active collectors require the entire relation.
      * On removal, refresh only preferences. Existing widths stay valid.

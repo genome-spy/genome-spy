@@ -428,6 +428,20 @@ it.each([
     }
 );
 
+it("bounds a dynamic VCF read at an earlier Project", async () => {
+    // The first filter makes this a bound operator walk, not a leading Project.
+    const { parseSamples, rows } = await loadVcfWindow(
+        [
+            { type: "filter", expr: "datum.POS > 0" },
+            { type: "project", fields: ["POS"] },
+            { type: "filter", expr: "datum[column] > 0" },
+        ],
+        "main"
+    );
+    expect(rows).toMatchObject([{ POS: 101 }]);
+    expect(parseSamples).not.toHaveBeenCalled();
+});
+
 it("rejects VCF descriptor fields that collide with projected-out samples", async () => {
     const { source, statuses } = createSource(VcfSource, {
         type: "vcf",
