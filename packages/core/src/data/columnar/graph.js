@@ -299,6 +299,23 @@ export class Graph {
     }
 
     /**
+     * Plan for all future readers of the owning view. A closed operator
+     * can narrow "*" again, so keep walking past unknown mappings.
+     * @param {Handle} relation
+     * @returns {Demand}
+     */
+    fixedSourceFields(relation) {
+        /** @type {Demand} */
+        let demand = "*";
+        for (const handle of this.primaryPath(relation)) {
+            const operator = this.getOperator(handle);
+            if (!operator) break;
+            demand = propagate(undefined, demand, operator);
+        }
+        return demand;
+    }
+
+    /**
      * Run after binding new readers, before settlement. Exports reserved
      * outside the active collectors require the entire relation.
      * On removal, refresh only preferences. Existing widths stay valid.

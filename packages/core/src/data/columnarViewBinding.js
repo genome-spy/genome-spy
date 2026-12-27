@@ -524,16 +524,8 @@ export default class ColumnarViewBinding {
                     (s) => s.type === "branch" || s.type === "publish"
                 )
             ) {
-                // Future children can read the entire output of this view.
-                // Only its own transforms can bound a fixed source request.
-                /** @type {import("./columnar/operator.js").FieldDemand} */
-                let fields = "*";
-                for (const handle of this.#graph.primaryPath(relation)) {
-                    const operator = this.#graph.getOperator(handle);
-                    if (!operator) break;
-                    fields = operator.inputFields?.(fields) ?? "*";
-                }
-                if (fields !== "*") source.requestKnownFields(fields);
+                const demand = this.#graph.fixedSourceFields(relation);
+                if (demand !== "*") source.requestKnownFields(demand.retained);
             }
         }
 
