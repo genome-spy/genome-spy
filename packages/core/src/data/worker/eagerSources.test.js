@@ -225,15 +225,12 @@ test.each([
 );
 
 test("local and worker views agree on coverage of expanded exons", async () => {
+    const values = [
+        { start: 10, exons: "1,3;3,2", label: "gene:A" },
+        { start: 20, exons: "0,2", label: "unknown" },
+    ];
     const { units } = await pairedViews(
-        {
-            data: {
-                values: [
-                    { start: 10, exons: "1,3;3,2", label: "gene:A" },
-                    { start: 20, exons: "0,2", label: "unknown" },
-                ],
-            },
-        },
+        { data: { values } },
         {
             transform: [
                 { type: "flattenDelimited", field: "exons", separator: ";" },
@@ -265,16 +262,14 @@ test("local and worker views agree on coverage of expanded exons", async () => {
 });
 
 test("local and worker views agree on totals for intersecting sets", async () => {
+    const values = [
+        { sample: "a", gene: "X" },
+        { sample: "a", gene: "Y" },
+        { sample: "b", gene: "Y" },
+    ];
+    const retain = ["profileKey", "set", "total"].map((field) => ({ field }));
     const { units, columns } = await pairedViews(
-        {
-            data: {
-                values: [
-                    { sample: "a", gene: "X" },
-                    { sample: "a", gene: "Y" },
-                    { sample: "b", gene: "Y" },
-                ],
-            },
-        },
+        { data: { values } },
         {
             transform: [
                 { type: "setIntersection", element: "sample", set: "gene" },
@@ -288,11 +283,7 @@ test("local and worker views agree on totals for intersecting sets", async () =>
                 },
             ],
             mark: "point",
-            encoding: {
-                retain: ["profileKey", "set", "total"].map((field) => ({
-                    field,
-                })),
-            },
+            encoding: { retain },
         }
     );
 

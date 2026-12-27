@@ -39,8 +39,6 @@ export function createPortableOperator(spec, compile, locate, facetBindings) {
             return columnar.createFold(spec, locate);
         case "formula":
             return columnar.createFormula(spec, compile, facetBindings);
-        case "joinaggregate":
-            return columnar.createJoinAggregate(spec, locate);
         case "pileup":
             return columnar.createPileup(spec, locate);
         case "project":
@@ -53,6 +51,7 @@ export function createPortableOperator(spec, compile, locate, facetBindings) {
             return columnar.createSetIntersection(spec, locate);
         case "stack":
             return columnar.createStack(spec, locate);
+        case "joinaggregate":
         case "window":
             return columnar.createWindow(spec, locate);
         default:
