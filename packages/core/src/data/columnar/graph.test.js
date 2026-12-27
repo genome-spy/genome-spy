@@ -14,11 +14,9 @@ function input(value) {
     };
 }
 
-test("a field callback alone cannot enable collector projection", () => {
-    const graph = new Graph();
-    const source = graph.source("reads");
-    const bases = graph.transform(source, createFlattenSequence());
-    const output = graph.collect(bases, "positions", () => new Set(["pos"]));
+/** @param {Graph} graph @param {symbol} source @param {symbol} relation */
+function expectInheritedLabel(graph, source, relation) {
+    const output = graph.collect(relation, "positions", () => new Set(["pos"]));
     graph.planFields();
 
     const block = packRows([{ sequence: "AC", label: "read" }]);
@@ -28,6 +26,13 @@ test("a field callback alone cannot enable collector projection", () => {
     const result = graph.read(output);
     if (result.status !== "ready") throw new Error("Missing bases");
     expect(result.snapshot.readRow(1)).toMatchObject({ pos: 1, label: "read" });
+}
+
+test("a field callback alone cannot enable collector projection", () => {
+    const graph = new Graph();
+    const source = graph.source("reads");
+    const bases = graph.transform(source, createFlattenSequence());
+    expectInheritedLabel(graph, source, bases);
 });
 
 test("an operator without field metadata sees all inherited fields", () => {
@@ -38,15 +43,7 @@ test("an operator without field metadata sees all inherited fields", () => {
         name: "custom",
         run: (table) => table,
     });
-    const output = graph.collect(custom, "bases", () => new Set(["pos"]));
-    graph.planFields();
-    const block = packRows([{ sequence: "AC", label: "read" }]);
-    /** @type {import("./table.js").Table} */
-    const table = [{ key: null, blocks: [block] }];
-    graph.settle({ sources: new Map([[source, { status: "ready", table }]]) });
-    const result = graph.read(output);
-    if (result.status !== "ready") throw new Error("Missing bases");
-    expect(result.snapshot.readRow(1)).toMatchObject({ pos: 1, label: "read" });
+    expectInheritedLabel(graph, source, custom);
 });
 
 test("finds unique sources through side relations and produced values", () => {

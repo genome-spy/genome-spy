@@ -405,13 +405,7 @@ test("a facet can regroup expanded rows after the last unit is removed", async (
         {
             data: { values: [{ sequence: "AC", patient: "P1" }] },
             transform: [{ type: "flattenSequence" }],
-            vconcat: [
-                {
-                    name: "bases",
-                    mark: "point",
-                    encoding: { retain: { field: "pos" } },
-                },
-            ],
+            vconcat: [{ name: "bases", mark: "point" }],
         },
         { contextOptions: { publicFieldPolicy: "encoded" } }
     );
