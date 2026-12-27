@@ -9,7 +9,8 @@ correctness. To resume work, start with the
 
 ## Decision after the file experiment
 
-**TSV and CSV pruning is ready for review.** See the
+**[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is open for
+review.** See the
 [implementation measurements](journal.md#delimited-source-projection). Resolve
 field names separately for each input header. The synthetic cohort halved
 processing time with 80 unrelated columns. Almost all the saving came from the
@@ -525,7 +526,8 @@ the contract alongside its first supported example.
    measured cohort benefit. Require an explicit decision before any user-visible
    change to file partitioning.
 
-   - **TSV and CSV pruning.** Ready for review on
+   - **TSV and CSV pruning.**
+     [PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) open at
      [`0f9cd5211`](https://github.com/genome-spy/genome-spy/commit/0f9cd5211fa625891823a0b813b60271044fad41)
      under [#815](https://github.com/genome-spy/genome-spy/issues/815). The
      source owner can use an optional static Filter, RegexFold and inclusive
