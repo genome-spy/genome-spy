@@ -265,6 +265,11 @@ Keep field information on the operator. Three independent questions matter.
   operator. Planning starts with all outputs of the source-owning view. Even
   after a dynamic read requests all fields, an earlier
   [Project](transforms/project.js) can still bound the input.
+- For row filters, use [`passThrough(reads)`](derivedFields.js) when retained
+  rows keep the same names, column order and cell presence. This forwards
+  patterns from [RegexFold](transforms/regexFold.js) and adds the filter's
+  reads. Other operators receive a request for all outputs when patterns are
+  pending. Readers that cannot resolve patterns must read the full input.
 - Use `collectorProjection` for rules that depend on the current viewers. Fixed
   reads ignore these overrides.
 

@@ -1,3 +1,4 @@
+import { passThrough } from "../derivedFields.js";
 import { finishFilter, mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { bindField, fieldPath } from "../fields.js";
 import { bindChromosomeOffsets } from "./linearizeGenomicCoordinate.js";
@@ -26,8 +27,7 @@ export function createFilterViewport(spec, locate = fieldPath) {
     return {
         name: "filterViewport",
         parameters: chrom ? [windowInput, offsetsInput] : [windowInput],
-        fieldOrigin: () => "input",
-        inputFields: (demand) => (demand === "*" ? "*" : demand.union(fields)),
+        ...passThrough(fields),
         run(input, values) {
             const window = /** @type {number[] | null} */ (values[windowInput]);
             const getOffset =

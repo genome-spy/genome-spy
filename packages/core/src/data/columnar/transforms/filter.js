@@ -1,3 +1,4 @@
+import { passThrough } from "../derivedFields.js";
 import { finishFilter, mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { compileColumnExpression } from "../expressions/compile.js";
 import { isValidCode } from "../dictionaryColumn.js";
@@ -107,9 +108,7 @@ export function createFilter(
         interval || acceptsAllRows ? undefined : expression.datumRoots;
     return {
         name: "filter",
-        fieldOrigin: () => "input",
-        inputFields: (demand) =>
-            !roots || demand === "*" ? "*" : demand.union(roots),
+        ...passThrough(roots),
         parameters: expression.parameters,
         plainFields: expression.plainFields,
         run(input, values) {

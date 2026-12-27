@@ -517,15 +517,21 @@ export default class ColumnarViewBinding {
 
             const source = owner.dataSource;
             if (
-                source instanceof IntervalUrlSource &&
-                source.shareKey == null &&
-                !source.requestedFields &&
+                ((source instanceof UrlSource && source.canProjectHeader) ||
+                    (source instanceof IntervalUrlSource &&
+                        source.shareKey == null &&
+                        !source.requestedFields)) &&
                 !transform.some(
                     (s) => s.type === "branch" || s.type === "publish"
                 )
             ) {
                 const demand = this.#graph.fixedSourceFields(relation);
-                if (demand !== "*") source.requestKnownFields(demand.retained);
+                if (demand !== "*") {
+                    if (source instanceof UrlSource)
+                        source.headerProjection = demand;
+                    else if (!demand.matches)
+                        source.requestKnownFields(demand.retained);
+                }
             }
         }
 
@@ -730,6 +736,18 @@ export default class ColumnarViewBinding {
                 ));
         const key = named ?? (scopedUrl ? source : (source.shareKey ?? source));
         let connection = this.#sources.get(key);
+        if (connection?.source instanceof UrlSource) {
+            // A late reader cannot reuse an already narrowed load. Readers
+            // bound together can still share a single full-width request.
+            if (connection.initialLoad && connection.source.headerProjection) {
+                // Keep the original URL key available to subsequent full reads.
+                this.#sources.delete(key);
+                this.#sources.set(connection.source, connection);
+                connection = undefined;
+            } else {
+                connection.source.headerProjection = null;
+            }
+        }
         if (!connection) {
             const handle = this.#graph.source(source.label);
             if (source.domainSensitiveScaleChannels.length)

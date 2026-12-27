@@ -1,4 +1,18 @@
 /**
+ * Retained rows keep their fields, order and cell presence.
+ * @param {ReadonlySet<string> | undefined} reads
+ * @returns {Pick<import("./operator.js").Operator, "inputFields" | "fieldOrigin" | "sourceProjection">}
+ */
+export function passThrough(reads) {
+    return {
+        fieldOrigin: () => "input",
+        sourceProjection: "preserve",
+        inputFields: (demand) =>
+            !reads || demand === "*" ? "*" : demand.union(reads),
+    };
+}
+
+/**
  * A transform replaces its output roots and always reads its inputs, even
  * when they share a name. Unknown expression inputs require the whole row.
  * @param {readonly string[] | ReadonlySet<string>} outputs

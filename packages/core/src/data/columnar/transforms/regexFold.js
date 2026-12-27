@@ -17,6 +17,7 @@ export function createRegexFold({
     const patterns = [columnRegex].flat().map((pattern) => new RegExp(pattern));
     const names = [asValue].flat();
     // A value with the same name overwrites the key. Keep that layout intact.
+    const generated = new Set([asKey, ...names]);
     const hasKey = !names.includes(asKey);
     if (patterns.length !== names.length)
         throw new Error('Lengths of "columnRegex" and "asValue" must match.');
@@ -26,7 +27,11 @@ export function createRegexFold({
         if (new RegExp("|" + pattern.source).exec("").length !== 2)
             throw new Error(`Regex ${pattern} must have one capturing group.`);
     }
-    const skip = skipRegex && new RegExp(skipRegex);
+    const skip = skipRegex ? new RegExp(skipRegex) : undefined;
+
+    /** @param {string} field */
+    const retainedField = (field) =>
+        !patterns.some((pattern) => pattern.test(field)) && !skip?.test(field);
 
     /** @param {string[]} fields @param {import("../operator.js").ColumnProjection} [projection] */
     function schema(fields, projection) {
@@ -47,11 +52,7 @@ export function createRegexFold({
 
         // Even an unused measure can introduce samples or fail validation.
         // Select outputs only after discovering the complete file layout.
-        let retained = fields.filter(
-            (field) =>
-                !patterns.some((pattern) => pattern.test(field)) &&
-                !skip?.test(field)
-        );
+        let retained = fields.filter(retainedField);
         let measures = names.map((_, i) => i);
         if (projection) {
             const selected = new Set(
@@ -70,6 +71,20 @@ export function createRegexFold({
     return {
         name: "regexFold",
         generatedFields: hasKey ? new Set([asKey]) : undefined,
+        sourceProjection:
+            generated.size !== names.length + 1
+                ? undefined
+                : {
+                      matches: patterns,
+                      inputFields(outputs) {
+                          if (outputs === "*") return "*";
+                          const inherited = outputs.difference(generated);
+                          // Keep all diagnostic alternatives for a consumed or excluded field.
+                          return inherited.values().every(retainedField)
+                              ? inherited
+                              : "*";
+                      },
+                  },
         run(table, _values, _sides, projection) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */
             const schemas = new Map();

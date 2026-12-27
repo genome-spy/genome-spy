@@ -37,6 +37,8 @@ export function createPortableOperator(spec, compile, locate, facetBindings) {
             return columnar.createPileup(spec, locate);
         case "project":
             return columnar.createProject(spec, locate);
+        case "regexFold":
+            return columnar.createRegexFold(spec);
         case "stack":
             return columnar.createStack(spec, locate);
         case "window":
