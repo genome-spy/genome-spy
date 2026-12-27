@@ -206,13 +206,19 @@ fields, including URL template labels, must travel with the rows. The
 [App example](../../examples/app/multi-url-bigwig.json) uses the attached
 `sampleId` for exactly this reason.
 
-**In production today**, preserve source descriptors, ordered files, empty runs
-and file identity through the operations that need them. Window, JoinAggregate,
-self-Lookup, Coverage, SetIntersection and Dendrogram still use
+**Window and JoinAggregate decision.** Use the whole facet, including a null
+key, and partition it by explicit `groupby` keys. Retain the original file on
+each output block. The
+[implementation and measurements](journal.md#window-and-joinaggregate) cover
+interleaved rows, repeated visits and the cost of indexing a larger facet.
+
+Preserve source descriptors, ordered files, empty runs and file identity through
+operations that need them. Self-Lookup, Coverage, SetIntersection and Dendrogram
+still use
 [contiguous file runs](../../packages/core/src/data/columnar/blockRows.js) when
 the facet key is null. A keyed facet already combines files. Keep this behavior
-until the corresponding migration lands. Do not add a new file-dependent
-transform by analogy with those six.
+until the corresponding migration lands. Avoid introducing further
+file-dependent calculations.
 
 **Target under review.** Splitting a table into files or chunks should preserve
 outputs given the same logical order, active schema, field presence and explicit
@@ -655,11 +661,12 @@ the planning branch and retain the branch history so review links survive.
 | 2     | Inspector storage details             | [PR #1031](https://github.com/genome-spy/genome-spy/pull/1031) merged [`d5a546080`](https://github.com/genome-spy/genome-spy/commit/d5a5460801c9ed77c973cc09ee3c5a1b8fc79417) |
 
 #1027 was rebased onto `master` after #1026 and passed fresh CI. #1025 would
-preserve accidental separators and was closed. Hold #1029 until Window has a
-consistent partition rule across numeric sort paths. Hold #1030 until layout
-discovery accounts for declared and sparse inputs. Its first-visible-row
-heuristic loses late measurements. These holds apply to the PRs, independently
-of implementing bounded source pruning.
+preserve accidental separators and was closed. Keep #1029 on hold. The
+[Window fix](journal.md#window-and-joinaggregate) resolves the ranking
+difference, but self-Lookup can still lose matches when the sort key changes
+storage type. Hold #1030 until layout discovery accounts for declared and sparse
+inputs. Its first-visible-row heuristic loses late measurements. These holds
+apply to the PRs, independently of implementing bounded source pruning.
 
 ## Delivery order
 
@@ -699,11 +706,11 @@ the contract alongside its first supported example.
      the BAM examples under
      [#940](https://github.com/genome-spy/genome-spy/issues/940). A replacement
      must handle optional fields and preserve public visibility.
-   - **Window and JoinAggregate.** Test the expected results below, explicit
-     sample grouping, ties, duplicate visits, legends and both sequence position
-     widths. Revise Window batch docs, release notes and the developer guide
-     together. Reassess #1029 here.
-     `fix(core): calculate window functions within explicit groups and facets`
+   - **Window and JoinAggregate.** Ready for review.
+     [Verification and storage follow-up](journal.md#window-and-joinaggregate).
+     Both transforms share a facet-wide evaluator. Keep file metadata intact and
+     use explicit keys to restart calculations. Investigate peak memory on very
+     large facets separately.
    - **Other stateful transforms.** Keep independent migrations. Before changing
      self-Lookup, demonstrate composite keys for reused VCF IDs and decide how
      unlabeled URL lists get a discriminator. Verify forward references and
@@ -731,9 +738,9 @@ the contract alongside its first supported example.
    - **Sparse storage and presence.** Follow up on repeated selections, sparse
      label writers, packed list padding and selection-sensitive binding in
      separate slices. Check dense controls.
-   - **Generated coordinates.** Resume #1029 after the Window decision. Verify
-     base positions through worker packing and downstream sorting. Keep the
-     existing compact base dictionary.
+   - **Generated coordinates.** Recheck #1029 after resolving the self-Lookup
+     counterexample. Verify base positions through worker packing and downstream
+     sorting. Keep the existing compact base dictionary.
      `perf(core): store sequence positions in uint32 when they fit`
 
 3. **Field effects.** Migrate Formula, RegexExtract and Window, then Project,
@@ -839,7 +846,7 @@ be removed to deliver projection.
 
 | Fixture                                                                          | Required observation                                                                                                                                                                                                                                 |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Files A = [1, 3], B = [2], sort, remove 2, sort again, row number                | Proposed Window result [1, 2] for ordinary, Float64 and Uint32 keys with or without a facet key. Preserve stable ties, explicit grouping and repeated visits.                                                                                        |
+| Files A = [1, 3], B = [2], sort, remove 2, sort again, row number                | Window result [1, 2] for ordinary, Float64 and Uint32 keys with or without a facet key. Preserve stable ties, explicit grouping and repeated visits.                                                                                                 |
 | Two 256-row interleaved files → Bin                                              | 512 logical rows. The sum of the physical lengths of `bin0` and `bin1` across all runs is at most 1,024 on this narrow fixture. Same edge values, explicit sample labels and order. Check block identities separately while callers still need them. |
 | Gather → Fold or Flatten                                                         | Compare property presence, nulls, padding, duplicates and nested order across sparse, typed, indexed, dictionary with validity and packed inputs. Preserve deferred decoding.                                                                        |
 | Empty Project → Window, RegexExtract or Bin                                      | Reject the same typo at the authored retain field. Accept generated and inherited roots. Defer unknown schemas.                                                                                                                                      |

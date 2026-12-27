@@ -781,3 +781,66 @@ simplifications against aliases, optional reads and the different lifetimes of
 source and collector demand. Keep the existing controls and public policies. The
 next independent investigation concerns Window and JoinAggregate across file
 boundaries.
+
+## Window and JoinAggregate
+
+### 2026-12-27 · Group calculations across files
+
+[`02b2d7947`](https://github.com/genome-spy/genome-spy/commit/02b2d794782ab4683325bb00c29c223b29a94791)
+compared with `39fc392c0`. Window now evaluates the full facet before applying
+explicit groups and sorting within each group. JoinAggregate uses the same
+implementation. Keep the physical file on each block. No known specs depend on
+the old resets. This is a patch fix. The transform docs explain how a file
+identifier in `groupby` requests separate calculations.
+
+Before the change, Collect interleaved values from two URLs and every row
+received row number one. Both sample totals were split into individual values.
+The headless regression now checks numbering, running sums and explicit
+per-sample totals. Independent review checked stable ties, repeated visits,
+empty files and metadata against single-block results. The review commit tests
+legend provenance directly and covers repeated unkeyed selections in Window.
+Simplification reduced the net change from −5 to −7 production lines (+11/−18).
+All 1,155 tests in 118 focused suites passed, along with Core type checking,
+changed-file lint, formatting of the edits and release checks.
+
+**Timing.** Node 26.8.1, in-memory operators, 12 warmups and 35 alternating
+pairs. Three runs per measurement, one for interleaved inputs. Values are median
+milliseconds per run. Each file has a sample label, position and value. The
+90,000 rows are either in one block or 300 files of 300 rows. The last two cases
+interleave two 2,048-row files by position. Exclude upstream sorting. Check
+unchanged results against the base. Where the scope changed, check the new
+result against the base with one keyed facet spanning the same blocks. Those
+timings compare different calculations.
+
+| Workload                             |   Base |    Fix | Same result on original input |
+| ------------------------------------ | -----: | -----: | ----------------------------- |
+| Single file, row number and lead     |  1.020 |  1.026 | Yes                           |
+| Single file, full group sum          |  0.938 |  0.931 | Yes                           |
+| Sorted row number and lead by sample | 15.242 | 15.017 | Yes                           |
+| Sum by sample                        |  2.906 |  2.812 | Yes                           |
+| Global row number and lead           |  1.485 |  1.610 | No                            |
+| Global sum                           |  1.457 |  1.350 | No                            |
+| Interleaved row number and lead      |  7.704 |  2.597 | No                            |
+| Interleaved sum by sample            |  5.423 |  2.454 | No                            |
+
+**Peak memory.** Five fresh Node processes per case and revision. Median
+whole-process peak RSS in MiB, including runtime and input. Used Uint32 sample
+and value columns. At 90,000 rows in 300 files a six-row rolling mean went from
+54.2 to 58.5 MiB. At one million rows in 100 files it went from 82.3 to 147.3
+MiB. Row number and lead went from 84.3 to 113.8 MiB and a per-sample sum from
+81.8 to 119.1 MiB at one million rows. The facet now holds row indexes and
+temporary arrays for more rows simultaneously. Follow up by profiling the common
+index, frame bounds and output allocation. Preserve support for unsorted groups,
+ties and arbitrary selections.
+
+**#1029 remains on hold.** Overlaid the eight files from `a9e86ad9a` onto the
+fix in a temporary checkout. For A = [1, 3], B = [2], sort by position, filter
+out 2 and sort again. In both keyed and unkeyed facets, ordinary arrays,
+Float64, Uint32 and the two FlattenSequence implementations all produced row
+numbers [1, 2], lead [3, null] and sums [4, 4]. However, self-Lookup with
+`key: "pos"`, `fields: "mate"`, `values: ["pos"]`, `as: ["found"]` and
+`mate = 4 - pos` changed in the unkeyed facet. The Float64 sort combined the two
+A runs and found [3, 1]. Uint32 retained the empty B separator and found [null,
+null]. Both keyed variants found [3, 1]. The Window PR leaves self-Lookup
+unchanged. Resolve this separately together with repeated IDs in multi-file VCF
+data.
