@@ -835,6 +835,15 @@ describe("BamSource", () => {
                 error: /Invalid field "mapqq".*cigar.*tag_HP/,
             },
             {
+                // Formula narrows replayable collectors only.
+                name: "collector-only mapping before projection",
+                transform: [
+                    { type: "formula", expr: "datum.start + 1", as: "next" },
+                    { type: "project", fields: ["chrom", "start", "next"] },
+                ],
+                decoded: allFields,
+            },
+            {
                 name: "publication before a summary",
                 transform: [
                     { type: "publish", dataset: "raw" },
