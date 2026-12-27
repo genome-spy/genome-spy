@@ -25,10 +25,10 @@ the [reasons in the journal](journal.md#control-reassessment). See
 
 Treat a physical file, a set of measurement columns and a computation group as
 separate concepts. Keep source metadata for validation and inspection. Test
-facet-wide calculations across interleaved rows. Hold general coalescing of
-sparse blocks. Combining equal column names changed a three-row fold into six
-rows. See [Round 1 progress](#round-1-progress) for the next checks on #1029 and
-the unresolved layout problem in #1030.
+facet-wide calculations across interleaved rows. Each input file is a table,
+including JSON. See [layout and value selection](#layout-and-value-selection)
+and the
+[verification results](journal.md#tabular-inputs-and-sequence-positions).
 
 The experiment ran in a detached worktree. The grouping fixes have landed. The
 proposed block coalescing remains experimental. The existing public grammar and
@@ -244,6 +244,12 @@ target.
 
 #### Layout and value selection
 
+- Each file has one set of top-level fields. This also applies to JSON records.
+  Use an explicit null for a missing value. Different files can have different
+  columns. A facet or selection can change which rows are visible without
+  changing the table's fields. This is an input contract, not a requirement to
+  scan every row. Internal sparse selections and optional nested data still
+  require presence-aware operations.
 - For each TSV header or Parquet footer, resolve all RegexFold patterns in
   header order. A DP-only sample still contributes a row if AF is the only
   requested output. Validate every pattern. Missing data, null and a missing
@@ -257,23 +263,10 @@ target.
   unused measures while retaining their header names. Reuse the
   [current layout logic](../../packages/core/src/data/columnar/transforms/regexFold.js)
   for validation and ordering.
-- **Proposed sparse contract.**
-  [Reproduction and reader controls](journal.md#sparse-regexfold-after-the-coordinate-rebase).
-  Use the active columns after upstream projection. Match in pattern order and
-  retain one first-seen field order per logical input across blocks. Build the
-  sample list before projecting output measures. For sparse data, emit a sample
-  once if any matching field has a cell on that row, including null, undefined
-  or zero. Keep inherited fields that first appear on later rows. Verify that
-  filtering, splitting or sorting cannot silently reorder co-occurring samples.
-  A packed record's original property order is unavailable.
-- Validate missing patterns across the active input for a file within a facet,
-  or the facet for fileless blocks. A single sparse row with no measurements
-  would emit zero rows. A nonempty input with a wholly unmatched pattern would
-  still fail. Confirm the change to padding expectations in the
-  [short-column test](../../packages/core/src/data/columnar/transforms/regexFold.test.js).
-  Keep the existing rectangular Fold path when every sample is known present.
-  Check packed lists, dictionaries and worker transport. Avoid source-format
-  flags, sort-specific fixes and metadata that duplicates cell presence.
+- Use the active columns at RegexFold to determine membership once per layout.
+  Keep the existing rectangular expansion. Discard the proposed per-row
+  membership algorithm and the facet-specific cache in #1030. Revisit layout
+  discovery only with a valid tabular counterexample.
 - Keep fixed-shape expansion behavior in
   [CIGAR and mismatch gathering](../../packages/core/src/data/columnar/transforms/expandBlock.js)
   until explicit `copyFields`, sparse tags and absent inherited fields agree
@@ -667,18 +660,18 @@ the planning branch and retain the branch history so review links survive.
 | 1     | Collect file partitions               | [PR #1025](https://github.com/genome-spy/genome-spy/pull/1025) closed without merge                                                                                           |
 | 2     | Sparse Bin allocation                 | [PR #1027](https://github.com/genome-spy/genome-spy/pull/1027) merged [`e3f469077`](https://github.com/genome-spy/genome-spy/commit/e3f46907707184374cc5300577faac74a21e65c5) |
 | 2     | Cross column types                    | [PR #1028](https://github.com/genome-spy/genome-spy/pull/1028) merged [`d0be7e108`](https://github.com/genome-spy/genome-spy/commit/d0be7e1082f25b70b2aa4f12ffcfe9fc1d3653d6) |
-| 2     | FlattenSequence positions             | [PR #1029](https://github.com/genome-spy/genome-spy/pull/1029) open, on hold                                                                                                  |
+| 2     | FlattenSequence positions             | [PR #1029](https://github.com/genome-spy/genome-spy/pull/1029) merged [`85440343d`](https://github.com/genome-spy/genome-spy/commit/85440343d7f3658ea8569523466d8a97bcb5a89c) |
 | 2     | Missing cells in gathers and combines | [PR #1026](https://github.com/genome-spy/genome-spy/pull/1026) merged [`aad8768f4`](https://github.com/genome-spy/genome-spy/commit/aad8768f47ee2221054f406809be982e8c9a1396) |
-| 2     | RegexFold facet layouts               | [PR #1030](https://github.com/genome-spy/genome-spy/pull/1030) open, on hold                                                                                                  |
+| 2     | RegexFold facet layouts               | [PR #1030](https://github.com/genome-spy/genome-spy/pull/1030) open, recommend closing                                                                                        |
 | 2     | Inspector storage details             | [PR #1031](https://github.com/genome-spy/genome-spy/pull/1031) merged [`d5a546080`](https://github.com/genome-spy/genome-spy/commit/d5a5460801c9ed77c973cc09ee3c5a1b8fc79417) |
 
 #1027 was rebased onto `master` after #1026 and passed fresh CI. #1025 would
 preserve accidental separators and was closed. The
 [merged facet fixes](journal.md#facet-merges) resolved the previously known
-storage differences. The rebase of #1029 passed CI. Keep it on hold for the
-[new sparse RegexFold case](journal.md#sparse-regexfold-after-the-coordinate-rebase).
-#1030 fixes separate facets but still loses later samples within a facet.
-Revisit the [layout rule](#layout-and-value-selection) before merging either.
+storage differences. #1029 passed CI and the
+[tabular checks](journal.md#tabular-inputs-and-sequence-positions). The sparse
+input that prompted the hold on #1029 and the regression fixture in #1030 both
+vary the fields within one file. Recommend closing #1030 without merging.
 
 ## Delivery order
 
@@ -730,14 +723,12 @@ the contract alongside its first supported example.
      intervals and removes the last file partition helper. Investigate peak
      memory on large Window partitions separately. Keep the broader Coverage API
      under [#768](https://github.com/genome-spy/genome-spy/issues/768).
-   - **Layouts before coalescing.** Resolve the sparse rule above and revisit
-     #1030. Require split/unsplit parity for declared inputs and sort/fold
-     cardinality for loose records. Preserve compact categories and packed
-     children, worker transfer bounds, readout order and source diagnostics.
-     Revisit [#777](https://github.com/genome-spy/genome-spy/issues/777) using
-     interleaved and consecutive inputs. Keep the current writer if these checks
-     fail. Update block guidance with any proven rule.
-     `fix(core): preserve measurement membership across block boundaries`
+   - **Block coalescing.** Revisit
+     [#777](https://github.com/genome-spy/genome-spy/issues/777) only if
+     representative workloads show a cost. Compare interleaved and consecutive
+     inputs. Preserve active layouts, compact categories, packed children,
+     worker transfer bounds, readout order and source diagnostics. Keep the
+     current writer unless a simpler or measurably better alternative works.
 
 2. **Physical operations and storage.** The [merged changes](#round-1-progress)
    cover gathers, sparse Bin, Cross and Inspector. Document remaining contracts
@@ -747,11 +738,10 @@ the contract alongside its first supported example.
    - **Sparse storage and presence.** Follow up on repeated selections, sparse
      label writers, packed list padding and selection-sensitive binding in
      separate slices. Check dense controls.
-   - **Generated coordinates.** #1029 was rebased. Check sparse RegexFold with
-     both position widths before merging. Repeat the
-     [combined checks](journal.md#combined-facet-verification) with and without
-     file metadata. Keep the existing compact base dictionary.
-     `perf(core): store sequence positions in uint32 when they fit`
+   - **Generated coordinates.** #1029 keeps the compact base dictionary and uses
+     Uint32 positions when the full emitted span fits.
+     [Worker, sorting and RegexFold checks](journal.md#tabular-inputs-and-sequence-positions)
+     passed for both widths.
 
 3. **Field effects.** Migrate Formula, RegexExtract and Window, then Project,
    CategoricalCoverage and SetIntersection. Exercise empty retain, Inspector

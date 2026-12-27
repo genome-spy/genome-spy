@@ -1192,3 +1192,27 @@ iterating the local column names yields s2, s1 on row two when packed together
 and s1, s2 when split. Keep one ordered vocabulary across chunks. Test changes
 to selections, including an unseen first row, since packing loses the original
 key order of each individual record.
+
+### Tabular inputs and sequence positions
+
+The maintainer clarified that records within one input file have the same
+top-level fields, including JSON records. Files may have different headers. The
+[FileBatch contract](../../packages/core/src/types/flowBatch.d.ts) already
+requires homogeneous fields. The earlier sparse reproduction omitted fields
+within one input. It establishes no reason to delay #1029 under this contract.
+The #1030 test makes the same assumption. Keep the fixed-width fold and retire
+the proposed per-row sample discovery. No reader validation or change to nested
+field semantics is implied.
+
+Compared `db8bc7d8d` and the rebased #1029 at `0a9c0b198` using parsed JSON.
+Input A has positions 1 and 3, s1_AF (null then 0.3), s1_DP and s2_DP. Input B
+has position 2, s3_AF (zero) and s3_DP. Expanded one base per row, sorted,
+optionally removed 2 and sorted again, then folded AF and DP requesting AF.
+Checked the exact positions, labels and values. The DP-only sample remained in
+both A rows. All 32 combinations passed across both widths, with and without
+file metadata, split and unsplit A, keyed and unkeyed facets and both filtering
+cases. The earlier TSV and Parquet checks remain applicable. The PR head passed
+Node.js CI and the site preview. Squash-merged
+[#1029](https://github.com/genome-spy/genome-spy/pull/1029) as
+[`85440343d`](https://github.com/genome-spy/genome-spy/commit/85440343d7f3658ea8569523466d8a97bcb5a89c).
+Verified the merged tree matches the tested head.
