@@ -1087,3 +1087,39 @@ produced A and Uint32 produced A, empty B, A. Both returned row numbers 1 and 2,
 lead 3 then null, sums of 4, mates 3 and 1, depth 2 on [3, 4), profile 11 of
 degree two and one edge from 1 to 3. No known storage blocker remains on the
 combined revision. The isolated #1029 base still has the old behavior.
+
+### Facet merges
+
+Squash-merged on `master` after Node.js CI and the site preview passed for each
+final PR head.
+
+- [Self-Lookup #1039](https://github.com/genome-spy/genome-spy/pull/1039) in
+  [`73a7f7c37`](https://github.com/genome-spy/genome-spy/commit/73a7f7c37758b2ae799b8126403ca4aa63f3a60b).
+- [Window and JoinAggregate #1038](https://github.com/genome-spy/genome-spy/pull/1038)
+  in
+  [`871bf4967`](https://github.com/genome-spy/genome-spy/commit/871bf49675b15267e333b1057292d53ef2645089).
+- [SetIntersection #1040](https://github.com/genome-spy/genome-spy/pull/1040) in
+  [`0483cafeb`](https://github.com/genome-spy/genome-spy/commit/0483cafebcbd10d07e55527cd4377e165f4a26b9).
+- [Dendrogram #1041](https://github.com/genome-spy/genome-spy/pull/1041) in
+  [`e002db9c1`](https://github.com/genome-spy/genome-spy/commit/e002db9c113cc52b0fc27b3d7840be888d4ad04d).
+- [Coverage and iterator cleanup #1042](https://github.com/genome-spy/genome-spy/pull/1042)
+  in
+  [`db8bc7d8d`](https://github.com/genome-spy/genome-spy/commit/db8bc7d8dc61d808d60dffa1f0f6d482683ad0bb).
+
+Retargeted the two dependents before merging #1039. Rebased just their own
+commits onto master, first #1041 and then #1042. Both range comparisons were
+unchanged. Included the cleanup from `4cfa9d980` in #1042 after verifying there
+were no callers left. The combined result removes 68 net production JavaScript
+lines relative to `39fc392c0`.
+
+The
+[Dataflow guide](https://github.com/genome-spy/genome-spy/blob/master/docs/grammar/dataflow.md#multiple-files)
+now explains multiple files. Both loading guides link to it. Compared with the
+five original PRs, the six transform pages are 71 lines shorter. Each changeset
+retains its migration guidance. The interleaved VCF test remains.
+
+The final candidate differed from the local combined check at `4cfa9d980` only
+in Markdown and specification comments. Without #1029, 1,122 focused tests
+passed across 114 files. Core type checking, release checks and the diff
+whitespace check passed. The fixed release group still targets a minor release.
+#1029 awaits a rebase and CI. The sparse layout question in #1030 remains open.

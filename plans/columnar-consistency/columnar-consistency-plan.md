@@ -25,14 +25,14 @@ the [reasons in the journal](journal.md#control-reassessment). See
 
 Treat a physical file, a set of measurement columns and a computation group as
 separate concepts. Keep source metadata for validation and inspection. Test
-facet-wide calculations one transform family at a time. Hold general coalescing
-of sparse blocks. Combining equal column names changed a three-row fold into six
-rows. Keep #1029 and #1030 on hold for the reasons in
-[Round 1 progress](#round-1-progress).
+facet-wide calculations across interleaved rows. Hold general coalescing of
+sparse blocks. Combining equal column names changed a three-row fold into six
+rows. See [Round 1 progress](#round-1-progress) for the next checks on #1029 and
+the unresolved layout problem in #1030.
 
-The experiment ran in a detached worktree. Its changes to grouping and block
-layout remain proposals. The plan describes the target where explicitly marked.
-The existing public grammar and visibility policy still apply.
+The experiment ran in a detached worktree. The grouping fixes have landed. The
+proposed block coalescing remains experimental. The existing public grammar and
+visibility policy still apply.
 
 ## Recommendation
 
@@ -206,19 +206,12 @@ fields, including URL template labels, must travel with the rows. The
 [App example](../../examples/app/multi-url-bigwig.json) uses the attached
 `sampleId` for exactly this reason.
 
-**Window and JoinAggregate decision.** Use the whole facet, including a null
-key, and partition it by explicit `groupby` keys. Retain the original file on
-each output block. The
-[implementation and measurements](journal.md#window-and-joinaggregate) cover
-interleaved rows, repeated visits and the cost of indexing a larger facet.
-
-Preserve source descriptors, ordered files, empty runs and file identity through
-operations that need them. After the Window and self-Lookup changes, Coverage,
-SetIntersection and Dendrogram still use
-[contiguous file runs](../../packages/core/src/data/columnar/blockRows.js) when
-the facet key is null. A keyed facet already combines files. Keep this behavior
-until the corresponding migration lands. Avoid introducing further
-file-dependent calculations.
+**Calculation scope.** Use the whole facet, including a null key. A sort can
+split a file into many runs. Use explicit keys such as `groupby` to partition
+rows within a facet. Keep file metadata for schema discovery, validation and
+diagnostics. The
+[Dataflow guide](https://github.com/genome-spy/genome-spy/blob/master/docs/grammar/dataflow.md#multiple-files)
+explains the rule once. Keep migration guidance in the release notes.
 
 **Self-Lookup decision.** Index all loaded rows in a facet together, including
 the null-key facet. A key must be unique within that facet. Use a composite key
@@ -668,13 +661,12 @@ the planning branch and retain the branch history so review links survive.
 | 2     | Inspector storage details             | [PR #1031](https://github.com/genome-spy/genome-spy/pull/1031) merged [`d5a546080`](https://github.com/genome-spy/genome-spy/commit/d5a5460801c9ed77c973cc09ee3c5a1b8fc79417) |
 
 #1027 was rebased onto `master` after #1026 and passed fresh CI. #1025 would
-preserve accidental separators and was closed. Keep #1029 on hold until
-#1038–#1042 land. The [combined check](journal.md#combined-facet-verification)
-resolves all known storage-dependent differences. Rebase #1029 onto the updated
-master and run its CI before merging. Hold #1030 until layout discovery accounts
-for declared and sparse inputs. Its first-visible-row heuristic loses late
-measurements. These holds apply to the PRs, independently of implementing
-bounded source pruning.
+preserve accidental separators and was closed. The
+[merged facet fixes](journal.md#facet-merges) resolve the known
+[storage-dependent differences](journal.md#combined-facet-verification). Keep
+#1029 on hold pending a rebase onto updated `master` and fresh CI. Hold #1030
+until layout discovery accounts for declared and sparse inputs. Its
+first-visible-row heuristic loses late measurements.
 
 ## Delivery order
 
@@ -714,54 +706,18 @@ the contract alongside its first supported example.
      the BAM examples under
      [#940](https://github.com/genome-spy/genome-spy/issues/940). A replacement
      must handle optional fields and preserve public visibility.
-   - **Window and JoinAggregate.**
-     [PR #1038](https://github.com/genome-spy/genome-spy/pull/1038) open for
-     review.
-     [Verification and storage follow-up](journal.md#window-and-joinaggregate).
-     Both transforms share a facet-wide evaluator. Keep file metadata intact and
-     use explicit keys to restart calculations. Investigate peak memory on very
-     large facets separately.
-   - **Self-Lookup.**
-     [PR #1039](https://github.com/genome-spy/genome-spy/pull/1039) open for
-     review.
-     [Implementation and measurements](journal.md#facet-wide-self-lookup). Reuse
-     the existing facet-local index in
-     [Lookup](../../packages/core/src/data/columnar/transforms/lookup.js) for
-     unfaceted input on the main thread and in workers. Preserve order, defaults
-     and implicit projection rules. Check cross-file matches, duplicates, keyed
-     replay and an interleaved two-VCF lookup with sample keys. Document the
-     change from per-file indexes and show how to isolate call sets. Preserve
-     foreign lookup semantics. Allocate child maps only for composite key
-     prefixes in the shared index.
-     `fix(core): match self-lookup keys across files within each facet`
-   - **SetIntersection.**
-     [PR #1040](https://github.com/genome-spy/genome-spy/pull/1040) open for
-     review. [Measurements](journal.md#setintersection-across-files). Combine
-     memberships within each facet. Verify encounter order, repeated IDs and
-     conflicts across files. Document compound elements and separate facets for
-     independent analyses.
-     `fix(core): combine set memberships across files in a facet`
-   - **Dendrogram.**
-     [PR #1041](https://github.com/genome-spy/genome-spy/pull/1041) on #1039.
-     [Verification](journal.md#dendrogram-across-files). Resolve one tree per
-     facet, retaining child file schemas on the edges. Test split parent links,
-     publication, duplicate IDs and multiple roots. Document facets for
-     independent trees.
-     `fix(core): lay out one dendrogram per facet across files`
-   - **Coverage.**
-     [PR #1042](https://github.com/genome-spy/genome-spy/pull/1042) on #1039.
-     [Verification](journal.md#coverage-across-files). Sweep sorted intervals
-     across all files in each facet. Reject decreasing starts and noncontiguous
-     chromosomes. Preserve weight, aliases and existing chromosome grouping.
-     Keep the broader API change separate under
-     [#768](https://github.com/genome-spy/genome-spy/issues/768). Document how
-     to sort and how to keep groups separate.
-     `fix(core): compute interval coverage across files in each facet`
-   - **Cleanup.** [Verified locally](journal.md#combined-facet-verification).
-     Rebase #1041 and #1042 individually after #1039 lands and run CI against
-     master. Once all five PRs land, remove `iterateFilePartitions` and update
-     the `Block.file` comment. Apply just the cleanup commit, excluding
-     verification merges.
+   - **Facet-wide calculations.**
+     [Merged and verified](journal.md#facet-merges).
+     [Window and JoinAggregate](journal.md#window-and-joinaggregate) (#1038)
+     share an evaluator. [Self-Lookup](journal.md#facet-wide-self-lookup)
+     (#1039) indexes each facet, including unfaceted input.
+     [SetIntersection](journal.md#setintersection-across-files) (#1040) combines
+     memberships. [Dendrogram](journal.md#dendrogram-across-files) (#1041) lays
+     out one tree and preserves child schemas.
+     [Coverage](journal.md#coverage-across-files) (#1042) sweeps sorted
+     intervals and removes the last file partition helper. Investigate peak
+     memory on large Window partitions separately. Keep the broader Coverage API
+     under [#768](https://github.com/genome-spy/genome-spy/issues/768).
    - **Layouts before coalescing.** Resolve the sparse rule above and revisit
      #1030. Require split/unsplit parity for declared inputs and sort/fold
      cardinality for loose records. Preserve compact categories and packed
@@ -779,8 +735,8 @@ the contract alongside its first supported example.
    - **Sparse storage and presence.** Follow up on repeated selections, sparse
      label writers, packed list padding and selection-sensitive binding in
      separate slices. Check dense controls.
-   - **Generated coordinates.** Recheck #1029 after resolving all four
-     [file partition counterexamples](journal.md#self-lookup-scope). Verify base
+   - **Generated coordinates.** Rebase #1029 and rerun the
+     [combined checks](journal.md#combined-facet-verification). Verify base
      positions through worker packing and downstream sorting. Keep the existing
      compact base dictionary.
      `perf(core): store sequence positions in uint32 when they fit`
