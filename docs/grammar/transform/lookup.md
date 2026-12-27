@@ -3,10 +3,10 @@
 The `"lookup"` transform performs a keyed, one-to-one left outer join: it
 retains every input row and adds values from a matching lookup-table row.
 
-The table can use an eager [`data`](../data/eager/index.md) descriptor, such as inline
-values, a URL, or named data. It can also use the chromosome table from
-[`axisGenome`](../data/lazy/axis-and-scale.md#axis-genome). `{ "source": "input" }` uses the
-current input data as the lookup table.
+The table can use an eager [`data`](../data/eager/index.md) descriptor, such as
+inline values, a URL, or named data. It can also use the chromosome table from
+[`axisGenome`](../data/lazy/axis-and-scale.md#axis-genome).
+`{ "source": "input" }` uses the current input data as the lookup table.
 
 ## Parameters
 
@@ -100,22 +100,53 @@ The result is:
 | B   | A         | Beta  | Alpha        |
 | C   | X         | Gamma | null         |
 
-Self-input lookup reads every row in the batch before emitting results in the
-original input order. This allows a row to match another row that appears later
-in the batch.
-
-The transform indexes each facet independently, including rows from all files
-in that facet. For unfaceted data, it indexes each file batch separately. Keys
-in different batches neither match nor conflict.
+Lookup indexes all loaded rows in a facet before returning them in input order.
+A row can match a later row, even in another file. Unfaceted data forms one
+table. Duplicate keys within a facet cause an error.
 
 With lazy or incrementally loaded genomic data, a self-input lookup can only
 match rows loaded together. For example, a structural-variant mate outside the
 loaded genomic window is unavailable and receives `default`.
 
-When `values` is omitted for a self-input lookup, all non-key fields from the
-matching row replace the corresponding fields in the cloned input row. Use
-explicit `values` and `as` to retain the original fields and add renamed mate
-fields.
+When `values` is omitted, lookup takes the non-key field names from the first
+row in the facet and replaces those fields with values from the matching row.
+Specify `values` and `as` to keep the original fields or to select fields shared
+by files with different columns.
+
+### Match breakends within each sample
+
+Independent VCF files can reuse variant IDs. A missing mate could also match an
+unrelated record in another sample. Include the sample in both `key` and
+`fields` to keep matches within each sample.
+
+This example uses a URL template to add the sample name to each row. Each VCF
+contains breakends whose `INFO.MATE_ID` refers to the other breakend's ID.
+
+```json
+{
+  "data": {
+    "url": {
+      "template": "{sample}.vcf",
+      "values": ["first", "second"],
+      "field": "sample"
+    },
+    "format": { "type": "vcf" }
+  },
+  "transform": [
+    {
+      "type": "lookup",
+      "from": { "source": "input" },
+      "key": ["sample", "ID[0]"],
+      "fields": ["sample", "INFO.MATE_ID[0]"],
+      "values": ["CHROM", "POS"],
+      "as": ["mateChrom", "matePos"]
+    }
+  ]
+}
+```
+
+If several call sets for the same sample reuse IDs, include a call-set
+identifier as well.
 
 ## Color points by chromosome
 

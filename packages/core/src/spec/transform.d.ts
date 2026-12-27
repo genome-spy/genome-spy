@@ -310,9 +310,8 @@ export interface LookupAxisGenomeInput extends Omit<LazyData, "lazy"> {
 
 export interface LookupSelfInput {
     /**
-     * Use the current input data as the lookup table. Lookup indexes each facet
-     * across all its files before emitting results. For unfaceted data, it
-     * indexes each file batch separately.
+     * Match rows within each facet, including across files. Unfaceted input
+     * forms one lookup table. Keys must be unique within each table.
      */
     source: "input";
 }

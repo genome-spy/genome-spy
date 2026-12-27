@@ -11,7 +11,6 @@ import {
     bindBlockRowField,
     bindSharedFields,
     blockRows,
-    iterateFilePartitions,
 } from "../blockRows.js";
 import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
 
@@ -41,7 +40,7 @@ function findKey(root, key, match) {
 }
 
 /**
- * Build one key index per accepted side table or self-lookup batch.
+ * Build one key index per accepted side table or self-lookup facet.
  * @param {{key: string | string[], fields?: string | string[], values?: string[], as?: string[], default?: unknown}} spec
  * @param {{side?: string, self?: boolean}} [binding]
  * @param {import("../fields.js").LocateField} [locate]
@@ -232,15 +231,15 @@ export function createLookup(
             : undefined,
         run(table, _parameters, sides) {
             if (self) {
-                return table.map((facet) => ({
-                    ...facet,
-                    blocks: iterateFilePartitions(facet)
-                        .flatMap(({ blocks }) => {
-                            const lookup = prepare(blocks);
-                            return blocks.map((block) => extend(block, lookup));
-                        })
-                        .toArray(),
-                }));
+                return table.map((facet) => {
+                    const lookup = prepare(facet.blocks);
+                    return {
+                        ...facet,
+                        blocks: facet.blocks.map((block) =>
+                            extend(block, lookup)
+                        ),
+                    };
+                });
             }
             const foreign = sides[side];
             if (!foreign)

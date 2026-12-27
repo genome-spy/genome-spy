@@ -5,33 +5,23 @@ import { packRows } from "../fromRows.js";
 import { readRows } from "../tests/fixtures.js";
 import { createLookup } from "./lookup.js";
 
-test("scopes self lookup by contiguous file run and supports forward references", () => {
-    const records = (/** @type {number} */ length) => [
-        { id: "a", target: "b", length: 1 },
-        { id: "b", target: "missing", length },
-    ];
-    /** @type {import("../table.js").Table} */
-    const table = [
-        {
-            key: null,
-            blocks: [
-                ...records(3).map((row) => packRows([row], "A")),
-                packRows(records(7), "B"),
-                packRows(records(11), "A"),
-            ],
-        },
-    ];
+test("matches references across files and rejects duplicate keys in the same facet", () => {
     const lookup = createLookup(
-        { key: "id", fields: "target", values: ["length"], as: ["match"] },
+        { key: "id", fields: "mate", values: ["id"], as: ["found"] },
         { self: true }
     );
-    const output = snapshot(lookup.run(table, {}, {}), 1);
-    expect(
-        Array.from(
-            { length: output.rowCount },
-            (_, i) => output.readRow(i).match
+    const first = packRows([{ id: 1, mate: 2 }], "A");
+    const second = packRows([{ id: 2, mate: 1 }], "B");
+    const output = lookup.run([{ key: null, blocks: [first, second] }], {}, {});
+
+    expect(readRows(output).map((row) => row.found)).toEqual([2, 1]);
+    expect(() =>
+        lookup.run(
+            [{ key: null, blocks: [first, { ...first, file: "B" }] }],
+            {},
+            {}
         )
-    ).toEqual([3, null, 7, null, 11, null]);
+    ).toThrow("Duplicate lookup key");
 });
 
 test("reads single-key matches across side blocks in selected order", () => {
@@ -232,7 +222,7 @@ test("matches differently named single key fields", () => {
     ]);
 });
 
-test("matches forward and backward references within the same input batch", () => {
+test("matches forward and backward references in one block", () => {
     const lookup = prepareLookup({
         key: "ID[0]",
         fields: "INFO.MATE_ID[0]",
@@ -330,7 +320,7 @@ test("matches composite self-input keys", () => {
     ]);
 });
 
-test("rejects duplicate self-input keys within a batch", () => {
+test("rejects duplicate self-input keys in one block", () => {
     const lookup = prepareLookup({
         key: "id",
         fields: "mate",

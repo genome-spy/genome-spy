@@ -5,7 +5,7 @@
  */
 
 /**
- * Tests whether a lookup uses its current input batch as the lookup table.
+ * Tests whether a lookup uses its current input as the lookup table.
  *
  * @param {import("../../spec/transform.js").LookupParams} params
  */
