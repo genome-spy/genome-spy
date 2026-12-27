@@ -12,10 +12,10 @@ correctness. To resume work, start with the
 **[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is on hold.**
 The [measurements](journal.md#delimited-source-projection) support pruning
 unrelated columns at the reader. The PR's pipeline detector violates the
-[optimization rule](#optimization-rule) below. Review the
-[field planning proposal](#composing-field-requirements) before implementing the
-[next PR](#delivery-order). Start with a behavior-preserving change to the fixed
-interval-source walk. Leave the leading-Project optimization in place.
+[optimization rule](#optimization-rule) below. The first
+[field planning change](#composing-field-requirements) is ready for review. See
+[delivery order](#delivery-order). The leading-Project optimization stays in
+place.
 
 Treat a physical file, a set of measurement columns and a computation group as
 separate concepts. Keep source metadata for validation and inspection. Test
@@ -400,18 +400,16 @@ errors.
 
 ### Composing field requirements
 
-**Proposal for review.** Reuse the operation that maps demand through one
-operator. Keep the two callers above. Only the graph combines siblings and
-widens cached expansions. The binding decides when a narrower request is safe. A
-reader can always decline it. See the
-[independent reviews and probes](journal.md#field-planning-review).
+Reuse the operation that maps demand through one operator. Keep the two callers
+above. Only the graph combines siblings and widens cached expansions. The
+binding decides when a narrower request is safe. A reader can always decline it.
+See the [independent reviews and probes](journal.md#field-planning-review).
 
 #### First implementation PR
 
-Let the graph walk the source owner's bound primary path with a method such as
-`fixedSourceFields(relation)`. Replace the
-[binding's loop](../../packages/core/src/data/columnarViewBinding.js#L518-L536)
-with that call. Reuse
+The graph walks the source owner's bound primary path with
+[`fixedSourceFields(relation)`](https://github.com/genome-spy/genome-spy/blob/1631e4f09e03f4659b0dfa71becf3e7364e64779/packages/core/src/data/columnar/graph.js#L301-L316).
+This replaces the binding's loop and reuses
 [`propagate` and `widen`](../../packages/core/src/data/columnar/graph.js#L32-L74)
 with no previous cache entry at each hop. Use the fixed rules above. Never touch
 collector subscriptions, projection caches or revisions in this walk.
@@ -659,7 +657,8 @@ the contract alongside its first supported example.
 1. **Field planning and file experiment follow-ups.** Require an explicit
    decision before any user-visible change to file partitioning.
 
-   - **PR 1 · Share the field mapping.** Under
+   - **PR 1 · Share the field mapping.**
+     [Ready for review](journal.md#shared-field-mapping). Under
      [#815](https://github.com/genome-spy/genome-spy/issues/815), reuse the
      existing graph logic for the unshared interval-source walk. Preserve the
      [lifetime table](#field-declarations-and-two-lifetimes), selective BAM and

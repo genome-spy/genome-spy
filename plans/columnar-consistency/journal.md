@@ -606,3 +606,30 @@ branch. Static filters and viewport filters can share their read mapping. Keep
 sparse cell checks distinct from name checks. If deleting pattern support would
 require changes to ordinary transform authors, graph cache identity or public
 visibility, revisit the boundary before merging.
+
+## Shared field mapping
+
+### 2026-12-27 · Fixed interval-source reads
+
+[`1631e4f09`](https://github.com/genome-spy/genome-spy/commit/1631e4f09e03f4659b0dfa71becf3e7364e64779)
+builds on `e3f469077`. The binding still owns source eligibility. The graph
+walks the bound path using the same top-level mapping as graph planning. It
+keeps required and retained sets separate and passes the retained roots to the
+existing interval reader. The leading Project optimization, URL identity and
+collector replay rules are unchanged.
+
+The VCF regression starts with a filter so it exercises the bound path. An
+earlier Project still bounds a dynamic filter and the reader skips genotypes.
+Independent review prompted the converse BAM check. A Formula before Project
+keeps the full decode because its narrower mapping is for collectors only.
+Review also verified that optional roots remain retained without becoming
+required.
+
+After simplification, production JS changed by +11/−7 against `e3f469077`.
+Keeping the existing path iterator and field helpers avoided another
+implementation. All 179 tests in seven targeted suites passed, as did Core type
+checking, changed-file lint, formatting, `release:check` and the repository's
+`release:status`. The extra branch-only Changesets query reported no new
+fragment, as expected for this internal refactor. The walk runs once at binding
+with no change to row processing or reader work. No throughput benchmark was
+needed.
