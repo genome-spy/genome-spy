@@ -249,17 +249,17 @@ Keep field information on the operator. Three independent questions matter.
   this for the names it writes. Without a mapper, preferences follow only fields
   that `fieldOrigin` identifies as inherited.
 
-[Graph](graph.js) maps requested fields back through each operator. A required
-field needs validation. Include optional fields in `preserveFields` when their
-presence affects the result, for example to detect a collision.
+[Graph](graph.js) uses the same field mapping for two purposes.
 
-Use `collectorProjection` for rules that depend on the current viewers. A
-top-level `inputFields` rule can also limit source decoding for the lifetime of
-a view. It must remain valid for future children. For example,
-[Project](transforms/project.js) knows all its inputs even when a child requests
-every output. The fixed source walk starts with all outputs and ignores
-collector overrides. A dynamic read widens demand to all fields, but a Project
-earlier in the pipeline can still bound the source read.
+- A fixed source read must serve future children. Declare `inputFields` on the
+  operator. Planning starts with all outputs of the source-owning view. Even
+  after a dynamic read requests all fields, an earlier
+  [Project](transforms/project.js) can still bound the input.
+- Use `collectorProjection` for rules that depend on the current viewers. Fixed
+  reads ignore these overrides.
+
+Include optional fields in `preserveFields` when their presence matters, for
+example to detect a collision.
 
 For expansions with typed output, follow
 [FlattenSequence](transforms/flattenSequence.js). For the generic expansion

@@ -429,7 +429,7 @@ it.each([
 );
 
 it("bounds a dynamic VCF read at an earlier Project", async () => {
-    // The first filter makes this a bound operator walk, not a leading Project.
+    // Start with a filter to exercise planning after binding.
     const { parseSamples, rows } = await loadVcfWindow(
         [
             { type: "filter", expr: "datum.POS > 0" },

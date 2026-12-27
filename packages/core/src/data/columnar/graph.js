@@ -299,9 +299,8 @@ export class Graph {
     }
 
     /**
-     * Bound a fixed source read by the entire output of its owning view.
-     * Only top-level rules are safe for future readers. Keep walking after
-     * an unknown mapping, since an earlier closed schema can bound "*".
+     * Plan for all future readers of the owning view. A closed operator
+     * can narrow "*" again, so keep walking past unknown mappings.
      * @param {Handle} relation
      * @returns {Demand}
      */
