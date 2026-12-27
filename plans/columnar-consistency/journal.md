@@ -666,3 +666,35 @@ quartiles and parse medians of 25.71 and 25.64 ms. Small overhead remains
 possible. All runs preserved 243,000 outputs, including 30 nulls and 16,200 own
 undefined values. These are synthetic inputs. The original cohort is
 unavailable. CSV and TSV still download and scan all bytes.
+
+### Per-file Parquet decode
+
+[`289733fe7`](https://github.com/genome-spy/genome-spy/commit/289733fe7d741396fde3efb877c2f6957f1d34ee)
+builds on #1035. The ordered projection helper serves the delimited header index
+and the Parquet footer. Keep range requests for the existing keyed projection.
+Use one normal download for inferred reads and skip decoding unneeded columns.
+The public custom reader contract stays unchanged.
+
+Replayed the [five-patient experiment](#other-formats-and-controls) using the
+actual graph request. The five schemas have 1, 2, 2, 3 and 7 samples. Compared
+full and inferred decodes against #1035, alternating 30 pairs of four after 12
+warmups. With 80 extra columns per file, decoded width fell from 439 to 39
+columns and median time from 2.057 to 0.546 ms per five files. Without extras
+both decoded 39 columns and measured 0.141 and 0.149 ms. The earlier run
+measured 0.148 and 0.141 ms. These are in-memory decode timings. They exclude
+network latency.
+
+All 4,050 outputs agreed, including five nulls and 270 undefined AF values. A
+missing required name restored full width. Explicit ranges for the same columns
+returned identical blocks but took ten requests and 278,635 bytes for 278,630
+file bytes. A probe per file would double requests here. Review prompted a test
+for the absence of the Range header, since a 200 response to a probe could also
+count as a single download. Main and worker tests check decoded columns and
+complete declarations directly at the reader. A resident worker source can have
+an incomplete host debug snapshot.
+
+The simplification pass reduced net production growth from 20 to 14 lines
+(+32/−18). Tests passed across 118 suites (1,155 tests), along with Core type
+checking, changed-file lint, formatting and release checks. The shared helper
+left the TSV workload close to #1035 at 37.9 → 37.4 ms without extras and 157.0
+→ 157.3 ms with 80 extras.

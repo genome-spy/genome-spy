@@ -667,14 +667,16 @@ the contract alongside its first supported example.
      callers in the developer guide.
      `refactor(core): share field demand mapping with interval sources`
    - **PR 2 and PR 3 · Compose requests and prune TSV and CSV.**
-     [Verification](journal.md#composable-delimited-reads). Ship together so the
-     fixed-source mapping has a reader. Use operator guarantees for repeated
-     filters, aliases and pattern discovery. Reuse the reader and portable
-     factory work from
+     [PR #1035](https://github.com/genome-spy/genome-spy/pull/1035) open on
+     #1034. [Verification](journal.md#composable-delimited-reads). Ship together
+     so the fixed-source mapping has a reader. Use operator guarantees for
+     repeated filters, aliases and pattern discovery. Reuse the reader and
+     portable factory work from
      [#1033](https://github.com/genome-spy/genome-spy/pull/1033), which remains
      on hold. Keep active collector projections concrete.
      `perf(core): resolve field requirements at each delimited header`
-   - **PR 4 · Parquet.** Resolve the same request after reading each footer in
+   - **PR 4 · Parquet.** [Verification](journal.md#per-file-parquet-decode).
+     Resolve the same request after reading each footer in
      [parquetColumns](../../packages/core/src/data/formats/parquetColumns.js).
      Check full and range responses, missing roots, different headers, nulls and
      request counts. Document when projection saves decoding only. Defer changes
