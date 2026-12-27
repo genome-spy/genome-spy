@@ -1,6 +1,8 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
 import { createBin } from "./bin.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
+import { createCollect } from "./collect.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
 import { materializeRows } from "../block.js";
@@ -8,6 +10,48 @@ import { getDictionaryColumn } from "../fields.js";
 import { createHeadlessEngine } from "../../../view/testUtils.js";
 import { getTopLevelSpecView } from "../../../view/viewFactory.js";
 import ColumnarReadout from "../../columnarReadout.js";
+
+test("bounds edge storage when sorted files alternate on every row", () => {
+    const blocks = [0, 1].map((file) => ({
+        file,
+        length: 256,
+        columns: {
+            x: Uint32Array.from({ length: 256 }, (_, i) => 2 * i + file),
+        },
+    }));
+    const sorted = createCollect({ sort: { field: "x" } }).run(
+        [{ key: null, blocks }],
+        {},
+        {}
+    );
+    const bin = createBin({ field: "x", step: 10 });
+    const [result] = bin.run(sorted, {}, {});
+    const slots = result.blocks.reduce(
+        (sum, { columns }) => sum + columns.bin0.length + columns.bin1.length,
+        0
+    );
+    const rows = Array.from(materializeRows(result.blocks));
+    expect(slots).toBeLessThanOrEqual(1024);
+    expect(result.blocks.map((b) => b.file)).toEqual(rows.map((_, x) => x % 2));
+    expect(rows).toEqual(
+        Array.from({ length: 512 }, (_, x) => {
+            const bin0 = x - (x % 10);
+            return { x, bin0, bin1: bin0 + 10 };
+        })
+    );
+});
+
+test("compaction cannot substitute the first label for a missing bin input", () => {
+    const block = {
+        length: 4,
+        selection: Uint32Array.of(3),
+        columns: { x: dictionaryColumn(Uint8Array.of(0), [19]) },
+    };
+    const bin = createBin({ field: "x", step: 10 });
+    expect(() => bin.run([{ key: null, blocks: [block] }], {}, {})).toThrow(
+        'Invalid field "x"'
+    );
+});
 
 test("infers bins from selected rows across blocks, separately for each facet", () => {
     const first = {

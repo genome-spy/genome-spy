@@ -5,7 +5,7 @@
  * See docs/license.md for the full notice.
  */
 
-import { physicalIndex, rowCount } from "../block.js";
+import { compactSparseBlock, physicalIndex, rowCount } from "../block.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { bindScalar } from "../expressions/scalar.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
@@ -241,10 +241,10 @@ export function createBin(
             const { fixedGrid, step, maxbins } =
                 staticOptions ?? readGridOptions(values);
             const output = input.map((facet) => {
-                const blocks = facet.blocks.map((block) => ({
-                    block,
-                    read: bindField(block, path),
-                }));
+                const blocks = facet.blocks.map((source) => {
+                    const block = compactSparseBlock(source, as.length);
+                    return { block, read: bindField(block, path) };
+                });
                 const observed = fixedGrid ? undefined : readExtent(blocks);
                 const grid =
                     fixedGrid ??
