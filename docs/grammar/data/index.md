@@ -12,6 +12,10 @@ headers give the field names you can use in encodings and transforms.
 { "data": { "url": "samples.tsv" } }
 ```
 
+Every row in an input table must have the same top-level fields. In JSON,
+keep the field and use `null` for a missing value.
+[Different files](../dataflow.md#multiple-files) can have different columns.
+
 In a [composed view](../composition/index.md), children inherit the parent's
 data, including the results of its [transforms](../transform/index.md). A
 child can apply more transforms or supply its own `data` to replace that input.
