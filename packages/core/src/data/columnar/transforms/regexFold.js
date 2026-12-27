@@ -70,6 +70,19 @@ export function createRegexFold({
     return {
         name: "regexFold",
         generatedFields: hasKey ? new Set([asKey]) : undefined,
+        projectHeader(outputs) {
+            if (!hasKey || new Set(names).size !== names.length) return;
+            const required = new Set(outputs);
+            required.delete(asKey);
+            for (const name of names) required.delete(name);
+            // A consumed or excluded field cannot satisfy Project. Preserve
+            // the complete output for its missing-field diagnostic.
+            for (const field of required) {
+                if (skip?.test(field) || patterns.some((p) => p.test(field)))
+                    return;
+            }
+            return { required, patterns };
+        },
         run(table, _values, _sides, projection) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */
             const schemas = new Map();

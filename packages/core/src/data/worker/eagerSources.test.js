@@ -10,6 +10,7 @@ import { formats } from "vega-loader";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { workerFixture } from "../columnar/tests/sourceFixtures.js";
+import * as delimited from "../formats/delimitedRead.js";
 import { parquetFixture } from "../formats/parquet.test.fixture.js";
 import { createTestEmbed } from "../../view/embedTestUtils.js";
 import { createPickedTooltip } from "../../tooltip/tooltipContext.js";
@@ -660,6 +661,61 @@ test("uses the current URL's registered reader before worker transforms", async 
     await vi.waitFor(() => expect(rows()).toMatchObject([{ x: 42 }]));
     expect(sent.some((m) => m.residentId !== undefined)).toBe(true);
 });
+
+/** @type {import("../../spec/transform.js").RegexFoldParams} */
+const fold = {
+    type: "regexFold",
+    columnRegex: ["^(.+)\\.AF$", "^(.+)\\.DP$"],
+    asValue: ["af", "dp"],
+};
+
+/** @type {import("../../spec/transform.js").TransformParams[]} */
+const projectedFold = [
+    { type: "filter", expr: "datum.Q > 0" },
+    fold,
+    {
+        type: "project",
+        fields: ["pos", "sample", "af"],
+        as: ["x", "id", "value"],
+    },
+];
+
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "projects each TSV header before folding on %s",
+    async (execution) => {
+        vi.stubGlobal(
+            "fetch",
+            async (/** @type {string} */ url) =>
+                new Response(
+                    url.endsWith("a.tsv")
+                        ? "pos\tQ\tnote\tA.AF\tA.DP\tB.DP\n1\t1\tx\t0.5\t4\t8\n2\t0\ty\t1\t0\t0"
+                        : "Q\tC.DP\tC.AF\tpos\textra\n1\t2\t0.3\t3\tz"
+                )
+        );
+        // Worker source blocks stay resident, so inspect the actual decoded
+        // columns in the in-process worker before they enter the graph.
+        const read = vi.spyOn(delimited, "readDelimitedColumns");
+        onTestFinished(() => read.mockRestore());
+        const { rows } = await launch({
+            execution,
+            data: { url: ["a.tsv", "b.tsv"] },
+            transform: projectedFold,
+            mark: "point",
+        });
+        // B has no requested measure but still introduces a sample.
+        expect(rows()).toMatchObject([
+            { x: 1, id: "A", value: 0.5 },
+            { x: 1, id: "B", value: undefined },
+            { x: 3, id: "C", value: 0.3 },
+        ]);
+        expect(
+            read.mock.results.map(({ value }) => Object.keys(value.columns))
+        ).toEqual([
+            ["pos", "Q", "A.AF", "A.DP", "B.DP"],
+            ["Q", "C.DP", "C.AF", "pos"],
+        ]);
+    }
+);
 
 test("projects Parquet and resolves relative range requests on the host", async () => {
     const fetch = vi.fn(async () => new Response(parquetFixture.slice()));

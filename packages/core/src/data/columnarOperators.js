@@ -23,7 +23,6 @@ import {
     createMeasureText,
     createPackLegendLabels,
     createRegexExtract,
-    createRegexFold,
     createSample,
     createSetIntersection,
     createTruncateText,
@@ -271,8 +270,6 @@ function createOperator(
             return createFlattenDelimited(spec, locate);
         case "regexExtract":
             return createRegexExtract(spec, locate);
-        case "regexFold":
-            return createRegexFold(spec);
         case "categoricalCoverage":
             return createCategoricalCoverage(spec, locate);
         case "setIntersection":

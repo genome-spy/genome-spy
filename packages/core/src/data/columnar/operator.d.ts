@@ -3,6 +3,12 @@ import type { Table } from "./table.js";
 /** Top-level names. "*" requests all fields. An empty set requests none. */
 export type FieldDemand = ReadonlySet<string> | "*";
 
+/** Fixed source demand resolved independently against each file's header. */
+export interface HeaderProjection {
+    required: ReadonlySet<string>;
+    patterns: readonly RegExp[];
+}
+
 export interface ColumnProjection {
     /** Missing fields in this set need diagnostics. */
     required: ReadonlySet<string>;
@@ -58,6 +64,11 @@ export interface Operator extends Projection {
         sides: Sides,
         projection?: ColumnProjection
     ) => Table;
+
+    /** Serializable inputs for an expansion whose layout depends on the header. */
+    projectHeader?: (
+        outputs: ReadonlySet<string>
+    ) => HeaderProjection | undefined;
 
     /** Parameter names used by this operator, including readiness checks. */
     parameters?: readonly string[];

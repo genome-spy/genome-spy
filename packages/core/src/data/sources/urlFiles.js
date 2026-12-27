@@ -24,7 +24,7 @@ import {
 
 const textDecoder = new TextDecoder();
 
-/** @typedef {{type:"url",descriptors:(import("./urlDescriptor.js").UrlDescriptor & {sourceUrl?:string})[],format:import("../../spec/data.js").DataFormat,projection?:readonly string[],columnar:boolean}} UrlRequest */
+/** @typedef {{type:"url",descriptors:(import("./urlDescriptor.js").UrlDescriptor & {sourceUrl?:string})[],format:import("../../spec/data.js").DataFormat,projection?:readonly string[],headerProjection?:import("../columnar/operator.js").HeaderProjection,columnar:boolean}} UrlRequest */
 
 /**
  * @param {UrlRequest} request
@@ -33,7 +33,7 @@ const textDecoder = new TextDecoder();
  * @returns {Promise<SourceFile[]>}
  */
 export async function readUrlFiles(
-    { descriptors, format, projection, columnar },
+    { descriptors, format, projection, headerProjection, columnar },
     signal,
     progress
 ) {
@@ -53,8 +53,13 @@ export async function readUrlFiles(
     const binary = type === "arrayBuffer" && !format.parse;
     if (columnar) {
         if (type === "text" && builtInDelimited) {
-            readColumns = (/** @type {string} */ content) =>
-                readDelimitedColumns(content, toVegaLoaderFormat(format));
+            readColumns = (/** @type {string} */ content, file) =>
+                readDelimitedColumns(
+                    content,
+                    toVegaLoaderFormat(format),
+                    headerProjection,
+                    file
+                );
         } else if (binary) {
             readColumns = reader?.readColumns;
         }

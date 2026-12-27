@@ -18,9 +18,11 @@ const UINT32_MAX = 2 ** 32 - 1;
  * parse options and headers that depend on Vega's row representation.
  * @param {string} text
  * @param {DelimitedFormat} format
+ * @param {import("../columnar/operator.js").HeaderProjection} [projection]
+ * @param {import("../../types/flowBatch.js").FileBatch} [file]
  * @returns {Block}
  */
-export function readDelimitedColumns(text, format) {
+export function readDelimitedColumns(text, format, projection, file) {
     const readRows = () => packRows(read(text, format));
     const parse = getDelimitedColumnParse(format);
     if (parse === undefined) return readRows();
@@ -45,6 +47,8 @@ export function readDelimitedColumns(text, format) {
             if (index === 0) {
                 // D3 uses the last cell for a repeated header name.
                 const fields = new Map(row.map((name, index) => [name, index]));
+                if (projection && (!parse || parse === "auto"))
+                    projectHeader(fields, projection, file);
                 names = Array.from(fields.keys());
                 indices = Array.from(fields.values());
                 tokens = names.map(/** @returns {string[]} */ () => []);
@@ -62,6 +66,22 @@ export function readDelimitedColumns(text, format) {
         readDelimitedTokenColumns({ names, tokens, length }, parse) ??
         readRows()
     );
+}
+
+/**
+ * Leave unknown names and special headers to the usual diagnostic and row paths.
+ * @param {Map<string, number>} fields
+ * @param {import("../columnar/operator.js").HeaderProjection} projection
+ * @param {import("../../types/flowBatch.js").FileBatch} [file]
+ */
+function projectHeader(fields, { required, patterns }, file) {
+    if (fields.has("__proto__") || fields.has("")) return;
+    for (const name of required) if (!fields.has(name)) return;
+    if (file) file.fieldNames = Array.from(fields.keys());
+    for (const name of fields.keys()) {
+        if (!required.has(name) && !patterns.some((p) => p.test(name)))
+            fields.delete(name);
+    }
 }
 
 /**

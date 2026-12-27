@@ -8,6 +8,7 @@ import {
     createPublish,
 } from "./columnar/index.js";
 import { unitFieldRequirements } from "./worker/fieldRequirements.js";
+import { planHeaderProjection } from "./columnar/headerProjection.js";
 import DictionaryHints from "./columnar/dictionaryHints.js";
 import ColumnarReadout from "./columnarReadout.js";
 import { fieldPath, locatedFieldPath } from "./columnar/fields.js";
@@ -517,6 +518,23 @@ export default class ColumnarViewBinding {
 
             const source = owner.dataSource;
             if (
+                source instanceof UrlSource &&
+                source.headerProjection !== null &&
+                source.canProjectHeader &&
+                !transform.some(
+                    (s) => s.type === "branch" || s.type === "publish"
+                )
+            ) {
+                const operators = this.#graph
+                    .primaryPath(relation)
+                    .map((handle) => this.#graph.getOperator(handle))
+                    .filter((operator) => !!operator)
+                    .toArray();
+                source.headerProjection = planHeaderProjection(
+                    operators.reverse()
+                );
+            }
+            if (
                 source instanceof IntervalUrlSource &&
                 source.shareKey == null &&
                 !source.requestedFields &&
@@ -736,8 +754,18 @@ export default class ColumnarViewBinding {
                         (Array.isArray(data.url) &&
                             data.url.every((url) => typeof url === "string")))
                 ));
-        const key = named ?? (scopedUrl ? source : (source.shareKey ?? source));
+        let key = named ?? (scopedUrl ? source : (source.shareKey ?? source));
         let connection = this.#sources.get(key);
+        if (connection?.source instanceof UrlSource) {
+            // A late reader cannot reuse an already narrowed load. Readers
+            // bound together can still share a single full-width request.
+            if (connection.initialLoad && connection.source.headerProjection) {
+                key = source;
+                connection = undefined;
+            } else {
+                connection.source.headerProjection = null;
+            }
+        }
         if (!connection) {
             const handle = this.#graph.source(source.label);
             if (source.domainSensitiveScaleChannels.length)

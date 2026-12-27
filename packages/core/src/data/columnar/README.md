@@ -270,6 +270,14 @@ preserve optional fields for collision checks.
   `declaredFieldNames`. Gate expensive decoding with `shouldLoadField` as in
   [VCF](../sources/lazy/tabixSource.js). The binding checks requested names
   against that schema before narrowing the read.
+- For built-in CSV and TSV, [header projection](headerProjection.js) can narrow
+  an unshared read when the source owner starts with an optional static Filter,
+  RegexFold and inclusive Project. The expansion's `projectHeader` returns
+  required roots and patterns that can travel to a worker. Keep all matches in
+  header order, including measures that only contribute a sample name. A missing
+  root, dynamic read or descriptor with attached fields keeps the full read.
+  This saves token storage and conversion. The reader still downloads and
+  tokenizes the whole file.
 - For a binary URL format, see [Parquet](../formats/parquet.js) for
   `readProjectedUrl` and the [full-download path](../formats/parquetColumns.js).
   Keep the complete schema in `batch.fieldNames`. Read all columns if a
