@@ -1,6 +1,6 @@
 import derivedFields from "../derivedFields.js";
 import { compare } from "../kernels/compare.js";
-import { rowCount, prepareRowOutputs } from "../block.js";
+import { prepareRowOutputs } from "../block.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 import partitionRows, {
     contiguousGroups,
@@ -11,7 +11,7 @@ import {
     prepareWindow,
 } from "../kernels/windowPartition.js";
 import { getContiguousGroups, preserveOrdering } from "../ordering.js";
-import { indexBlockRows as windowRows } from "../rowIndex.js";
+import { indexBlockRows } from "../rowIndex.js";
 
 /** @typedef {import("../../../spec/transform.js").WindowParams | import("../../../spec/transform.js").JoinAggregateParams} Spec */
 
@@ -40,7 +40,8 @@ export function createWindow(spec, locate = fieldPath) {
         const blocks = facet.blocks.map((block) =>
             prepareRowOutputs(block, prepared.outputFields.length)
         );
-        const { rows, blockIndices, physicalRows, bind } = windowRows(blocks);
+        const { rows, blockIndices, physicalRows, bind } =
+            indexBlockRows(blocks);
 
         /** @param {readonly string[]} path */
         const read = (path) => bind((block) => bindField(block, path));
@@ -67,7 +68,7 @@ export function createWindow(spec, locate = fieldPath) {
             const direct =
                 !plan.sharedFrame &&
                 !block.selection &&
-                group.length === rowCount(block) &&
+                group.length === block.length &&
                 group.every(
                     (row, i) =>
                         blockIndices[row] === first && physicalRows[row] === i
@@ -83,7 +84,7 @@ export function createWindow(spec, locate = fieldPath) {
             }
         }
 
-        return blocks.map((block, blockIndex) => ({
+        const output = blocks.map((block, blockIndex) => ({
             ...block,
             columns: {
                 ...block.columns,
@@ -96,17 +97,14 @@ export function createWindow(spec, locate = fieldPath) {
                 ),
             },
         }));
+        return { ...facet, blocks: output };
     }
 
     return {
         name: spec.type,
         collectorProjection: derivedFields(prepared.outputFields, roots),
         run(table) {
-            const output = table.map((facet) => ({
-                ...facet,
-                blocks: runFacet(facet),
-            }));
-            return preserveOrdering(table, output, changes);
+            return preserveOrdering(table, table.map(runFacet), changes);
         },
     };
 }
