@@ -1216,3 +1216,11 @@ Node.js CI and the site preview. Squash-merged
 [#1029](https://github.com/genome-spy/genome-spy/pull/1029) as
 [`85440343d`](https://github.com/genome-spy/genome-spy/commit/85440343d7f3658ea8569523466d8a97bcb5a89c).
 Verified the merged tree matches the tested head.
+
+### Tabular input documentation
+
+Published the
+[Data Input clarification](https://github.com/genome-spy/genome-spy/commit/e306f9ae6cfad153fe71a50ed8918263a9e6665a)
+and closed [#1030](https://github.com/genome-spy/genome-spy/pull/1030) without
+merging. The existing per-file RegexFold behavior remains in place. No runtime
+validation was added.

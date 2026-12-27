@@ -662,7 +662,7 @@ the planning branch and retain the branch history so review links survive.
 | 2     | Cross column types                    | [PR #1028](https://github.com/genome-spy/genome-spy/pull/1028) merged [`d0be7e108`](https://github.com/genome-spy/genome-spy/commit/d0be7e1082f25b70b2aa4f12ffcfe9fc1d3653d6) |
 | 2     | FlattenSequence positions             | [PR #1029](https://github.com/genome-spy/genome-spy/pull/1029) merged [`85440343d`](https://github.com/genome-spy/genome-spy/commit/85440343d7f3658ea8569523466d8a97bcb5a89c) |
 | 2     | Missing cells in gathers and combines | [PR #1026](https://github.com/genome-spy/genome-spy/pull/1026) merged [`aad8768f4`](https://github.com/genome-spy/genome-spy/commit/aad8768f47ee2221054f406809be982e8c9a1396) |
-| 2     | RegexFold facet layouts               | [PR #1030](https://github.com/genome-spy/genome-spy/pull/1030) open, recommend closing                                                                                        |
+| 2     | RegexFold facet layouts               | [PR #1030](https://github.com/genome-spy/genome-spy/pull/1030) closed without merge                                                                                           |
 | 2     | Inspector storage details             | [PR #1031](https://github.com/genome-spy/genome-spy/pull/1031) merged [`d5a546080`](https://github.com/genome-spy/genome-spy/commit/d5a5460801c9ed77c973cc09ee3c5a1b8fc79417) |
 
 #1027 was rebased onto `master` after #1026 and passed fresh CI. #1025 would
@@ -671,7 +671,9 @@ preserve accidental separators and was closed. The
 storage differences. #1029 passed CI and the
 [tabular checks](journal.md#tabular-inputs-and-sequence-positions). The sparse
 input that prompted the hold on #1029 and the regression fixture in #1030 both
-vary the fields within one file. Recommend closing #1030 without merging.
+vary the fields within one file. Closed #1030 without merging. The
+[Data Input guide](https://github.com/genome-spy/genome-spy/blob/e306f9ae6cfad153fe71a50ed8918263a9e6665a/docs/grammar/data/index.md)
+states the per-file requirement.
 
 ## Delivery order
 
