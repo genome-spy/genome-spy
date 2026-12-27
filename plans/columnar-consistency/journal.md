@@ -1123,3 +1123,72 @@ in Markdown and specification comments. Without #1029, 1,122 focused tests
 passed across 114 files. Core type checking, release checks and the diff
 whitespace check passed. The fixed release group still targets a minor release.
 #1029 awaits a rebase and CI. The sparse layout question in #1030 remains open.
+
+### Sparse RegexFold after the coordinate rebase
+
+Rebased #1029 onto `db8bc7d8d`. All three patches compared equal. The final tree
+at `0a9c0b198` differed from the local combined check at `26fc67bc6` only in
+docs and specification comments. All 1,126 focused tests, Core type checking and
+both release checks passed. Node.js CI and the site preview passed. Hold #1029
+for the sparse case below. The fixed group still targets a minor release.
+Rechecked Window, JoinAggregate and self-Lookup after sorting, filtering and
+sorting again with keyed and unfaceted inputs. Both widths agreed.
+
+**Timing.** Repeated the [sequence measurement](#flattensequence-positions)
+against `db8bc7d8d` with the same inputs and materialized row equality checks.
+In three runs, reversing module load order for the middle one, the median for
+2,048 × 64 integer bases went from 2.96–2.99 ms to 2.59–2.68 ms. Fractional
+starts varied from 1.4% slower to 3.7% faster. For 65,536 single bases the one
+repeat gave 2.83 → 2.54 ms for integers and 2.94 → 2.38 ms for fractions.
+
+**New counterexample.** Use two blocks without file descriptors, with positions
+[1, 3] and [2]. Give each row sequence A and the first row of each block a
+measure `s1`. FlattenSequence using the position as start, sort on position,
+filter out 2, sort again, then RegexFold on `^(s[12])$`. The result for the row
+at 3 depends on its fields.
+
+| Row at 3        | Float64, one selection | Uint32, two nonempty runs |
+| --------------- | ---------------------- | ------------------------- |
+| `s2: 3`         | s1 with undefined      | s2 with 3                 |
+| Neither measure | s1 with undefined      | No matching columns error |
+
+Both outputs have the same positions. The difference comes from
+[RegexFold](../../packages/core/src/data/columnar/transforms/regexFold.js) using
+the block itself as a cache key when `file` is absent. The generic sort reunites
+the selections over shared storage. The Uint32 sort preserves the existing order
+and leaves the empty run between them. The fileless example is an engine-level
+fixture. The usual source publication path attaches a file descriptor. With a
+descriptor per input block both widths lose s2.
+
+**#1030.** Ran the same sparse cases on master and `2454fe03b`. Grouping
+`{g: "a", s1_AF: 0.1}` and `{g: "b", s2_AF: 0.2}` from a shared file by g works
+on the PR. Within a single facet, reversing the input still changes which sample
+disappears. An inherited ID appearing only on row two disappears too. AF on the
+first row and DP only on the next raises a false missing-pattern error. Testing
+the facet boundary alone misses these cases.
+
+**Controls.** Two-row TSV and Parquet inputs with s1_AF, s1_DP, s2_DP and an
+unrelated field gave four rows on an AF-only read. Excluding s2_DP with Project
+before folding left two. Both readers skipped the unrelated field. For the
+[synthetic patient cohort](columnar-consistency-plan.md#patient-cohort-checks),
+used TSV with a header request for p, Q and both measure patterns. Matched all
+243,000 positions, sample labels and AF values plus 900 facets for both zero and
+80 extra annotations, with and without a position sort before folding. The sort
+interleaved 300 blocks into 81,000. These checks cover correctness only. They
+use synthetic inputs and direct operators.
+
+**Candidate rule.** A temporary reference calculation with `hasCell` took the
+union of samples present on each row across AF and DP before choosing AF for
+output. Explicit zero, null and undefined count. No matching fields on one row
+yield no samples for that row. For positions 1, 3, 4, 5 and 6 after the filter,
+the expected labels were s1, s2, both, none and s3. All 16 combinations of
+widths, keyed or unkeyed facets, file descriptors and splitting the input
+passed. This checks membership only. Before implementation, settle validation
+scope, ordering and the existing short-column test that pads missing samples. No
+production RegexFold code changed.
+
+**Order matters too.** For row one with s2_AF and row two with s1_AF then s2_AF,
+iterating the local column names yields s2, s1 on row two when packed together
+and s1, s2 when split. Keep one ordered vocabulary across chunks. Test changes
+to selections, including an unseen first row, since packing loses the original
+key order of each individual record.

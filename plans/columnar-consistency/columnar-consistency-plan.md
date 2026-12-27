@@ -257,11 +257,23 @@ target.
   unused measures while retaining their header names. Reuse the
   [current layout logic](../../packages/core/src/data/columnar/transforms/regexFold.js)
   for validation and ordering.
-- For loose records there may be no declared layout. A candidate rule is to emit
-  a sample if any matched field is an own property, including an own null or
-  undefined. Test this separately from declared tables. Resolve multiple
-  measures, first-match order and empty rows before adopting it. Do not infer
-  the contract from one visible row or a union of block keys.
+- **Proposed sparse contract.**
+  [Reproduction and reader controls](journal.md#sparse-regexfold-after-the-coordinate-rebase).
+  Use the active columns after upstream projection. Match in pattern order and
+  retain one first-seen field order per logical input across blocks. Build the
+  sample list before projecting output measures. For sparse data, emit a sample
+  once if any matching field has a cell on that row, including null, undefined
+  or zero. Keep inherited fields that first appear on later rows. Verify that
+  filtering, splitting or sorting cannot silently reorder co-occurring samples.
+  A packed record's original property order is unavailable.
+- Validate missing patterns across the active input for a file within a facet,
+  or the facet for fileless blocks. A single sparse row with no measurements
+  would emit zero rows. A nonempty input with a wholly unmatched pattern would
+  still fail. Confirm the change to padding expectations in the
+  [short-column test](../../packages/core/src/data/columnar/transforms/regexFold.test.js).
+  Keep the existing rectangular Fold path when every sample is known present.
+  Check packed lists, dictionaries and worker transport. Avoid source-format
+  flags, sort-specific fixes and metadata that duplicates cell presence.
 - Keep fixed-shape expansion behavior in
   [CIGAR and mismatch gathering](../../packages/core/src/data/columnar/transforms/expandBlock.js)
   until explicit `copyFields`, sparse tags and absent inherited fields agree
@@ -662,11 +674,11 @@ the planning branch and retain the branch history so review links survive.
 
 #1027 was rebased onto `master` after #1026 and passed fresh CI. #1025 would
 preserve accidental separators and was closed. The
-[merged facet fixes](journal.md#facet-merges) resolve the known
-[storage-dependent differences](journal.md#combined-facet-verification). Keep
-#1029 on hold pending a rebase onto updated `master` and fresh CI. Hold #1030
-until layout discovery accounts for declared and sparse inputs. Its
-first-visible-row heuristic loses late measurements.
+[merged facet fixes](journal.md#facet-merges) resolved the previously known
+storage differences. The rebase of #1029 passed CI. Keep it on hold for the
+[new sparse RegexFold case](journal.md#sparse-regexfold-after-the-coordinate-rebase).
+#1030 fixes separate facets but still loses later samples within a facet.
+Revisit the [layout rule](#layout-and-value-selection) before merging either.
 
 ## Delivery order
 
@@ -735,10 +747,10 @@ the contract alongside its first supported example.
    - **Sparse storage and presence.** Follow up on repeated selections, sparse
      label writers, packed list padding and selection-sensitive binding in
      separate slices. Check dense controls.
-   - **Generated coordinates.** Rebase #1029 and rerun the
-     [combined checks](journal.md#combined-facet-verification). Verify base
-     positions through worker packing and downstream sorting. Keep the existing
-     compact base dictionary.
+   - **Generated coordinates.** #1029 was rebased. Check sparse RegexFold with
+     both position widths before merging. Repeat the
+     [combined checks](journal.md#combined-facet-verification) with and without
+     file metadata. Keep the existing compact base dictionary.
      `perf(core): store sequence positions in uint32 when they fit`
 
 3. **Field effects.** Migrate Formula, RegexExtract and Window, then Project,
