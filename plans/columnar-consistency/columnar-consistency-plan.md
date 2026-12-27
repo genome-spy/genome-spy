@@ -12,10 +12,14 @@ correctness. To resume work, start with the
 **[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is on hold.**
 The [measurements](journal.md#delimited-source-projection) support pruning
 unrelated columns at the reader. The PR's pipeline detector violates the
-[optimization rule](#optimization-rule) below. The first
-[field planning change](#composing-field-requirements) is ready for review. See
-[delivery order](#delivery-order). The leading-Project optimization stays in
-place.
+[optimization rule](#optimization-rule) below. Review the
+[field planning changes](#composing-field-requirements) in order.
+[#1034](https://github.com/genome-spy/genome-spy/pull/1034) shares the mapping,
+[#1035](https://github.com/genome-spy/genome-spy/pull/1035) resolves delimited
+headers and [#1036](https://github.com/genome-spy/genome-spy/pull/1036) resolves
+Parquet footers. Retain the leading Project, `skipRegex` and `copyFields` for
+the [reasons in the journal](journal.md#control-reassessment). See
+[delivery order](#delivery-order) for the next independent change.
 
 Treat a physical file, a set of measurement columns and a computation group as
 separate concepts. Keep source metadata for validation and inspection. Test
@@ -675,18 +679,22 @@ the contract alongside its first supported example.
      [#1033](https://github.com/genome-spy/genome-spy/pull/1033), which remains
      on hold. Keep active collector projections concrete.
      `perf(core): resolve field requirements at each delimited header`
-   - **PR 4 · Parquet.** [Verification](journal.md#per-file-parquet-decode).
-     Resolve the same request after reading each footer in
+   - **PR 4 · Parquet.**
+     [PR #1036](https://github.com/genome-spy/genome-spy/pull/1036) open on
+     #1035. [Verification](journal.md#per-file-parquet-decode). Resolve the same
+     request after reading each footer in
      [parquetColumns](../../packages/core/src/data/formats/parquetColumns.js).
      Check full and range responses, missing roots, different headers, nulls and
      request counts. Document when projection saves decoding only. Defer changes
      to footer size and nested VCF FORMAT parsing.
      `perf(core): resolve folded Parquet fields per input schema`
-   - **Step 5 · Reassess existing controls.** Check actual uses and migration
-     paths for `skipRegex` and `copyFields` under both public policies. Reassess
-     leading Project only if the generic walk can replace it safely. Document
-     decisions. Open a removal PR only for proven redundancy with an agreed
-     compatibility path.
+   - **Step 5 · Existing controls reviewed.**
+     [Results](journal.md#control-reassessment). Keep the leading Project for
+     pre-binding identity and range requests. Retain both public controls.
+     Prefer an explicit Project for a closed list of guaranteed outputs. Revisit
+     the BAM examples under
+     [#940](https://github.com/genome-spy/genome-spy/issues/940). A replacement
+     must handle optional fields and preserve public visibility.
    - **Window and JoinAggregate.** Test the expected results below, explicit
      sample grouping, ties, duplicate visits, legends and both sequence position
      widths. Revise Window batch docs, release notes and the developer guide

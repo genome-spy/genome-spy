@@ -698,3 +698,55 @@ The simplification pass reduced net production growth from 20 to 14 lines
 checking, changed-file lint, formatting and release checks. The shared helper
 left the TSV workload close to #1035 at 37.9 → 37.4 ms without extras and 157.0
 → 157.3 ms with 80 extras.
+
+## Control reassessment
+
+### 2026-12-27 · After the reader stack
+
+Review #1034 → #1035 → #1036. Each contains the implementation, an independent
+review follow-up and a simplification commit. Combined net production growth is
+94 lines including declarations. The GitHub Node.js and preview workflows passed
+on #1034. Both workflows filter PR base branches, so expect CI for the dependent
+changes after retargeting. The two reader experiments above were run on
+2026-12-27.
+
+At `289733fe7`, seven of 305 tracked example JSON files use RegexFold. None sets
+`skipRegex`. The [ONT](../../examples/core/lazy-data/na12878-ont-pileup.json)
+and [BAM](../../examples/docs/examples/genomic-data/bam-read-alignments.json)
+examples each have two `copyFields` lists. No grammar change.
+
+- **skipRegex.** With one AF column and one extra note, removing the exclusion
+  made the note public under `named`. Under `encoded`, retaining just sample and
+  AF hid the difference. With `retain: "*"` it was visible again under either
+  policy. An inclusive Project after the fold agreed in the closed two-field
+  case. Prefer it for a known output schema. A regex exclusion can still
+  preserve arbitrary new fields that do not match. Automatic pruning alone
+  cannot express that contract.
+- **copyFields.** Replayed the [ONT setup](#other-formats-and-controls) with
+  both lists intact, removed, or replaced by a Project after each expansion
+  listing the copied and generated outputs. Each phase checked counts and 102
+  sampled internal rows across six tracks, excluding picking IDs. Original
+  values agreed. Removing both lists widened the named output by 11 fields.
+  Under encoded visibility no sampled fields changed.
+
+Worker transfer in bytes from the in-process replay, excluding network I/O.
+
+| Policy  | Operation    | Lists intact | Lists removed | Explicit Projects |
+| ------- | ------------ | -----------: | ------------: | ----------------: |
+| named   | Load         |   19,991,767 |    34,206,118 |        19,991,767 |
+| named   | Pan 25 kb    |   12,367,131 |    20,019,602 |        12,367,131 |
+| named   | Filter at 30 |   11,966,224 |    19,543,295 |        11,966,224 |
+| encoded | Load         |    7,992,148 |     7,992,148 |         7,992,148 |
+| encoded | Pan 25 kb    |    5,424,560 |     5,424,560 |         5,424,560 |
+| encoded | Filter at 30 |    5,039,292 |     5,039,292 |         5,039,292 |
+
+The explicit replacements require longer lists. With one CIGAR input and
+`copyFields: ["chrom", "optional"]`, the missing optional column was omitted.
+Project raised an invalid-field error under both policies. Recheck the examples
+when deciding [#940](https://github.com/genome-spy/genome-spy/issues/940). Keep
+optionality separate from that policy decision.
+
+**Leading Project.** The keyed Parquet request is constructed before sharing.
+The bound walk runs later and cannot replace that decision. Keep this early
+optimization until an alternative preserves projection identity, independent
+late readers, shared reads and range savings. No extension to more sequences.
