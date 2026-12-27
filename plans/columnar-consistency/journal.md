@@ -1278,3 +1278,27 @@ JavaScript shrank by one line. No row loop changed.
 All 152 focused tests passed, along with Core type checking, dependency checks,
 lint, formatting and release checks. The user guide lists the new options. The
 Core changeset requests a minor release.
+
+## Closed reducer outputs
+
+A filter that removed all rows let `encoding.retain` keep an input that
+CategoricalCoverage or SetIntersection discards. Both cases failed before the
+fix.
+[CategoricalCoverage](https://github.com/genome-spy/genome-spy/blob/b3870bcce141b1ed599672178ba9fbf7183e08a0/packages/core/src/data/columnar/transforms/categoricalCoverage.js)
+uses its validated output names.
+[SetIntersection](https://github.com/genome-spy/genome-spy/blob/b3870bcce141b1ed599672178ba9fbf7183e08a0/packages/core/src/data/columnar/transforms/setIntersection.js)
+derives the names once from its column allocator with length zero. Neither
+change affects input demand, row loops or column types.
+
+Independent review suggested retaining the field actually read as category or
+set. The test now checks that this input is absent and a renamed coordinate is
+valid. Sharing the interval spec removed eight test lines. Net production
+JavaScript grew by six lines. All 74 focused tests, Core type checking, lint,
+formatting and release checks passed. The changeset requests a patch.
+
+A temporary Inspector check before the first block confirmed complete output
+lists, including renamed coordinates, chromosome and category outputs. A graph
+check confirmed that Project's last duplicate alias wins in data and dictionary
+hints, escaped dots remain literal, and nested or missing fields stop hints.
+Keep Project unchanged. Local merge checks found no conflicts with #1043 or
+#1044.
