@@ -927,3 +927,58 @@ The file prototype stayed close to baseline on these inputs. The largest
 increase came from holding one tuple index across all files. These measurements
 exclude I/O, parsing and rendering. They do not bound the cost of indexing a
 single large file split across many runs.
+
+### 2026-12-27 · Facet scope selected
+
+The user wants multi-sample structural variant VCFs to work and accepts the cost
+of explicit sample keys. Keep physical files for loading and provenance. Choose
+facet-wide self-Lookup directly and skip the intermediate file-identity
+prototype. The transform already receives the complete facet on both execution
+paths. No loader, worker protocol or field-planning changes are needed.
+Splitting an input into shards should preserve matches. Independent call sets
+must supply an identifier or occupy separate facets. The 1.4.0 guide promises
+separate unfaceted file indexes, so document the migration and the risk of
+silent matches.
+
+## Facet-wide self-Lookup
+
+### 2026-12-27 · Implementation and review
+
+[Feature branch at a063433f1](https://github.com/genome-spy/genome-spy/commit/a063433f10757b0775e165df82205fbd92b37f6b)
+against master `39fc392c0`. Use the shared Lookup operator. Prepare one index
+for all blocks in the facet and extend them in input order. The user chose a
+patch with explicit migration guidance. Previously independent files can now
+match or conflict. Add a sample or call-set identifier on both sides when
+records belong to independent sets.
+
+Three regressions failed before the change and passed afterward. They cover two
+interleaved VCFs with reused IDs, consecutive Coverage spans and a forward
+reference between files. Existing keyed-facet tests cover isolation and replay.
+Keep the Dendrogram test about retaining an empty boundary without relying on
+Lookup to infer that boundary. Independent review prompted a missing-mate
+isolation test and clarified first-row inference when `values` is omitted.
+Specify shared fields explicitly for heterogeneous files.
+
+The [scope experiment](#self-lookup-scope) identified a large increase in peak
+memory for composite keys. Allocate child maps only on insertion below a prefix.
+Leaves hold the match without an empty map. A second review checked three-field
+keys, duplicates, misses and empty foreign tables. This affects both indexes
+without changing foreign lookup semantics.
+
+Repeated the earlier 90,000-row lookup benchmark with checked output and the
+same timing and RSS protocol. The baseline Lookup is identical on master and the
+Window branch. Values are milliseconds / peak process MiB.
+
+| Workload                 |      Master | Whole facet before trimming |       Final |
+| ------------------------ | ----------: | --------------------------: | ----------: |
+| 300 files, sample and ID |   9.81 / 91 |                 16.18 / 157 | 13.05 / 105 |
+| One file, sample and ID  | 18.37 / 138 |                 17.71 / 138 | 13.97 / 108 |
+| 300 files, ID            |   5.67 / 89 |                   7.55 / 93 |   7.42 / 93 |
+
+Local checks passed for 1,103 dataflow and facet tests, Core types, changed-file
+lint and formatting, and both release checks. Existing notes keep the overall
+release minor. A temporary main-thread and in-process worker probe verified 16
+combinations of sample keys, sort order and missing mates, including expected
+duplicate errors. In the #1029 probe, both position widths returned mates 3 and
+1 with and without a facet key. Keep #1029 on hold for the other three consumers
+after the Window and Lookup changes.

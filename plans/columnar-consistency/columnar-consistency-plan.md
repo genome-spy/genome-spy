@@ -213,26 +213,24 @@ each output block. The
 interleaved rows, repeated visits and the cost of indexing a larger facet.
 
 Preserve source descriptors, ordered files, empty runs and file identity through
-operations that need them. Self-Lookup, Coverage, SetIntersection and Dendrogram
-still use
+operations that need them. After the Window and self-Lookup changes, Coverage,
+SetIntersection and Dendrogram still use
 [contiguous file runs](../../packages/core/src/data/columnar/blockRows.js) when
 the facet key is null. A keyed facet already combines files. Keep this behavior
 until the corresponding migration lands. Avoid introducing further
 file-dependent calculations.
 
-**Self-Lookup and the remaining consumers of file runs.** The
-[scope experiment](journal.md#self-lookup-scope) found that a global index can
-silently pair unrelated VCF records. A separate index for each contiguous run
-loses mates after sorting. The proposed correction, pending a decision, is to
-group all blocks of each file together for unkeyed input where the operator
-already uses file partitions. Use the existing identity token. Keyed facets
-continue to span files. This leaves cross-file matching on unkeyed input out of
-scope. It does not add a new public control.
+**Self-Lookup decision.** Index all loaded rows in a facet together, including
+the null-key facet. A key must be unique within that facet. Use a composite key
+with a sample or call-set identifier when unrelated files reuse IDs. The
+[scope experiment](journal.md#self-lookup-scope) shows why missing mates also
+need that identifier. Accept the measured cost for multi-file VCFs. Do not add
+an intermediate file-identity grouping rule.
 
-**Target under review.** Splitting a table into files or chunks should preserve
-outputs given the same logical order, active schema, field presence and explicit
-grouping. Different patient headers legitimately produce different sample sets.
-A block boundary by itself cannot establish a group.
+**Target.** Splitting a table into files or chunks should preserve outputs given
+the same logical order, active schema, field presence and explicit grouping.
+Different patient headers legitimately produce different sample sets. A block
+boundary by itself cannot establish a group.
 
 | Operation                           | Target behavior                                                                                                                                                 |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -672,10 +670,12 @@ the planning branch and retain the branch history so review links survive.
 #1027 was rebased onto `master` after #1026 and passed fresh CI. #1025 would
 preserve accidental separators and was closed. Keep #1029 on hold. The
 [Window fix](journal.md#window-and-joinaggregate) resolves the ranking
-difference. [Four more transforms](journal.md#self-lookup-scope) still depend on
-the sort key's storage type. Hold #1030 until layout discovery accounts for
-declared and sparse inputs. Its first-visible-row heuristic loses late
-measurements. These holds apply to the PRs, independently of implementing
+difference. The [self-Lookup fix](journal.md#facet-wide-self-lookup) restores
+both matches.
+[Coverage, SetIntersection and Dendrogram](journal.md#self-lookup-scope) still
+depend on the sort key's storage type. Hold #1030 until layout discovery
+accounts for declared and sparse inputs. Its first-visible-row heuristic loses
+late measurements. These holds apply to the PRs, independently of implementing
 bounded source pruning.
 
 ## Delivery order
@@ -723,18 +723,22 @@ the contract alongside its first supported example.
      Both transforms share a facet-wide evaluator. Keep file metadata intact and
      use explicit keys to restart calculations. Investigate peak memory on very
      large facets separately.
-   - **File partitions, pending decision.** Test file identity in the shared
-     partition iterator. For self-Lookup, return each extended block to its
-     original position. For Coverage, Dendrogram and SetIntersection, check
-     first-appearance order and duplicate diagnostics. Keep distinct descriptors
-     separate. Verify empty inputs, mixed schemas, interleaved selections,
-     worker replay and large files. Remove empty separators kept solely to split
-     runs once no consumer needs them. Document the change to repeated keys in
-     disjoint runs from one file.
-   - **Longer-term grouping.** Before widening self-Lookup to the whole facet,
-     resolve unlabeled URL lists, omitted values and cross-patient matches.
-     Require sorted starts and contiguous chromosomes before changing Coverage.
-     Coordinate grouping with
+   - **Self-Lookup.**
+     [Implementation and measurements](journal.md#facet-wide-self-lookup). Reuse
+     the existing facet-local index in
+     [Lookup](../../packages/core/src/data/columnar/transforms/lookup.js) for
+     unfaceted input on the main thread and in workers. Preserve order, defaults
+     and implicit projection rules. Check cross-file matches, duplicates, keyed
+     replay and an interleaved two-VCF lookup with sample keys. Document the
+     change from per-file indexes and show how to isolate call sets. Preserve
+     foreign lookup semantics. Allocate child maps only for composite key
+     prefixes in the shared index.
+     `fix(core): match self-lookup keys across files within each facet`
+   - **Other stateful transforms.** Migrate independently. Use explicit grouping
+     in Coverage, one tree per facet in Dendrogram and one membership
+     calculation per facet in SetIntersection. Remove empty separators kept
+     solely to split runs once no consumer needs them. Require sorted starts and
+     contiguous chromosomes before changing Coverage. Coordinate grouping with
      [#768](https://github.com/genome-spy/genome-spy/issues/768). Preserve
      duplicate-key, tree and membership diagnostics for Dendrogram and
      SetIntersection. Show explicit alternatives in the respective transform
