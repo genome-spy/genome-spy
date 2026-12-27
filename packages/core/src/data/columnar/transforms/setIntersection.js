@@ -43,7 +43,7 @@ export function createSetIntersection(spec, locate = fieldPath) {
                         columns.profileDegree[row] = profile.profileDegree;
                         columns.set[row] = sets[i];
                         columns.setIndex[row] = i;
-                        columns.member[row] = profile.memberships[i];
+                        columns.member[row] = profile.profileKey[i] === "1";
                     }
                 }
                 return { ...facet, blocks: [{ length, columns }] };
