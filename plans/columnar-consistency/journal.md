@@ -1019,3 +1019,21 @@ per file the combined table must include non-memberships. Output grew from 300
 rows to 90,000, taking 5.24 → 47.23 ms and 57 → 76 MiB. Before simplification
 the latter took 70.34 ms and 93 MiB. Use distinct facets for independent
 analyses. The multi-file comparisons measure different output requirements.
+
+### Dendrogram across files
+
+Branch `codex/dendrogram-facets` at `27e95b1f3` on #1039, which changes the
+previous self-Lookup test. Both tree scales accept cross-file parents. Only an
+unfaceted tree can publish a domain. A second root or repeated ID across files
+now fails normal tree validation. Remove synthetic empty edge blocks and the
+extra array of input rows. The reviewer prompted a direct unfaceted Dendrogram →
+RegexFold check for the child file schema. 38 tests passed along with types,
+changed-file lint and release checks.
+
+Compared a 12,000-node star in one file and split across 40 files in one keyed
+facet. Verified all 11,999 parent links in input order. The initial
+fresh-process comparison was 6.48 → 6.84 ms and 6.30 → 6.52 ms, with 70 → 70 and
+71 → 72 MiB peak process memory respectively. The small timing difference did
+not persist over 32 alternating pairs after 12 warmups in each of three
+processes. Median times were 6.13 → 6.13 ms and 6.27 → 6.22 ms. Unfaceted split
+trees have no equivalent valid baseline.

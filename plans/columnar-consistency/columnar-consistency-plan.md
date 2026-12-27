@@ -736,9 +736,12 @@ the contract alongside its first supported example.
      foreign lookup semantics. Allocate child maps only for composite key
      prefixes in the shared index.
      `fix(core): match self-lookup keys across files within each facet`
-   - **SetIntersection.** Combine memberships within each facet. Verify
-     encounter order, repeated IDs and conflicts across files. Document compound
-     elements and separate facets for independent analyses.
+   - **SetIntersection.**
+     [PR #1040](https://github.com/genome-spy/genome-spy/pull/1040) open for
+     review. [Measurements](journal.md#setintersection-across-files). Combine
+     memberships within each facet. Verify encounter order, repeated IDs and
+     conflicts across files. Document compound elements and separate facets for
+     independent analyses.
      `fix(core): combine set memberships across files in a facet`
    - **Dendrogram.** Resolve one tree per facet, retaining child file schemas on
      the edges. Test split parent links, publication, duplicate IDs and multiple
