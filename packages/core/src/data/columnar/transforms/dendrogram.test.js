@@ -181,7 +181,7 @@ test("a deep comb tree does not depend on the JavaScript call stack", () => {
     ).toHaveLength(count * 2 - 2);
 });
 
-test("preserves file schemas for one tree spanning a facet", () => {
+test("preserves child file schemas for a tree spanning unfaceted files", () => {
     const dendrogram = createDendrogram(params);
     const fold = createRegexFold({
         columnRegex: "^value_(.*)$",
@@ -190,7 +190,7 @@ test("preserves file schemas for one tree spanning a facet", () => {
     });
     const table = [
         {
-            key: ["tree"],
+            key: null,
             blocks: [
                 packRows(
                     [
