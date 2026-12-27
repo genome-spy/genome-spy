@@ -302,10 +302,16 @@ describe("SetIntersection transform", () => {
         });
         const first = packRows([{ element: "x", set: "first" }], "first");
         const second = packRows([{ element: "x", set: "second" }], "second");
+        const blocks = [first, second];
+        const combined = operator.run([{ key: null, blocks }], {}, {});
+        expect(readRows(combined)).toMatchObject([
+            { set: "first", profileKey: "11", profileSize: 1 },
+            { set: "second", profileKey: "11", profileSize: 1 },
+        ]);
+
         const result = operator.run(
             [
-                { key: null, blocks: [first, second] },
-                { key: ["A"], blocks: [first, second] },
+                { key: ["A"], blocks },
                 { key: ["B"], blocks: [second] },
             ],
             {},
@@ -316,7 +322,7 @@ describe("SetIntersection transform", () => {
             result.map((facet) =>
                 readRows([facet]).map(({ profileKey }) => profileKey)
             )
-        ).toEqual([["11", "11"], ["11", "11"], ["1"]]);
+        ).toEqual([["11", "11"], ["1"]]);
 
         expect(runRows(operator, [{ element: "next", set: "third" }])).toEqual([
             {
