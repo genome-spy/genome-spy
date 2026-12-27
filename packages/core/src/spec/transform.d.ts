@@ -479,7 +479,8 @@ export interface RegexFoldParams extends TransformParamsBase {
 
 /**
  * Computes exact set-intersection profiles from element-to-set memberships.
- * The transform emits one row for every observed profile and observed set.
+ * Within each facet, combine memberships across files and emit one row for
+ * every observed profile and observed set.
  *
  * Each output row contains `profileKey` (a bit string in first-observed set
  * order), `profileSize` (the number of distinct elements with the exact

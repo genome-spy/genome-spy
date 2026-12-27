@@ -47,6 +47,11 @@ Multiple `element` fields form a compound identity. Repeated rows with the
 same identity, set, and membership are coalesced. Conflicting memberships for
 the same element and set are invalid.
 
+Each facet combines memberships from all its files. Unfaceted input produces one
+profile table. If two cohorts reuse sample IDs, set `element` to
+`["cohort", "sample"]` to count their samples separately. To compute independent
+profile tables, facet by cohort before applying the transform.
+
 Wide binary data can be normalized using [`"regexFold"`](regex-fold.md):
 
 ```json

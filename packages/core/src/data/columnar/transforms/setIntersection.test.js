@@ -278,30 +278,20 @@ describe("SetIntersection transform", () => {
         ).toThrow(/field must contain finite scalar values/);
     });
 
-    test("keeps conflicting memberships separate across un-faceted files", () => {
+    test("rejects conflicting memberships split across files", () => {
         const operator = createSetIntersection({
             type: "setIntersection",
             element: "element",
             set: "set",
             membership: "included",
         });
-        const firstFile = { url: "first" };
-        const secondFile = { url: "second" };
         const blocks = [
-            packRows([{ element: "A", set: "S", included: true }], firstFile),
-            packRows([{ element: "B", set: "S", included: true }], firstFile),
-            packRows([{ element: "A", set: "S", included: false }], secondFile),
+            packRows([{ element: "A", set: "S", included: true }], "first"),
+            packRows([{ element: "A", set: "S", included: false }], "second"),
         ];
-        const result = operator.run([{ key: null, blocks }], {}, {});
-
-        expect(readRows(result)).toMatchObject([
-            { profileKey: "1", profileSize: 2 },
-            { profileKey: "0", profileSize: 1 },
-        ]);
-        expect(result[0].blocks.map(({ file }) => file)).toEqual([
-            firstFile,
-            secondFile,
-        ]);
+        expect(() => operator.run([{ key: null, blocks }], {}, {})).toThrow(
+            /Conflicting membership/
+        );
     });
 
     test("combines memberships across files within each facet", () => {
@@ -314,6 +304,7 @@ describe("SetIntersection transform", () => {
         const second = packRows([{ element: "x", set: "second" }], "second");
         const result = operator.run(
             [
+                { key: null, blocks: [first, second] },
                 { key: ["A"], blocks: [first, second] },
                 { key: ["B"], blocks: [second] },
             ],
@@ -325,7 +316,7 @@ describe("SetIntersection transform", () => {
             result.map((facet) =>
                 readRows([facet]).map(({ profileKey }) => profileKey)
             )
-        ).toEqual([["11", "11"], ["1"]]);
+        ).toEqual([["11", "11"], ["11", "11"], ["1"]]);
 
         expect(runRows(operator, [{ element: "next", set: "third" }])).toEqual([
             {
