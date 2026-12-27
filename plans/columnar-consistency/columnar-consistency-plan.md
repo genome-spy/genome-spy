@@ -743,9 +743,12 @@ the contract alongside its first supported example.
      conflicts across files. Document compound elements and separate facets for
      independent analyses.
      `fix(core): combine set memberships across files in a facet`
-   - **Dendrogram.** Resolve one tree per facet, retaining child file schemas on
-     the edges. Test split parent links, publication, duplicate IDs and multiple
-     roots. Document facets for independent trees.
+   - **Dendrogram.**
+     [PR #1041](https://github.com/genome-spy/genome-spy/pull/1041) on #1039.
+     [Verification](journal.md#dendrogram-across-files). Resolve one tree per
+     facet, retaining child file schemas on the edges. Test split parent links,
+     publication, duplicate IDs and multiple roots. Document facets for
+     independent trees.
      `fix(core): lay out one dendrogram per facet across files`
    - **Coverage.** Sweep sorted intervals across all files in each facet. Reject
      decreasing starts and noncontiguous chromosomes. Preserve weight, aliases

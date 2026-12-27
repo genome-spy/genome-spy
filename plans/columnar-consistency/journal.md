@@ -1037,3 +1037,26 @@ fresh-process comparison was 6.48 → 6.84 ms and 6.30 → 6.52 ms, with 70 → 
 not persist over 32 alternating pairs after 12 warmups in each of three
 processes. Median times were 6.13 → 6.13 ms and 6.27 → 6.22 ms. Unfaceted split
 trees have no equivalent valid baseline.
+
+### Coverage across files
+
+Branch `codex/coverage-facets` at `86cda81c1` on #1039, which also changes the
+two-file regression. Sweep all blocks of each facet, resetting at chromosome
+changes. Reject decreasing starts and chromosomes that reappear. For
+individually sorted inputs, sort the combined rows using Collect. Use separate
+facets for independent tracks. No new grouping vocabulary.
+
+Review identified a trailing zero-depth span after cancelling opposite weights
+from two files. The regression included an uncovered gap. Skip zero depth in the
+sweep callback, coalesce only touching spans on the same chromosome, and fill
+labels by chromosome. Keep single-string labels in a dictionary. The follow-up
+review compared 4,000 randomized inputs with a direct calculation. Tests include
+weighted overlaps, touching chromosomes, worker execution after sorting and App
+sample summaries. 75 targeted tests, Core types, changed-file lint and release
+checks passed. Use a patch as for the other changes.
+
+Measured 90,000 disjoint one-base intervals on a single chromosome, with
+one-base gaps. Checked each start, end and depth. Single file 3.01 → 2.02 ms, 78
+→ 78 MiB. Across 300 sorted files 3.30 → 2.01 ms, 69 → 66 MiB. These comparisons
+cover output-heavy input with a short active queue. They do not measure deeply
+overlapping intervals.
