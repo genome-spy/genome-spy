@@ -120,7 +120,7 @@ test("ranks selected rows across repeated blocks and physical rows", () => {
         ...packRows([{ pos: 9 }], "B"),
         selection: Uint32Array.of(0, 0),
     };
-    const table = window.run([{ key: ["facet"], blocks: [a, b, a] }], {}, {});
+    const table = window.run([{ key: null, blocks: [a, b, a] }], {}, {});
 
     expect(readRows(table)).toEqual([
         { pos: 8, row: 1 },
