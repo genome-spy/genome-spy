@@ -289,35 +289,18 @@ test("supports implicit values in a self-input lookup", () => {
     ]);
 });
 
-test("matches composite self-input keys", () => {
+test("a missing mate cannot match a record in another sample with composite keys", () => {
     const lookup = prepareLookup({
         key: ["sample", "id"],
         fields: ["sample", "mate"],
-        values: ["label"],
-        as: ["mateLabel"],
+        values: ["id"],
+        as: ["mateId"],
     });
-
-    expect(
-        lookup([
-            { sample: "s1", id: 1, mate: 2, label: "first" },
-            { sample: "s1", id: 2, mate: 1, label: "second" },
-        ])
-    ).toEqual([
-        {
-            sample: "s1",
-            id: 1,
-            mate: 2,
-            label: "first",
-            mateLabel: "second",
-        },
-        {
-            sample: "s1",
-            id: 2,
-            mate: 1,
-            label: "second",
-            mateLabel: "first",
-        },
+    const output = lookup([
+        { sample: "s1", id: 1, mate: 2 },
+        { sample: "s2", id: 2, mate: 1 },
     ]);
+    expect(output.map((row) => row.mateId)).toEqual([null, null]);
 });
 
 test("rejects duplicate self-input keys in one block", () => {

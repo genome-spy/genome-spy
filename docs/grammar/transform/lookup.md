@@ -61,11 +61,11 @@ The resulting data is:
 Use matching `fields` and `key` arrays for a composite key, for example
 `fields: ["sample", "codon"]` and `key: ["sample", "codon"]`.
 
-When the key fields have the same names in both data sets, omit `fields`. When
-`values` is omitted, lookup copies every non-key field from the table. Use
-explicit `values` and `as` to select or rename copied fields. Copied fields must
-not have the same names as primary-data fields. Implicit values require
-top-level lookup key fields.
+Omit `fields` when the key fields have the same names in both data sets. Without
+`values`, lookup takes the non-key field names from the first row of the lookup
+table. This requires top-level key fields. With a separate lookup table, copied
+fields must have distinct names from the primary fields. Use `values` and `as`
+to select and rename them.
 
 For an example that maps nucleotide complements and codons, see
 [Indexed FASTA Six-Frame Translation](../../examples/genomic-data/indexed-fasta-six-frame-translation.md).
@@ -108,10 +108,10 @@ With lazy or incrementally loaded genomic data, a self-input lookup can only
 match rows loaded together. For example, a structural-variant mate outside the
 loaded genomic window is unavailable and receives `default`.
 
-When `values` is omitted, lookup takes the non-key field names from the first
-row in the facet and replaces those fields with values from the matching row.
-Specify `values` and `as` to keep the original fields or to select fields shared
-by files with different columns.
+With self-input lookup, omitting `values` replaces the non-key fields inferred
+from the first row in the facet. To keep the original fields, specify `values`
+and give the copied fields new names with `as`. If files have different columns,
+select fields they share.
 
 ### Match breakends within each sample
 
