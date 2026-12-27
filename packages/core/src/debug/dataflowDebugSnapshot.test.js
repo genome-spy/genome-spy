@@ -1,4 +1,5 @@
 import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { dictionaryColumn } from "../data/columnar/dictionaryColumn.js";
 import * as block from "../data/columnar/block.js";
 import * as nested from "../data/columnar/nestedColumns.js";
 import "../data/formats/parquet.js";
@@ -20,6 +21,48 @@ function inspectDataflow(view) {
 }
 
 describe("createDataflowDebugSnapshot", () => {
+    test("counts shared typed views once per field without reading lazy values", () => {
+        const x = Uint32Array.of(10, 20);
+        const decoder = { read: vi.fn(), decodeAll: vi.fn() };
+        const lazy = {
+            kind: "lazyString",
+            length: 2,
+            backing: { data: decoder },
+        };
+        // Separate wrappers can reference the same slice of a larger buffer.
+        const codes = new Uint8Array(64).subarray(0, 2);
+        const blocks = [1, 0].map((row) => ({
+            length: 2,
+            columns: { x, label: lazy, ref: dictionaryColumn(codes, ["A"]) },
+            selection: Uint32Array.of(row),
+        }));
+        const wide = { length: 1, columns: { x: Float64Array.of(0.5) } };
+        const columnarBinding = {
+            *debugNodes() {
+                yield {
+                    handle: Symbol("test"),
+                    kind: "transform",
+                    identity: {},
+                    domainSensitiveScaleChannels: ["x"],
+                    table: [{ key: ["group"], blocks: [...blocks, wide] }],
+                };
+            },
+        };
+        const { nodes } = createDataflowDebugSnapshot(undefined, {
+            rootView: /** @type {any} */ ({ context: { columnarBinding } }),
+            getDebugId: () => "test",
+            includeValues: false,
+        });
+        expect(nodes[0].fields.storage).toEqual([
+            { field: "x", type: "Uint32Array", bytes: 8 },
+            { field: "x", type: "Float64Array", bytes: 8 },
+            { field: "label", type: "lazyString" },
+            { field: "ref", type: "Uint8Array codes", bytes: 2 },
+        ]);
+        expect(decoder.read).not.toHaveBeenCalled();
+        expect(decoder.decodeAll).not.toHaveBeenCalled();
+    });
+
     test("summarizes columnar dataflow nodes and publications", async () => {
         const { root: view } = await createTestEmbed({
             data: { values: [{ x: 1 }, { x: 2 }] },

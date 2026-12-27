@@ -41,10 +41,42 @@ import {
  * @typedef {object} DataflowDebugFields
  * @prop {string[]} available Declared fields and fields observed in published columns.
  * @prop {string[]} loaded Fields present in the current publication's column blocks.
+ * @prop {{field: string, type: string, bytes?: number}[]} storage Observed views per field. Aliases may share bytes.
  * @prop {boolean} complete Whether the available names come from a complete declaration.
  * @prop {string[][] | null} [requested] Source projection paths. Null means a full read was requested.
  * @prop {{id: string, url?: string, declared?: string[], loaded: string[]}[]} [files] Physical inputs on a source node.
  */
+
+/** @typedef {import("../data/columnar/table.js").Column} Column */
+
+/**
+ * Group by representation because a field can change type between blocks.
+ * Count each typed view once per field even when many runs select from it.
+ * @param {[string, Set<Column>]} entry
+ */
+function describeStorage([field, columns]) {
+    /** @type {Map<string, Set<ArrayBufferView>>} */
+    const types = new Map();
+    for (const column of columns) {
+        const dictionary = column.kind === "dictionary";
+        const view = dictionary ? column.codes : column;
+        const typed = ArrayBuffer.isView(view);
+        const type = typed
+            ? view.constructor.name + (dictionary ? " codes" : "")
+            : (column.kind ?? "Array");
+
+        if (!types.has(type)) types.set(type, new Set());
+        if (typed) types.get(type).add(view);
+    }
+
+    return Array.from(types, ([type, views]) => ({
+        field,
+        type,
+        bytes: views.size
+            ? views.values().reduce((sum, view) => sum + view.byteLength, 0)
+            : undefined,
+    }));
+}
 
 /**
  * @param {import("../data/dataFlow.js").default | undefined} _dataFlow
@@ -79,7 +111,8 @@ function snapshotColumnarDataflow(
         const parent = topology.get(node.parent);
         let count = 0;
         let first = null;
-        const loaded = new Set();
+        /** @type {Map<string, Set<Column>>} */
+        const loaded = new Map();
         /** @type {Map<import("../types/flowBatch.js").FileBatch, Set<string>> | undefined} */
         const fileColumns = node.kind === "source" ? new Map() : undefined;
         for (const { blocks } of node.table ?? []) {
@@ -94,7 +127,11 @@ function snapshotColumnarDataflow(
                 count += length;
 
                 const names = Object.keys(block.columns);
-                for (const name of names) loaded.add(name);
+                for (const name of names) {
+                    let columns = loaded.get(name);
+                    if (!columns) loaded.set(name, (columns = new Set()));
+                    columns.add(block.columns[name]);
+                }
                 if (fileColumns) {
                     const file =
                         /** @type {import("../types/flowBatch.js").FileBatch} */ (
@@ -145,8 +182,9 @@ function snapshotColumnarDataflow(
             domainSensitiveScaleChannels:
                 node.domainSensitiveScaleChannels.slice(),
             fields: {
-                available: [...new Set([...declared, ...loaded])],
-                loaded: [...loaded],
+                available: [...new Set([...declared, ...loaded.keys()])],
+                loaded: [...loaded.keys()],
+                storage: loaded.entries().flatMap(describeStorage).toArray(),
                 complete:
                     operator?.closedFields !== undefined ||
                     (!!files?.length && files.every((file) => !!file.declared)),
