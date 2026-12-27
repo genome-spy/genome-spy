@@ -2,8 +2,8 @@ import { dsvFormat } from "d3-dsv";
 import { read, typeParsers } from "vega-loader";
 import { stringValue } from "vega-util";
 import { markDenseColumn } from "../columnar/fields.js";
-import projectHeader from "./projectHeader.js";
 import { packRows } from "../columnar/fromRows.js";
+import projectHeader from "./projectHeader.js";
 
 /** @typedef {import("../../spec/data.js").Parse} Parse */
 /** @typedef {{type?: "csv" | "tsv", parse?: Parse | "auto" | null, header?: string[]}} DelimitedFormat */

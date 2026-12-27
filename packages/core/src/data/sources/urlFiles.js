@@ -47,13 +47,12 @@ export async function readUrlFiles(
     const reader = /** @type {ColumnarFormat | undefined} */ (
         formats(format.type)
     );
-    const builtInDelimited =
-        isCsvDataFormat(format) && isBuiltInReader(format.type);
+    const builtIn = isBuiltInReader(format.type);
     /** @type {((content: any, file: FileBatch, projection?: FileProjection) => Block | Promise<Block | Block[]>) | undefined} */
     let readColumns;
     const binary = type === "arrayBuffer" && !format.parse;
     if (columnar) {
-        if (type === "text" && builtInDelimited) {
+        if (type === "text" && builtIn && isCsvDataFormat(format)) {
             const options = toVegaLoaderFormat(format);
             readColumns = (content, file) =>
                 readDelimitedColumns(content, options, headerProjection, file);
@@ -65,9 +64,7 @@ export async function readUrlFiles(
     // double the number of requests without saving any transfer.
     const fields =
         projection ??
-        (format.type === "parquet" && isBuiltInReader(format.type)
-            ? headerProjection
-            : undefined);
+        (builtIn && format.type === "parquet" ? headerProjection : undefined);
     const readProjectedUrl = projection && reader.readProjectedUrl;
 
     const activity =

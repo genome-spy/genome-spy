@@ -4,9 +4,9 @@ import {
     parquetRead,
     parquetSchema,
 } from "hyparquet";
-import projectHeader from "./projectHeader.js";
 import { markDenseColumn } from "../columnar/fields.js";
 import { hasGzipExtension, isGzipMimeType } from "../sources/dataUtils.js";
+import projectHeader from "./projectHeader.js";
 
 /**
  * Assemble the decoder's top-level chunks in file order. A chunk spanning the
