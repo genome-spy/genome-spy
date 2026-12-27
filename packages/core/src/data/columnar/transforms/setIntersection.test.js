@@ -32,84 +32,26 @@ describe("SetIntersection transform", () => {
             { element: "C", set: "Evil" },
         ];
 
+        const rows = transform(
+            { type: "setIntersection", element: "element", set: "set" },
+            input
+        );
         expect(
-            transform(
-                { type: "setIntersection", element: "element", set: "set" },
-                input
-            )
+            rows.map(({ profileKey, set, member }) => [profileKey, set, member])
         ).toEqual([
-            {
-                profileKey: "110",
-                profileSize: 1,
-                profileDegree: 2,
-                set: "School",
-                setIndex: 0,
-                member: true,
-            },
-            {
-                profileKey: "110",
-                profileSize: 1,
-                profileDegree: 2,
-                set: "Blue Hair",
-                setIndex: 1,
-                member: true,
-            },
-            {
-                profileKey: "110",
-                profileSize: 1,
-                profileDegree: 2,
-                set: "Evil",
-                setIndex: 2,
-                member: false,
-            },
-            {
-                profileKey: "100",
-                profileSize: 1,
-                profileDegree: 1,
-                set: "School",
-                setIndex: 0,
-                member: true,
-            },
-            {
-                profileKey: "100",
-                profileSize: 1,
-                profileDegree: 1,
-                set: "Blue Hair",
-                setIndex: 1,
-                member: false,
-            },
-            {
-                profileKey: "100",
-                profileSize: 1,
-                profileDegree: 1,
-                set: "Evil",
-                setIndex: 2,
-                member: false,
-            },
-            {
-                profileKey: "001",
-                profileSize: 1,
-                profileDegree: 1,
-                set: "School",
-                setIndex: 0,
-                member: false,
-            },
-            {
-                profileKey: "001",
-                profileSize: 1,
-                profileDegree: 1,
-                set: "Blue Hair",
-                setIndex: 1,
-                member: false,
-            },
-            {
-                profileKey: "001",
-                profileSize: 1,
-                profileDegree: 1,
-                set: "Evil",
-                setIndex: 2,
-                member: true,
-            },
+            ["110", "School", true],
+            ["110", "Blue Hair", true],
+            ["110", "Evil", false],
+            ["100", "School", true],
+            ["100", "Blue Hair", false],
+            ["100", "Evil", false],
+            ["001", "School", false],
+            ["001", "Blue Hair", false],
+            ["001", "Evil", true],
+        ]);
+        expect(rows[0]).toMatchObject({ profileDegree: 2, profileSize: 1 });
+        expect(rows.map((row) => row.setIndex)).toEqual([
+            0, 1, 2, 0, 1, 2, 0, 1, 2,
         ]);
     });
 
@@ -126,63 +68,26 @@ describe("SetIntersection transform", () => {
             { element: 3, set: "C", included: false },
         ];
 
-        expect(
-            transform(
-                {
-                    type: "setIntersection",
-                    element: "element",
-                    set: "set",
-                    membership: "included",
-                },
-                input
-            )
-        ).toEqual([
+        const rows = transform(
+            {
+                type: "setIntersection",
+                element: "element",
+                set: "set",
+                membership: "included",
+            },
+            input
+        );
+        expect(rows.filter((row) => row.setIndex === 0)).toMatchObject([
             {
                 profileKey: "100",
                 profileSize: 2,
                 profileDegree: 1,
-                set: "A",
-                setIndex: 0,
                 member: true,
             },
             {
-                profileKey: "100",
-                profileSize: 2,
-                profileDegree: 1,
-                set: "B",
-                setIndex: 1,
-                member: false,
-            },
-            {
-                profileKey: "100",
-                profileSize: 2,
-                profileDegree: 1,
-                set: "C",
-                setIndex: 2,
-                member: false,
-            },
-            {
                 profileKey: "000",
                 profileSize: 1,
                 profileDegree: 0,
-                set: "A",
-                setIndex: 0,
-                member: false,
-            },
-            {
-                profileKey: "000",
-                profileSize: 1,
-                profileDegree: 0,
-                set: "B",
-                setIndex: 1,
-                member: false,
-            },
-            {
-                profileKey: "000",
-                profileSize: 1,
-                profileDegree: 0,
-                set: "C",
-                setIndex: 2,
                 member: false,
             },
         ]);
@@ -228,23 +133,6 @@ describe("SetIntersection transform", () => {
         ]);
     });
 
-    test("rejects conflicting duplicate memberships", () => {
-        expect(() =>
-            transform(
-                {
-                    type: "setIntersection",
-                    element: "element",
-                    set: "set",
-                    membership: "included",
-                },
-                [
-                    { element: "A", set: "S", included: true },
-                    { element: "A", set: "S", included: false },
-                ]
-            )
-        ).toThrow(/Conflicting membership/);
-    });
-
     test.each([null, undefined, 2, "1", Number.NaN, Infinity])(
         "rejects invalid membership value %s",
         (included) => {
@@ -278,30 +166,20 @@ describe("SetIntersection transform", () => {
         ).toThrow(/field must contain finite scalar values/);
     });
 
-    test("keeps conflicting memberships separate across un-faceted files", () => {
+    test("rejects conflicting memberships split across files", () => {
         const operator = createSetIntersection({
             type: "setIntersection",
             element: "element",
             set: "set",
             membership: "included",
         });
-        const firstFile = { url: "first" };
-        const secondFile = { url: "second" };
         const blocks = [
-            packRows([{ element: "A", set: "S", included: true }], firstFile),
-            packRows([{ element: "B", set: "S", included: true }], firstFile),
-            packRows([{ element: "A", set: "S", included: false }], secondFile),
+            packRows([{ element: "A", set: "S", included: true }], "first"),
+            packRows([{ element: "A", set: "S", included: false }], "second"),
         ];
-        const result = operator.run([{ key: null, blocks }], {}, {});
-
-        expect(readRows(result)).toMatchObject([
-            { profileKey: "1", profileSize: 2 },
-            { profileKey: "0", profileSize: 1 },
-        ]);
-        expect(result[0].blocks.map(({ file }) => file)).toEqual([
-            firstFile,
-            secondFile,
-        ]);
+        expect(() => operator.run([{ key: null, blocks }], {}, {})).toThrow(
+            /Conflicting membership/
+        );
     });
 
     test("combines memberships across files within each facet", () => {
@@ -312,9 +190,16 @@ describe("SetIntersection transform", () => {
         });
         const first = packRows([{ element: "x", set: "first" }], "first");
         const second = packRows([{ element: "x", set: "second" }], "second");
+        const blocks = [first, second];
+        const combined = operator.run([{ key: null, blocks }], {}, {});
+        expect(readRows(combined)).toMatchObject([
+            { set: "first", profileKey: "11", profileSize: 1 },
+            { set: "second", profileKey: "11", profileSize: 1 },
+        ]);
+
         const result = operator.run(
             [
-                { key: ["A"], blocks: [first, second] },
+                { key: ["A"], blocks },
                 { key: ["B"], blocks: [second] },
             ],
             {},

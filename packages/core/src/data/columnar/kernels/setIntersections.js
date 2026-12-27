@@ -131,17 +131,20 @@ export default class SetIntersections {
          *   profileKey: string,
          *   profileSize: number,
          *   profileDegree: number,
-         *   memberships: boolean[]
          * }>}
          */
         const profiles = new Map();
+        const bits = new Array(sets.length);
         for (const element of this.#elements) {
-            const memberships = sets.map(
-                (_, index) => element.get(index) === true
-            );
-            const profileKey = memberships
-                .map((membership) => (membership ? "1" : "0"))
-                .join("");
+            bits.fill("0");
+            let profileDegree = 0;
+            for (const [index, member] of element) {
+                if (member) {
+                    bits[index] = "1";
+                    profileDegree++;
+                }
+            }
+            const profileKey = bits.join("");
             const existing = profiles.get(profileKey);
             if (existing) {
                 existing.profileSize++;
@@ -149,8 +152,7 @@ export default class SetIntersections {
                 profiles.set(profileKey, {
                     profileKey,
                     profileSize: 1,
-                    profileDegree: memberships.filter(Boolean).length,
-                    memberships,
+                    profileDegree,
                 });
             }
         }
