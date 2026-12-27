@@ -633,3 +633,36 @@ checking, changed-file lint, formatting, `release:check` and the repository's
 fragment, as expected for this internal refactor. The walk runs once at binding
 with no change to row processing or reader work. No throughput benchmark was
 needed.
+
+### Composable delimited reads
+
+[`9649b16db`](https://github.com/genome-spy/genome-spy/commit/9649b16dbde9e4a2b06699e33e0d2bbb315ed027)
+builds on #1034. The first consumer ships with the mapping. The graph asks
+operators for their inputs and starts with all outputs of the owning view. A
+pending pattern survives filters with known reads. Another operator is asked for
+all outputs, so an earlier inclusive Project can still bound a read. RegexFold
+adds all patterns and removes generated names. File order, missing roots and
+full declarations stay with the reader. A shared connection stays wide. No
+sequence test, second traversal or cache of patterns. No changes to the leading
+Project or public field policy.
+
+Independent review found a redundant second download after an explicit parse map
+or custom reader. Exclude these from inferred projection. The regression checks
+one fetch. Tests also cover a Lookup sharing the same URL, later insertions,
+aliases before a dynamic filter, consumed or excluded roots, worker transfer,
+template labels and a sample with only an unrequested measure. The
+simplification pass flattened the fold mapping and removed a redundant map
+deletion. Production code including types went from +78 to +76 net (+104/−28).
+Core type checking, changed-file lint and formatting, release checks and 1,153
+tests across 118 suites passed.
+
+Repeated the [cohort](#delimited-source-projection) against the exact PR base in
+Node 26.8.1. Six warmups and 15 alternating measurements include parsing,
+filter, fold, project and grouped collect. With 80 unused columns median time
+fell from 337.1 to 156.2 ms and source typed storage from 61,344,000 to
+3,744,000 bytes. Without extras it went from 37.5 to 38.2 ms. Reversing order
+with 15 warmups and 55 repetitions gave 38.2 to 38.5 ms, with overlapping
+quartiles and parse medians of 25.71 and 25.64 ms. Small overhead remains
+possible. All runs preserved 243,000 outputs, including 30 nulls and 16,200 own
+undefined values. These are synthetic inputs. The original cohort is
+unavailable. CSV and TSV still download and scan all bytes.

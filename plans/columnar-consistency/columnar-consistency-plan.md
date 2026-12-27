@@ -666,20 +666,13 @@ the contract alongside its first supported example.
      VCF reads, expansion diagnostics, caches and replay. Explain the two
      callers in the developer guide.
      `refactor(core): share field demand mapping with interval sources`
-   - **PR 2 · Compose schema-dependent requests.** Implement the
-     [fixed mapping](#schema-dependent-reads) and its first consumers. Prove
-     composition with repeated filters and aliases. Keep concrete graph
-     projections unchanged. Document the declaration a transform author needs.
-     If no reader consumes the request independently, ship this step and the
-     next together as one PR.
-     `refactor(core): compose source field requirements across operators`
-   - **PR 3 · TSV and CSV pruning.** Reuse the reader and portable factory work
-     in [#1033](https://github.com/genome-spy/genome-spy/pull/1033). Delete its
-     sequence detector and second path traversal. Run the
-     [composition checks](#composition-checks) and repeat the
-     [cohort measurements](journal.md#delimited-source-projection). Verify
-     decoded columns on the main thread and in workers. Update reader guidance
-     and worker documentation.
+   - **PR 2 and PR 3 · Compose requests and prune TSV and CSV.**
+     [Verification](journal.md#composable-delimited-reads). Ship together so the
+     fixed-source mapping has a reader. Use operator guarantees for repeated
+     filters, aliases and pattern discovery. Reuse the reader and portable
+     factory work from
+     [#1033](https://github.com/genome-spy/genome-spy/pull/1033), which remains
+     on hold. Keep active collector projections concrete.
      `perf(core): resolve field requirements at each delimited header`
    - **PR 4 · Parquet.** Resolve the same request after reading each footer in
      [parquetColumns](../../packages/core/src/data/formats/parquetColumns.js).
