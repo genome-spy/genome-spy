@@ -10,13 +10,23 @@ import { createFlattenSequence } from "../columnar/transforms/flattenSequence.js
 import { createTablePacker } from "./packTable.js";
 import { createTableProcessor } from "./tableRunner.js";
 
-test("a worker reply stores the retained sequence once across its bases", () => {
+test("a worker reply keeps sequence storage and per-block position widths", () => {
     const sequence = "ACTG".repeat(256);
-    const block = { length: 1, columns: { sequence: [sequence] } };
-    const flatten = createFlattenSequence({ as: ["pos", "base"] });
-    const expanded = flatten.run([{ key: null, blocks: [block] }], {}, {});
-    const [facet] = createTablePacker().pack(expanded);
-    expect(facet.blocks[0].columns.sequence).toMatchObject({
+    const blocks = [0, 0.5].map((start) => ({
+        length: 1,
+        columns: { sequence: [sequence], start: [start] },
+    }));
+    const flatten = createFlattenSequence({
+        start: "start",
+        as: ["pos", "base"],
+    });
+    const expanded = flatten.run([{ key: null, blocks }], {}, {});
+    const { pack, transfer } = createTablePacker();
+    const [facet] = structuredClone(pack(expanded), { transfer });
+    const [compact, wide] = facet.blocks;
+    expect(compact.columns.pos).toBeInstanceOf(Uint32Array);
+    expect(wide.columns.pos).toBeInstanceOf(Float64Array);
+    expect(compact.columns.sequence).toMatchObject({
         dictionary: [sequence],
         codes: expect.any(Uint8Array),
     });

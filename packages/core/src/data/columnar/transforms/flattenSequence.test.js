@@ -50,12 +50,30 @@ test("projects the chunk origin and emits typed positions and case-sensitive bas
     };
     const [facet] = flatten.run([{ key: null, blocks: [block] }], {}, {});
     const { columns } = facet.blocks[0];
-    expect(columns.pos).toEqual(new Float64Array([100, 101, 102, 4000000000]));
+    expect(columns.pos).toEqual(new Uint32Array([100, 101, 102, 4000000000]));
     expect(columns.base).toMatchObject({ codes: expect.any(Uint8Array) });
     expect(
         Array.from(materializeRows(facet.blocks), (row) => row.base)
     ).toEqual(["a", "C", "G", "A"]);
 });
+
+test.each([0xfffffffe, 0xffffffff, -1, 0.5])(
+    "preserves both bases starting at %d",
+    (start) => {
+        const op = createFlattenSequence({ start: "start" });
+        const block = {
+            // A late overflow keeps the previous base. Ignore the unselected -5.
+            length: 3,
+            columns: { start: [7, start, -5], sequence: ["T", "AC", "T"] },
+            selection: Uint32Array.of(0, 1),
+        };
+        const [facet] = op.run([{ key: null, blocks: [block] }], {}, {});
+        const Storage = start === 0xfffffffe ? Uint32Array : Float64Array;
+        expect(facet.blocks[0].columns.pos).toEqual(
+            Storage.of(7, start, start + 1)
+        );
+    }
+);
 
 test("preserves characters beyond a one-byte dictionary", () => {
     const sequence = Array.from({ length: 257 }, (_, i) =>
