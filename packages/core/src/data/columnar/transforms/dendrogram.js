@@ -32,27 +32,26 @@ export function createDendrogram(spec, compile) {
     };
     /** @type {WeakMap<import("../table.js").Table, readonly unknown[]>} */
     const domains = new WeakMap();
+    const publishing = spec.domainParam !== undefined;
     return {
         name: "dendrogram",
         parameters: leafOrder.parameters,
-        output:
-            spec.domainParam === undefined
-                ? undefined
-                : {
-                      initial: Object.freeze([]),
-                      read: (table) => domains.get(table),
-                      equals: (old, next) =>
-                          old.length === next.length &&
-                          old.every(
-                              (
-                                  /** @type {unknown} */ item,
-                                  /** @type {number} */ i
-                              ) => item === next[i]
-                          ),
-                  },
+        output: !publishing
+            ? undefined
+            : {
+                  initial: Object.freeze([]),
+                  read: (table) => domains.get(table),
+                  equals: (old, next) =>
+                      old.length === next.length &&
+                      old.every(
+                          (
+                              /** @type {unknown} */ item,
+                              /** @type {number} */ i
+                          ) => item === next[i]
+                      ),
+              },
         run(table, parameters) {
             const order = leafOrder.read(parameters);
-            const publishing = spec.domainParam !== undefined;
             /** @type {unknown[]} */
             let domain = [];
             const output = table.map((facet) => {
@@ -62,7 +61,7 @@ export function createDendrogram(spec, compile) {
                     );
 
                 const { nodes, categories } = layoutDendrogram(
-                    Array.from(blockRows(facet.blocks)),
+                    blockRows(facet.blocks),
                     access,
                     () => order
                 );

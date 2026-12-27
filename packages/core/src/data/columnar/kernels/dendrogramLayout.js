@@ -74,7 +74,7 @@ export function dendrogramFields(params) {
 
 /**
  * @template Row
- * @param {ArrayLike<Row>} data
+ * @param {Iterable<Row>} data
  * @param {{
  *   categorical: boolean,
  *   keyAccessor: (row: Row) => unknown,

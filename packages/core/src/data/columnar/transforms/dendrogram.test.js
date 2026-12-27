@@ -188,6 +188,7 @@ test("preserves child file schemas for a tree spanning unfaceted files", () => {
         asValue: "value",
         asKey: "sample",
     });
+    /** @type {import("../table.js").Table} */
     const table = [
         {
             key: null,
