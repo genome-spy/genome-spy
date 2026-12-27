@@ -21,7 +21,7 @@ export type Block = Readonly<{
      * Without a selection, visit every physical row once in order.
      */
     selection?: Uint32Array;
-    /** File identity groups contiguous blocks into partitions on unfaceted data. */
+    /** Source file identity for schema discovery and diagnostics. May be absent on combined results. */
     file?: unknown;
     /** Flatten a list-valued root before reading record rows. */
     root?: List;
