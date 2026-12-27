@@ -517,13 +517,15 @@ export default class ColumnarViewBinding {
             );
 
             const source = owner.dataSource;
-            if (
-                source instanceof UrlSource &&
-                source.headerProjection !== null &&
-                source.canProjectHeader &&
+            const linear =
+                source &&
                 !transform.some(
                     (s) => s.type === "branch" || s.type === "publish"
-                )
+                );
+            if (
+                linear &&
+                source instanceof UrlSource &&
+                source.canProjectHeader
             ) {
                 const operators = this.#graph
                     .primaryPath(relation)
@@ -533,14 +535,11 @@ export default class ColumnarViewBinding {
                 source.headerProjection = planHeaderProjection(
                     operators.reverse()
                 );
-            }
-            if (
+            } else if (
+                linear &&
                 source instanceof IntervalUrlSource &&
                 source.shareKey == null &&
-                !source.requestedFields &&
-                !transform.some(
-                    (s) => s.type === "branch" || s.type === "publish"
-                )
+                !source.requestedFields
             ) {
                 // Future children can read the entire output of this view.
                 // Only its own transforms can bound a fixed source request.

@@ -53,13 +53,9 @@ export async function readUrlFiles(
     const binary = type === "arrayBuffer" && !format.parse;
     if (columnar) {
         if (type === "text" && builtInDelimited) {
-            readColumns = (/** @type {string} */ content, file) =>
-                readDelimitedColumns(
-                    content,
-                    toVegaLoaderFormat(format),
-                    headerProjection,
-                    file
-                );
+            const options = toVegaLoaderFormat(format);
+            readColumns = (content, file) =>
+                readDelimitedColumns(content, options, headerProjection, file);
         } else if (binary) {
             readColumns = reader?.readColumns;
         }

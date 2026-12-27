@@ -5,10 +5,10 @@
  * @returns {import("./operator.js").HeaderProjection | undefined}
  */
 export function planHeaderProjection(operators) {
-    const filter = operators[0]?.name === "filter" ? operators[0] : undefined;
-    const index = filter ? 1 : 0;
-    const expansion = operators[index];
-    const project = operators[index + 1];
+    const [first, second, third] = operators;
+    const filter = first?.name === "filter" ? first : undefined;
+    const expansion = filter ? second : first;
+    const project = filter ? third : second;
     if (!expansion?.projectHeader || project?.name !== "project") return;
 
     const fields = project.inputFields?.("*") ?? "*";

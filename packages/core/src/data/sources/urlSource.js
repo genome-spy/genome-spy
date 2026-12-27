@@ -64,7 +64,7 @@ export default class UrlSource extends DataSource {
         this.baseUrl = view?.getBaseUrl();
     }
 
-    get formatType() {
+    get #formatType() {
         const { url, format } = this.params;
         const first = Array.isArray(url) ? url[0] : url;
         return (
@@ -74,13 +74,14 @@ export default class UrlSource extends DataSource {
     }
 
     get canProjectHeader() {
-        const type = this.formatType;
+        if (this.headerProjection === null) return false;
+        const type = this.#formatType;
         // The format of a manifest or reactive URL is known only at load time.
         return !type || type === "tsv" || type === "csv";
     }
 
     get identifier() {
-        const type = this.formatType;
+        const type = this.#formatType;
         return JSON.stringify({
             params: this.params,
             baseUrl: this.baseUrl,

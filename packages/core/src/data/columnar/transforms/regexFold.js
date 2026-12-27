@@ -28,6 +28,10 @@ export function createRegexFold({
     }
     const skip = skipRegex ? new RegExp(skipRegex) : undefined;
 
+    /** @param {string} field */
+    const retainedField = (field) =>
+        !patterns.some((pattern) => pattern.test(field)) && !skip?.test(field);
+
     /** @param {string[]} fields @param {import("../operator.js").ColumnProjection} [projection] */
     function schema(fields, projection) {
         /** @type {Map<string, (string | undefined)[]>} */
@@ -47,11 +51,7 @@ export function createRegexFold({
 
         // Even an unused measure can introduce samples or fail validation.
         // Select outputs only after discovering the complete file layout.
-        let retained = fields.filter(
-            (field) =>
-                !patterns.some((pattern) => pattern.test(field)) &&
-                !skip?.test(field)
-        );
+        let retained = fields.filter(retainedField);
         let measures = names.map((_, i) => i);
         if (projection) {
             const selected = new Set(
@@ -71,17 +71,14 @@ export function createRegexFold({
         name: "regexFold",
         generatedFields: hasKey ? new Set([asKey]) : undefined,
         projectHeader(outputs) {
-            if (!hasKey || new Set(names).size !== names.length) return;
-            const required = new Set(outputs);
-            required.delete(asKey);
-            for (const name of names) required.delete(name);
+            const generated = new Set([asKey, ...names]);
+            if (generated.size !== names.length + 1) return;
+            const required = outputs.difference(generated);
+
             // A consumed or excluded field cannot satisfy Project. Preserve
             // the complete output for its missing-field diagnostic.
-            for (const field of required) {
-                if (skip?.test(field) || patterns.some((p) => p.test(field)))
-                    return;
-            }
-            return { required, patterns };
+            if (required.values().every(retainedField))
+                return { required, patterns };
         },
         run(table, _values, _sides, projection) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */

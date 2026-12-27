@@ -43,6 +43,34 @@ test.each([true, false])(
     }
 );
 
+test("preserves attached fields and empty files when folding CSV", async () => {
+    vi.stubGlobal(
+        "fetch",
+        async (/** @type {string} */ url) =>
+            new Response(
+                url.endsWith("a.csv") ? "A_AF,other\n0.1,left" : "B_AF,other\n"
+            )
+    );
+    const { view } = await createHeadlessEngine({
+        ...folded,
+        data: {
+            url: {
+                template: "{patient}.csv",
+                values: ["a", "b"],
+                field: "patient",
+            },
+        },
+        transform: [
+            folded.transform[0],
+            { type: "project", fields: ["patient", "sample", "af"] },
+        ],
+    });
+    onTestFinished(() => view.disposeSubtree());
+    expect(Array.from(view.getDataReadout().getData())).toMatchObject([
+        { patient: "a", sample: "A", af: 0.1 },
+    ]);
+});
+
 test.each(["typo", "A_AF", "skipped"])(
     "keeps Project diagnostics for %s",
     async (field) => {

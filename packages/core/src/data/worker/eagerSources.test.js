@@ -662,18 +662,15 @@ test("uses the current URL's registered reader before worker transforms", async 
     expect(sent.some((m) => m.residentId !== undefined)).toBe(true);
 });
 
-/** @type {import("../../spec/transform.js").RegexFoldParams} */
-const fold = {
-    type: "regexFold",
-    columnRegex: ["^(.+)\\.AF$", "^(.+)\\.DP$"],
-    asValue: ["af", "dp"],
-    skipRegex: "",
-};
-
 /** @type {import("../../spec/transform.js").TransformParams[]} */
 const projectedFold = [
     { type: "filter", expr: "datum.Q > 0" },
-    fold,
+    {
+        type: "regexFold",
+        columnRegex: ["^(.+)\\.AF$", "^(.+)\\.DP$"],
+        asValue: ["af", "dp"],
+        skipRegex: "",
+    },
     {
         type: "project",
         fields: ["pos", "sample", "af"],
