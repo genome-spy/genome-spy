@@ -310,11 +310,12 @@ test("uses output aliases and combines files only within a facet", () => {
 });
 
 test("self-input lookup matches consecutive coverage spans across files", async () => {
-    const interval = { start: 0, end: 1 };
     vi.stubGlobal("fetch", async (/** @type {string} */ url) =>
-        Response.json(
-            url.endsWith("first.json") ? [interval] : [{ start: 1, end: 3 }]
-        )
+        Response.json([
+            url.endsWith("first.json")
+                ? { start: 0, end: 1 }
+                : { start: 1, end: 3 },
+        ])
     );
     onTestFinished(() => {
         vi.unstubAllGlobals();

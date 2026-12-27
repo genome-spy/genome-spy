@@ -17,17 +17,17 @@ import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
 /** @typedef {import("../table.js").Block} Block */
 /** @typedef {import("../table.js").Table} Table */
 /** @typedef {import("../blockRows.js").BlockRow} BlockRow */
-/** @typedef {{children: Map<unknown, KeyNode>, match?: BlockRow}} KeyNode */
+/** @typedef {{children?: Map<unknown, KeyNode>, match?: BlockRow}} KeyNode */
 
 /** @param {KeyNode} root @param {readonly unknown[]} key @param {BlockRow} [match] */
 function findKey(root, key, match) {
     let node = root;
     for (const value of key) {
-        let next = node.children.get(value);
+        let next = node.children?.get(value);
         if (!next) {
             if (!match) return;
-            next = { children: new Map() };
-            node.children.set(value, next);
+            next = {};
+            (node.children ??= new Map()).set(value, next);
         }
         node = next;
     }
@@ -84,7 +84,7 @@ export function createLookup(
         /** @type {Map<unknown, BlockRow | number> | undefined} */
         const singleIndex = singleKey ? new Map() : undefined;
         /** @type {KeyNode | undefined} */
-        const tupleIndex = singleKey ? undefined : { children: new Map() };
+        const tupleIndex = singleKey ? undefined : {};
         /** @type {BlockRow | undefined} */
         let first;
         for (const row of blockRows(blocks)) {
@@ -233,12 +233,10 @@ export function createLookup(
             if (self) {
                 return table.map((facet) => {
                     const lookup = prepare(facet.blocks);
-                    return {
-                        ...facet,
-                        blocks: facet.blocks.map((block) =>
-                            extend(block, lookup)
-                        ),
-                    };
+                    const blocks = facet.blocks.map((block) =>
+                        extend(block, lookup)
+                    );
+                    return { ...facet, blocks };
                 });
             }
             const foreign = sides[side];

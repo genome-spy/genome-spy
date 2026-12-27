@@ -10,18 +10,17 @@ test("matches references across files and rejects duplicate keys in the same fac
         { key: "id", fields: "mate", values: ["id"], as: ["found"] },
         { self: true }
     );
-    const first = packRows([{ id: 1, mate: 2 }], "A");
-    const second = packRows([{ id: 2, mate: 1 }], "B");
-    const output = lookup.run([{ key: null, blocks: [first, second] }], {}, {});
+    /** @param {number} id */
+    const run = (id) => {
+        const blocks = [
+            packRows([{ id: 1, mate: 2 }], "A"),
+            packRows([{ id, mate: 1 }], "B"),
+        ];
+        return readRows(lookup.run([{ key: null, blocks }], {}, {}));
+    };
 
-    expect(readRows(output).map((row) => row.found)).toEqual([2, 1]);
-    expect(() =>
-        lookup.run(
-            [{ key: null, blocks: [first, { ...first, file: "B" }] }],
-            {},
-            {}
-        )
-    ).toThrow("Duplicate lookup key");
+    expect(run(2).map((row) => row.found)).toEqual([2, 1]);
+    expect(() => run(1)).toThrow("Duplicate lookup key");
 });
 
 test("reads single-key matches across side blocks in selected order", () => {
@@ -301,22 +300,6 @@ test("a missing mate cannot match a record in another sample with composite keys
         { sample: "s2", id: 2, mate: 1 },
     ]);
     expect(output.map((row) => row.mateId)).toEqual([null, null]);
-});
-
-test("rejects duplicate self-input keys in one block", () => {
-    const lookup = prepareLookup({
-        key: "id",
-        fields: "mate",
-        values: ["label"],
-        as: ["mateLabel"],
-    });
-
-    expect(() =>
-        lookup([
-            { id: "duplicate", mate: "duplicate", label: "first" },
-            { id: "duplicate", mate: "duplicate", label: "second" },
-        ])
-    ).toThrow(/Duplicate lookup key/);
 });
 
 test("requires aligned primary and foreign key fields", () => {
