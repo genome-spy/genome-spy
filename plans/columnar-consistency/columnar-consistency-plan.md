@@ -658,7 +658,8 @@ the contract alongside its first supported example.
    decision before any user-visible change to file partitioning.
 
    - **PR 1 · Share the field mapping.**
-     [Ready for review](journal.md#shared-field-mapping). Under
+     [PR #1034](https://github.com/genome-spy/genome-spy/pull/1034) open.
+     [Verification](journal.md#shared-field-mapping). Under
      [#815](https://github.com/genome-spy/genome-spy/issues/815), reuse the
      existing graph logic for the unshared interval-source walk. Preserve the
      [lifetime table](#field-declarations-and-two-lifetimes), selective BAM and
