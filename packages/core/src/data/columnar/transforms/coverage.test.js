@@ -13,76 +13,24 @@ import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
  */
 
 /**
- * @param {CoverageParams} params
- * @param {Record<string, unknown>[]} data
+ * @param {[number, number, number?][]} reads Start, end and optional weight
+ * @param {[number, number, number][]} expected Start, end and depth
  */
-function transform(params, data) {
-    return runRows(createCoverage(params), data);
-}
-
-/**
- *
- * @param {[number, number][]} reads Start, end
- * @param {[number, number, number][]} coverageSegments Start, end, coverage
- */
-function testSimpleCoverage(reads, coverageSegments) {
-    /** @type {CoverageParams} */
-    const coverageConfig = {
-        type: "coverage",
+function testCoverage(reads, expected) {
+    const coverage = createCoverage({
         start: "start",
         end: "end",
-    };
-    expect(
-        transform(
-            coverageConfig,
-            reads.map((d) => ({
-                start: d[0],
-                end: d[1],
-            }))
-        )
-    ).toEqual(
-        coverageSegments.map((d) => ({
-            start: d[0],
-            end: d[1],
-            coverage: d[2],
-        }))
-    );
-}
-
-/**
- *
- * @param {[number, number, number][]} reads Start, end, weight
- * @param {[number, number, number][]} coverageSegments Start, end, coverage
- */
-function testWeightedCoverage(reads, coverageSegments) {
-    /** @type {CoverageParams} */
-    const coverageConfig = {
-        type: "coverage",
-        start: "start",
-        end: "end",
-        weight: "weight",
-    };
-    expect(
-        transform(
-            coverageConfig,
-            reads.map((d) => ({
-                start: d[0],
-                end: d[1],
-                weight: d[2],
-            }))
-        )
-    ).toEqual(
-        coverageSegments.map((d) => ({
-            start: d[0],
-            end: d[1],
-            coverage: d[2],
-        }))
+        weight: reads[0].length === 3 ? "weight" : undefined,
+    });
+    const input = reads.map(([start, end, weight]) => ({ start, end, weight }));
+    expect(runRows(coverage, input)).toEqual(
+        expected.map(([start, end, coverage]) => ({ start, end, coverage }))
     );
 }
 
 describe("Coverage transform", () => {
     test("Typical case", () =>
-        testSimpleCoverage(
+        testCoverage(
             [
                 [0, 4],
                 [1, 3],
@@ -112,7 +60,7 @@ describe("Coverage transform", () => {
         ));
 
     test("Multiple identical overlapping segments", () =>
-        testSimpleCoverage(
+        testCoverage(
             [
                 [1, 2],
                 [3, 4],
@@ -129,7 +77,7 @@ describe("Coverage transform", () => {
         ));
 
     test("Adjacent segments with equal coverage are merged", () =>
-        testSimpleCoverage(
+        testCoverage(
             [
                 [1, 2],
                 [2, 3],
@@ -143,6 +91,21 @@ describe("Coverage transform", () => {
                 [5, 8, 1],
             ]
         ));
+
+    test("equal depths at touching coordinates stay separate across chromosomes", () => {
+        const operator = createCoverage({
+            start: "start",
+            end: "end",
+            chrom: "chrom",
+        });
+        const rows = [
+            { chrom: "X", start: 0, end: 1 },
+            { chrom: "Y", start: 1, end: 3 },
+        ];
+        expect(runRows(operator, rows)).toEqual(
+            rows.map((row) => ({ ...row, coverage: 1 }))
+        );
+    });
 
     test("a second chromosome preserves all earlier spans across blocks", () => {
         const blocks = [
@@ -185,7 +148,7 @@ describe("Coverage transform", () => {
     });
 
     test("Typical weighted coverage", () =>
-        testWeightedCoverage(
+        testCoverage(
             [
                 [0, 4, 1],
                 [1, 3, 2],
@@ -203,7 +166,7 @@ describe("Coverage transform", () => {
         ));
 
     test("Multiple weights at a single locus", () =>
-        testWeightedCoverage(
+        testCoverage(
             [
                 // -- Locus 1
                 [1, 2, 1],
@@ -227,7 +190,7 @@ describe("Coverage transform", () => {
         ));
 
     test("Floating-point residue does not create coverage in a gap", () =>
-        testWeightedCoverage(
+        testCoverage(
             [
                 [0, 1, 0.1],
                 [0, 1, 0.2],
@@ -240,7 +203,7 @@ describe("Coverage transform", () => {
         ));
 
     test("Adjacent segments with different weights produce separated segments", () =>
-        testWeightedCoverage(
+        testCoverage(
             [
                 // -- Cluster 1
                 [1, 2, 2],

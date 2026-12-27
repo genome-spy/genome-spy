@@ -44,67 +44,50 @@ export function createCoverage(
         /** @type {number[]} */
         const depths = [];
         /** @type {unknown[]} */
-        let chromosomes = [];
-        /** @type {string | undefined} */
-        let singleChromosome;
+        const chromosomes = [];
         /** @type {unknown} */
         let chromosome;
-        /** @type {[number, number, number] | undefined} */
-        let span;
-
-        function publish() {
-            if (!span || span[2] === 0) return;
-
-            // Defer storing repeated labels until a second chromosome emits a span.
-            if (asChrom) {
-                if (!starts.length && typeof chromosome === "string") {
-                    singleChromosome = chromosome;
-                } else if (
-                    singleChromosome !== undefined &&
-                    chromosome !== singleChromosome
-                ) {
-                    chromosomes = new Array(starts.length).fill(
-                        singleChromosome
-                    );
-                    singleChromosome = undefined;
-                }
-                if (singleChromosome === undefined)
-                    chromosomes.push(chromosome);
-            }
-            starts.push(span[0]);
-            ends.push(span[1]);
-            depths.push(span[2]);
-        }
+        let groupStart = 0;
 
         const sweep = new CoverageSweep((left, right, depth) => {
-            if (span?.[2] === depth) span[1] = right;
-            else {
-                publish();
-                span = [left, right, depth];
+            if (depth === 0) return;
+            const last = ends.length - 1;
+            if (
+                last >= groupStart &&
+                ends[last] === left &&
+                depths[last] === depth
+            ) {
+                ends[last] = right;
+            } else {
+                starts.push(left);
+                ends.push(right);
+                depths.push(depth);
             }
         });
-        function flush() {
+
+        function finishGroup() {
             sweep.flush();
-            publish();
-            span = undefined;
+            // The first group stays compact until a second chromosome is seen.
+            if (asChrom && (seen.size > 1 || typeof chromosome !== "string")) {
+                while (chromosomes.length < starts.length)
+                    chromosomes.push(chromosome);
+            }
+            groupStart = starts.length;
         }
 
         for (const block of blocks) {
             const [readStart, readEnd, readChrom, readWeight] = bind(block);
             for (let i = 0, count = rowCount(block); i < count; i++) {
                 const row = physicalIndex(block, i);
-                const nextChromosome = readChrom?.(row);
-                if (
-                    readChrom &&
-                    (nextChromosome !== chromosome || !seen.size)
-                ) {
-                    if (seen.has(nextChromosome))
+                const next = readChrom?.(row);
+                if (readChrom && (next !== chromosome || !seen.size)) {
+                    if (seen.has(next))
                         throw new Error(
                             "coverage requires contiguous chromosomes."
                         );
-                    seen.add(nextChromosome);
-                    flush();
-                    chromosome = nextChromosome;
+                    seen.add(next);
+                    finishGroup();
+                    chromosome = next;
                 }
                 sweep.add(
                     readStart(row),
@@ -113,12 +96,12 @@ export function createCoverage(
                 );
             }
         }
-        flush();
+        finishGroup();
 
         const labels =
-            singleChromosome === undefined
-                ? chromosomes
-                : allocateDictionaryColumn(starts.length, [singleChromosome]);
+            seen.size === 1 && typeof chromosome === "string"
+                ? allocateDictionaryColumn(starts.length, [chromosome])
+                : chromosomes;
         const columns = {
             [asStart]: starts,
             [asEnd]: ends,
