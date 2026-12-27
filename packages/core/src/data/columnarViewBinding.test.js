@@ -121,24 +121,16 @@ test("retain checks closed schemas even when filtering removes every row", async
             })
         ).rejects.toThrow(/encoding channel "retain".*Invalid field "score"/);
 
+    const interval = { start: "start", end: "end", asStart: "lo" };
+    await check({ type: "aggregate", groupby: ["group"] }, "count");
+    await check({ type: "coverage", ...interval, as: "depth" }, "depth");
     await check(
-        {
-            type: "categoricalCoverage",
-            start: "start",
-            end: "end",
-            category: "score",
-            as: ["kind", "n", "sum"],
-        },
-        "kind"
+        { type: "categoricalCoverage", ...interval, category: "score" },
+        "lo"
     );
     await check(
         { type: "setIntersection", element: "start", set: "score" },
         "profileKey"
-    );
-    await check({ type: "aggregate", groupby: ["group"] }, "count");
-    await check(
-        { type: "coverage", start: "start", end: "end", as: "depth" },
-        "depth"
     );
 });
 
