@@ -740,7 +740,11 @@ test("projects Parquet and resolves relative range requests on the host", async 
 test.each(/** @type {const} */ (["main", "worker"]))(
     "keeps the Parquet schema when folding a projected input on %s",
     async (execution) => {
-        const fetch = vi.fn(async () => new Response(parquetFixture.slice()));
+        const fetch = vi.fn(
+            /** @type {typeof globalThis.fetch} */ (
+                async () => new Response(parquetFixture.slice())
+            )
+        );
         vi.stubGlobal("fetch", fetch);
         const read = vi.spyOn(parquet, "readParquetColumns");
         onTestFinished(() => read.mockRestore());
@@ -763,6 +767,9 @@ test.each(/** @type {const} */ (["main", "worker"]))(
             { key: "value", v: 20 },
         ]);
         expect(fetch).toHaveBeenCalledOnce();
+        expect(new Headers(fetch.mock.calls[0][1]?.headers).has("range")).toBe(
+            false
+        );
         const block = await read.mock.results[0].value;
         expect(Object.keys(block.columns)).toEqual(["value"]);
         expect(read.mock.calls[0][1].fieldNames).toEqual(["sample", "value"]);
