@@ -71,10 +71,7 @@ export interface BinParams extends TransformParamsBase {
     as?: [string, string];
 }
 
-/**
- * Lay out one tree per facet across all input files and emit one parent-child
- * edge per non-root node.
- */
+/** Lay out one tree per facet and emit one parent-child edge per non-root node. */
 interface DendrogramParamsBase extends TransformParamsBase {
     type: "dendrogram";
 

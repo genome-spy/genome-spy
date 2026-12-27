@@ -9,11 +9,6 @@ EXAMPLE examples/docs/grammar/transform/dendrogram/dendrogram.json height=320
 This index-scale example uses an offset scale to keep branches aligned with
 rows while zooming.
 
-Each facet contains one tree, which can span several files. A parent and its
-children can come from different files. Without facets, all files must form
-one tree with unique node IDs and a single root. For independent trees, facet
-by tree ID before applying the transform.
-
 ## Choosing a scale
 
 |                    | [Index scale](../scale.md#index-scale)                  | [Band scale](#categorical-band-scales)              |
@@ -29,9 +24,10 @@ positional scale type used to place those categories.
 
 ## Input tree
 
-Each input row describes a node. The root's parent is `null`; every other parent
-identifies another node. For an index scale, leaves have explicit integer
-positions along the scale. Internal nodes need no row position.
+Each facet contains one tree. Each row describes a node with a unique ID.
+The root's parent is `null`. Every other parent identifies another node in the
+tree. For an index scale, leaves have explicit integer positions along the
+scale. Internal nodes need no row position.
 
 ```json
 [
