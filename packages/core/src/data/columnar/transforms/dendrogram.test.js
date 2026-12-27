@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { createCollect } from "./collect.js";
 import { createDendrogram } from "./dendrogram.js";
 import { createRegexFold } from "./regexFold.js";
 import { packRows } from "../fromRows.js";
@@ -236,68 +235,23 @@ test("preserves file schemas for one tree spanning a facet", () => {
     ]);
 });
 
-test("lays out independent trees for disjoint file runs with overlapping keys", () => {
+test("only facets isolate trees with repeated node keys", () => {
     const operator = createDendrogram(params);
-    /** @type {{id: string, parent: null, height: number}} */
-    const root = { id: "root", parent: null, height: 1 };
-    const leaf = { id: "leaf", parent: "root", height: 0, row: 0 };
-    /** @type {import("../table.js").Table} */
-    const table = [
-        {
-            key: null,
-            blocks: [
-                packRows([root], "first"),
-                packRows([leaf], "first"),
-                packRows([{ ...root, height: 10 }, leaf], "second"),
-                packRows([{ ...root, height: 100 }, leaf], "first"),
-            ],
-        },
-    ];
-
-    const edges = operator.run(table, {}, {});
-    expect(edges[0].blocks.map(({ file }) => file)).toEqual([
-        "first",
-        "second",
-        "first",
-    ]);
-    expect(readRows(edges).map(({ sourceHeight }) => sourceHeight)).toEqual([
-        1, 10, 100,
-    ]);
-});
-
-test("an edge-free tree preserves the boundary between two file runs", () => {
-    const collect = createCollect({ sort: { field: "order" } });
-    const dendrogram = createDendrogram(params);
-    /** @type {{id: string, parent: null, height: number}} */
-    const root = { id: "root", parent: null, height: 1 };
-    const leaf = { id: "leaf", parent: "root", height: 0, row: 0 };
-    const sorted = collect.run(
+    const first = packRows(tree(), "a");
+    const second = packRows(tree(), "b");
+    const edges = operator.run(
         [
-            {
-                key: null,
-                blocks: [
-                    packRows(
-                        [
-                            { ...root, order: 0 },
-                            { ...leaf, order: 1 },
-                            { ...root, height: 10, order: 3 },
-                            { ...leaf, order: 4 },
-                        ],
-                        "a"
-                    ),
-                    packRows([{ ...root, row: 0, order: 2 }], "b"),
-                ],
-            },
+            { key: ["a"], blocks: [first] },
+            { key: ["b"], blocks: [second] },
         ],
         {},
         {}
     );
-    const edges = dendrogram.run(sorted, {}, {});
+    expect(edges.map((facet) => readRows([facet]).length)).toEqual([6, 6]);
 
-    expect(edges[0].blocks.map(({ file }) => file)).toEqual(["a", "b", "a"]);
-    expect(readRows(edges).map(({ sourceHeight }) => sourceHeight)).toEqual([
-        1, 10,
-    ]);
+    expect(() =>
+        operator.run([{ key: null, blocks: [first, second] }], {}, {})
+    ).toThrow(/duplicate dendrogram key/);
 });
 
 test("the public dataflow assigns edge identities after upstream node IDs and replays updates", async () => {

@@ -51,8 +51,10 @@ positions along the scale. Internal nodes need no row position.
 Each subtree's leaves must form a contiguous run in the ordered leaf sequence;
 indices may have gaps. Input row order does not determine leaf order.
 
-With faceted data, each facet is processed as a separate tree. Otherwise, each
-file batch is processed as a separate tree.
+Each facet contains one tree, which can span several files. A parent and its
+children can come from different files. Without facets, all files must form
+one tree with unique node IDs and a single root. For independent trees, facet
+by tree ID before applying the transform.
 
 For a data-preparation workflow, see the
 [clustered heatmap example](../../examples/generic/clustered-heatmap.md#preparing-the-data).

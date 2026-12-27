@@ -1,8 +1,4 @@
-import {
-    blockRows,
-    bindBlockRowField,
-    iterateFilePartitions,
-} from "../blockRows.js";
+import { blockRows, bindBlockRowField } from "../blockRows.js";
 import { fieldPath } from "../fields.js";
 import {
     dendrogramFields,
@@ -10,7 +6,6 @@ import {
 } from "../kernels/dendrogramLayout.js";
 import { hasCell, readCell } from "../nestedColumns.js";
 import { bindScalar } from "../expressions/scalar.js";
-import { rowCount } from "../block.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import { contiguousGroups } from "../kernels/partitionRows.js";
 
@@ -66,39 +61,23 @@ export function createDendrogram(spec, compile) {
                         "Publishing dendrograms do not support facets."
                     );
 
-                const trees = iterateFilePartitions(facet).toArray();
-                if (
-                    publishing &&
-                    trees.filter(({ blocks }) => blocks.some(rowCount)).length >
-                        1
-                )
-                    throw new Error(
-                        "Publishing dendrograms require one tree per completed flow."
-                    );
-
-                const blocks = trees.flatMap(({ file, blocks }) => {
-                    const { nodes, categories } = layoutDendrogram(
-                        Array.from(blockRows(blocks)),
-                        access,
-                        () => order
-                    );
-                    if (nodes.length) domain = categories;
-                    const anchor = (/** @type {number} */ position) =>
-                        categorical
-                            ? categories[Math.floor(position)]
-                            : Math.floor(position);
-                    const runs = contiguousGroups(
-                        nodes.values().filter((node) => node.parent),
-                        [(node) => node.row.block.file]
-                    );
-                    const edges = Array.from(runs, (run) =>
-                        writeEdges(run, names, anchor)
-                    );
-                    // An edge-free tree can separate two runs of the same file.
-                    if (!edges.length && trees.length > 1)
-                        edges.push({ file, length: 0, columns: {} });
-                    return edges;
-                });
+                const { nodes, categories } = layoutDendrogram(
+                    Array.from(blockRows(facet.blocks)),
+                    access,
+                    () => order
+                );
+                domain = categories;
+                const anchor = (/** @type {number} */ position) =>
+                    categorical
+                        ? categories[Math.floor(position)]
+                        : Math.floor(position);
+                const runs = contiguousGroups(
+                    nodes.values().filter((node) => node.parent),
+                    [(node) => node.row.block.file]
+                );
+                const blocks = Array.from(runs, (run) =>
+                    writeEdges(run, names, anchor)
+                );
                 return { ...facet, blocks };
             });
             if (publishing) domains.set(output, Object.freeze(domain));
