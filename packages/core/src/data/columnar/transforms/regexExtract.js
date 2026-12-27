@@ -17,7 +17,7 @@ export function createRegexExtract(
     const pattern = new RegExp(regex);
     return {
         name: "regexExtract",
-        ...derivedFields(names, [path[0]]),
+        ...derivedFields(names, [path[0]], { fixed: true }),
         run(table) {
             return mapBlocks(table, (input) => {
                 const block = compactSparseBlock(input, names.length);

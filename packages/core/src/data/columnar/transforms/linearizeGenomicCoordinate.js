@@ -95,11 +95,10 @@ export function createLinearizeGenomicCoordinate(
     );
     return {
         name: "linearizeGenomicCoordinate",
-        collectorProjection: derivedFields(
+        ...derivedFields(
             names,
             [chromPath, ...positions].map((path) => path[0])
         ),
-        fieldOrigin: (field) => (names.includes(field) ? "output" : "input"),
         parameters: typeof assembly === "string" ? [assembly] : [],
         run(table, values) {
             const { totalSize, chromosomeOffsets } =

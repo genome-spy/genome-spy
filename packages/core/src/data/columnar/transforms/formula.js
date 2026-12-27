@@ -25,8 +25,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
     const changes = { writtenFields: [as] };
     return {
         name: "formula",
-        collectorProjection: derivedFields([as], expression.datumRoots),
-        fieldOrigin: (field) => (field === as ? "output" : "input"),
+        ...derivedFields(changes.writtenFields, expression.datumRoots),
         parameters: expression.parameters,
         plainFields: expression.plainFields,
         run(input, values) {

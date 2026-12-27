@@ -140,9 +140,12 @@ test("retain rejects a field excluded by a worker even on an empty input", async
     const { reportError } = await launch({
         execution: "worker",
         data: { values: [] },
-        transform: [{ type: "project", exclude: ["removed"] }],
+        transform: [
+            { type: "project", exclude: ["index", "removed"] },
+            { type: "window", ops: ["row_number"], as: ["index"] },
+        ],
         mark: "point",
-        encoding: { retain: { field: "removed" } },
+        encoding: { retain: [{ field: "index" }, { field: "removed" }] },
     });
     expect(reportError).toHaveBeenCalledWith(
         expect.objectContaining({

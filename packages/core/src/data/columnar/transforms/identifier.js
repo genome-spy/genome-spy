@@ -1,4 +1,4 @@
-import derivedFields from "../derivedFields.js";
+import { derivedProjection } from "../derivedFields.js";
 import { getColumn } from "../fields.js";
 import {
     mapBlocks,
@@ -25,7 +25,7 @@ export function createIdentifier(pool, preserveExisting = false) {
     return {
         name: "identifier",
         fieldOrigin: () => /** @type {const} */ ("input"),
-        collectorProjection: derivedFields(
+        collectorProjection: derivedProjection(
             [UNIQUE_ID_KEY],
             preserveExisting ? [UNIQUE_ID_KEY] : []
         ),
