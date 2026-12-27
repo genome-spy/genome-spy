@@ -11,7 +11,7 @@ SCHEMA WindowParams
 
 ## Partitions and order
 
-`groupby` defines independent partitions. For example,
+Within each facet, `groupby` defines independent partitions. For example,
 `"groupby": ["sample"]` ensures that a sample's `lead` value never comes from
 a different sample. `sort` defines the calculation order within each partition.
 Without `sort`, observed input order defines the window and rows are not peers.
@@ -70,13 +70,6 @@ or at or after, the current row. Aggregate operations ignore null, empty-string,
 and `NaN` input values. Empty aggregate frames produce the corresponding empty
 aggregate result; frame-value operations return `null` when their requested row
 is outside the frame.
-
-## Batches
-
-Each facet is independent. Without facets, all input files form one table. File
-boundaries do not restart a calculation. For example, `row_number` continues
-across files. To restart numbering for each sample, include a sample identifier
-in the data and set `"groupby": ["sample"]`.
 
 ## Example
 
