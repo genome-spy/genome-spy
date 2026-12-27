@@ -309,6 +309,22 @@ test("combines weighted intervals across files and isolates facets", () => {
     ]);
 });
 
+test("weights cancelling across files leave no trailing span or gap", () => {
+    const operator = createCoverage({
+        start: "start",
+        end: "end",
+        weight: "weight",
+    });
+    const blocks = [
+        packRows([{ start: 0, end: 1, weight: 1 }], "a"),
+        packRows([{ start: 3, end: 4, weight: 1 }], "b"),
+        packRows([{ start: 3, end: 4, weight: -1 }], "c"),
+    ];
+    expect(readRows(operator.run([{ key: null, blocks }], {}, {}))).toEqual([
+        { start: 0, end: 1, coverage: 1 },
+    ]);
+});
+
 test("rejects decreasing starts and repeated chromosome runs across files", () => {
     const operator = createCoverage({
         chrom: "chrom",

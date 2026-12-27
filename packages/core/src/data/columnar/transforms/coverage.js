@@ -53,6 +53,8 @@ export function createCoverage(
         let span;
 
         function publish() {
+            if (!span || span[2] === 0) return;
+
             // Defer storing repeated labels until a second chromosome emits a span.
             if (asChrom) {
                 if (!starts.length && typeof chromosome === "string") {
@@ -77,13 +79,13 @@ export function createCoverage(
         const sweep = new CoverageSweep((left, right, depth) => {
             if (span?.[2] === depth) span[1] = right;
             else {
-                if (span && span[2] !== 0) publish();
+                publish();
                 span = [left, right, depth];
             }
         });
         function flush() {
             sweep.flush();
-            if (span) publish();
+            publish();
             span = undefined;
         }
 
