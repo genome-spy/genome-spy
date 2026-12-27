@@ -126,13 +126,13 @@ test("retain checks closed schemas even when filtering removes every row", async
             type: "categoricalCoverage",
             start: "start",
             end: "end",
-            category: "group",
+            category: "score",
             as: ["kind", "n", "sum"],
         },
         "kind"
     );
     await check(
-        { type: "setIntersection", element: "start", set: "group" },
+        { type: "setIntersection", element: "start", set: "score" },
         "profileKey"
     );
     await check({ type: "aggregate", groupby: ["group"] }, "count");
