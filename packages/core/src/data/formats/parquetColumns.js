@@ -4,6 +4,7 @@ import {
     parquetRead,
     parquetSchema,
 } from "hyparquet";
+import projectHeader from "./projectHeader.js";
 import { markDenseColumn } from "../columnar/fields.js";
 import { hasGzipExtension, isGzipMimeType } from "../sources/dataUtils.js";
 
@@ -12,7 +13,7 @@ import { hasGzipExtension, isGzipMimeType } from "../sources/dataUtils.js";
  * whole file can be published as-is, including any typed array storage.
  * @param {import("hyparquet").AsyncBuffer} file
  * @param {import("../../types/flowBatch.js").FileBatch} [batch]
- * @param {readonly string[]} [projection]
+ * @param {import("../sources/urlFiles.js").FileProjection} [projection]
  * @returns {Promise<import("../columnar/table.js").Block>}
  */
 export async function readParquetColumns(file, batch, projection) {
@@ -25,10 +26,17 @@ export async function readParquetColumns(file, batch, projection) {
         ({ element }) => element.name
     );
     if (batch) batch.fieldNames = fields;
-    // Keep Project's normal field diagnostics if a requested root is absent.
-    const selected = projection?.every((name) => fields.includes(name))
-        ? [...projection]
-        : fields;
+    let selected = fields;
+    if (projection) {
+        if ("required" in projection) {
+            const names = new Set(fields);
+            projectHeader(names, projection);
+            if (names.size < fields.length) selected = Array.from(names);
+        } else if (projection.every((name) => fields.includes(name))) {
+            // Preserve the requested order of explicit projections.
+            selected = [...projection];
+        }
+    }
     /** @type {Record<string, import("../columnar/table.js").Column>} */
     const columns = Object.create(null);
     if (!length || !selected.length) return { length, columns };

@@ -10,6 +10,7 @@ import { formats } from "vega-loader";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { workerFixture } from "../columnar/tests/sourceFixtures.js";
+import * as parquet from "../formats/parquetColumns.js";
 import * as delimited from "../formats/delimitedRead.js";
 import { parquetFixture } from "../formats/parquet.test.fixture.js";
 import { createTestEmbed } from "../../view/embedTestUtils.js";
@@ -735,6 +736,38 @@ test("projects Parquet and resolves relative range requests on the host", async 
     );
     expect(sent.some((m) => m.table)).toBe(false);
 });
+
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "keeps the Parquet schema when folding a projected input on %s",
+    async (execution) => {
+        const fetch = vi.fn(async () => new Response(parquetFixture.slice()));
+        vi.stubGlobal("fetch", fetch);
+        const read = vi.spyOn(parquet, "readParquetColumns");
+        onTestFinished(() => read.mockRestore());
+        const { rows } = await launch({
+            execution,
+            data: { url: "values.parquet" },
+            transform: [
+                {
+                    type: "regexFold",
+                    columnRegex: "^(value)$",
+                    asKey: "key",
+                    asValue: "v",
+                },
+                { type: "project", fields: ["key", "v"] },
+            ],
+            mark: "point",
+        });
+        expect(rows()).toMatchObject([
+            { key: "value", v: 10 },
+            { key: "value", v: 20 },
+        ]);
+        expect(fetch).toHaveBeenCalledOnce();
+        const block = await read.mock.results[0].value;
+        expect(Object.keys(block.columns)).toEqual(["value"]);
+        expect(read.mock.calls[0][1].fieldNames).toEqual(["sample", "value"]);
+    }
+);
 
 test("keeps the Parquet schema and original URL in worker source snapshots", async () => {
     vi.stubGlobal("fetch", async () => new Response(parquetFixture.slice()));

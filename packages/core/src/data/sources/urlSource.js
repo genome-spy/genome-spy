@@ -80,7 +80,10 @@ export default class UrlSource extends DataSource {
         // The format of a manifest or reactive URL is known only at load time.
         return (
             !type ||
-            ((type === "tsv" || type === "csv") && isBuiltInReader(type))
+            ((type === "tsv" ||
+                type === "csv" ||
+                (type === "parquet" && !this.#projectedColumns)) &&
+                isBuiltInReader(type))
         );
     }
 

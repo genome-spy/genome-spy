@@ -17,7 +17,8 @@ import {
 /** @typedef {import("../columnar/table.js").Block} Block */
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("./urlSource.js").ProjectedUrlRead} ProjectedUrlRead */
-/** @typedef {{readColumns?: (content: ArrayBuffer, file: FileBatch, fields?: readonly string[]) => Promise<Block | Block[]>, readProjectedUrl?: (request: ProjectedUrlRead) => Promise<Block | Block[]>}} ColumnarFormat */
+/** @typedef {readonly string[] | import("../columnar/operator.js").HeaderProjection} FileProjection */
+/** @typedef {{readColumns?: (content: ArrayBuffer, file: FileBatch, fields?: FileProjection) => Promise<Block | Block[]>, readProjectedUrl?: (request: ProjectedUrlRead) => Promise<Block | Block[]>}} ColumnarFormat */
 /** @typedef {import("./sourcePublication.js").SourceFile} SourceFile */
 /** @typedef {NonNullable<import("../../types/embedApi.js").DataLoadingEntry["activity"]>} Activity */
 /** @typedef {{report: (activity: Activity) => void, beginProcessing: () => Promise<void>}} DownloadActivity */
@@ -48,7 +49,7 @@ export async function readUrlFiles(
     );
     const builtInDelimited =
         isCsvDataFormat(format) && isBuiltInReader(format.type);
-    /** @type {((content: any, file: FileBatch, projection?: readonly string[]) => Block | Promise<Block | Block[]>) | undefined} */
+    /** @type {((content: any, file: FileBatch, projection?: FileProjection) => Block | Promise<Block | Block[]>) | undefined} */
     let readColumns;
     const binary = type === "arrayBuffer" && !format.parse;
     if (columnar) {
@@ -60,6 +61,13 @@ export async function readUrlFiles(
             readColumns = reader?.readColumns;
         }
     }
+    // Only explicit requests use ranges. A probe per small cohort file can
+    // double the number of requests without saving any transfer.
+    const fields =
+        projection ??
+        (format.type === "parquet" && isBuiltInReader(format.type)
+            ? headerProjection
+            : undefined);
     const readProjectedUrl = projection && reader.readProjectedUrl;
 
     const activity =
@@ -108,7 +116,7 @@ export async function readUrlFiles(
                           signal,
                           download,
                       })
-                    : await readColumns(content, file, projection);
+                    : await readColumns(content, file, fields);
                 // Sparse range reads have no meaningful download percentage.
                 if (readRanges) await beginProcessing();
                 const blocks = Array.isArray(data) ? data : [data];
