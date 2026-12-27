@@ -389,16 +389,14 @@ reserve all possible exports, even dormant ones. Direct graph users default to
 conservative planning. An unrelated collector callback should have no say in
 this choice.
 
-Keep one implementation of each mapping. For new code,
-`derivedFields(writes, reads)` should expose known names, origins and
-unchanged-root lineage on the operator. Default its input mapping to active
-collectors using the existing `collectorProjection`. An explicit option such as
-`{ fixed: true }` can expose the same mapping to reserved and fixed walks for
-proven cases below. Migrate existing callers atomically if changing the helper's
-default. Remove duplicate fallbacks in
-[debugging](../../packages/core/src/debug/dataflowDebugSnapshot.js) and
-[hints](../../packages/core/src/data/columnar/dictionaryHints.js). Retire the
-nested override only if a simpler representation preserves this table.
+The [derived field change](journal.md#derived-field-origins) uses
+[`derivedFields(writes, reads)`](https://github.com/genome-spy/genome-spy/blob/1d30e94e4e335d214a1ed41800c29a0bfd53a53c/packages/core/src/data/columnar/derivedFields.js)
+for unconditional outputs on an inherited schema. It exposes origins for
+validation and defaults to active collector demand. RegexExtract opts into fixed
+and reserved reads with `{ fixed: true }`. Keep `derivedProjection` for
+specialized operators that map dependencies without promising full inheritance.
+Keep the existing debug and dictionary hint fallbacks while both fixed and
+collector-only declarations need them.
 
 | Existing case                                                                    | Fixed source walk | Reserved graph                                                                                           | Active graph                     |
 | -------------------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------- |
@@ -745,11 +743,12 @@ the contract alongside its first supported example.
      [Worker, sorting and RegexFold checks](journal.md#tabular-inputs-and-sequence-positions)
      passed for both widths.
 
-3. **Field effects.** Migrate Formula, RegexExtract and Window, then Project,
-   CategoricalCoverage and SetIntersection. Exercise empty retain, Inspector
-   fields, overwritten roots and alias hints. Keep other operators conservative
-   until their inheritance is established. Update operator types and guide.
-   `fix(core): retain known field origins through derived columns`
+3. **Field effects.**
+   [Implemented and reviewed](journal.md#derived-field-origins) for Formula,
+   RegexExtract, Window (including JoinAggregate) and Linearize. Continue with
+   Project, CategoricalCoverage and SetIntersection. Check empty retain,
+   Inspector fields, overwritten roots and alias hints. Keep other operators
+   conservative until their inheritance is established.
 4. **Replay policy.** Keep collector opt-in separate from step 1. Test a dormant
    encoded worker export with a named first subscriber as well as an unrelated
    collector with a field callback before changing policy. Migrate expansions,

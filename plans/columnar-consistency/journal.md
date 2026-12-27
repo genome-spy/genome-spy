@@ -1224,3 +1224,32 @@ Published the
 and closed [#1030](https://github.com/genome-spy/genome-spy/pull/1030) without
 merging. The existing per-file RegexFold behavior remains in place. No runtime
 validation was added.
+
+### Derived field origins
+
+[Implementation](https://github.com/genome-spy/genome-spy/blob/1d30e94e4e335d214a1ed41800c29a0bfd53a53c/packages/core/src/data/columnar/derivedFields.js)
+and
+[operator guide](https://github.com/genome-spy/genome-spy/blob/1d30e94e4e335d214a1ed41800c29a0bfd53a53c/packages/core/src/data/columnar/README.md#transforms)
+at `1d30e94e4` against `e306f9ae6`. The binding already walks the primary path
+when checking retained fields. On empty input, RegexExtract and Window stopped
+that walk even when Project had ruled out the requested field. Both new
+regression cases failed on master. The main-thread case traces an empty
+published table through RegexExtract and Formula. The worker case checks that
+Window restores one excluded field and still rejects another. JoinAggregate uses
+the same Window factory. RegexExtract remains main-thread only.
+
+Operators supply the written roots and reads once. The helper uses the same set
+of writes for origin checks and dictionary hints. The graph still handles fixed
+and collector demand separately. Expansion, Identifier and foreign Lookup keep
+the lower-level mapping and their own rules. No change to public syntax, replay
+policy, source reads or row processing.
+
+Independent review found no blocking issue. Reused the helper for Linearize and
+strengthened the worker case to cover regeneration. The final pass reused the
+projection type and Formula output list. Net +6 production JS lines (+21/−15)
+excluding comments, tests, blank lines and declarations. The initial data and
+debug run passed 1,108 tests. After review and trimming, 117 focused tests
+passed. Core TypeScript, changed-file lint, formatting and release checks
+passed. The Core fix has a patch changeset. The fixed release group remains
+minor. No throughput benchmark was needed because the changes affect operator
+construction and retained field validation only.
