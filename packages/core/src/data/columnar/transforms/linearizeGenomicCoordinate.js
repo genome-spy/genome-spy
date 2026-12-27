@@ -1,4 +1,4 @@
-import derivedFields from "../derivedFields.js";
+import { derivedProjection } from "../derivedFields.js";
 import {
     compactSparseBlock,
     mapBlocks,
@@ -95,7 +95,7 @@ export function createLinearizeGenomicCoordinate(
     );
     return {
         name: "linearizeGenomicCoordinate",
-        collectorProjection: derivedFields(
+        collectorProjection: derivedProjection(
             names,
             [chromPath, ...positions].map((path) => path[0])
         ),

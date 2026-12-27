@@ -243,19 +243,17 @@ Keep field information on the operator. Three independent questions matter.
 - **Which fields exist?** For a row filter or sort, use
   `fieldOrigin: () => "input"`. For a fixed output schema, use
   [`...closedSchema(names)`](fields.js) to declare every field and check
-  `encoding.retain` even on empty tables. For additions or replacements, use
-  `addedFields: names`. The debug snapshot includes these names without assuming
-  that it knows all inherited fields. `derivedFields` and `expansionFields`
-  already declare their additions. List only unconditional outputs. Leave
-  optional columns to the published blocks and omit `fieldOrigin` when the
-  origin is unknown.
-- **Which fields must be read?** Pass the output and input names to
-  [`derivedFields`](derivedFields.js). For a transform that writes `score` from
-  `calls[0].depth`, use
-  `collectorProjection: derivedFields(["score"], ["calls"])`. Pass top-level
+  `encoding.retain` even on empty tables. When adding or replacing fields and
+  inheriting the rest, spread [`derivedFields`](derivedFields.js) on the operator.
+  It declares the outputs for diagnostics and inspection. For partial schemas,
+  list only guaranteed additions in `addedFields`.
+- **Which fields must be read?** For a transform that writes `score` from
+  `calls[0].depth`, use `...derivedFields(["score"], ["calls"])`. Pass top-level
   names from located paths (`path[0]`). Include every read, even an input
   overwritten under the same name. Unknown dependencies need the full row. See
-  [Formula](transforms/formula.js).
+  [Formula](transforms/formula.js). By default only active collectors use the
+  mapping. Set `{ fixed: true }` if it is also safe for future readers, as in
+  [RegexExtract](transforms/regexExtract.js).
 - **Which input supplies an output unchanged?** For aliases, use `inputField` to
   map one output back to its input. Returning `undefined` stops dictionary
   preferences at a replacement or unknown mapping. `derivedFields` already does

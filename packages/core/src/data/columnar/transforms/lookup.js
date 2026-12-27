@@ -1,4 +1,4 @@
-import derivedFields from "../derivedFields.js";
+import { derivedProjection } from "../derivedFields.js";
 import { hasCell } from "../nestedColumns.js";
 import { preserveOrdering } from "../ordering.js";
 import {
@@ -223,7 +223,7 @@ export function createLookup(
         collectorProjection: outputs
             ? {
                   preserveFields: outputs,
-                  ...derivedFields(
+                  ...derivedProjection(
                       outputs,
                       primaryPaths.map((path) => path[0])
                   ),

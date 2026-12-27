@@ -102,7 +102,7 @@ export function createWindow(spec, locate = fieldPath) {
 
     return {
         name: spec.type,
-        collectorProjection: derivedFields(prepared.outputFields, roots),
+        ...derivedFields(prepared.outputFields, roots),
         run(table) {
             return preserveOrdering(table, table.map(runFacet), changes);
         },

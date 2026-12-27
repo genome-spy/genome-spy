@@ -1,4 +1,4 @@
-import derivedFields from "../derivedFields.js";
+import { derivedProjection } from "../derivedFields.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
 import {
@@ -87,7 +87,7 @@ export function expansionFields(generatedFields, paths, copyFields) {
     if (copyFields) return { addedFields: generatedFields };
     return {
         generatedFields,
-        ...derivedFields(
+        ...derivedProjection(
             generatedFields,
             paths.map((path) => path[0])
         ),

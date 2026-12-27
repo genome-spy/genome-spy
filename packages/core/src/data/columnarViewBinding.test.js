@@ -128,20 +128,31 @@ test("retain checks closed schemas even when filtering removes every row", async
     );
 });
 
-test("retain checks the schema of an empty published dataset", async () => {
+test("retain traces inherited and derived fields through an empty published dataset", async () => {
     await expect(
         createHeadlessEngine({
             data: { values: [{ x: 1 }] },
             transform: [
                 { type: "filter", expr: "false" },
                 { type: "project", fields: ["x"] },
+                { type: "formula", expr: "'chr' + datum.x", as: "label" },
+                {
+                    type: "regexExtract",
+                    field: "label",
+                    regex: "chr(.*)",
+                    as: "id",
+                },
                 { type: "publish", dataset: "summary" },
             ],
             layer: [
                 {
                     data: { name: "summary" },
                     mark: "point",
-                    encoding: { retain: { field: "typo" } },
+                    encoding: {
+                        retain: ["x", "label", "id", "typo"].map((field) => ({
+                            field,
+                        })),
+                    },
                 },
             ],
         })
