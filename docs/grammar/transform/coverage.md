@@ -3,7 +3,22 @@
 The `"coverage"` transform computes
 [coverage](<https://en.wikipedia.org/wiki/Coverage_(genetics)>) for overlapping
 segments. The result is a new list of non-overlapping segments with the coverage
-values. Sort segments by start, within each chromosome when using `chrom`.
+values.
+
+Coverage combines intervals from all files in each facet. To calculate coverage
+separately for each sample, facet by sample before applying the transform.
+
+Sort the combined input by start. When using `chrom`, keep each chromosome's
+intervals together and sort by start within each chromosome. If the files
+are sorted individually, you can sort their combined rows with
+[`collect`](collect.md) before computing coverage.
+
+```json
+[
+  { "type": "collect", "sort": { "field": ["chrom", "start"] } },
+  { "type": "coverage", "chrom": "chrom", "start": "start", "end": "end" }
+]
+```
 
 To summarize the distribution of interval labels, see
 [`categoricalCoverage`](categorical-coverage.md).

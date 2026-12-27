@@ -1,13 +1,12 @@
 import { physicalIndex, rowCount } from "../block.js";
-import { bindSharedFields, iterateFilePartitions } from "../blockRows.js";
+import { bindSharedFields } from "../blockRows.js";
 import { allocateDictionaryColumn } from "../dictionaryColumn.js";
 import { closedSchema, fieldPath, markDenseColumn } from "../fields.js";
 import CoverageSweep from "../kernels/coverageSweep.js";
 
 /** @typedef {import("../table.js").Block} Block */
 // TODO(GenomeSpy v2.0): Replace chrom/asChrom with groupby for both coverage
-// transforms and carry the grouping fields into the output. Define how file
-// boundaries delimit sweeps within facets.
+// transforms and carry the grouping fields into the output.
 /** @typedef {{start: string, end: string, chrom?: string, asStart?: string, asEnd?: string, asChrom?: string}} Coordinates */
 
 /** @param {Coordinates & {weight?: string, as?: string}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
@@ -33,10 +32,11 @@ export function createCoverage(
     const bind = bindSharedFields(paths);
 
     /**
-     * @param {{file: unknown, blocks: readonly Block[]}} partition
+     * @param {readonly Block[]} blocks
      * @returns {Block}
      */
-    function coverPartition({ file, blocks }) {
+    function cover(blocks) {
+        const seen = new Set();
         /** @type {number[]} */
         const starts = [];
         /** @type {number[]} */
@@ -92,8 +92,18 @@ export function createCoverage(
             for (let i = 0, count = rowCount(block); i < count; i++) {
                 const row = physicalIndex(block, i);
                 const nextChromosome = readChrom?.(row);
-                if (nextChromosome !== chromosome) flush();
-                chromosome = nextChromosome;
+                if (
+                    readChrom &&
+                    (nextChromosome !== chromosome || !seen.size)
+                ) {
+                    if (seen.has(nextChromosome))
+                        throw new Error(
+                            "coverage requires contiguous chromosomes."
+                        );
+                    seen.add(nextChromosome);
+                    flush();
+                    chromosome = nextChromosome;
+                }
                 sweep.add(
                     readStart(row),
                     readEnd(row),
@@ -115,7 +125,7 @@ export function createCoverage(
         };
         for (const column of Object.values(columns)) markDenseColumn(column);
 
-        return { file, length: starts.length, columns };
+        return { length: starts.length, columns };
     }
 
     return {
@@ -126,10 +136,7 @@ export function createCoverage(
         run(table) {
             return table.map((facet) => ({
                 ...facet,
-                blocks: Array.from(
-                    iterateFilePartitions(facet),
-                    coverPartition
-                ),
+                blocks: [cover(facet.blocks)],
             }));
         },
     };

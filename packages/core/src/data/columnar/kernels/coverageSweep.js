@@ -17,6 +17,8 @@ export default class CoverageSweep {
 
     /** @param {number} start @param {number} end @param {number} weight */
     add(start, end, weight) {
+        if (this.#position !== undefined && start < this.#position)
+            throw new Error("coverage requires start-sorted intervals.");
         this.#drainEnds(start);
         this.#advance(start);
         this.#coverage += weight;

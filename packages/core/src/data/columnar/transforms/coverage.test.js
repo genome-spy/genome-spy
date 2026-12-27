@@ -1,4 +1,5 @@
 import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { workerFixture } from "../tests/sourceFixtures.js";
 import { createCoverage } from "./coverage.js";
 import { getDenseFlatColumn, getDictionaryColumn } from "../fields.js";
 import { packRows } from "../fromRows.js";
@@ -269,7 +270,7 @@ describe("Coverage transform", () => {
         ));
 });
 
-test("uses output aliases and combines files only within a facet", () => {
+test("combines weighted intervals across files and isolates facets", () => {
     const coverage = createCoverage({
         chrom: "chrom",
         start: "start",
@@ -284,67 +285,80 @@ test("uses output aliases and combines files only within a facet", () => {
         packRows([{ chrom: "chr1", start: 0, end: 3, weight: 2 }], "first"),
         packRows([{ chrom: "chr1", start: 1, end: 2, weight: 3 }], "second"),
     ];
-    /** @type {import("../table.js").Table} */
-    const table = [
-        { key: null, blocks },
-        { key: ["A"], blocks },
-        { key: ["B"], blocks: [blocks[1]] },
-    ];
-    const result = coverage.run(table, {}, {});
-
+    const combined = coverage.run([{ key: null, blocks }], {}, {});
     expect(
-        getDictionaryColumn(result[1].blocks[0], "contig")?.dictionary
+        getDictionaryColumn(combined[0].blocks[0], "contig")?.dictionary
     ).toEqual(["chr1"]);
-    expect(readRows([result[0]])).toEqual([
-        { contig: "chr1", from: 0, to: 3, depth: 2 },
-        { contig: "chr1", from: 1, to: 2, depth: 3 },
-    ]);
-    expect(readRows([result[1]])).toEqual([
+    expect(readRows(combined)).toEqual([
         { contig: "chr1", from: 0, to: 1, depth: 2 },
         { contig: "chr1", from: 1, to: 2, depth: 5 },
         { contig: "chr1", from: 2, to: 3, depth: 2 },
     ]);
-    expect(readRows([result[2]])).toEqual([
+
+    const result = coverage.run(
+        [
+            { key: ["A"], blocks: [blocks[0]] },
+            { key: ["B"], blocks: [blocks[1]] },
+        ],
+        {},
+        {}
+    );
+    expect(readRows(result)).toEqual([
+        { contig: "chr1", from: 0, to: 3, depth: 2 },
         { contig: "chr1", from: 1, to: 2, depth: 3 },
     ]);
 });
 
-test("self-input lookup matches consecutive coverage spans across files", async () => {
+test("rejects decreasing starts and repeated chromosome runs across files", () => {
+    const operator = createCoverage({
+        chrom: "chrom",
+        start: "start",
+        end: "end",
+    });
+    const first = packRows([{ chrom: "X", start: 2, end: 4 }], "first");
+    const earlier = packRows([{ chrom: "X", start: 1, end: 3 }], "second");
+    const other = packRows([{ chrom: "Y", start: 0, end: 3 }], "third");
+    expect(() =>
+        operator.run([{ key: null, blocks: [first, earlier] }], {}, {})
+    ).toThrow(/start-sorted/);
+    expect(() =>
+        operator.run([{ key: null, blocks: [first, other, earlier] }], {}, {})
+    ).toThrow(/contiguous chromosomes/);
+});
+
+test("worker coverage merges adjacent spans after sorting two files", async () => {
+    const worker = workerFixture();
     vi.stubGlobal("fetch", async (/** @type {string} */ url) =>
         Response.json([
             url.endsWith("first.json")
-                ? { start: 0, end: 1 }
-                : { start: 1, end: 3 },
+                ? { start: 1, end: 3 }
+                : { start: 0, end: 1 },
         ])
     );
     onTestFinished(() => {
         vi.unstubAllGlobals();
     });
 
-    const { view } = await createHeadlessEngine({
-        data: { url: ["first.json", "second.json"] },
-        transform: [
-            { type: "coverage", start: "start", end: "end" },
-            {
-                type: "lookup",
-                from: { source: "input" },
-                key: "start",
-                fields: "end",
-                values: ["end"],
-                as: ["nextEnd"],
+    const { view } = await createHeadlessEngine(
+        {
+            execution: "worker",
+            data: { url: ["first.json", "second.json"] },
+            transform: [
+                { type: "collect", sort: { field: "start" } },
+                { type: "coverage", start: "start", end: "end" },
+            ],
+            mark: "rect",
+            encoding: {
+                x: { field: "start", type: "quantitative" },
+                x2: { field: "end" },
             },
-        ],
-        mark: "rect",
-        encoding: {
-            x: { field: "start", type: "quantitative" },
-            x2: { field: "end" },
         },
-    });
+        { contextOptions: { dataflowWorkerFactory: worker.factory } }
+    );
     onTestFinished(() => view.disposeSubtree());
-
-    expect(
-        Array.from(view.getDataReadout().getData(), ({ nextEnd }) => nextEnd)
-    ).toEqual([3, null]);
+    expect([...view.getDataReadout().getData()]).toMatchObject([
+        { start: 0, end: 3, coverage: 1 },
+    ]);
 });
 
 test("generated coverage spans have independent picking identities", async () => {
