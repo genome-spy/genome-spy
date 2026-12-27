@@ -19,6 +19,8 @@ export function createPortableOperator(spec, compile, locate, facetBindings) {
             return columnar.createAlignmentMismatches(spec, locate);
         case "bin":
             return columnar.createBin(spec, compile, locate);
+        case "categoricalCoverage":
+            return columnar.createCategoricalCoverage(spec, locate);
         case "collect":
             return columnar.createCollect(spec, locate);
         case "coverage":
@@ -27,6 +29,10 @@ export function createPortableOperator(spec, compile, locate, facetBindings) {
             return columnar.createFlatten(spec, locate);
         case "flattenCigar":
             return columnar.createFlattenCigar(spec, locate);
+        case "flattenCompressedExons":
+            return columnar.createFlattenCompressedExons(spec, locate);
+        case "flattenDelimited":
+            return columnar.createFlattenDelimited(spec, locate);
         case "flattenSequence":
             return columnar.createFlattenSequence(spec, locate);
         case "fold":
@@ -37,10 +43,15 @@ export function createPortableOperator(spec, compile, locate, facetBindings) {
             return columnar.createPileup(spec, locate);
         case "project":
             return columnar.createProject(spec, locate);
+        case "regexExtract":
+            return columnar.createRegexExtract(spec, locate);
         case "regexFold":
             return columnar.createRegexFold(spec);
+        case "setIntersection":
+            return columnar.createSetIntersection(spec, locate);
         case "stack":
             return columnar.createStack(spec, locate);
+        case "joinaggregate":
         case "window":
             return columnar.createWindow(spec, locate);
         default:

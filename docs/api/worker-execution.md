@@ -130,10 +130,11 @@ worker on a view with at least one explicit supported transform.
 | Task                        | Supported transforms                                                                                     |
 | --------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Filter rows                 | `filter` with an expression or interval selection                                                        |
-| Calculate and summarize     | `formula`, `bin`, `aggregate`, `stack`, `window`                                                         |
-| Reshape tables              | `flatten`, `fold`, `regexFold`                                                                           |
-| Organize and combine tables | `collect`, `project`, `branch`, `publish`, `lookup` against a direct source or the same table             |
-| Process alignments          | `pileup`, `coverage`, `flattenCigar`, `flattenSequence`, `alignmentMismatches`                           |
+| Calculate and summarize     | `formula`, `bin`, `aggregate`, `joinaggregate`, `stack`, `window`, `setIntersection`                     |
+| Reshape tables              | `flatten`, `flattenDelimited`, `fold`, `regexFold`, `regexExtract`                                       |
+| Organize and combine tables | `collect`, `project`, `branch`, `publish`, `lookup` against a direct source or the same table            |
+| Process genomic intervals   | `pileup`, `coverage`, `categoricalCoverage`, `flattenCompressedExons`                                    |
+| Process alignments          | `flattenCigar`, `flattenSequence`, `alignmentMismatches`                                                 |
 
 GenomeSpy reports an error if a worker factory is missing or a transform cannot
 run where requested.

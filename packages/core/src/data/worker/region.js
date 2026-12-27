@@ -23,18 +23,24 @@ export function portableTransform(spec) {
         case "aggregate":
         case "alignmentMismatches":
         case "bin":
+        case "categoricalCoverage":
         case "collect":
         case "coverage":
         case "filterViewport":
         case "filter":
         case "flatten":
         case "flattenCigar":
+        case "flattenCompressedExons":
+        case "flattenDelimited":
         case "flattenSequence":
         case "fold":
         case "formula":
+        case "joinaggregate":
         case "pileup":
         case "project":
+        case "regexExtract":
         case "regexFold":
+        case "setIntersection":
         case "publish":
         case "stack":
         case "window":

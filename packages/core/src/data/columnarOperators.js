@@ -2,7 +2,6 @@ import { createPortableOperator } from "./portableOperator.js";
 import { getResolvedTriangleDirection } from "../view/triangleProjection.js";
 import {
     createAxisLabelLayout,
-    createCategoricalCoverage,
     createCategoryFilter,
     createCoordinateLookup,
     createCross,
@@ -14,17 +13,12 @@ import {
     offsetsInput,
     createFilter,
     createFilterScoredLabels,
-    createFlattenCompressedExons,
-    createFlattenDelimited,
     createIdentifier,
-    createJoinAggregate,
     createLinearizeGenomicCoordinate,
     createLookup,
     createMeasureText,
     createPackLegendLabels,
-    createRegexExtract,
     createSample,
-    createSetIntersection,
     createTruncateText,
     createValues,
 } from "./columnar/index.js";
@@ -264,16 +258,6 @@ function createOperator(
         }
         case "sample":
             return createSample(spec, compile);
-        case "flattenCompressedExons":
-            return createFlattenCompressedExons(spec, locate);
-        case "flattenDelimited":
-            return createFlattenDelimited(spec, locate);
-        case "regexExtract":
-            return createRegexExtract(spec, locate);
-        case "categoricalCoverage":
-            return createCategoricalCoverage(spec, locate);
-        case "setIntersection":
-            return createSetIntersection(spec, locate);
         case "dendrogram":
             return createDendrogram(spec, compile);
         case "displace1d":
@@ -306,8 +290,6 @@ function createOperator(
                 ? createAxisLabelLayout(spec, input)
                 : createFilterScoredLabels(spec, input, locate);
         }
-        case "joinaggregate":
-            return createJoinAggregate(spec, locate);
         default:
             return createPortableOperator(spec, compile, locate, facetBindings);
     }

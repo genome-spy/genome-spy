@@ -57,6 +57,11 @@ test.each(
             ops: ["sum", "sum"],
         },
         { type: "collect", sort: { field: ["value", "missing"] } },
+        {
+            type: "joinaggregate",
+            fields: ["value", "missing"],
+            ops: ["sum", "sum"],
+        },
     ])
 )(
     "locates the same $type field on the main thread and in a worker",
@@ -221,6 +226,78 @@ test.each([
         expect(sizes()).toEqual([high, high]);
     }
 );
+
+test("local and worker views agree on coverage of expanded exons", async () => {
+    const values = [
+        { start: 10, exons: "1,3;3,2", label: "gene:A" },
+        { start: 20, exons: "0,2", label: "unknown" },
+    ];
+    const { units } = await pairedViews(
+        { data: { values } },
+        {
+            transform: [
+                { type: "flattenDelimited", field: "exons", separator: ";" },
+                { type: "flattenCompressedExons" },
+                {
+                    type: "regexExtract",
+                    field: "label",
+                    regex: "^gene:(.*)$",
+                    as: "gene",
+                    skipInvalidInput: true,
+                },
+                {
+                    type: "categoricalCoverage",
+                    start: "exonStart",
+                    end: "exonEnd",
+                    category: "gene",
+                },
+            ],
+            mark: "point",
+            encoding: { retain: "*" },
+        }
+    );
+    for (const unit of units)
+        expect(Array.from(unit.getDataReadout().getData())).toMatchObject([
+            { exonStart: 11, exonEnd: 13, category: "A", count: 1 },
+            { exonStart: 13, exonEnd: 14, category: "A", count: 2 },
+            { exonStart: 14, exonEnd: 15, category: "A", count: 1 },
+        ]);
+});
+
+test("local and worker views agree on totals for intersecting sets", async () => {
+    const values = [
+        { sample: "a", gene: "X" },
+        { sample: "a", gene: "Y" },
+        { sample: "b", gene: "Y" },
+    ];
+    const retain = ["profileKey", "set", "total"].map((field) => ({ field }));
+    const { units, columns } = await pairedViews(
+        { data: { values } },
+        {
+            transform: [
+                { type: "setIntersection", element: "sample", set: "gene" },
+                { type: "filter", expr: "datum.member" },
+                {
+                    type: "joinaggregate",
+                    groupby: ["set"],
+                    ops: ["sum"],
+                    fields: ["profileSize"],
+                    as: ["total"],
+                },
+            ],
+            mark: "point",
+            encoding: { retain },
+        }
+    );
+
+    expect(columns).not.toHaveProperty("profileSize");
+    for (const unit of units)
+        expect(Array.from(unit.getDataReadout().getData())).toMatchObject([
+            { profileKey: "11", set: "X", total: 1 },
+            { profileKey: "11", set: "Y", total: 2 },
+            { profileKey: "01", set: "Y", total: 2 },
+        ]);
+});
 
 test("local and worker views agree after folding file-specific sample columns", async () => {
     vi.stubGlobal(
