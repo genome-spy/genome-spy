@@ -25,7 +25,7 @@ export function createFormula({ expr, as }, compile, facetBindings) {
     const changes = { writtenFields: [as] };
     return {
         name: "formula",
-        ...derivedFields([as], expression.datumRoots),
+        ...derivedFields(changes.writtenFields, expression.datumRoots),
         parameters: expression.parameters,
         plainFields: expression.plainFields,
         run(input, values) {

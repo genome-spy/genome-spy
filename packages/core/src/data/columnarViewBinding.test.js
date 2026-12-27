@@ -129,6 +129,7 @@ test("retain checks closed schemas even when filtering removes every row", async
 });
 
 test("retain traces inherited and derived fields through an empty published dataset", async () => {
+    const retain = ["x", "label", "id", "typo"].map((field) => ({ field }));
     await expect(
         createHeadlessEngine({
             data: { values: [{ x: 1 }] },
@@ -148,11 +149,7 @@ test("retain traces inherited and derived fields through an empty published data
                 {
                     data: { name: "summary" },
                     mark: "point",
-                    encoding: {
-                        retain: ["x", "label", "id", "typo"].map((field) => ({
-                            field,
-                        })),
-                    },
+                    encoding: { retain },
                 },
             ],
         })
