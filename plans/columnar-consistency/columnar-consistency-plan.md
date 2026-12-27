@@ -706,7 +706,9 @@ the contract alongside its first supported example.
      the BAM examples under
      [#940](https://github.com/genome-spy/genome-spy/issues/940). A replacement
      must handle optional fields and preserve public visibility.
-   - **Window and JoinAggregate.** Ready for review.
+   - **Window and JoinAggregate.**
+     [PR #1038](https://github.com/genome-spy/genome-spy/pull/1038) open for
+     review.
      [Verification and storage follow-up](journal.md#window-and-joinaggregate).
      Both transforms share a facet-wide evaluator. Keep file metadata intact and
      use explicit keys to restart calculations. Investigate peak memory on very
