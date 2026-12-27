@@ -73,9 +73,10 @@ is outside the frame.
 
 ## Batches
 
-The transform calculates each facet independently, including rows from all
-files in that facet. For unfaceted data, each file batch starts a new
-calculation.
+Each facet is independent. Without facets, all input files form one table. File
+boundaries do not restart a calculation. For example, `row_number` continues
+across files. To restart numbering for each sample, include a sample identifier
+in the data and set `"groupby": ["sample"]`.
 
 ## Example
 
