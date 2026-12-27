@@ -533,3 +533,76 @@ measurements remain useful, but the design fails the
 [optimization rule](columnar-consistency-plan.md#optimization-rule). Broad
 patterns based on shared guarantees remain acceptable. Require the replacement
 to compose operator declarations before extending pruning to other readers.
+
+## Field planning review
+
+### 2026-12-27 · Architecture proposal after #1033
+
+Reviewed
+[master at `e3f469077`](https://github.com/genome-spy/genome-spy/commit/e3f46907707184374cc5300577faac74a21e65c5)
+and
+[#1033 at `0f9cd5211`](https://github.com/genome-spy/genome-spy/commit/0f9cd5211fa625891823a0b813b60271044fad41).
+Three independent reviews covered graph lifetimes, schema-dependent requirements
+and simplification. Each challenged the combined proposal against a different
+failure case. The
+[design](columnar-consistency-plan.md#composing-field-requirements) awaits
+review. No production changes were made.
+
+**Agreement.** Reuse the backward mapping at one operator. Keep separate
+decisions about which readers count, which projections can replay and whether
+data can be loaded again. The existing leading Project path was a deliberately
+cautious first step. It can determine literal names before URL sharing. Keep its
+tested behavior and leave replacement out of PR 1.
+
+| Alternative examined                                        | Decision and evidence                                                                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Use the live graph's demand for fixed I/O                   | A later child can need fields the first child discarded. A collector mapping can also cause volatile results to change on replay. Keep the owner boundary and the [earlier counterexamples](#independent-proposals-and-cross-critique).                                                                                                      |
+| Infer replay from the presence of a field callback          | [Worker regions](../../packages/core/src/data/worker/region.js#L125-L147) know all requested exports. [Graph planning](../../packages/core/src/data/columnar/graph.js#L304-L361) sees attached collectors. A dormant encoded export and a named first subscriber distinguish the two decisions. Defer policy changes.                        |
+| Infer pattern forwarding from field origin or operator name | Both [filter implementations](../../packages/core/src/data/columnar/transforms/filter.js) advertise the same name and origin. Category selection lacks a static input mapping. [Identifier](../../packages/core/src/data/columnar/transforms/identifier.js) can add a field while declaring inherited origins. Require a positive guarantee. |
+| Reconstruct the transform graph per file header             | The [worker reader](../../packages/core/src/data/worker/readerRunner.js#L91-L108) runs before the table recipe. Replaying a second recipe or round-tripping headers adds work and semantic duplication. A cloneable overestimate of required values already addresses the measured annotation cost.                                          |
+| Decode only the measures returned by Project                | Dropping names can alter validation, row count and order. Revisit only with both an ordered active schema and a measured benefit from skipping unused matched values.                                                                                                                                                                        |
+
+### Reproduction notes
+
+Read-only Node 26.8.1 probes used the repository's delimited reader and real
+operator factories. No new timing claims.
+
+- **Detector.** On #1033, the header `Q, pos, A_AF, A_DP, unused` and Filter Q →
+  RegexFold AF/DP → Project sample/AF decode Q, A_AF and A_DP. Adding Filter pos
+  before the fold or Filter dp after it restores all five columns. Require the
+  replacement to skip `unused` in all three cases.
+- **Aliases.** On master, after two static filters, Project `[first, second]` as
+  `[B_DP, A_AF]` with values 6 and 3. Fold AF then DP and project sample and AF.
+  The result is A with 3 then B with an own undefined AF. Applying the patterns
+  to the original names would lose both.
+- **Overwritten name.** With ordered columns `A_AF, B_AF, locus, C_DP` and
+  values `4, 5, L6, 8`, RegexExtract `L(.+)` writes A_AF from locus. Folding AF
+  then DP gives A, B, C. Omitting the overwritten input A_AF appends the
+  replacement at the end and yields B, A, C. The old value is unused but the
+  position of its name matters.
+- **Validation.** With only `A_AF, Q`, Filter `Q > 0` followed by the same fold
+  produced zero rows at Q=0 and a missing DP pattern error at Q=1. Validating
+  the full fold in the reader would make Q=0 fail.
+- **Sparse rows.** Selecting either row of `[{x:1,s1:12},{x:2,s2:23}]` leaves
+  the same column keys but changes the sample seen by RegexFold. A reader's
+  header can bound decoding while the operator still decides membership from the
+  active input.
+
+### Ownership and deletion checks
+
+A primary URL can also be the
+[Lookup side input](../../packages/core/src/data/transforms/auxiliaryData.js) of
+the same view. Both uses can share one connection with one owner. Check actual
+reuse before narrowing. A later independent reader of a narrowed URL needs a
+separate publication. Reuse that full load for later readers. Preserve existing
+URL projection keys and avoid adding another cache.
+
+The first PR removes an eight-line local walk from the binding but moves
+iteration into the graph. Expect little net reduction. The next steps avoid the
+20-line
+[sequence detector](https://github.com/genome-spy/genome-spy/blob/0f9cd5211fa625891823a0b813b60271044fad41/packages/core/src/data/columnar/headerProjection.js)
+and the extra operator array on #1033. Those savings are relative to the held
+branch. Static filters and viewport filters can share their read mapping. Keep
+sparse cell checks distinct from name checks. If deleting pattern support would
+require changes to ordinary transform authors, graph cache identity or public
+visibility, revisit the boundary before merging.

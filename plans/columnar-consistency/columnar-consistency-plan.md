@@ -12,9 +12,10 @@ correctness. To resume work, start with the
 **[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is on hold.**
 The [measurements](journal.md#delimited-source-projection) support pruning
 unrelated columns at the reader. The PR's pipeline detector violates the
-[optimization rule](#optimization-rule) below. Establish composable field demand
-before proceeding with TSV, CSV or Parquet pruning. See the
-[delivery order](#delivery-order).
+[optimization rule](#optimization-rule) below. Review the
+[field planning proposal](#composing-field-requirements) before implementing the
+[next PR](#delivery-order). Start with a behavior-preserving change to the fixed
+interval-source walk. Leave the leading-Project optimization in place.
 
 Treat a physical file, a set of measurement columns and a computation group as
 separate concepts. Keep source metadata for validation and inspection. Test
@@ -337,11 +338,12 @@ visibility or invalidate cached results.
 **Two decisions govern pruning.**
 
 1. **Fixed source request.** Start with all fields at the output of the
-   source-owning view. Use only a mapping proven safe for future readers.
-   Preserve URL sharing, root parsing and diagnostics at the authored spec
-   location when replacing the
-   [early Project analysis](../../packages/core/src/data/columnarViewBinding.js#L98-L116).
-   Do not extend that detector with more sequences. For the later unshared
+   source-owning view. Use only a mapping proven safe for future readers. Keep
+   the
+   [leading Project optimization](../../packages/core/src/data/columnarViewBinding.js#L98-L116).
+   It was a cautious first step that uses an explicit field boundary before URL
+   sharing. Leave it alone until a general walk can preserve sharing, root
+   parsing, exclusions and authored diagnostics. For the later unshared
    interval-source walk, retain the branch and publish guards. An unknown step
    resets upstream demand to all. Continue walking because an earlier closed
    Project can still bound it. Named and shared inputs must never narrow in
@@ -351,9 +353,9 @@ visibility or invalidate cached results.
    and opt-in active-reader replay. Separate whether an expansion can omit
    inherited columns **here** from how it maps requests to its **parent**.
 
-Make the caller choose replay explicitly. On the host, opt in when a unit view
-collector has `publicFieldPolicy === "encoded"`. Refresh only preferences on
-removal. In a
+In a later replay-policy PR, make the caller choose replay explicitly. On the
+host, opt in when a unit view collector has `publicFieldPolicy === "encoded"`.
+Refresh only preferences on removal. In a
 [worker region](../../packages/core/src/data/worker/region.js#L125-L132), opt in
 only when at least one terminal request has an encoded projection. Otherwise
 reserve all possible exports, even dormant ones. Direct graph users default to
@@ -383,20 +385,9 @@ nested override only if a simpler representation preserves this table.
 | RegexFold                                                                        | Full              | Discover the complete layout before selecting measures. Disable pruning when `asKey` overlaps `asValue`. | Same                             |
 | Unknown operator, dynamic reads, self-Lookup                                     | Full              | Full input                                                                                               | Full input                       |
 
-The table records the baseline. Compose literal and pattern-based field
-requirements in the same upstream walk. The source owner must bound its output
-even for future readers. Preserve the entire diagnostic alternative list when a
-post-fold field is missing, consumed or skipped. Initial competing readers share
-a wider read. When an independent reader attaches after a narrow load starts,
-leave the original result intact and share a fresh full read with subsequent
-unbounded readers. Pass only names and patterns to the worker. Preserve the
-existing visibility and replay guarantees.
-
-These are migration constraints, not a runtime registry. Keep Project exclusion,
-explicit copy lists and dynamic filters conservative. Require evidence before
-enabling pruning through more operators. Preserve the full-width path for
-unmapped sides, value outputs and worker boundaries. Never pass a source walk
-only the required half of an active rule.
+The table records the baseline. Keep Project exclusion, explicit copy lists and
+dynamic filters conservative. Preserve the full-width path for unmapped sides,
+value outputs and worker boundaries.
 
 For example, after Flatten, foreign Lookup reads `id`, writes `price` and a
 reader asks for `price`. Upstream demand requires `id` and retains `id` and
@@ -406,6 +397,128 @@ if the retained set is identical. Union siblings, let wildcard dominate, reuse
 covered requests and never shrink on detach. Retain alternatives for missing or
 sparse required fields. Restore the original declaration and location on worker
 errors.
+
+### Composing field requirements
+
+**Proposal for review.** Reuse the operation that maps demand through one
+operator. Keep the two callers above. Only the graph combines siblings and
+widens cached expansions. The binding decides when a narrower request is safe. A
+reader can always decline it. See the
+[independent reviews and probes](journal.md#field-planning-review).
+
+#### First implementation PR
+
+Let the graph walk the source owner's bound primary path with a method such as
+`fixedSourceFields(relation)`. Replace the
+[binding's loop](../../packages/core/src/data/columnarViewBinding.js#L518-L536)
+with that call. Reuse
+[`propagate` and `widen`](../../packages/core/src/data/columnar/graph.js#L32-L74)
+with no previous cache entry at each hop. Use the fixed rules above. Never touch
+collector subscriptions, projection caches or revisions in this walk.
+
+Keep both sets. Required names must be available for validation. Retained names
+include the required ones plus optional inputs such as collision checks. If an
+existing reader accepts only one list, request the retained set and keep its
+full-read fallback for unknown names. Widening must still detect a newly
+required name even when the retained set stays unchanged.
+
+Keep the call at the existing boundary, after binding authored transforms and
+before generated view steps. The binding still guards shared sources, branches
+and publications. A primary path alone cannot see their other consumers. No
+changes to URL identity, reader behavior, operator API, collector rules or
+worker replay in this PR. Each later extension must demonstrate the benefit of
+this shared mapping.
+
+#### Schema-dependent reads
+
+The fixed walk can carry a finite request with `required`, `retained` and
+optional `matches` alongside the existing wildcard. Matches select every present
+column matching any pattern. They never require a particular literal name. Keep
+the graph's cached `ColumnProjection` and `run` arguments concrete. Carry no
+patterns into an expansion cache, decoder preferences or the public field
+policy.
+
+| Operator guarantee                                                           | Upstream action                                                                                                                                                           |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ordinary operator, no pending matches                                        | Apply the existing field mapping to both sets, including optional reads.                                                                                                  |
+| Unchanged names, order and cell presence for retained rows, with known reads | Forward matches and add the operator's reads. Any number of compatible operators can compose.                                                                             |
+| Complete input requirement independent of output demand                      | With pending matches, map `"*"` to all declared inputs. This handles a Project that renames input columns.                                                                |
+| Unknown effect on pending matches                                            | Ask for the operator's complete input via `inputFields("*")`, defaulting to `"*"`. Discard pending matches only after widening.                                           |
+| Expansion that discovers inputs by pattern                                   | For a finite literal request, use its own mapping to add patterns and account for generated and consumed names. Fall back to the full input for unsupported compositions. |
+
+The ordinary rule remains the default. If needed, add **one optional
+fixed-source mapping** on the operator for schema-dependent cases. Use a helper
+such as `passThrough(reads)` to derive ordinary field demand, lineage and safe
+pattern forwarding from the same read set. Start with static Filter and
+FilterViewport. Verify Collect across reordering and files before opting it in.
+A dynamic filter, `fieldOrigin` alone or a diagnostic operator name cannot
+certify those guarantees. Avoid adding a flag or callback to every operator. A
+transform author with unknown reads can omit the mapping.
+
+RegexFold owns the exceptional mapping. Remove its generated key and value names
+from both sets. Retain all matching inputs, including DP when only AF is
+displayed. An inherited **required** name consumed by a pattern or removed by
+`skipRegex` needs full diagnostic alternatives. Keep optional roots optional.
+Widen for ambiguous generated names, unsupported incoming patterns or a change
+to column names or order whose effects are unknown. Never apply an active-only
+rule such as Formula's to justify a fixed read.
+
+For example, consider Filter on `Q` → RegexFold AF/DP → Filter on `dp` → Project
+`pos, sample, af`. Read the requirements backwards.
+
+| At the input of | Required literal roots | Also keep            |
+| --------------- | ---------------------- | -------------------- |
+| Project         | pos, sample, af        | —                    |
+| Filter on dp    | pos, sample, af, dp    | —                    |
+| RegexFold       | pos                    | Every AF or DP match |
+| Filter on Q     | pos, Q                 | Every AF or DP match |
+
+Another static filter adds its own roots using the same rule wherever it occurs.
+A reader that cannot resolve pending matches must read the full input. Sending
+only the literal roots would lose all measures.
+
+#### Resolve at the reader
+
+Send only cloneable data to the reader. Resolve against each complete, ordered
+header or footer once. A missing required root keeps that read wide. Otherwise
+keep each present retained root and every match in the original order. Keep the
+complete source declaration separate from decoded values. Do not prevalidate
+RegexFold patterns here. A filter may remove every row before the transform
+runs. Sample order, membership, validation and errors still belong to the
+transform.
+
+In the first version **read the values of all matches**. A column's name can
+affect membership or order even if its value is overwritten. Skipping those
+values needs an ordered active schema that survives aliasing, replacement,
+selection and projection. Revisit only if unused matched measures dominate a
+measured workload. Do not synthesize missing cells or use raw file names to
+reintroduce excluded fields. Keep sparse-layout work separate.
+
+During initial binding any reuse of an inferred URL connection forces a full
+read, including a second use by the same view as a Lookup input. Counting
+distinct owners is insufficient. Leave the existing keyed Parquet requests
+alone. A later independent reader must not inherit a narrowed publication. Let
+subsequent full readers share a single load. Do not use JSON serialization of
+sets or regular expressions for cache identity. Keep custom reader interfaces
+unchanged. Preserve caller-side locations, descriptor collisions, worker parity
+and public visibility.
+
+#### Composition checks
+
+- Use two static filters reading `Q` and `pos`, RegexFold over AF and DP, then
+  Project sample and AF. Both filter roots and all matches must load while
+  `unused` stays out. Move a compatible filter after the fold and apply the same
+  test. Inspect decoded columns as well as result rows.
+- Rename `first, second` to `B_DP, A_AF` before folding. Read both source roots.
+  Expect A then B, with an own undefined AF on B. A missing DP pattern should
+  fail only when a row reaches the fold.
+- Change a static filter to a dynamic one. Verify a later parameter change can
+  still select a previously unused column. Add an earlier inclusive Project and
+  verify that it still bounds the read.
+- Check simultaneous and late URL readers, same-view side inputs, branch and
+  publish, sparse missing cells, optional-to-required upgrades and named-policy
+  replay. Use the existing [pipeline cases](#pipeline-checks) and
+  [cohort](#patient-cohort-checks) on both execution paths.
 
 ### A window source
 
@@ -546,25 +659,39 @@ the contract alongside its first supported example.
 1. **Field planning and file experiment follow-ups.** Require an explicit
    decision before any user-visible change to file partitioning.
 
-   - **Composable field demand first.** Under
-     [#815](https://github.com/genome-spy/genome-spy/issues/815), extend
-     operator declarations to express literal and pattern-based requirements.
-     Apply the [optimization rule](#optimization-rule). Verify that adding a
-     second static Filter still prunes unused columns and retains both filters'
-     inputs. Check that dynamic access widens demand. Keep fixed source
-     requirements independent of temporary readers.
+   - **PR 1 · Share the field mapping.** Under
+     [#815](https://github.com/genome-spy/genome-spy/issues/815), reuse the
+     existing graph logic for the unshared interval-source walk. Preserve the
+     [lifetime table](#field-declarations-and-two-lifetimes), selective BAM and
+     VCF reads, expansion diagnostics, caches and replay. Explain the two
+     callers in the developer guide.
+     `refactor(core): share field demand mapping with interval sources`
+   - **PR 2 · Compose schema-dependent requests.** Implement the
+     [fixed mapping](#schema-dependent-reads) and its first consumers. Prove
+     composition with repeated filters and aliases. Keep concrete graph
+     projections unchanged. Document the declaration a transform author needs.
+     If no reader consumes the request independently, ship this step and the
+     next together as one PR.
      `refactor(core): compose source field requirements across operators`
-   - **TSV and CSV pruning.**
-     [PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is on hold.
-     Replace the detector before merging. Reuse the reader work and the
-     [cohort checks](journal.md#delimited-source-projection). Verify equivalent
-     results on the main thread and in workers.
-   - **Parquet.** Reuse the field rules after reading each footer in
+   - **PR 3 · TSV and CSV pruning.** Reuse the reader and portable factory work
+     in [#1033](https://github.com/genome-spy/genome-spy/pull/1033). Delete its
+     sequence detector and second path traversal. Run the
+     [composition checks](#composition-checks) and repeat the
+     [cohort measurements](journal.md#delimited-source-projection). Verify
+     decoded columns on the main thread and in workers. Update reader guidance
+     and worker documentation.
+     `perf(core): resolve field requirements at each delimited header`
+   - **PR 4 · Parquet.** Resolve the same request after reading each footer in
      [parquetColumns](../../packages/core/src/data/formats/parquetColumns.js).
      Check full and range responses, missing roots, different headers, nulls and
      request counts. Document when projection saves decoding only. Defer changes
      to footer size and nested VCF FORMAT parsing.
      `perf(core): resolve folded Parquet fields per input schema`
+   - **Step 5 · Reassess existing controls.** Check actual uses and migration
+     paths for `skipRegex` and `copyFields` under both public policies. Reassess
+     leading Project only if the generic walk can replace it safely. Document
+     decisions. Open a removal PR only for proven redundancy with an agreed
+     compatibility path.
    - **Window and JoinAggregate.** Test the expected results below, explicit
      sample grouping, ties, duplicate visits, legends and both sequence position
      widths. Revise Window batch docs, release notes and the developer guide
@@ -607,10 +734,12 @@ the contract alongside its first supported example.
    fields, overwritten roots and alias hints. Keep other operators conservative
    until their inheritance is established. Update operator types and guide.
    `fix(core): retain known field origins through derived columns`
-4. **Planning.** Separate fixed and active callers with the scope table above.
-   Migrate expansions, explicit Lookup and the worker Identifier wrapper. Verify
-   late widening, decoder calls, publication barriers, dormant exports and
-   parameter replay. Update the
+4. **Replay policy.** Keep collector opt-in separate from step 1. Test a dormant
+   encoded worker export with a named first subscriber as well as an unrelated
+   collector with a field callback before changing policy. Migrate expansions,
+   explicit Lookup and the worker Identifier wrapper. Verify late widening,
+   decoder calls, publication barriers, dormant exports and parameter replay.
+   Update the
    [dataflow architecture](../../packages/core/docs/architecture/views-and-dataflow.md).
    `refactor(core): make field planning lifetimes explicit`
 5. **Sources.** Guard stale adaptive results independently. Share local and
