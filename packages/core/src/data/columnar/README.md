@@ -44,7 +44,10 @@ selected rows in order, including repeats. Treat published buffers as immutable.
 | Store and select row references                          | Use [`blockRows`, `bindBlockRowField` and `selectBlockRuns`](blockRows.js). [Sample](transforms/sample.js) keeps only the selected references.                                       |
 | Give distinct values consecutive IDs in first-seen order | Use [`createIndexer`](../../utils/indexer.js). Call the indexer with a value to get its ID and `domain()` to list the values in ID order.                                            |
 | Group by one or more keys in first-seen order            | Use [`partitionRows`](kernels/partitionRows.js). Wrap key readers with `internDates` to group equal dates while keeping numeric timestamps distinct.                                 |
-| Reset state at file boundaries on unfaceted data         | Use [`iterateFilePartitions`](blockRows.js). Each contiguous run from one file is a partition. A facet with a non-null key is a single partition even across files.                  |
+
+Group calculations by facet and explicit keys, as in
+[Window](transforms/window.js). A sort can split one file into many runs. Keep
+file metadata on the blocks without using it to reset the calculation.
 
 ### Writing a column safely
 

@@ -1,7 +1,6 @@
 import derivedFields from "../derivedFields.js";
 import { compare } from "../kernels/compare.js";
-import { rowCount, prepareRowOutputs } from "../block.js";
-import { iterateFilePartitions } from "../blockRows.js";
+import { prepareRowOutputs } from "../block.js";
 import { bindField, fieldPath, markDenseColumn } from "../fields.js";
 import partitionRows, {
     contiguousGroups,
@@ -12,9 +11,8 @@ import {
     prepareWindow,
 } from "../kernels/windowPartition.js";
 import { getContiguousGroups, preserveOrdering } from "../ordering.js";
-import { indexBlockRows as windowRows } from "../rowIndex.js";
+import { indexBlockRows } from "../rowIndex.js";
 
-/** @typedef {import("../table.js").Block} Block */
 /** @typedef {import("../../../spec/transform.js").WindowParams | import("../../../spec/transform.js").JoinAggregateParams} Spec */
 
 /** @param {Spec} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
@@ -37,15 +35,13 @@ export function createWindow(spec, locate = fieldPath) {
 
     for (const path of groupPaths.concat(sortPaths ?? [])) roots.add(path[0]);
 
-    /**
-     * @param {import("../table.js").Facet} facet
-     * @param {readonly Block[]} inputBlocks
-     */
-    function runPartition(facet, inputBlocks) {
-        const blocks = inputBlocks.map((block) =>
+    /** @param {import("../table.js").Facet} facet */
+    function runFacet(facet) {
+        const blocks = facet.blocks.map((block) =>
             prepareRowOutputs(block, prepared.outputFields.length)
         );
-        const { rows, blockIndices, physicalRows, bind } = windowRows(blocks);
+        const { rows, blockIndices, physicalRows, bind } =
+            indexBlockRows(blocks);
 
         /** @param {readonly string[]} path */
         const read = (path) => bind((block) => bindField(block, path));
@@ -54,10 +50,8 @@ export function createWindow(spec, locate = fieldPath) {
         const compareRows = sortPaths
             ? compare(sortPaths.map(read), sort.order)
             : undefined;
-        // Group ends are relative to the complete facet.
-        const contiguous =
-            inputBlocks === facet.blocks &&
-            getContiguousGroups(facet, groupPaths);
+
+        const contiguous = getContiguousGroups(facet, groupPaths);
         const groups = contiguous
             ? contiguousGroups(rows, groupKeys, contiguous.ends)
             : partitionRows(rows, internDates(groupKeys));
@@ -74,7 +68,7 @@ export function createWindow(spec, locate = fieldPath) {
             const direct =
                 !plan.sharedFrame &&
                 !block.selection &&
-                group.length === rowCount(block) &&
+                group.length === block.length &&
                 group.every(
                     (row, i) =>
                         blockIndices[row] === first && physicalRows[row] === i
@@ -90,7 +84,7 @@ export function createWindow(spec, locate = fieldPath) {
             }
         }
 
-        return blocks.map((block, blockIndex) => ({
+        const output = blocks.map((block, blockIndex) => ({
             ...block,
             columns: {
                 ...block.columns,
@@ -103,19 +97,14 @@ export function createWindow(spec, locate = fieldPath) {
                 ),
             },
         }));
+        return { ...facet, blocks: output };
     }
 
     return {
         name: spec.type,
         collectorProjection: derivedFields(prepared.outputFields, roots),
         run(table) {
-            const output = table.map((facet) => ({
-                ...facet,
-                blocks: iterateFilePartitions(facet)
-                    .flatMap(({ blocks }) => runPartition(facet, blocks))
-                    .toArray(),
-            }));
-            return preserveOrdering(table, output, changes);
+            return preserveOrdering(table, table.map(runFacet), changes);
         },
     };
 }

@@ -120,7 +120,7 @@ test("ranks selected rows across repeated blocks and physical rows", () => {
         ...packRows([{ pos: 9 }], "B"),
         selection: Uint32Array.of(0, 0),
     };
-    const table = window.run([{ key: ["facet"], blocks: [a, b, a] }], {}, {});
+    const table = window.run([{ key: null, blocks: [a, b, a] }], {}, {});
 
     expect(readRows(table)).toEqual([
         { pos: 8, row: 1 },
@@ -145,10 +145,19 @@ test("window and joinaggregate group equal dates separately from timestamps", ()
     expect(joined).toEqual(window);
 });
 
-test("window and joinaggregate calculate independently for each URL", async () => {
+test("window and joinaggregate span interleaved files within a facet", async () => {
     const { view } = await createHeadlessEngine({
         data: {
-            url: [[{ value: 10 }, { value: 20 }], [{ value: 40 }]].map(
+            url: [
+                [
+                    { sample: "a", value: 10 },
+                    { sample: "b", value: 35 },
+                ],
+                [
+                    { sample: "b", value: 20 },
+                    { sample: "a", value: 40 },
+                ],
+            ].map(
                 (rows) =>
                     "data:application/json," +
                     encodeURIComponent(JSON.stringify(rows))
@@ -156,6 +165,7 @@ test("window and joinaggregate calculate independently for each URL", async () =
             format: { type: "json" },
         },
         transform: [
+            { type: "collect", sort: { field: "value" } },
             {
                 type: "window",
                 ops: ["row_number", "sum"],
@@ -164,6 +174,7 @@ test("window and joinaggregate calculate independently for each URL", async () =
             },
             {
                 type: "joinaggregate",
+                groupby: ["sample"],
                 ops: ["sum"],
                 fields: ["value"],
                 as: ["total"],
@@ -175,9 +186,10 @@ test("window and joinaggregate calculate independently for each URL", async () =
     onTestFinished(() => view.disposeSubtree());
 
     expect([...view.getDataReadout().getData()]).toMatchObject([
-        { value: 10, rank: 1, running: 10, total: 30 },
-        { value: 20, rank: 2, running: 30, total: 30 },
-        { value: 40, rank: 1, running: 40, total: 40 },
+        { value: 10, rank: 1, running: 10, total: 50 },
+        { value: 20, rank: 2, running: 30, total: 55 },
+        { value: 35, rank: 3, running: 65, total: 55 },
+        { value: 40, rank: 4, running: 105, total: 50 },
     ]);
 });
 

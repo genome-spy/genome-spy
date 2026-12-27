@@ -3,9 +3,8 @@ import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { packRows } from "../fromRows.js";
 import { readRows, runRows } from "../tests/fixtures.js";
 import { createPackLegendLabels } from "./packLegendLabels.js";
-import { createWindow } from "./window.js";
 
-test("lays out the whole facet but preserves files for downstream windows", () => {
+test("lays out the whole facet while preserving file metadata", () => {
     const pack = createPackLegendLabels({
         type: "packLegendLabels",
         labelWidth: "width",
@@ -21,13 +20,16 @@ test("lays out the whole facet but preserves files for downstream windows", () =
     const layout = pack.run([{ key: null, blocks: [first, second] }], {}, {});
     expect(layout[0].blocks[0].columns.row).toBeInstanceOf(Float64Array);
 
-    const rowNumbers = createWindow({ type: "window", ops: ["row_number"] });
-    const rows = readRows(rowNumbers.run(layout, {}, {}));
+    expect(layout[0].blocks.map(({ file }) => file)).toEqual([
+        "first",
+        "second",
+    ]);
+    const rows = readRows(layout);
     expect(rows).toMatchObject([
-        { label: "A", row: 0, row_number: 1, entryWidth: 30 },
-        { row: 1, row_number: 1 },
-        { row: 2, row_number: 2 },
-        { label: "B", row: 3, row_number: 3 },
+        { label: "A", row: 0, entryWidth: 30 },
+        { row: 1 },
+        { row: 2 },
+        { label: "B", row: 3 },
     ]);
     expect(rows[1]).not.toHaveProperty("label");
 });
