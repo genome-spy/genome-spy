@@ -750,3 +750,34 @@ optionality separate from that policy decision.
 The bound walk runs later and cannot replace that decision. Keep this early
 optimization until an alternative preserves projection identity, independent
 late readers, shared reads and range savings. No extension to more sequences.
+
+## Field planning merges
+
+### 2026-12-27 · Fixed reads and per-file projection
+
+Squash-merged the reviewed stack into `master` in order.
+
+- [#1034](https://github.com/genome-spy/genome-spy/pull/1034) →
+  [`e10358e57`](https://github.com/genome-spy/genome-spy/commit/e10358e57d0c08c822cb039bd9839732bb3ec02b)
+  shared the fixed field mapping.
+- [#1035](https://github.com/genome-spy/genome-spy/pull/1035) →
+  [`f75e602ef`](https://github.com/genome-spy/genome-spy/commit/f75e602efa35e2f9905112c1953b6b6d6f21af65)
+  added composable delimited reads.
+- [#1036](https://github.com/genome-spy/genome-spy/pull/1036) →
+  [`39fc392c0`](https://github.com/genome-spy/genome-spy/commit/39fc392c0906cf4639f80acc383f06f8223c3dd1)
+  added per-file Parquet decoding.
+
+Both GitHub workflows passed for all three PRs. Each dependent branch replayed
+only its own three commits onto the preceding squash merge. Range comparisons
+showed unchanged patches. Core type checking, changed-file lint and formatting,
+release checks and the focused suites passed again on each rebased branch (1,153
+and 1,155 tests). The final tree matched the last tested head exactly. The
+combined change adds 89 net production JS lines and five declaration lines.
+
+Keep the declarations in place. The
+[follow-up for transform authors](columnar-consistency-plan.md#field-declarations-and-two-lifetimes)
+asks which facts an operator author actually has to state twice. Test future
+simplifications against aliases, optional reads and the different lifetimes of
+source and collector demand. Keep the existing controls and public policies. The
+next independent investigation concerns Window and JoinAggregate across file
+boundaries.

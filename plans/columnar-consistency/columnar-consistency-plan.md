@@ -12,8 +12,10 @@ correctness. To resume work, start with the
 **[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is on hold.**
 The [measurements](journal.md#delimited-source-projection) support pruning
 unrelated columns at the reader. The PR's pipeline detector violates the
-[optimization rule](#optimization-rule) below. Review the
-[field planning changes](#composing-field-requirements) in order.
+[optimization rule](#optimization-rule) below. The replacement under
+[#815](https://github.com/genome-spy/genome-spy/issues/815) is now on `master`.
+See [merge results](journal.md#field-planning-merges) and the
+[follow-up for transform authors](#field-declarations-and-two-lifetimes).
 [#1034](https://github.com/genome-spy/genome-spy/pull/1034) shares the mapping,
 [#1035](https://github.com/genome-spy/genome-spy/pull/1035) resolves delimited
 headers and [#1036](https://github.com/genome-spy/genome-spy/pull/1036) resolves
@@ -339,6 +341,16 @@ last-alias behavior and escaped names. Replacement, absence and unknown lineage
 stop hints. Plain replay preferences win. Hints never require a field, change
 visibility or invalidate cached results.
 
+**Follow-up for transform authors.** Keep the current declarations for now.
+After more operators use them, look for cases where an author must repeat the
+same fact in `inputFields`, `collectorProjection`, `sourceProjection`,
+`preserveFields`, `generatedFields`, `fieldOrigin` or `inputField`. Compare a
+filter, an alias, a replacement and a schema-dependent expansion. Prefer a
+helper that removes repeated decisions from real operators. Check that the
+simplification still distinguishes fixed reads from collector demand, optional
+fields from required ones and field existence from value lineage. Leave the
+contract alone if the change would only regroup the same decisions.
+
 **Two decisions govern pruning.**
 
 1. **Fixed source request.** Start with all fields at the output of the
@@ -409,7 +421,7 @@ above. Only the graph combines siblings and widens cached expansions. The
 binding decides when a narrower request is safe. A reader can always decline it.
 See the [independent reviews and probes](journal.md#field-planning-review).
 
-#### First implementation PR
+#### Fixed interval reads
 
 The graph walks the source owner's bound primary path with
 [`fixedSourceFields(relation)`](https://github.com/genome-spy/genome-spy/blob/1631e4f09e03f4659b0dfa71becf3e7364e64779/packages/core/src/data/columnar/graph.js#L301-L316).
@@ -426,10 +438,9 @@ required name even when the retained set stays unchanged.
 
 Keep the call at the existing boundary, after binding authored transforms and
 before generated view steps. The binding still guards shared sources, branches
-and publications. A primary path alone cannot see their other consumers. No
-changes to URL identity, reader behavior, operator API, collector rules or
-worker replay in this PR. Each later extension must demonstrate the benefit of
-this shared mapping.
+and publications. A primary path alone cannot see their other consumers. The
+same walk now serves unshared URL readers. It leaves collector rules and worker
+replay unchanged.
 
 #### Schema-dependent reads
 
@@ -448,14 +459,13 @@ policy.
 | Unknown effect on pending matches                                            | Ask for the operator's complete input via `inputFields("*")`, defaulting to `"*"`. Discard pending matches only after widening.                                           |
 | Expansion that discovers inputs by pattern                                   | For a finite literal request, use its own mapping to add patterns and account for generated and consumed names. Fall back to the full input for unsupported compositions. |
 
-The ordinary rule remains the default. If needed, add **one optional
-fixed-source mapping** on the operator for schema-dependent cases. Use a helper
-such as `passThrough(reads)` to derive ordinary field demand, lineage and safe
-pattern forwarding from the same read set. Start with static Filter and
-FilterViewport. Verify Collect across reordering and files before opting it in.
-A dynamic filter, `fieldOrigin` alone or a diagnostic operator name cannot
-certify those guarantees. Avoid adding a flag or callback to every operator. A
-transform author with unknown reads can omit the mapping.
+The ordinary rule remains the default. The optional `sourceProjection` mapping
+covers schema-dependent cases. Static Filter and FilterViewport use
+`passThrough(reads)` to derive ordinary field demand, lineage and safe pattern
+forwarding from the same read set. Verify Collect across reordering and files
+before opting it in. A dynamic filter, `fieldOrigin` alone or a diagnostic
+operator name cannot certify those guarantees. Avoid adding a flag or callback
+to every operator. A transform author with unknown reads can omit the mapping.
 
 RegexFold owns the exceptional mapping. Remove its generated key and value names
 from both sets. Retain all matching inputs, including DP when only AF is
@@ -662,32 +672,26 @@ the contract alongside its first supported example.
    decision before any user-visible change to file partitioning.
 
    - **PR 1 · Share the field mapping.**
-     [PR #1034](https://github.com/genome-spy/genome-spy/pull/1034) open.
-     [Verification](journal.md#shared-field-mapping). Under
-     [#815](https://github.com/genome-spy/genome-spy/issues/815), reuse the
-     existing graph logic for the unshared interval-source walk. Preserve the
-     [lifetime table](#field-declarations-and-two-lifetimes), selective BAM and
-     VCF reads, expansion diagnostics, caches and replay. Explain the two
-     callers in the developer guide.
-     `refactor(core): share field demand mapping with interval sources`
+     [PR #1034](https://github.com/genome-spy/genome-spy/pull/1034) merged in
+     [`e10358e57`](https://github.com/genome-spy/genome-spy/commit/e10358e57d0c08c822cb039bd9839732bb3ec02b).
+     [Verification](journal.md#shared-field-mapping). The interval-source walk
+     shares the graph's field mapping while keeping fixed reads separate from
+     collector demand.
    - **PR 2 and PR 3 · Compose requests and prune TSV and CSV.**
-     [PR #1035](https://github.com/genome-spy/genome-spy/pull/1035) open on
-     #1034. [Verification](journal.md#composable-delimited-reads). Ship together
-     so the fixed-source mapping has a reader. Use operator guarantees for
-     repeated filters, aliases and pattern discovery. Reuse the reader and
-     portable factory work from
-     [#1033](https://github.com/genome-spy/genome-spy/pull/1033), which remains
-     on hold. Keep active collector projections concrete.
-     `perf(core): resolve field requirements at each delimited header`
+     [PR #1035](https://github.com/genome-spy/genome-spy/pull/1035) merged in
+     [`f75e602ef`](https://github.com/genome-spy/genome-spy/commit/f75e602efa35e2f9905112c1953b6b6d6f21af65).
+     [Verification](journal.md#composable-delimited-reads). The mapping and its
+     first reader shipped together. Operator declarations handle filters,
+     aliases and pattern discovery. The reader and worker reuse parts of #1033
+     without its sequence detector.
    - **PR 4 · Parquet.**
-     [PR #1036](https://github.com/genome-spy/genome-spy/pull/1036) open on
-     #1035. [Verification](journal.md#per-file-parquet-decode). Resolve the same
-     request after reading each footer in
-     [parquetColumns](../../packages/core/src/data/formats/parquetColumns.js).
-     Check full and range responses, missing roots, different headers, nulls and
-     request counts. Document when projection saves decoding only. Defer changes
-     to footer size and nested VCF FORMAT parsing.
-     `perf(core): resolve folded Parquet fields per input schema`
+     [PR #1036](https://github.com/genome-spy/genome-spy/pull/1036) merged in
+     [`39fc392c0`](https://github.com/genome-spy/genome-spy/commit/39fc392c0906cf4639f80acc383f06f8223c3dd1).
+     [Verification](journal.md#per-file-parquet-decode). The
+     [Parquet reader](../../packages/core/src/data/formats/parquetColumns.js)
+     resolves each footer separately. Inferred requests save decoding. Explicit
+     projections can also save transfer. Footer size and nested VCF FORMAT
+     parsing remain separate work.
    - **Step 5 · Existing controls reviewed.**
      [Results](journal.md#control-reassessment). Keep the leading Project for
      pre-binding identity and range requests. Retain both public controls.
