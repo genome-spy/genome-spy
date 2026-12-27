@@ -101,8 +101,7 @@ example, `samples.tsv.gz` is a compressed TSV file.
 
 ## Loading Multiple Files
 
-An array of URLs combines rows from several files. Each file forms a
-separate batch, so batch-sensitive transforms can reset between files.
+An array of URLs [combines rows from several files](../../dataflow.md#multiple-files).
 For example, [`regexFold`](../../transform/regex-fold.md) can reshape
 different patient-specific columns into the same set of fields.
 

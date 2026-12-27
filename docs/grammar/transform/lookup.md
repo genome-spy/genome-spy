@@ -100,53 +100,16 @@ The result is:
 | B   | A         | Beta  | Alpha        |
 | C   | X         | Gamma | null         |
 
-Lookup indexes all loaded rows in a facet before returning them in input order.
-A row can match a later row, even in another file. Unfaceted data forms one
-table. Duplicate keys within a facet cause an error.
+Within each facet, keys must be unique. A row can match a later row in the
+input. Lookup preserves the input order.
 
 With lazy or incrementally loaded genomic data, a self-input lookup can only
 match rows loaded together. For example, a structural-variant mate outside the
 loaded genomic window is unavailable and receives `default`.
 
-With self-input lookup, omitting `values` replaces the non-key fields inferred
-from the first row in the facet. To keep the original fields, specify `values`
-and give the copied fields new names with `as`. If files have different columns,
-select fields they share.
-
-### Match breakends within each sample
-
-Independent VCF files can reuse variant IDs. A missing mate could also match an
-unrelated record in another sample. Include the sample in both `key` and
-`fields` to keep matches within each sample.
-
-This example uses a URL template to add the sample name to each row. Each VCF
-contains breakends whose `INFO.MATE_ID` refers to the other breakend's ID.
-
-```json
-{
-  "data": {
-    "url": {
-      "template": "{sample}.vcf",
-      "values": ["first", "second"],
-      "field": "sample"
-    },
-    "format": { "type": "vcf" }
-  },
-  "transform": [
-    {
-      "type": "lookup",
-      "from": { "source": "input" },
-      "key": ["sample", "ID[0]"],
-      "fields": ["sample", "INFO.MATE_ID[0]"],
-      "values": ["CHROM", "POS"],
-      "as": ["mateChrom", "matePos"]
-    }
-  ]
-}
-```
-
-If several call sets for the same sample reuse IDs, include a call-set
-identifier as well.
+Omitting `values` replaces the non-key fields inferred from the first row in
+the facet. To keep the original fields, specify `values` and give the copied
+fields new names with `as`.
 
 ## Color points by chromosome
 
