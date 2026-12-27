@@ -265,7 +265,7 @@ test("local and worker views agree on coverage of expanded exons", async () => {
 });
 
 test("local and worker views agree on totals for intersecting sets", async () => {
-    const { units } = await pairedViews(
+    const { units, columns } = await pairedViews(
         {
             data: {
                 values: [
@@ -288,9 +288,15 @@ test("local and worker views agree on totals for intersecting sets", async () =>
                 },
             ],
             mark: "point",
-            encoding: { retain: "*" },
+            encoding: {
+                retain: ["profileKey", "set", "total"].map((field) => ({
+                    field,
+                })),
+            },
         }
     );
+
+    expect(columns).not.toHaveProperty("profileSize");
     for (const unit of units)
         expect(Array.from(unit.getDataReadout().getData())).toMatchObject([
             { profileKey: "11", set: "X", total: 1 },
