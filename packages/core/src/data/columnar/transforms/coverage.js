@@ -1,13 +1,12 @@
 import { physicalIndex, rowCount } from "../block.js";
-import { bindSharedFields, iterateFilePartitions } from "../blockRows.js";
+import { bindSharedFields } from "../blockRows.js";
 import { allocateDictionaryColumn } from "../dictionaryColumn.js";
 import { closedSchema, fieldPath, markDenseColumn } from "../fields.js";
 import CoverageSweep from "../kernels/coverageSweep.js";
 
 /** @typedef {import("../table.js").Block} Block */
 // TODO(GenomeSpy v2.0): Replace chrom/asChrom with groupby for both coverage
-// transforms and carry the grouping fields into the output. Define how file
-// boundaries delimit sweeps within facets.
+// transforms and carry the grouping fields into the output.
 /** @typedef {{start: string, end: string, chrom?: string, asStart?: string, asEnd?: string, asChrom?: string}} Coordinates */
 
 /** @param {Coordinates & {weight?: string, as?: string}} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
@@ -33,10 +32,11 @@ export function createCoverage(
     const bind = bindSharedFields(paths);
 
     /**
-     * @param {{file: unknown, blocks: readonly Block[]}} partition
+     * @param {readonly Block[]} blocks
      * @returns {Block}
      */
-    function coverPartition({ file, blocks }) {
+    function cover(blocks) {
+        const seen = new Set();
         /** @type {number[]} */
         const starts = [];
         /** @type {number[]} */
@@ -44,56 +44,51 @@ export function createCoverage(
         /** @type {number[]} */
         const depths = [];
         /** @type {unknown[]} */
-        let chromosomes = [];
-        /** @type {string | undefined} */
-        let singleChromosome;
+        const chromosomes = [];
         /** @type {unknown} */
         let chromosome;
-        /** @type {[number, number, number] | undefined} */
-        let span;
-
-        function publish() {
-            // Defer storing repeated labels until a second chromosome emits a span.
-            if (asChrom) {
-                if (!starts.length && typeof chromosome === "string") {
-                    singleChromosome = chromosome;
-                } else if (
-                    singleChromosome !== undefined &&
-                    chromosome !== singleChromosome
-                ) {
-                    chromosomes = new Array(starts.length).fill(
-                        singleChromosome
-                    );
-                    singleChromosome = undefined;
-                }
-                if (singleChromosome === undefined)
-                    chromosomes.push(chromosome);
-            }
-            starts.push(span[0]);
-            ends.push(span[1]);
-            depths.push(span[2]);
-        }
+        let groupStart = 0;
 
         const sweep = new CoverageSweep((left, right, depth) => {
-            if (span?.[2] === depth) span[1] = right;
-            else {
-                if (span && span[2] !== 0) publish();
-                span = [left, right, depth];
+            if (depth === 0) return;
+            const last = ends.length - 1;
+            if (
+                last >= groupStart &&
+                ends[last] === left &&
+                depths[last] === depth
+            ) {
+                ends[last] = right;
+            } else {
+                starts.push(left);
+                ends.push(right);
+                depths.push(depth);
             }
         });
-        function flush() {
+
+        function finishGroup() {
             sweep.flush();
-            if (span) publish();
-            span = undefined;
+            // The first group stays compact until a second chromosome is seen.
+            if (asChrom && (seen.size > 1 || typeof chromosome !== "string")) {
+                while (chromosomes.length < starts.length)
+                    chromosomes.push(chromosome);
+            }
+            groupStart = starts.length;
         }
 
         for (const block of blocks) {
             const [readStart, readEnd, readChrom, readWeight] = bind(block);
             for (let i = 0, count = rowCount(block); i < count; i++) {
                 const row = physicalIndex(block, i);
-                const nextChromosome = readChrom?.(row);
-                if (nextChromosome !== chromosome) flush();
-                chromosome = nextChromosome;
+                const next = readChrom?.(row);
+                if (readChrom && (next !== chromosome || !seen.size)) {
+                    if (seen.has(next))
+                        throw new Error(
+                            "coverage requires contiguous chromosomes."
+                        );
+                    seen.add(next);
+                    finishGroup();
+                    chromosome = next;
+                }
                 sweep.add(
                     readStart(row),
                     readEnd(row),
@@ -101,12 +96,12 @@ export function createCoverage(
                 );
             }
         }
-        flush();
+        finishGroup();
 
         const labels =
-            singleChromosome === undefined
-                ? chromosomes
-                : allocateDictionaryColumn(starts.length, [singleChromosome]);
+            seen.size === 1 && typeof chromosome === "string"
+                ? allocateDictionaryColumn(starts.length, [chromosome])
+                : chromosomes;
         const columns = {
             [asStart]: starts,
             [asEnd]: ends,
@@ -115,7 +110,7 @@ export function createCoverage(
         };
         for (const column of Object.values(columns)) markDenseColumn(column);
 
-        return { file, length: starts.length, columns };
+        return { length: starts.length, columns };
     }
 
     return {
@@ -126,10 +121,7 @@ export function createCoverage(
         run(table) {
             return table.map((facet) => ({
                 ...facet,
-                blocks: Array.from(
-                    iterateFilePartitions(facet),
-                    coverPartition
-                ),
+                blocks: [cover(facet.blocks)],
             }));
         },
     };

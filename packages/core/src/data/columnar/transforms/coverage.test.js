@@ -1,4 +1,5 @@
 import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { workerFixture } from "../tests/sourceFixtures.js";
 import { createCoverage } from "./coverage.js";
 import { getDenseFlatColumn, getDictionaryColumn } from "../fields.js";
 import { packRows } from "../fromRows.js";
@@ -12,76 +13,24 @@ import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
  */
 
 /**
- * @param {CoverageParams} params
- * @param {Record<string, unknown>[]} data
+ * @param {[number, number, number?][]} reads Start, end and optional weight
+ * @param {[number, number, number][]} expected Start, end and depth
  */
-function transform(params, data) {
-    return runRows(createCoverage(params), data);
-}
-
-/**
- *
- * @param {[number, number][]} reads Start, end
- * @param {[number, number, number][]} coverageSegments Start, end, coverage
- */
-function testSimpleCoverage(reads, coverageSegments) {
-    /** @type {CoverageParams} */
-    const coverageConfig = {
-        type: "coverage",
+function testCoverage(reads, expected) {
+    const coverage = createCoverage({
         start: "start",
         end: "end",
-    };
-    expect(
-        transform(
-            coverageConfig,
-            reads.map((d) => ({
-                start: d[0],
-                end: d[1],
-            }))
-        )
-    ).toEqual(
-        coverageSegments.map((d) => ({
-            start: d[0],
-            end: d[1],
-            coverage: d[2],
-        }))
-    );
-}
-
-/**
- *
- * @param {[number, number, number][]} reads Start, end, weight
- * @param {[number, number, number][]} coverageSegments Start, end, coverage
- */
-function testWeightedCoverage(reads, coverageSegments) {
-    /** @type {CoverageParams} */
-    const coverageConfig = {
-        type: "coverage",
-        start: "start",
-        end: "end",
-        weight: "weight",
-    };
-    expect(
-        transform(
-            coverageConfig,
-            reads.map((d) => ({
-                start: d[0],
-                end: d[1],
-                weight: d[2],
-            }))
-        )
-    ).toEqual(
-        coverageSegments.map((d) => ({
-            start: d[0],
-            end: d[1],
-            coverage: d[2],
-        }))
+        weight: reads[0].length === 3 ? "weight" : undefined,
+    });
+    const input = reads.map(([start, end, weight]) => ({ start, end, weight }));
+    expect(runRows(coverage, input)).toEqual(
+        expected.map(([start, end, coverage]) => ({ start, end, coverage }))
     );
 }
 
 describe("Coverage transform", () => {
     test("Typical case", () =>
-        testSimpleCoverage(
+        testCoverage(
             [
                 [0, 4],
                 [1, 3],
@@ -111,7 +60,7 @@ describe("Coverage transform", () => {
         ));
 
     test("Multiple identical overlapping segments", () =>
-        testSimpleCoverage(
+        testCoverage(
             [
                 [1, 2],
                 [3, 4],
@@ -128,7 +77,7 @@ describe("Coverage transform", () => {
         ));
 
     test("Adjacent segments with equal coverage are merged", () =>
-        testSimpleCoverage(
+        testCoverage(
             [
                 [1, 2],
                 [2, 3],
@@ -142,6 +91,21 @@ describe("Coverage transform", () => {
                 [5, 8, 1],
             ]
         ));
+
+    test("equal depths at touching coordinates stay separate across chromosomes", () => {
+        const operator = createCoverage({
+            start: "start",
+            end: "end",
+            chrom: "chrom",
+        });
+        const rows = [
+            { chrom: "X", start: 0, end: 1 },
+            { chrom: "Y", start: 1, end: 3 },
+        ];
+        expect(runRows(operator, rows)).toEqual(
+            rows.map((row) => ({ ...row, coverage: 1 }))
+        );
+    });
 
     test("a second chromosome preserves all earlier spans across blocks", () => {
         const blocks = [
@@ -184,7 +148,7 @@ describe("Coverage transform", () => {
     });
 
     test("Typical weighted coverage", () =>
-        testWeightedCoverage(
+        testCoverage(
             [
                 [0, 4, 1],
                 [1, 3, 2],
@@ -202,7 +166,7 @@ describe("Coverage transform", () => {
         ));
 
     test("Multiple weights at a single locus", () =>
-        testWeightedCoverage(
+        testCoverage(
             [
                 // -- Locus 1
                 [1, 2, 1],
@@ -226,7 +190,7 @@ describe("Coverage transform", () => {
         ));
 
     test("Floating-point residue does not create coverage in a gap", () =>
-        testWeightedCoverage(
+        testCoverage(
             [
                 [0, 1, 0.1],
                 [0, 1, 0.2],
@@ -239,7 +203,7 @@ describe("Coverage transform", () => {
         ));
 
     test("Adjacent segments with different weights produce separated segments", () =>
-        testWeightedCoverage(
+        testCoverage(
             [
                 // -- Cluster 1
                 [1, 2, 2],
@@ -269,7 +233,7 @@ describe("Coverage transform", () => {
         ));
 });
 
-test("uses output aliases and combines files only within a facet", () => {
+test("combines weighted intervals across files and isolates facets", () => {
     const coverage = createCoverage({
         chrom: "chrom",
         start: "start",
@@ -284,67 +248,96 @@ test("uses output aliases and combines files only within a facet", () => {
         packRows([{ chrom: "chr1", start: 0, end: 3, weight: 2 }], "first"),
         packRows([{ chrom: "chr1", start: 1, end: 2, weight: 3 }], "second"),
     ];
-    /** @type {import("../table.js").Table} */
-    const table = [
-        { key: null, blocks },
-        { key: ["A"], blocks },
-        { key: ["B"], blocks: [blocks[1]] },
-    ];
-    const result = coverage.run(table, {}, {});
-
+    const combined = coverage.run([{ key: null, blocks }], {}, {});
     expect(
-        getDictionaryColumn(result[1].blocks[0], "contig")?.dictionary
+        getDictionaryColumn(combined[0].blocks[0], "contig")?.dictionary
     ).toEqual(["chr1"]);
-    expect(readRows([result[0]])).toEqual([
-        { contig: "chr1", from: 0, to: 3, depth: 2 },
-        { contig: "chr1", from: 1, to: 2, depth: 3 },
-    ]);
-    expect(readRows([result[1]])).toEqual([
+    expect(readRows(combined)).toEqual([
         { contig: "chr1", from: 0, to: 1, depth: 2 },
         { contig: "chr1", from: 1, to: 2, depth: 5 },
         { contig: "chr1", from: 2, to: 3, depth: 2 },
     ]);
-    expect(readRows([result[2]])).toEqual([
+
+    const result = coverage.run(
+        [
+            { key: ["A"], blocks: [blocks[0]] },
+            { key: ["B"], blocks: [blocks[1]] },
+        ],
+        {},
+        {}
+    );
+    expect(readRows(result)).toEqual([
+        { contig: "chr1", from: 0, to: 3, depth: 2 },
         { contig: "chr1", from: 1, to: 2, depth: 3 },
     ]);
 });
 
-test("self-input lookup matches consecutive coverage spans across files", async () => {
+test("weights cancelling across files leave no trailing span or gap", () => {
+    const operator = createCoverage({
+        start: "start",
+        end: "end",
+        weight: "weight",
+    });
+    const blocks = [
+        packRows([{ start: 0, end: 1, weight: 1 }], "a"),
+        packRows([{ start: 3, end: 4, weight: 1 }], "b"),
+        packRows([{ start: 3, end: 4, weight: -1 }], "c"),
+    ];
+    expect(readRows(operator.run([{ key: null, blocks }], {}, {}))).toEqual([
+        { start: 0, end: 1, coverage: 1 },
+    ]);
+});
+
+test("rejects decreasing starts and repeated chromosome runs across files", () => {
+    const operator = createCoverage({
+        chrom: "chrom",
+        start: "start",
+        end: "end",
+    });
+    const first = packRows([{ chrom: "X", start: 2, end: 4 }], "first");
+    const earlier = packRows([{ chrom: "X", start: 1, end: 3 }], "second");
+    const other = packRows([{ chrom: "Y", start: 0, end: 3 }], "third");
+    expect(() =>
+        operator.run([{ key: null, blocks: [first, earlier] }], {}, {})
+    ).toThrow(/start-sorted/);
+    expect(() =>
+        operator.run([{ key: null, blocks: [first, other, earlier] }], {}, {})
+    ).toThrow(/contiguous chromosomes/);
+});
+
+test("worker coverage merges adjacent spans after sorting two files", async () => {
+    const worker = workerFixture();
     vi.stubGlobal("fetch", async (/** @type {string} */ url) =>
         Response.json([
             url.endsWith("first.json")
-                ? { start: 0, end: 1 }
-                : { start: 1, end: 3 },
+                ? { start: 1, end: 3 }
+                : { start: 0, end: 1 },
         ])
     );
     onTestFinished(() => {
         vi.unstubAllGlobals();
     });
 
-    const { view } = await createHeadlessEngine({
-        data: { url: ["first.json", "second.json"] },
-        transform: [
-            { type: "coverage", start: "start", end: "end" },
-            {
-                type: "lookup",
-                from: { source: "input" },
-                key: "start",
-                fields: "end",
-                values: ["end"],
-                as: ["nextEnd"],
+    const { view } = await createHeadlessEngine(
+        {
+            execution: "worker",
+            data: { url: ["first.json", "second.json"] },
+            transform: [
+                { type: "collect", sort: { field: "start" } },
+                { type: "coverage", start: "start", end: "end" },
+            ],
+            mark: "rect",
+            encoding: {
+                x: { field: "start", type: "quantitative" },
+                x2: { field: "end" },
             },
-        ],
-        mark: "rect",
-        encoding: {
-            x: { field: "start", type: "quantitative" },
-            x2: { field: "end" },
         },
-    });
+        { contextOptions: { dataflowWorkerFactory: worker.factory } }
+    );
     onTestFinished(() => view.disposeSubtree());
-
-    expect(
-        Array.from(view.getDataReadout().getData(), ({ nextEnd }) => nextEnd)
-    ).toEqual([3, null]);
+    expect([...view.getDataReadout().getData()]).toMatchObject([
+        { start: 0, end: 3, coverage: 1 },
+    ]);
 });
 
 test("generated coverage spans have independent picking identities", async () => {

@@ -3,7 +3,8 @@
 The `"coverage"` transform computes
 [coverage](<https://en.wikipedia.org/wiki/Coverage_(genetics)>) for overlapping
 segments. The result is a new list of non-overlapping segments with the coverage
-values. Sort segments by start, within each chromosome when using `chrom`.
+values. Sort intervals by start. When using `chrom`, keep each chromosome's
+intervals together and sort by start within each chromosome.
 
 To summarize the distribution of interval labels, see
 [`categoricalCoverage`](categorical-coverage.md).

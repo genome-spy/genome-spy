@@ -975,6 +975,10 @@ export interface CategoricalCoverageParams extends CoverageCoordinateParams {
     as?: [string, string, string];
 }
 
+/**
+ * Sort intervals by start. With `chrom`, keep each chromosome together and
+ * sort by start within each chromosome.
+ */
 export interface CoverageParams extends CoverageCoordinateParams {
     type: "coverage";
 
