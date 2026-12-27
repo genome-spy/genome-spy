@@ -65,14 +65,20 @@ test("batch ID requests, isolate exhaustion and resume only waiting outputs", ()
     ]);
 });
 
-test.each(["summary only", "reserved", "encoded"])(
-    "CIGAR planning with %s outputs",
+test.each(["summary only", "reserved", "encoded", "late encoded"])(
+    "expansion planning with %s outputs",
     (mode) => {
         const expose = mode !== "summary only";
         // Put the active summary second in the recipe to distinguish slots from subscription order.
         const read = vi.fn(() => "GT");
         const seq = Object.defineProperty([""], 0, { get: read });
-        const columns = { start: [1], cigar: ["1M1I"], seq };
+        const late = mode === "late encoded";
+        const columns = { start: [1], cigar: ["1M1I"], sequence: ["AC"], seq };
+        /** @param {string} field @returns {import("./region.js").OutputRequest} */
+        const request = (field, named = false) => ({
+            domains: [],
+            projection: { named, fields: new Set([field]) },
+        });
         const bindings = { parameters: {}, sides: {} };
         const compute = createTableProcessor();
         /** @type {Omit<import("./tableRunner.js").TableInput, "outputIndices">} */
@@ -85,24 +91,18 @@ test.each(["summary only", "reserved", "encoded"])(
                 parameterCount: 0,
                 sideCount: 0,
                 outputs: expose ? [1, 2] : [2],
-                requests:
-                    mode === "encoded"
-                        ? [
-                              { domains: [] },
-                              {
-                                  domains: [],
-                                  projection: {
-                                      named: false,
-                                      fields: new Set(["count"]),
-                                  },
-                              },
-                          ]
-                        : undefined,
+                requests: late
+                    ? [request("seq"), request("count", true)]
+                    : mode === "encoded"
+                      ? [{ domains: [] }, request("count")]
+                      : undefined,
                 steps: [
                     {
                         parent: 0,
                         ...bindings,
-                        operation: { type: "flattenCigar" },
+                        operation: {
+                            type: late ? "flattenSequence" : "flattenCigar",
+                        },
                     },
                     {
                         parent: 1,

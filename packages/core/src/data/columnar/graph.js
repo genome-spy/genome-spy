@@ -96,6 +96,17 @@ export class Graph {
     #usesDeferredWork = false;
     #hasProjections = false;
 
+    /** @type {boolean} */
+    #projectCollectors;
+
+    /**
+     * An expansion narrowed for current readers must still widen after they detach.
+     * @param {{projectCollectors?: boolean}} [options] Allow replay for new readers.
+     */
+    constructor({ projectCollectors = false } = {}) {
+        this.#projectCollectors = projectCollectors;
+    }
+
     /** @param {string} name */
     source(name) {
         const handle = Symbol(name);
@@ -341,11 +352,9 @@ export class Graph {
 
         /** @type {Map<Handle, Demand>} */
         const needs = new Map();
-        let projectCollectors = false;
         if (planWidth) {
             for (const handle of exports) needs.set(handle, "*");
             for (const { input, fields } of this.#collectors.values()) {
-                projectCollectors ||= !!fields;
                 needs.set(input, widen(needs.get(input), fields?.() ?? "*"));
             }
         }
@@ -361,7 +370,8 @@ export class Graph {
             for (const [, side] of sides) needs.set(side, "*");
             const demand = needs.get(handle);
             const rule =
-                (projectCollectors && operator.collectorProjection) || operator;
+                (this.#projectCollectors && operator.collectorProjection) ||
+                operator;
             if (
                 node.boundary ||
                 (sides.length && !rule.inputFields) ||

@@ -15,7 +15,7 @@ function input(value) {
 }
 
 test("an operator without field metadata sees all inherited fields", () => {
-    const graph = new Graph();
+    const graph = new Graph({ projectCollectors: true });
     const source = graph.source("reads");
     const bases = graph.transform(source, createFlattenSequence());
     const custom = graph.transform(bases, {

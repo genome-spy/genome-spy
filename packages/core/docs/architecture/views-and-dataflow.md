@@ -106,6 +106,12 @@ implement, bind, and test a columnar transform.
   extraction, logical facet traversal, bounded row access, and picking queries.
   Renderers can consume columns directly. Identity and indexed selection use the
   accepted publication revision.
+- The binding enables projection for active collectors when
+  `publicFieldPolicy` is `"encoded"`. A worker enables it when any terminal
+  request has an encoded projection. Otherwise it reserves every possible
+  export. This choice lasts for the graph's lifetime. Removing a reader
+  must leave the graph able to widen a cached expansion for a later reader.
+  Fixed source requests always use the operator's unconditional rules.
 - The host schedules graph settlement on the shared reactive runtime. Existing
   sources keep their accepted input when a new view attaches. Graph settlement
   updates affected endpoints without a loader replay. Failed endpoints retain

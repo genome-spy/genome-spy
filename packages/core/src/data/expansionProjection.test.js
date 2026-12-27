@@ -400,6 +400,36 @@ test("plans encoding for an inherited grouping key while pruning expansion colum
     ]);
 });
 
+test("a facet can regroup expanded rows after the last unit is removed", async () => {
+    const { context, root, views } = await createTestEmbed(
+        {
+            data: { values: [{ sequence: "AC", patient: "P1" }] },
+            transform: [{ type: "flattenSequence" }],
+            vconcat: [
+                {
+                    name: "bases",
+                    mark: "point",
+                    encoding: { retain: { field: "pos" } },
+                },
+            ],
+        },
+        { contextOptions: { publicFieldPolicy: "encoded" } }
+    );
+    expect(expanded(context, "flattenSequence")).not.toHaveProperty("patient");
+    await views.remove(views.get({ scope: [], view: "bases" }));
+
+    // Only the facet requests data until its child becomes visible.
+    await views.insert(views.root(), {
+        name: "patients",
+        facet: { field: "patient", header: null },
+        spec: { mark: "point", visible: false },
+    });
+    const facet = root
+        .getDescendants()
+        .find((view) => view.name === "patients");
+    expect(Array.from(facet.getDataReadout().getFacetIds())).toEqual([["P1"]]);
+});
+
 test("a later encoded sibling widens a shared sequence expansion", async () => {
     const { context, views } = await createTestEmbed(
         {

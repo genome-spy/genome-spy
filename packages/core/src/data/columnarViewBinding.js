@@ -134,7 +134,8 @@ export async function initializeColumnarViewData(root, onDataFlowBuilt) {
 
 /** Binds authored Core views to one columnar graph and owns its scheduled work. */
 export default class ColumnarViewBinding {
-    #graph = new Graph();
+    /** @type {Graph} */
+    #graph;
     #identifierPool = new IdentifierPool();
 
     /** @type {import("./worker/placement.js").WorkerBindings | undefined} */
@@ -194,6 +195,9 @@ export default class ColumnarViewBinding {
     /** @param {View} root */
     constructor(root) {
         this.root = root;
+        this.#graph = new Graph({
+            projectCollectors: root.context.publicFieldPolicy === "encoded",
+        });
         this.runtime = root.paramRuntime;
     }
 
