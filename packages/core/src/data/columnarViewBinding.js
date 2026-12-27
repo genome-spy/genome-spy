@@ -741,7 +741,6 @@ export default class ColumnarViewBinding {
             // bound together can still share a single full-width request.
             if (connection.initialLoad && connection.source.headerProjection) {
                 // Keep the original URL key available to subsequent full reads.
-                this.#sources.delete(key);
                 this.#sources.set(connection.source, connection);
                 connection = undefined;
             } else {

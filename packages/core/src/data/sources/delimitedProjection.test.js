@@ -5,13 +5,19 @@ import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../view/viewMutationApi.js";
 
 const data = { url: "input.tsv" };
+const fold = /** @type {const} */ ({
+    type: "regexFold",
+    columnRegex: "^(.*)_AF$",
+    asValue: "af",
+});
+const project =
+    /** @type {import("../../spec/transform.js").ProjectParams} */ ({
+        type: "project",
+        fields: ["sample", "af"],
+    });
 const folded = {
     data,
-    transform:
-        /** @type {import("../../spec/transform.js").TransformParams[]} */ ([
-            { type: "regexFold", columnRegex: "^(.*)_AF$", asValue: "af" },
-            { type: "project", fields: ["sample", "af"] },
-        ]),
+    transform: [fold, project],
     mark: /** @type {const} */ ("point"),
 };
 
@@ -103,7 +109,7 @@ test("folds aliases in measure order after a dynamic filter", async () => {
                 columnRegex: ["^(.*)_AF$", "^(.*)_DP$"],
                 asValue: ["af", "dp"],
             },
-            folded.transform[1],
+            project,
         ],
     });
     onTestFinished(() => view.disposeSubtree());
@@ -135,7 +141,7 @@ test("preserves attached fields and empty files when folding CSV", async () => {
             },
         },
         transform: [
-            folded.transform[0],
+            fold,
             { type: "project", fields: ["patient", "sample", "af"] },
         ],
     });
@@ -156,12 +162,7 @@ test.each(["typo", "A_AF", "skipped"])(
         const { view } = await createHeadlessEngine({
             ...folded,
             transform: [
-                {
-                    type: "regexFold",
-                    columnRegex: "^(.*)_AF$",
-                    asValue: "af",
-                    skipRegex: "^skipped$",
-                },
+                { ...fold, skipRegex: "^skipped$" },
                 { type: "project", fields: [field] },
             ],
         });

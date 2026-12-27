@@ -71,20 +71,18 @@ export function createRegexFold({
     return {
         name: "regexFold",
         generatedFields: hasKey ? new Set([asKey]) : undefined,
-        sourceProjection:
-            generated.size !== names.length + 1
-                ? undefined
-                : {
-                      matches: patterns,
-                      inputFields(outputs) {
-                          if (outputs === "*") return "*";
-                          const inherited = outputs.difference(generated);
-                          // Keep all diagnostic alternatives for a consumed or excluded field.
-                          return inherited.values().every(retainedField)
-                              ? inherited
-                              : "*";
-                      },
-                  },
+        sourceProjection: {
+            matches: patterns,
+            inputFields(outputs) {
+                if (outputs === "*" || generated.size !== names.length + 1)
+                    return "*";
+                // Keep all diagnostic alternatives for a consumed or excluded field.
+                const inherited = outputs.difference(generated);
+                return inherited.values().every(retainedField)
+                    ? inherited
+                    : "*";
+            },
+        },
         run(table, _values, _sides, projection) {
             /** @type {Map<unknown, ReturnType<typeof schema>>} */
             const schemas = new Map();

@@ -291,6 +291,10 @@ preserve optional fields for collision checks.
   `declaredFieldNames`. Gate expensive decoding with `shouldLoadField` as in
   [VCF](../sources/lazy/tabixSource.js). The binding checks requested names
   against that schema before narrowing the read.
+- Resolve `HeaderProjection` once per file. Keep retained names and every
+  matching column in header order. A match can introduce a sample even when its
+  value is unused. Leave pattern validation to the transform because a filter
+  may discard every row. See [CSV and TSV](../formats/delimitedRead.js).
 - For a binary URL format, see [Parquet](../formats/parquet.js) for
   `readProjectedUrl` and the [full-download path](../formats/parquetColumns.js).
   Keep the complete schema in `batch.fieldNames`. Read all columns if a
