@@ -42,7 +42,7 @@ parquet.responseType = "arrayBuffer";
 /**
  * @param {ArrayBuffer} buffer
  * @param {import("../../types/flowBatch.js").FileBatch} [batch]
- * @param {readonly string[]} [projection]
+ * @param {import("../sources/urlFiles.js").FileProjection} [projection]
  */
 parquet.readColumns = async (buffer, batch, projection) => {
     const { readParquetColumns } = await import("./parquetColumns.js");

@@ -299,6 +299,9 @@ preserve optional fields for collision checks.
   `readProjectedUrl` and the [full-download path](../formats/parquetColumns.js).
   Keep the complete schema in `batch.fieldNames`. Read all columns if a
   requested name is unknown so the error can suggest alternatives.
+  [Parquet](../formats/parquetColumns.js) resolves inferred requests against
+  each footer after download. This saves decoding. An explicit leading Project
+  can also save transfer through range requests.
 
 An undefined request means all fields. An empty list still needs row counts,
 file provenance and metadata. Test a valid narrow request and a typo in both

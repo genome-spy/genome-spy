@@ -3,6 +3,7 @@ import { read, typeParsers } from "vega-loader";
 import { stringValue } from "vega-util";
 import { markDenseColumn } from "../columnar/fields.js";
 import { packRows } from "../columnar/fromRows.js";
+import projectHeader from "./projectHeader.js";
 
 /** @typedef {import("../../spec/data.js").Parse} Parse */
 /** @typedef {{type?: "csv" | "tsv", parse?: Parse | "auto" | null, header?: string[]}} DelimitedFormat */
@@ -48,7 +49,7 @@ export function readDelimitedColumns(text, format, projection, file) {
                 // D3 uses the last cell for a repeated header name.
                 const fields = new Map(row.map((name, index) => [name, index]));
                 if (projection && (!parse || parse === "auto"))
-                    projectHeader(fields, projection, file);
+                    projectDelimitedHeader(fields, projection, file);
                 names = Array.from(fields.keys());
                 indices = Array.from(fields.values());
                 tokens = names.map(/** @returns {string[]} */ () => []);
@@ -74,14 +75,10 @@ export function readDelimitedColumns(text, format, projection, file) {
  * @param {import("../columnar/operator.js").HeaderProjection} projection
  * @param {import("../../types/flowBatch.js").FileBatch} [file]
  */
-function projectHeader(fields, { required, retained, matches }, file) {
+function projectDelimitedHeader(fields, projection, file) {
     if (fields.has("__proto__") || fields.has("")) return;
-    for (const name of required) if (!fields.has(name)) return;
     if (file) file.fieldNames = Array.from(fields.keys());
-    for (const name of fields.keys()) {
-        if (!retained.has(name) && !matches?.some((p) => p.test(name)))
-            fields.delete(name);
-    }
+    projectHeader(fields, projection);
 }
 
 /**
