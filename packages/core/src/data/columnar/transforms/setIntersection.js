@@ -1,8 +1,22 @@
 import { blockRows, bindBlockRowField } from "../blockRows.js";
-import { fieldPath } from "../fields.js";
+import { closedSchema, fieldPath } from "../fields.js";
 import SetIntersections, {
     validateSetIntersection,
 } from "../kernels/setIntersections.js";
+
+/** @param {number} length */
+function createColumns(length) {
+    return {
+        profileKey: new Array(length),
+        profileSize: new Uint32Array(length),
+        profileDegree: new Uint32Array(length),
+        set: new Array(length),
+        setIndex: new Uint32Array(length),
+        member: new Array(length),
+    };
+}
+
+const outputSchema = closedSchema(Object.keys(createColumns(0)));
 
 /** @param {import("../../../spec/transform.js").SetIntersectionParams} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createSetIntersection(spec, locate = fieldPath) {
@@ -16,6 +30,7 @@ export function createSetIntersection(spec, locate = fieldPath) {
         bindBlockRowField(locate(spec.membership, "membership"));
     return {
         name: "setIntersection",
+        ...outputSchema,
         run(table) {
             return table.map((facet) => {
                 const intersections = new SetIntersections(
@@ -27,14 +42,7 @@ export function createSetIntersection(spec, locate = fieldPath) {
                     intersections.add(row);
                 const { sets, profiles } = intersections.result();
                 const length = sets.length * profiles.size;
-                const columns = {
-                    profileKey: new Array(length),
-                    profileSize: new Uint32Array(length),
-                    profileDegree: new Uint32Array(length),
-                    set: new Array(length),
-                    setIndex: new Uint32Array(length),
-                    member: new Array(length),
-                };
+                const columns = createColumns(length);
                 let row = 0;
                 for (const profile of profiles.values()) {
                     for (let i = 0; i < sets.length; i++, row++) {
