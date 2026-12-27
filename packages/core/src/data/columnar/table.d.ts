@@ -43,6 +43,9 @@ export type ArrayColumn = object & ArrayLike<unknown> & Iterable<unknown>;
 export type TypedColumn = ArrayBufferView & {
     readonly length: number;
     [row: number]: unknown;
+    set(values: ArrayLike<unknown>): void;
+    copyWithin(target: number, start: number, end: number): void;
+    every(test: (value: unknown, index: number) => boolean): boolean;
 };
 
 /**

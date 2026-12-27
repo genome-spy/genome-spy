@@ -40,6 +40,31 @@ test("forms a primary-major Cartesian product in each facet", () => {
     ]);
 });
 
+test("side replacement preserves the current storage even for equal values", () => {
+    const op = createCross();
+    /** @type {import("../table.js").Table} */
+    const primary = [
+        {
+            key: null,
+            blocks: [{ length: 2, columns: { x: Uint32Array.of(10, 20) } }],
+        },
+    ];
+    /** @param {...(Uint32Array | Float64Array)} lanes */
+    function product(...lanes) {
+        const blocks = lanes.map((y) => ({ length: y.length, columns: { y } }));
+        return op.run(primary, {}, { cross: [{ key: null, blocks }] })[0]
+            .blocks[0].columns;
+    }
+    const y = Uint32Array.from({ length: 300 }, (_, i) => i);
+    expect(product(new Float64Array(y)).y).toBeInstanceOf(Float64Array);
+    const result = product(y);
+    expect(result.x).toBeInstanceOf(Uint32Array);
+    expect(result.y).toEqual(new Uint32Array([...y, ...y]));
+    expect(product(y.subarray(0, 100), y.subarray(100)).y).toBe(result.y);
+    const mixed = product(Uint32Array.of(1), Float64Array.of(-0.5));
+    expect(mixed.y).toEqual(Float64Array.of(1, -0.5, 1, -0.5));
+});
+
 test("produces no rows when either input is empty", () => {
     expect(cross([], [{ y: 1 }])).toEqual([]);
     expect(cross([{ x: 1 }], [])).toEqual([]);
