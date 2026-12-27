@@ -34,6 +34,7 @@ export function portableTransform(spec) {
         case "formula":
         case "pileup":
         case "project":
+        case "regexFold":
         case "publish":
         case "stack":
         case "window":

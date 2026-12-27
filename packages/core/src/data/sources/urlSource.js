@@ -39,6 +39,11 @@ export default class UrlSource extends DataSource {
     /** @type {readonly string[] | undefined} */
     #projectedColumns;
 
+    /** Null keeps a shared read wide for all owners.
+     * @type {import("../columnar/operator.js").HeaderProjection | null | undefined}
+     */
+    headerProjection;
+
     /**
      * @param {import("../../spec/data.js").UrlData} params
      * @param {import("../../view/view.js").default} view
@@ -59,17 +64,35 @@ export default class UrlSource extends DataSource {
         this.baseUrl = view?.getBaseUrl();
     }
 
-    get identifier() {
+    get #formatType() {
         const { url, format } = this.params;
         const first = Array.isArray(url) ? url[0] : url;
-        const type =
+        return (
             format?.type ??
-            (typeof first === "string" && extractTypeFromUrl(first));
+            (typeof first === "string" && extractTypeFromUrl(first))
+        );
+    }
+
+    get canProjectHeader() {
+        if (this.headerProjection === null || this.params.format?.parse)
+            return false;
+        const type = this.#formatType;
+        // The format of a manifest or reactive URL is known only at load time.
+        return (
+            !type ||
+            ((type === "tsv" || type === "csv") && isBuiltInReader(type))
+        );
+    }
+
+    get identifier() {
+        const type = this.#formatType;
         return JSON.stringify({
             params: this.params,
             baseUrl: this.baseUrl,
             columns:
-                !format?.parse && type && formats(type)?.readProjectedUrl
+                !this.params.format?.parse &&
+                type &&
+                formats(type)?.readProjectedUrl
                     ? this.#projectedColumns
                     : undefined,
         });
@@ -168,6 +191,7 @@ export default class UrlSource extends DataSource {
                     format,
                     descriptors,
                     projection: this.requestedFields,
+                    headerProjection: this.headerProjection ?? undefined,
                     columnar,
                 };
                 if (this.workerLoad && builtIn) {

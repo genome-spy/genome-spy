@@ -302,17 +302,31 @@ export class Graph {
      * Plan for all future readers of the owning view. A closed operator
      * can narrow "*" again, so keep walking past unknown mappings.
      * @param {Handle} relation
-     * @returns {Demand}
+     * @returns {import("./operator.js").HeaderProjection | "*"}
      */
     fixedSourceFields(relation) {
         /** @type {Demand} */
         let demand = "*";
+        /** @type {readonly RegExp[] | undefined} */
+        let matches;
         for (const handle of this.primaryPath(relation)) {
             const operator = this.getOperator(handle);
             if (!operator) break;
-            demand = propagate(undefined, demand, operator);
+            const rule = operator.sourceProjection;
+            if (rule === "preserve") {
+                demand = propagate(undefined, demand, operator);
+            } else {
+                // A rename or replacement may change which names match.
+                // Ask for all outputs before dropping unresolved patterns.
+                demand = propagate(
+                    undefined,
+                    matches ? "*" : demand,
+                    rule ?? operator
+                );
+                matches = rule?.matches;
+            }
         }
-        return demand;
+        return demand !== "*" && matches ? { ...demand, matches } : demand;
     }
 
     /**

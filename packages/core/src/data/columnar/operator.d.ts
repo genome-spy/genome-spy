@@ -10,6 +10,11 @@ export interface ColumnProjection {
     retained: ReadonlySet<string>;
 }
 
+/** Resolved against each file in header order before reading values. */
+export interface HeaderProjection extends ColumnProjection {
+    matches?: readonly RegExp[];
+}
+
 /** How downstream field requests map back to the primary input. */
 export interface Projection {
     /** Guaranteed additions or replacements, even when inherited names are unknown. */
@@ -76,6 +81,10 @@ export interface Operator extends Projection {
 
     /** Classify a field without reading rows. Omit for unknown schemas. Aliases count as outputs. */
     fieldOrigin?: (field: string) => "input" | "output" | "absent";
+
+    /** Forward pending patterns unchanged or supply a mapping that discovers input names. */
+    sourceProjection?:
+        "preserve" | (Projection & { matches: readonly RegExp[] });
 
     /** Override for current collectors. Top-level rules must also suit future readers. */
     collectorProjection?: Projection;
