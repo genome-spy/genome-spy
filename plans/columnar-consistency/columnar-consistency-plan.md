@@ -747,7 +747,8 @@ the contract alongside its first supported example.
    [PR #1043](https://github.com/genome-spy/genome-spy/pull/1043) is open with
    passing CI. [Implemented and reviewed](journal.md#derived-field-origins) for
    Formula, RegexExtract, Window (including JoinAggregate) and Linearize.
-   [Closed output schemas](journal.md#closed-reducer-outputs) cover
+   [PR #1045](https://github.com/genome-spy/genome-spy/pull/1045) declares
+   [closed output schemas](journal.md#closed-reducer-outputs) for
    CategoricalCoverage and SetIntersection. Project already tracks aliases
    correctly. Keep other operators conservative until their inheritance is
    established.
@@ -756,6 +757,8 @@ the contract alongside its first supported example.
    [worker support for six transforms](journal.md#portable-table-transforms)
    through the shared operator factory. This change can ship independently of
    field declarations and does not change replay or pruning policy.
+   [Both PRs passed CI](journal.md#worker-and-schema-verification) and are open
+   against master.
 
 4. **Replay policy.** Keep collector opt-in separate from step 1. Test a dormant
    encoded worker export with a named first subscriber as well as an unrelated

@@ -1302,3 +1302,16 @@ check confirmed that Project's last duplicate alias wins in data and dictionary
 hints, escaped dots remain literal, and nested or missing fields stop hints.
 Keep Project unchanged. Local merge checks found no conflicts with #1043 or
 #1044.
+
+## Worker and schema verification
+
+[PR #1044](https://github.com/genome-spy/genome-spy/pull/1044) passed
+[Node.js CI](https://github.com/genome-spy/genome-spy/actions/runs/52171618196)
+and the
+[site preview](https://github.com/genome-spy/genome-spy/actions/runs/52171618152).
+[PR #1045](https://github.com/genome-spy/genome-spy/pull/1045) passed
+[Node.js CI](https://github.com/genome-spy/genome-spy/actions/runs/52171940853)
+and the
+[site preview](https://github.com/genome-spy/genome-spy/actions/runs/52171940986).
+GitHub reported both mergeable against master at `e306f9ae6`. Either can land
+first. Neither depends on #1043.
