@@ -9,12 +9,12 @@ correctness. To resume work, start with the
 
 ## Decision after the file experiment
 
-**Prune unrelated TSV columns for a bounded RegexFold pipeline in the next PR.**
-Resolve field names separately for each input header. The synthetic cohort
-halved processing time with 80 unrelated columns. Almost all the saving came
-from the reader. This work can proceed while file-sensitive computations retain
-their current behavior. See the
-[experiment](journal.md#file-boundary-experiment) and
+**TSV and CSV pruning is ready for review.** See the
+[implementation measurements](journal.md#delimited-source-projection). Resolve
+field names separately for each input header. The synthetic cohort halved
+processing time with 80 unrelated columns. Almost all the saving came from the
+reader. This work can proceed while file-sensitive computations retain their
+current behavior. See the [experiment](journal.md#file-boundary-experiment) and
 [delivery order](#delivery-order).
 
 Treat a physical file, a set of measurement columns and a computation group as
@@ -24,8 +24,8 @@ of sparse blocks. Combining equal column names changed a three-row fold into six
 rows. Keep #1029 and #1030 on hold for the reasons in
 [Round 1 progress](#round-1-progress).
 
-The experiment ran in a detached worktree. Its changed semantics and reader
-hooks are proposals only. The plan describes the target where explicitly marked.
+The experiment ran in a detached worktree. Its changes to grouping and block
+layout remain proposals. The plan describes the target where explicitly marked.
 The existing public grammar and visibility policy still apply.
 
 ## Recommendation
@@ -362,14 +362,14 @@ nested override only if a simpler representation preserves this table.
 | RegexFold                                                                        | Full              | Discover the complete layout before selecting measures. Disable pruning when `asKey` overlaps `asValue`. | Same                             |
 | Unknown operator, dynamic reads, self-Lookup                                     | Full              | Full input                                                                                               | Full input                       |
 
-The table records today's constraints. The only proposed extension in the next
-slice is a fixed source read with a finite demand and a per-header RegexFold
-selector. An unbounded child, ambiguous root, repeated output name, unknown
-mapping, dynamic access or unhandled descriptor collision keeps the full read.
-Preserve the entire diagnostic alternative list when the post-fold field is
-missing, consumed or skipped. Include the selector in sharing identity or fall
-back to the wider read. Worker requests need serializable names and patterns. A
-local callback is only an experiment.
+The table records the baseline. The first extension is a fixed source read with
+finite demand and a per-header RegexFold selector. The source owner must bound
+its output even for future readers. Preserve the entire diagnostic alternative
+list when a post-fold field is missing, consumed or skipped. Initial competing
+readers share a wider read. When an independent reader attaches after a narrow
+load starts, leave the original result intact and share a fresh full read with
+subsequent unbounded readers. Pass only names and patterns to the worker. Keep
+the existing graph demand rules unchanged.
 
 These are migration constraints, not a runtime registry. Keep Project exclusion,
 explicit copy lists and dynamic filters conservative. Require evidence before
@@ -525,16 +525,15 @@ the contract alongside its first supported example.
    measured cohort benefit. Require an explicit decision before any user-visible
    change to file partitioning.
 
-   - **TSV pruning.** Under
-     [#815](https://github.com/genome-spy/genome-spy/issues/815), support an
-     unshared, fixed source prefix with an optional static Filter, RegexFold and
-     inclusive Project. Reuse existing input-field rules. Narrow the token
-     arrays and conversions in
-     [delimitedRead](../../packages/core/src/data/formats/delimitedRead.js).
-     Check the cohort below, dynamic fallback, typos, attached fields, competing
-     readers, empty headers and local/worker agreement. Include a narrow-input
-     control. Document the safe prefix in the dataflow guide.
-     `perf(core): skip unrelated TSV columns before regexFold`
+   - **TSV and CSV pruning.** Ready for review on
+     [`0f9cd5211`](https://github.com/genome-spy/genome-spy/commit/0f9cd5211fa625891823a0b813b60271044fad41)
+     under [#815](https://github.com/genome-spy/genome-spy/issues/815). The
+     source owner can use an optional static Filter, RegexFold and inclusive
+     Project. Project and Filter declare demand through their existing
+     `inputFields` rules. RegexFold contributes the pattern set and required
+     literal fields. The built-in reader resolves these against each header.
+     Main and worker execution use the same factory. Leave other pipelines
+     conservative. See the [journal](journal.md#delimited-source-projection).
    - **Parquet.** Reuse the field rules after reading each footer in
      [parquetColumns](../../packages/core/src/data/formats/parquetColumns.js).
      Check full and range responses, missing roots, different headers, nulls and

@@ -467,3 +467,59 @@ Keep existing controls until the semantics and migration are covered. Use
 Start with selective TSV reading. Keep validation and inspection metadata.
 Migrate explicit groups one family at a time and settle measurement membership
 before attempting general block coalescing.
+
+## Delimited source projection
+
+### 2026-12-27 · First fixed header request
+
+The implementation at
+[`0f9cd5211`](https://github.com/genome-spy/genome-spy/commit/0f9cd5211fa625891823a0b813b60271044fad41)
+targets `master` at `e3f469077`. This is a slice of
+[#815](https://github.com/genome-spy/genome-spy/issues/815). It leaves file
+partitioning, field visibility, replay and the public transform options alone.
+
+The binding starts from an unshared source owner's inclusive Project. Its
+existing root mapping and the optional Filter's static reads bound the request.
+RegexFold removes generated names and supplies every pattern. The built-in CSV
+and TSV reader applies the request to each header before allocating token
+arrays, preserving file declarations. It still downloads and tokenizes the full
+file. Automatic and unparsed columns can use this path. Explicit parse maps,
+attached descriptor fields, branches, publication, ambiguous outputs, missing
+inputs and dynamic reads keep a full read. A later Parquet PR can resolve the
+same request at footer time.
+
+Worker placement previously rejected RegexFold. Moving it to the shared portable
+factory enabled the same pipeline in a worker. Tests used the real reader with
+structured cloning and checked decoded columns in both modes. This avoids
+shipping a host closure or teaching a reader how to fold rows.
+
+Independent review of `5ba33aae6` found three cases addressed in `1949bf590`. A
+category filter has no static mapping, so keep its inputs wide. An empty
+`skipRegex` acts like an omitted exclusion. When a later view requests a full
+read, let additional readers reuse that load. The cleanup shares the retained
+field predicate with the runtime and takes the change from +79 to +69 net
+production JS lines (+90/−21), plus seven declaration lines.
+
+Reused the [synthetic patient cohort](#patient-cohort-and-field-demand) on Node
+26.8.1. Compared the real delimited reader and Core graph from both revisions,
+using the new planner on the candidate. Timing covers parsing through
+settlement, excluding one-time planning, downloads, worker transfer and
+rendering. Six warmups and 15 alternating trials per arm with GC between trials
+gave these median milliseconds and interquartile ranges.
+
+| Unused fields |                   Base |                     PR |
+| ------------- | ---------------------: | ---------------------: |
+| 80            | 333.45 (332.72–334.25) | 153.45 (152.25–154.32) |
+| 0             |    35.41 (34.98–35.86) |    35.74 (35.04–36.85) |
+
+The wide read kept 3,744,000 bytes of typed source storage, down from
+61,344,000. Both retained 9,000 ordinary array slots. All 243,000 output rows,
+900 facets, 30 null values and 16,200 own undefined values agreed. The first
+inline implementation cost 2.38 ms on the narrow case. Moving header selection
+out of the hot callback reduced this to 0.16 ms in a 19-trial check and 0.33 ms
+in the final run. The latter is about 1% with overlapping ranges. Retain the
+narrow control in future reader work.
+
+All 1,148 tests in 118 files passed across Core data, facet dataflow, Inspector
+snapshots, App MergeFacets and dataflow benchmarks. Core type checking, lint on
+the changed code, release checks and release status passed.
