@@ -72,6 +72,8 @@ test.each(["summary only", "reserved", "encoded", "late encoded"])(
         // Put the active summary second in the recipe to distinguish slots from subscription order.
         const read = vi.fn(() => "GT");
         const seq = Object.defineProperty([""], 0, { get: read });
+        // FlattenSequence needs collector opt-in to omit seq while only the
+        // named summary is active. FlattenCigar can omit it under either policy.
         const late = mode === "late encoded";
         const columns = { start: [1], cigar: ["1M1I"], sequence: ["AC"], seq };
         /** @param {string} field @returns {import("./region.js").OutputRequest} */

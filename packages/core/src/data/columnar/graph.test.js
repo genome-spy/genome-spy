@@ -14,6 +14,22 @@ function input(value) {
     };
 }
 
+test("a field callback alone cannot enable collector projection", () => {
+    const graph = new Graph();
+    const source = graph.source("reads");
+    const bases = graph.transform(source, createFlattenSequence());
+    const output = graph.collect(bases, "positions", () => new Set(["pos"]));
+    graph.planFields();
+
+    const block = packRows([{ sequence: "AC", label: "read" }]);
+    /** @type {import("./table.js").Table} */
+    const table = [{ key: null, blocks: [block] }];
+    graph.settle({ sources: new Map([[source, { status: "ready", table }]]) });
+    const result = graph.read(output);
+    if (result.status !== "ready") throw new Error("Missing bases");
+    expect(result.snapshot.readRow(1)).toMatchObject({ pos: 1, label: "read" });
+});
+
 test("an operator without field metadata sees all inherited fields", () => {
     const graph = new Graph({ projectCollectors: true });
     const source = graph.source("reads");
