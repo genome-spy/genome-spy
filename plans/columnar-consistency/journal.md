@@ -1381,3 +1381,11 @@ JavaScript grew by six lines. No transform loops changed.
 All 169 focused tests passed, including worker, graph, public record, facet and
 expansion tests. Core type checking, lint, formatting and release checks passed.
 The changeset requests a Core patch.
+
+## Field planning verification
+
+[PR #1046](https://github.com/genome-spy/genome-spy/pull/1046) passed
+[Node.js CI](https://github.com/genome-spy/genome-spy/actions/runs/52174623994)
+and the
+[site preview](https://github.com/genome-spy/genome-spy/actions/runs/52174624125).
+GitHub reported the reviewed branch mergeable against master at `ba5f7e1b9`.

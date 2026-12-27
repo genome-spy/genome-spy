@@ -761,8 +761,10 @@ the contract alongside its first supported example.
    [landed on master](journal.md#replay-after-the-last-unit-detaches).
 
 4. **Replay policy.**
-   [The graph now keeps its policy](journal.md#stable-field-planning) when
-   readers detach. The
+   [PR #1046](https://github.com/genome-spy/genome-spy/pull/1046) is open with
+   [passing CI](journal.md#field-planning-verification). It
+   [preserves the graph policy](journal.md#stable-field-planning) when readers
+   detach. The
    [dataflow architecture](https://github.com/genome-spy/genome-spy/blob/5897b0fdb2e9f56f3cfbe9399343d3c79c38cd46/packages/core/docs/architecture/views-and-dataflow.md#dataflow-graph)
    describes the host and worker choices. Fixed source planning stays unchanged.
 
