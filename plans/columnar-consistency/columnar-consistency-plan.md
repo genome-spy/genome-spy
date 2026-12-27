@@ -750,6 +750,11 @@ the contract alongside its first supported example.
    Continue with Project, CategoricalCoverage and SetIntersection. Check empty
    retain, Inspector fields, overwritten roots and alias hints. Keep other
    operators conservative until their inheritance is established.
+
+   [Worker support for six transforms](journal.md#portable-table-transforms)
+   uses the shared operator factory. This change can ship independently of field
+   declarations and does not change replay or pruning policy.
+
 4. **Replay policy.** Keep collector opt-in separate from step 1. Test a dormant
    encoded worker export with a named first subscriber as well as an unrelated
    collector with a field callback before changing policy. Migrate expansions,

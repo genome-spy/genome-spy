@@ -1259,3 +1259,22 @@ and the site preview at `1d30e94e4`. Worker support for RegexExtract is a
 separate opportunity. It currently uses the host switch. Its field locator and
 string pattern fit the shared factory. Check captures, skipped inputs and
 authored diagnostics on both paths before enabling it.
+
+## Portable table transforms
+
+Workers rejected RegexExtract, JoinAggregate, FlattenDelimited,
+FlattenCompressedExons, CategoricalCoverage and SetIntersection before
+construction. All six can travel as authored and use the same field locator. The
+[shared factory](https://github.com/genome-spy/genome-spy/blob/622f8a1f834a14f3ce3462ddd66ff7e391da0c1a/packages/core/src/data/portableOperator.js)
+now handles them. Window already accepts a typed JoinAggregate spec.
+
+The in-process worker fixture reproduced three failures before the change. Both
+paths now agree on expanded exon coverage, totals by set and the location of a
+missing JoinAggregate field. Independent review prompted a check that profile
+size contributes to totals without crossing the worker boundary. The
+simplification removed a spec copy and shortened the fixtures. Net production
+JavaScript shrank by one line. No row loop changed.
+
+All 152 focused tests passed, along with Core type checking, dependency checks,
+lint, formatting and release checks. The user guide lists the new options. The
+Core changeset requests a minor release.
