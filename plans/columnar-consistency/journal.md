@@ -1253,3 +1253,9 @@ passed. Core TypeScript, changed-file lint, formatting and release checks
 passed. The Core fix has a patch changeset. The fixed release group remains
 minor. No throughput benchmark was needed because the changes affect operator
 construction and retained field validation only.
+
+[PR #1043](https://github.com/genome-spy/genome-spy/pull/1043) passed Node.js CI
+and the site preview at `1d30e94e4`. Worker support for RegexExtract is a
+separate opportunity. It currently uses the host switch. Its field locator and
+string pattern fit the shared factory. Check captures, skipped inputs and
+authored diagnostics on both paths before enabling it.

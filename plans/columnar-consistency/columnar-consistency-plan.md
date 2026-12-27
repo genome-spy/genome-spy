@@ -744,11 +744,12 @@ the contract alongside its first supported example.
      passed for both widths.
 
 3. **Field effects.**
-   [Implemented and reviewed](journal.md#derived-field-origins) for Formula,
-   RegexExtract, Window (including JoinAggregate) and Linearize. Continue with
-   Project, CategoricalCoverage and SetIntersection. Check empty retain,
-   Inspector fields, overwritten roots and alias hints. Keep other operators
-   conservative until their inheritance is established.
+   [PR #1043](https://github.com/genome-spy/genome-spy/pull/1043) is open with
+   passing CI. [Implemented and reviewed](journal.md#derived-field-origins) for
+   Formula, RegexExtract, Window (including JoinAggregate) and Linearize.
+   Continue with Project, CategoricalCoverage and SetIntersection. Check empty
+   retain, Inspector fields, overwritten roots and alias hints. Keep other
+   operators conservative until their inheritance is established.
 4. **Replay policy.** Keep collector opt-in separate from step 1. Test a dormant
    encoded worker export with a named first subscriber as well as an unrelated
    collector with a field callback before changing policy. Migrate expansions,
