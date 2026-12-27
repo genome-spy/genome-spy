@@ -844,3 +844,86 @@ A runs and found [3, 1]. Uint32 retained the empty B separator and found [null,
 null]. Both keyed variants found [3, 1]. The Window PR leaves self-Lookup
 unchanged. Resolve this separately together with repeated IDs in multi-file VCF
 data.
+
+## Self-Lookup scope
+
+### 2026-12-27 · Missing mates after sorting
+
+Temporary prototypes on
+[#1038 at 02b2d7947](https://github.com/genome-spy/genome-spy/commit/02b2d794782ab4683325bb00c29c223b29a94791).
+The only tracked example using `from.source: "input"` is
+[HCC1954](../../examples/docs/examples/genomic-data/hcc1954-sv-cnv.json), with
+one VCF. The multi-file cases below use synthetic records. They demonstrate
+possible outcomes, not known usage.
+
+Adapted the [VCF test](../../packages/core/src/data/transforms/lookup.test.js)
+to use two pairs of breakends with the same IDs in both files. Positions were
+101 and 202 in A, 151 and 252 in B. Ran in input order and after Collect sorted
+by POS, both on the main thread and through the in-process worker transport.
+Each run fetched two mock responses. Both execution paths agreed.
+
+- **Current contiguous runs.** All mates resolve in input order. After sorting,
+  A B A B gives four nulls even with explicit patient keys.
+- **File identity.** Group unkeyed blocks by `block.file`, prepare one index at
+  a time, then return extended blocks in input order. Sorted mate positions were
+  202, 252, 101 and 151. Keyed facets keep a single index across files.
+- **Whole facet.** IDs alone raise a duplicate error. A URL template
+  `{patient}.vcf` attaching `patient`, with `key: ["patient", "ID[0]"]` and
+  `fields: ["patient", "INFO.MATE_ID[0]"]`, recovers all four matches. Plain URL
+  arrays and `urlsFromFile` supply no such field. Template values are
+  URL-encoded, so arbitrary paths cannot simply become template values. Attached
+  fields also disable the eager columnar read path.
+- **Silent mismatch.** Keep only the first breakend in A and the second in B. A
+  whole-facet index on ID returns 252 and 101 without a duplicate error. This is
+  correct for shards of one sample and wrong for unrelated patients. File
+  identity or an explicit patient key keeps the two patients unmatched. A
+  fallback triggered by duplicate keys cannot distinguish these cases.
+- **Omitted values.** Lookup derives copied fields from the first row. With
+  reciprocal references and disjoint extra fields, a whole-facet lookup tried to
+  read a missing field. A field present only on the later row was silently
+  excluded from copying. This already occurs within keyed facets. Use explicit
+  `values` and `as` for known fields until the intended handling of
+  heterogeneous records is settled.
+
+**Storage sensitivity.** Extended the [#1029 probe](#window-and-joinaggregate)
+with `end = pos + 3`, sample as the element and position as the set, and a
+two-node tree with parent 1 and child 3. Changing Float64 to Uint32 on the
+unkeyed input changed all four remaining users of the partition iterator.
+
+| Transform       | A combined             | A separated by empty B           |
+| --------------- | ---------------------- | -------------------------------- |
+| Self-Lookup     | Mates 3 and 1          | Two nulls                        |
+| Coverage        | Depth 2 on [3, 4)      | Two overlapping spans of depth 1 |
+| SetIntersection | One degree-two profile | Two degree-one profiles          |
+| Dendrogram      | Edge 1 to 3            | Invalid leaf index for node 1    |
+
+Grouping by file identity in first-appearance order restored all four results at
+both widths. Keyed controls agreed throughout. The shared prototype passed 75 of
+78 focused existing tests. One Lookup and two Dendrogram cases expect the same
+keys to be reusable in separate runs of the **same** file. They now fail
+duplicate checks. Changing that contract needs a deliberate decision. The
+prototype leaves files distinct even if they belong to the same patient. If
+adopted, check ordering of reduced outputs and file identity across worker
+messages before reconsidering #1029.
+
+**Lookup cost.** Node 26.8.1, 90,000 synthetic rows, one block per file before
+sorting. String IDs were unique for single keys and repeated per sample for
+tuples. Each row referenced its adjacent partner by ID and copied a numeric
+position. Checked every result outside the timed interval. The interleaved case
+sorted adjacent pairs into 45,000 runs before timing, preserving correct matches
+even on the baseline. Values are median milliseconds / median peak process RSS
+in MiB including input. Rotated variants over three fresh processes with five
+warmups and nine timed calls each (two and five for interleaved). Measured RSS
+separately over five fresh processes with one call each.
+
+| Workload                         | Contiguous runs | File identity | Whole facet |
+| -------------------------------- | --------------: | ------------: | ----------: |
+| One file, ID                     |      6.08 / 103 |    5.98 / 103 |  6.01 / 103 |
+| 300 files, ID                    |       5.54 / 89 |     5.63 / 89 |   7.60 / 93 |
+| 300 files, sample and ID         |       9.76 / 91 |     9.80 / 91 | 16.79 / 157 |
+| 300 files, interleaved pairs, ID |     83.03 / 177 |   82.09 / 175 | 78.66 / 183 |
+
+The file prototype stayed close to baseline on these inputs. The largest
+increase came from holding one tuple index across all files. These measurements
+exclude I/O, parsing and rendering. They do not bound the cost of indexing a
+single large file split across many runs.

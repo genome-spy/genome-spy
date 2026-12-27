@@ -220,6 +220,15 @@ the facet key is null. A keyed facet already combines files. Keep this behavior
 until the corresponding migration lands. Avoid introducing further
 file-dependent calculations.
 
+**Self-Lookup and the remaining consumers of file runs.** The
+[scope experiment](journal.md#self-lookup-scope) found that a global index can
+silently pair unrelated VCF records. A separate index for each contiguous run
+loses mates after sorting. The proposed correction, pending a decision, is to
+group all blocks of each file together for unkeyed input where the operator
+already uses file partitions. Use the existing identity token. Keyed facets
+continue to span files. This leaves cross-file matching on unkeyed input out of
+scope. It does not add a new public control.
+
 **Target under review.** Splitting a table into files or chunks should preserve
 outputs given the same logical order, active schema, field presence and explicit
 grouping. Different patient headers legitimately produce different sample sets.
@@ -663,10 +672,11 @@ the planning branch and retain the branch history so review links survive.
 #1027 was rebased onto `master` after #1026 and passed fresh CI. #1025 would
 preserve accidental separators and was closed. Keep #1029 on hold. The
 [Window fix](journal.md#window-and-joinaggregate) resolves the ranking
-difference, but self-Lookup can still lose matches when the sort key changes
-storage type. Hold #1030 until layout discovery accounts for declared and sparse
-inputs. Its first-visible-row heuristic loses late measurements. These holds
-apply to the PRs, independently of implementing bounded source pruning.
+difference. [Four more transforms](journal.md#self-lookup-scope) still depend on
+the sort key's storage type. Hold #1030 until layout discovery accounts for
+declared and sparse inputs. Its first-visible-row heuristic loses late
+measurements. These holds apply to the PRs, independently of implementing
+bounded source pruning.
 
 ## Delivery order
 
@@ -713,16 +723,22 @@ the contract alongside its first supported example.
      Both transforms share a facet-wide evaluator. Keep file metadata intact and
      use explicit keys to restart calculations. Investigate peak memory on very
      large facets separately.
-   - **Other stateful transforms.** Keep independent migrations. Before changing
-     self-Lookup, demonstrate composite keys for reused VCF IDs and decide how
-     unlabeled URL lists get a discriminator. Verify forward references and
-     omitted values. Require sorted starts and contiguous chromosomes before
-     changing Coverage. Coordinate grouping with
+   - **File partitions, pending decision.** Test file identity in the shared
+     partition iterator. For self-Lookup, return each extended block to its
+     original position. For Coverage, Dendrogram and SetIntersection, check
+     first-appearance order and duplicate diagnostics. Keep distinct descriptors
+     separate. Verify empty inputs, mixed schemas, interleaved selections,
+     worker replay and large files. Remove empty separators kept solely to split
+     runs once no consumer needs them. Document the change to repeated keys in
+     disjoint runs from one file.
+   - **Longer-term grouping.** Before widening self-Lookup to the whole facet,
+     resolve unlabeled URL lists, omitted values and cross-patient matches.
+     Require sorted starts and contiguous chromosomes before changing Coverage.
+     Coordinate grouping with
      [#768](https://github.com/genome-spy/genome-spy/issues/768). Preserve
      duplicate-key, tree and membership diagnostics for Dendrogram and
      SetIntersection. Show explicit alternatives in the respective transform
      guides. Remove `iterateFilePartitions` with its last caller.
-     `refactor(core): scope self lookups to facets`
    - **Layouts before coalescing.** Resolve the sparse rule above and revisit
      #1030. Require split/unsplit parity for declared inputs and sort/fold
      cardinality for loose records. Preserve compact categories and packed
@@ -740,9 +756,10 @@ the contract alongside its first supported example.
    - **Sparse storage and presence.** Follow up on repeated selections, sparse
      label writers, packed list padding and selection-sensitive binding in
      separate slices. Check dense controls.
-   - **Generated coordinates.** Recheck #1029 after resolving the self-Lookup
-     counterexample. Verify base positions through worker packing and downstream
-     sorting. Keep the existing compact base dictionary.
+   - **Generated coordinates.** Recheck #1029 after resolving all four
+     [file partition counterexamples](journal.md#self-lookup-scope). Verify base
+     positions through worker packing and downstream sorting. Keep the existing
+     compact base dictionary.
      `perf(core): store sequence positions in uint32 when they fit`
 
 3. **Field effects.** Migrate Formula, RegexExtract and Window, then Project,
