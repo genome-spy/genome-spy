@@ -976,9 +976,8 @@ export interface CategoricalCoverageParams extends CoverageCoordinateParams {
 }
 
 /**
- * Combine intervals across all files in each facet. Supply intervals sorted
- * by start. When using `chrom`, keep each chromosome together and sort by
- * start within each chromosome.
+ * Sort intervals by start. With `chrom`, keep each chromosome together and
+ * sort by start within each chromosome.
  */
 export interface CoverageParams extends CoverageCoordinateParams {
     type: "coverage";
