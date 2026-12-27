@@ -33,6 +33,11 @@ architecture check in existing notes or the required plan:
 - Prefer extending existing semantics over parallel vocabulary, state, expressions
   or rendering paths. Reusing helpers alone does not prove architectural fit.
   Generalize across supported uses without inventing speculative frameworks.
+- When a design recognizes a pattern, state what makes the rule safe. During
+  planning and review, try inserting a compatible operation or substituting one
+  with the same guarantees. If the rule stops applying, identify which guarantee
+  changed. If only the names, count, or positions changed, revise the rule
+  instead of adding another case.
 - Record the owner, reuse decision, affected consumers and compatibility impact
   with source references. For behavior changes, name a composed or neighboring case
   beyond the demo and how it verifies required backends, inputs and semantics.

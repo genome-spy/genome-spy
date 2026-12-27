@@ -223,6 +223,16 @@ By default, an operator receives its entire input. A reader can ignore field
 requests and decode everything. Narrow the fields only when you can identify all
 the dependencies.
 
+Compose field requests through the operators. Avoid detectors for specific
+pipelines such as Filter → RegexFold → Project. Adding a second filter with
+known reads should add its input fields to the request and still let the reader
+skip unrelated columns. A filter that can read any field needs the whole row.
+
+The [binding](../columnarViewBinding.js) checks for a leading Project before it
+binds the transforms. It needs the requested columns to decide which Parquet
+loads can be shared. Keep that early check narrow. Put new field mappings on the
+operators.
+
 ### Transforms
 
 Keep field information on the operator. Three independent questions matter.

@@ -62,6 +62,11 @@ and APIs more consistent and composable, including through breaking changes.
 - Prefer deleting duplicate paths and simplifying control flow over introducing
   abstractions. Do not replace straightforward code with a larger structure
   without a clear tradeoff.
+- Avoid narrow ad hoc pattern detectors. When behavior depends on properties
+  that operations can declare, compose those guarantees instead of matching
+  specific names, sequences, or positions. A broad pattern is appropriate when a
+  shared invariant explains why it works. A benchmark win alone cannot justify a
+  special case.
 - When editing shared example specs under `examples/`, follow
   `examples/README.md`.
 
