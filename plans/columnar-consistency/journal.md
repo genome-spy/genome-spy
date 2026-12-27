@@ -1354,3 +1354,30 @@ ordering as a runner check, not a demonstrated user-facing worker bug. Keep the
 existing reservation rule for workers without encoded requests. The probes were
 removed. The first fix should cover the view mutation and preserve existing
 operator declarations.
+
+## Stable field planning
+
+[The fix](https://github.com/genome-spy/genome-spy/blob/5897b0fdb2e9f56f3cfbe9399343d3c79c38cd46/packages/core/src/data/columnar/graph.js)
+makes collector projection an option at graph construction. The host chooses
+from its public field policy and the worker from all terminal requests. A
+callback only supplies demand. Source requests, transform declarations and the
+reservation of unprojected worker exports stay unchanged.
+
+Before the fix, inserting a facet after the last unit detached raised an invalid
+field error. The headless test now verifies the patient facet ID. A worker
+runner with a named summary and a delayed encoded detail request read the
+inherited column twice before the detail subscribed. It now reads it zero times
+for the summary, then returns both values for the detail. This ordering
+exercises the runner contract. It has not been observed in a view. A separate
+direct graph check recovered all inherited columns with or without a callback on
+an unrelated source.
+
+Independent review prompted a regression test for the conservative default and a
+comment explaining the choice of expansion in the worker case. The
+simplification uses one rule for deciding whether to plan widths and for mapping
+field requests. It also trims the facet and graph fixtures. Production
+JavaScript grew by six lines. No transform loops changed.
+
+All 169 focused tests passed, including worker, graph, public record, facet and
+expansion tests. Core type checking, lint, formatting and release checks passed.
+The changeset requests a Core patch.

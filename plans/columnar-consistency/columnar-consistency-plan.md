@@ -760,12 +760,11 @@ the contract alongside its first supported example.
    through the shared operator factory. All three PRs
    [landed on master](journal.md#replay-after-the-last-unit-detaches).
 
-4. **Replay policy.** First fix the stale expansion after detaching the last
-   encoded unit. Verify the hidden facet case, an unrelated collector and late
-   worker exports. Preserve reserved exports, source reads and dictionary
-   preferences. Update the
-   [dataflow architecture](../../packages/core/docs/architecture/views-and-dataflow.md).
-   `fix(core): preserve field planning policy when readers detach`
+4. **Replay policy.**
+   [The graph now keeps its policy](journal.md#stable-field-planning) when
+   readers detach. The
+   [dataflow architecture](https://github.com/genome-spy/genome-spy/blob/5897b0fdb2e9f56f3cfbe9399343d3c79c38cd46/packages/core/docs/architecture/views-and-dataflow.md#dataflow-graph)
+   describes the host and worker choices. Fixed source planning stays unchanged.
 
    Then reassess expansion declarations, explicit Lookup and the worker
    Identifier wrapper separately. Check late widening, decoder calls,
