@@ -317,3 +317,153 @@ sequences A, empty, C from files a, b, a. Integer and fractional inputs both
 produced row numbers `[1, 1]` across the empty file. The Bin test with a short
 dictionary still reported the missing input. The planning branch remains
 separate. Recheck Bin against master after #1026 lands.
+
+## File boundary experiment
+
+### 2026-12-27 · Round 1 decisions
+
+This entry supersedes the earlier recommendation to preserve empty separators.
+The [progress table](columnar-consistency-plan.md#round-1-progress) links the
+PRs and squash commits. Closed #1025 without merging. Merged #1026, #1028 and
+#1031. Retargeted #1027 to `master`, then replayed only its three Bin commits
+onto `d5a546080`. Range comparison and file checks showed no changes to those
+patches. All 15 focused tests, release checks, Node CI and the site preview
+passed on `2a0eec1ce` before merging #1027 as `e3f469077`.
+
+The four merged changes add a net 85 production JS lines, including 66 for
+Inspector, plus three declaration lines. Hold #1029 because changing position
+width can change which Window results a sort produces. Hold #1030 because the
+first visible row can omit later samples. Neither branch changed here.
+
+### What we tried
+
+In a detached worktree at `9f2450400`, used one computation scope per facet
+including the null key, retaining explicit groups. Removed file-based splits
+from stateful operators. Borrowed consecutive runs and combined interleaved
+blocks with matching column names in order. Discovered fold layouts from visible
+keys per block and tried per-block inheritance in CIGAR and mismatch expansion.
+Kept descriptors on source blocks. Tested a header selection hook in the
+delimited reader with demand inferred outside the binder.
+
+The experiment removed 30 net production lines across 13 Core JS files by the
+TypeScript parser count. That excludes the external demand experiment, worker
+integration and any future compatibility fixes. Core type checking passed. There
+is no production PR for the prototype.
+
+Ran Core data, facet dataflow, debug snapshots, App MergeFacets and dataflow
+bench tests with Vitest. The baseline passed all 1,132 tests. Changing
+calculation scope alone broke 11. The combined experiment failed 32, grouped by
+the first failing assertion.
+
+- 11 in Window including legends, Coverage, self-Lookup, Dendrogram and
+  SetIntersection. Some encode file resets. Others protect real use cases such
+  as repeated VCF identifiers and tree diagnostics.
+- 18 in Collect, Stack, MergeFacets, worker packing and Tabix. Some assert
+  physical block counts or file tokens. Others expose lost dictionary
+  compactness or reuse across mixed arrays.
+- Three in RegexFold and CIGAR. A whole chunk missing an inherited column can
+  change an own undefined property into an absent one. Projecting `qual` after
+  FlattenCigar succeeded combined and failed split.
+
+On merged `master` (`e3f469077`), all **1,138 tests in 117 files** passed.
+Reapplying the experiment there failed 33. The additional Bin test checks
+alternating file identity. Independently removing metadata at source packing
+broke 14 of 40 targeted tests, including Inspector URL access and rejection of a
+misspelled retained field on empty Parquet input.
+
+### Patient cohort and field demand
+
+Used synthetic TSV on Node 26.8.1 on macOS, with no original patient data,
+network or rendering. Generated 300 headers with 300 variants each and sample
+counts cycling through 1, 2, 2, 3, 7. Parsed numeric fields with `auto`, kept
+90% with `Q > 0`, folded AF and DP, projected position, sample and AF, then
+collected by sample through the Core graph. All arms matched on values, order,
+labels and 243,000 output rows across 900 facets. This includes 30 null AF
+values and 16,200 own undefined values for DP-only samples.
+
+For an unshared fixed prefix, propagated Project's input names through
+RegexFold, keeping every matched measurement including DP, then added Filter's
+requirements. Resolved that demand separately against each header. Narrowed
+token storage and conversions. D3 still tokenizes all fields. Three warmups and
+nine measured trials per arm with GC between runs gave the following medians in
+milliseconds with interquartile ranges.
+
+| Extra numeric fields |               Baseline |   Prototype, full read | Prototype, inferred fields |
+| -------------------- | ---------------------: | ---------------------: | -------------------------: |
+| 80                   | 336.08 (334.68–336.93) | 336.57 (334.31–337.46) |     156.99 (155.74–158.46) |
+| 0                    |    36.51 (36.23–37.09) |    36.89 (36.47–37.19) |        37.74 (36.91–37.92) |
+
+On the wide input, parsing went from 320.46 to 144.55 ms and folding from 7.09
+to 4.39 ms. Source typed backing fell from 61,344,000 to 3,744,000 bytes with
+9,000 ordinary array slots in both. The existing graph already limited expansion
+to 729,000 slots. The gain comes from reading less. Profile the roughly 3%
+narrow-input cost before shipping.
+
+Dynamic access and open output kept a full read. A misspelling lost available
+field suggestions until unknown names also forced a full read. A consumed or
+skipped name can still confuse that check. Resolve against logical output. Check
+collisions with generated names, attached labels, sharing and worker transport
+before enabling the shortcut. Of 305 example JSON files, seven used RegexFold,
+none used `skipRegex`, and two BAM examples contained four `copyFields` lists.
+Keep existing controls until the semantics and migration are covered. Use
+[#815](https://github.com/genome-spy/genome-spy/issues/815) and
+[#940](https://github.com/genome-spy/genome-spy/issues/940) for follow-up.
+
+### Other formats and controls
+
+- **Parquet.** Generated five uncompressed 300-row files in DuckDB 1.5.0 with
+  the same sample pattern and 80 extras. Resolving names after each footer
+  decoded 39 of 439 columns. A shared union fell back to all 439. Verified 4,050
+  outputs including five nulls and 270 undefined AF values. In-memory range
+  responses for the default 512 KiB tail sent 278,635 bytes in ten requests,
+  covering all 278,630 file bytes plus five probes. A 16 KiB tail sent 126,215
+  bytes in 20 requests. Latency was unmeasured.
+- **VCF.** Genotypes are nested in SAMPLES. Indexed reads can skip the whole
+  field. Eager reads still parse it. The two-file breakend regression from
+  `51a9a40ab` reuses IDs. With a patient URL template, a self-Lookup from
+  `[patient, INFO.MATE_ID[0]]` to `[patient, ID[0]]` gave all four correct mates
+  with one source and two fetches. Unlabeled inputs still need a way to
+  distinguish repeated IDs before the default can change.
+- **BigWig.** Used the real reader with in-memory feature arrays for eight
+  samples of 1,024 three-base intervals each. Checked all 8,192 records, sample
+  count and coverage after grouped Collect, MergeFacets and weighted Coverage.
+  Measured those steps without I/O over 24 alternating batches of 24 after 18
+  warmups. Packed input took 0.598 → 0.590 ms. Splitting samples and
+  interleaving starts at `8i + sample` gave 1.734 → 0.861 ms and 8,192 blocks →
+  one, but retained 32 KiB more typed storage. Consecutive starts kept eight
+  blocks and took 0.831 → 0.868 ms. A repeat confirmed both directions. Keep
+  BigWig packed.
+- **Ordinary TSV.** Parsed 32,768 intervals with scrambled positions, sorted and
+  ran Window and Coverage. Six warmups and 16 alternating pairs of five gave
+  11.735 → 11.614 ms with identical retained storage.
+- **ONT.** Replayed the
+  [pileup](../../examples/core/lazy-data/na12878-ont-pileup.json) headlessly
+  with captured BAM and index responses, in-process worker transfers, soft clips
+  enabled and both copy lists intact. Four warmups and 12 alternating pairs gave
+  443.46 → 436.20 ms for load, 225.09 → 222.83 ms for a 25 kb pan and 219.19 →
+  216.64 ms for a mapping quality filter at 30. Six track counts and 17 sampled
+  rows per track agreed excluding picking IDs. Transfer and retained typed bytes
+  were unchanged.
+
+### Counterexamples that decide the order of work
+
+1. **Equal column names do not prove equal membership.** Two sparse blocks both
+   expose `p, s1, s2`. Selected rows at 1 and 3 have only s1 and the row at 2
+   has only s2. Folding produces three rows. Sorting by position and combining
+   first produced six. Refusing sparse combines fixed that case. Testing own
+   properties per row also worked for one measure, including zero, null and own
+   undefined. Multiple measures need a rule.
+2. **A declared header differs from sparse records.** For rows containing both
+   samples, only s1, then both, block discovery gave six together and five
+   split. Materializing declared fields as own properties before splitting gave
+   six both ways. A projected-away measure must stay gone. Preserve active
+   layout independently of file identity and block size.
+3. **Changing calculation scope can create invalid intervals.** A file ending
+   with [10, 15) followed by [2, 4) produced [10, 2) without a guard. Rejecting
+   descending starts and repeated chromosome runs caught invalid inputs. Sorted
+   overlapping intervals yielded depths 1, 2, 1. Window gave [1, 2] across the
+   empty separator with both position widths.
+
+Start with selective TSV reading. Keep validation and inspection metadata.
+Migrate explicit groups one family at a time and settle measurement membership
+before attempting general block coalescing.

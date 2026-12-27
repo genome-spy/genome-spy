@@ -1,11 +1,32 @@
 # Columnar consistency
 
-**Round 1 · in review.** Design baseline
+**Round 1 · four merged, two on hold, one closed.** Design baseline
 [`9f2450400`](https://github.com/genome-spy/genome-spy/commit/9f245040001716d9dd76abd9693f3c4ad27d71eb).
 The [journal](journal.md) records the audit evidence, competing designs and
 counterexamples. Implementation PRs target `master` unless one needs another for
 correctness. To resume work, start with the
 [cross-PR workflow](#cross-pr-workflow).
+
+## Decision after the file experiment
+
+**Prune unrelated TSV columns for a bounded RegexFold pipeline in the next PR.**
+Resolve field names separately for each input header. The synthetic cohort
+halved processing time with 80 unrelated columns. Almost all the saving came
+from the reader. This work can proceed while file-sensitive computations retain
+their current behavior. See the
+[experiment](journal.md#file-boundary-experiment) and
+[delivery order](#delivery-order).
+
+Treat a physical file, a set of measurement columns and a computation group as
+separate concepts. Keep source metadata for validation and inspection. Test
+facet-wide calculations one transform family at a time. Hold general coalescing
+of sparse blocks. Combining equal column names changed a three-row fold into six
+rows. Keep #1029 and #1030 on hold for the reasons in
+[Round 1 progress](#round-1-progress).
+
+The experiment ran in a detached worktree. Its changed semantics and reader
+hooks are proposals only. The plan describes the target where explicitly marked.
+The existing public grammar and visibility policy still apply.
 
 ## Recommendation
 
@@ -22,11 +43,11 @@ four decisions easier for authors.
 4. **Publish an accepted result once.** A source provides the ordered files or
    reader result, coverage and statistics. Core handles staging and acceptance.
 
-Round 1 covers the Collect → Window discrepancy, sparse allocation in Bin,
-missing cells, typed storage, facet layouts and Inspector visibility. Make the
-first field migration restore empty-table validation without changing decoding
-or replay. Ship each change independently and stop at any compatibility gate
-without holding up the others.
+Round 1 preserved missing cells in gathers, reduced sparse Bin allocation, kept
+typed Cross inputs and added Inspector storage details. The remaining sort and
+layout decisions need independent migrations. Keep the broader field-origin
+migration separate from reader pruning so empty-table validation can ship
+without changing decoding or replay.
 
 ### Scope and ownership
 
@@ -152,29 +173,66 @@ and
 
 ### Files, facets and metadata
 
-The [file batch](../../packages/core/src/types/flowBatch.d.ts) identifies one
-physical input. A facet is a logical group and can span files. Preserve file
-identity by reference within a publication, including repeated runs and Arrow
-batches. Structured cloning must preserve the same grouping of references within
-the message. URLs and row equality are insufficient identifiers.
+One [file batch](../../packages/core/src/types/flowBatch.d.ts) can supply
+several blocks. A facet is a logical group and can span files. Explicit sample
+fields, including URL template labels, must travel with the rows. The
+[App example](../../examples/app/multi-url-bigwig.json) uses the attached
+`sampleId` for exactly this reason.
 
-| Operation                  | Required behavior                                                                                                                                                                                                              |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Row-preserving write       | Retain facet key, metadata, file and logical order. Share unchanged lanes unless compaction is needed.                                                                                                                         |
-| Subsequence                | Keep block association, including a zero-row run separating two files. Keep only applicable ordering facts.                                                                                                                    |
-| Sort without grouping      | An identity permutation of logical ordinals preserves existing separators. A genuine reorder forms runs in emitted order, carrying each row's file.                                                                            |
-| Expansion                  | Carry the parent's file, facet and inherited values. Create fresh output positions. Consume the old selection and, for root Flatten, the root list.                                                                            |
-| File-sensitive computation | Use [`iterateFilePartitions`](../../packages/core/src/data/columnar/blockRows.js) for Window, self-Lookup, Coverage and similar operations. Consecutive runs delimit unfaceted calculations. A keyed facet is one calculation. |
-| Reduction or regrouping    | Aggregate can combine files. Collect with grouping creates new facets. MergeFacets owns the new key and sample count. Do not copy a misleading single file or stale facet metadata into a combined result.                     |
+**In production today**, preserve source descriptors, ordered files, empty runs
+and file identity through the operations that need them. Window, JoinAggregate,
+self-Lookup, Coverage, SetIntersection and Dendrogram still use
+[contiguous file runs](../../packages/core/src/data/columnar/blockRows.js) when
+the facet key is null. A keyed facet already combines files. Keep this behavior
+until the corresponding migration lands. Do not add a new file-dependent
+transform by analogy with those six.
 
-For the first sort fix, limit the extra identity check to the path that could
-lose empty separators. Compare logical ordinals, since physical indices can
-repeat. Do not impose identity semantics on Sample or grouping. Scope RegexFold
-layout discovery to the facet and file for each run of the operator. Preserve
-the current block fallback when no file exists, first visible row rule, and
-missing measures within a file. Compare with
-[`createFieldGatherer`](../../packages/core/src/data/columnar/transforms/expandBlock.js)
-before sharing code. Its missing-file rule differs.
+**Target under review.** Splitting a table into files or chunks should preserve
+outputs given the same logical order, active schema, field presence and explicit
+grouping. Different patient headers legitimately produce different sample sets.
+A block boundary by itself cannot establish a group.
+
+| Operation                           | Target behavior                                                                                                                                                 |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source read                         | Keep per-input URL, declared names, selected names and empty-schema facts at the source. Preserve validation through worker replies.                            |
+| Row-preserving write or subsequence | Retain facet key, applicable metadata and logical order. Reuse unchanged lanes. Empty runs have no computational significance after migration.                  |
+| Sort or merge                       | Preserve stable order and repeated occurrences. Borrow contiguous runs. Only combine compatible layouts when measured gains justify copying.                    |
+| Expansion                           | Choose inherited columns from the active input schema and projection. Allocate output positions per occurrence. Consume the parent selection and any root list. |
+| Stateful calculation                | One scope per facet, including the null-key facet. Apply the transform's explicit groups within it. Document migration and reject invalid inputs.               |
+| Reduction or regrouping             | Aggregate can combine files. Collect with grouping creates facets. MergeFacets owns the new key and sample count. Do not assign one file to a mixed result.     |
+
+Keep `Block.file` until
+[retained-field validation](../../packages/core/src/data/columnar/retainedFields.js)
+and
+[Inspector source snapshots](../../packages/core/src/debug/dataflowDebugSnapshot.js)
+can obtain the same facts without it. Preserve descriptor sharing within each
+worker message. Do not introduce a row-level file identifier to implement the
+target.
+
+#### Layout and value selection
+
+- For each TSV header or Parquet footer, resolve all RegexFold patterns in
+  header order. A DP-only sample still contributes a row if AF is the only
+  requested output. Validate every pattern. Missing data, null and a missing
+  sample are distinct. Preserve declared measurement membership through empty
+  chunks, filtering and sorting. Explicit Project exclusions and aliases change
+  the active fields. Raw source declarations alone would resurrect
+  projected-away fields.
+- Start by keeping **all** matched measurement inputs and the fields needed
+  before and after the fold. Skip unrelated annotations when a fixed,
+  source-owning Project bounds the result. A future step may skip values of
+  unused measures while retaining their header names. Reuse the
+  [current layout logic](../../packages/core/src/data/columnar/transforms/regexFold.js)
+  for validation and ordering.
+- For loose records there may be no declared layout. A candidate rule is to emit
+  a sample if any matched field is an own property, including an own null or
+  undefined. Test this separately from declared tables. Resolve multiple
+  measures, first-match order and empty rows before adopting it. Do not infer
+  the contract from one visible row or a union of block keys.
+- Keep fixed-shape expansion behavior in
+  [CIGAR and mismatch gathering](../../packages/core/src/data/columnar/transforms/expandBlock.js)
+  until explicit `copyFields`, sparse tags and absent inherited fields agree
+  across chunk boundaries. Preserve diagnostics for missing names.
 
 Treat density, primitive repetition widths, numeric order, group ends and
 dictionary preferences as **discardable optimization facts**. Removing a fact
@@ -304,6 +362,15 @@ nested override only if a simpler representation preserves this table.
 | RegexFold                                                                        | Full              | Discover the complete layout before selecting measures. Disable pruning when `asKey` overlaps `asValue`. | Same                             |
 | Unknown operator, dynamic reads, self-Lookup                                     | Full              | Full input                                                                                               | Full input                       |
 
+The table records today's constraints. The only proposed extension in the next
+slice is a fixed source read with a finite demand and a per-header RegexFold
+selector. An unbounded child, ambiguous root, repeated output name, unknown
+mapping, dynamic access or unhandled descriptor collision keeps the full read.
+Preserve the entire diagnostic alternative list when the post-fold field is
+missing, consumed or skipped. Include the selector in sharing identity or fall
+back to the wider read. Worker requests need serializable names and patterns. A
+local callback is only an experiment.
+
 These are migration constraints, not a runtime registry. Keep Project exclusion,
 explicit copy lists and dynamic filters conservative. Require evidence before
 enabling pruning through more operators. Preserve the full-width path for
@@ -368,15 +435,13 @@ the existing readiness rules.
 
 ## Decisions requiring review
 
-1. **Multi-file BigBed and BigWig.** Recommend one file token per descriptor
-   occurrence, reused across regions in the same result. Preserve region-major,
-   descriptor-minor order and the single-file path. Do not introduce boundaries
-   for empty region chunks merely because a read was split. A known zero-row
-   file still needs schema representation. Decide the empty-file placement and
-   compatibility of partition-sensitive Window, Coverage and self-Lookup before
-   shipping. Measure
-   [fragmentation](https://github.com/genome-spy/genome-spy/issues/777) first.
-   Keep this PR independent of the publication helper.
+1. **Multi-file sources.** Keep BigWig's combined block, descriptor labels and
+   region-major order. Preserve distinct BigBed measurement layouts where
+   required. Do not split windows by descriptor just to recover file identity.
+   [#777](https://github.com/genome-spy/genome-spy/issues/777) already tracks
+   fragmentation. Its suggested per-row provenance remains an unproven
+   requirement. Verify the dense, sparse and dictionary cases before changing
+   ordered output.
 2. **Object identity.** Require scalar values, cell presence and repeated reads
    of one field in one expression to agree. Project aliases and repeated
    grouping of packed objects currently expose differences. Decide whether
@@ -432,20 +497,22 @@ the planning branch and retain the branch history so review links survive.
 
 ## Round 1 progress
 
-| Phase | Change                                | Status                                                              |
-| ----- | ------------------------------------- | ------------------------------------------------------------------- |
-| 1     | Collect file partitions               | [PR #1025](https://github.com/genome-spy/genome-spy/pull/1025) open |
-| 2     | Sparse Bin allocation                 | [PR #1027](https://github.com/genome-spy/genome-spy/pull/1027) open |
-| 2     | Cross column types                    | [PR #1028](https://github.com/genome-spy/genome-spy/pull/1028) open |
-| 2     | FlattenSequence positions             | [PR #1029](https://github.com/genome-spy/genome-spy/pull/1029) open |
-| 2     | Missing cells in gathers and combines | [PR #1026](https://github.com/genome-spy/genome-spy/pull/1026) open |
-| 2     | RegexFold facet layouts               | [PR #1030](https://github.com/genome-spy/genome-spy/pull/1030) open |
-| 2     | Inspector storage details             | [PR #1031](https://github.com/genome-spy/genome-spy/pull/1031) open |
+| Phase | Change                                | Status                                                                                                                                                                        |
+| ----- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Collect file partitions               | [PR #1025](https://github.com/genome-spy/genome-spy/pull/1025) closed without merge                                                                                           |
+| 2     | Sparse Bin allocation                 | [PR #1027](https://github.com/genome-spy/genome-spy/pull/1027) merged [`e3f469077`](https://github.com/genome-spy/genome-spy/commit/e3f46907707184374cc5300577faac74a21e65c5) |
+| 2     | Cross column types                    | [PR #1028](https://github.com/genome-spy/genome-spy/pull/1028) merged [`d0be7e108`](https://github.com/genome-spy/genome-spy/commit/d0be7e1082f25b70b2aa4f12ffcfe9fc1d3653d6) |
+| 2     | FlattenSequence positions             | [PR #1029](https://github.com/genome-spy/genome-spy/pull/1029) open, on hold                                                                                                  |
+| 2     | Missing cells in gathers and combines | [PR #1026](https://github.com/genome-spy/genome-spy/pull/1026) merged [`aad8768f4`](https://github.com/genome-spy/genome-spy/commit/aad8768f47ee2221054f406809be982e8c9a1396) |
+| 2     | RegexFold facet layouts               | [PR #1030](https://github.com/genome-spy/genome-spy/pull/1030) open, on hold                                                                                                  |
+| 2     | Inspector storage details             | [PR #1031](https://github.com/genome-spy/genome-spy/pull/1031) merged [`d5a546080`](https://github.com/genome-spy/genome-spy/commit/d5a5460801c9ed77c973cc09ee3c5a1b8fc79417) |
 
-Bin #1027 depends on the missing-cell fix in #1026. After #1026 lands, rebase
-Bin onto `master` and retarget it for CI. Land Collect #1025 before
-FlattenSequence #1029 so changing the sort path preserves file partitions. The
-remaining changes can land independently.
+#1027 was rebased onto `master` after #1026 and passed fresh CI. #1025 would
+preserve accidental separators and was closed. Hold #1029 until Window has a
+consistent partition rule across numeric sort paths. Hold #1030 until layout
+discovery accounts for declared and sparse inputs. Its first-visible-row
+heuristic loses late measurements. These holds apply to the PRs, independently
+of implementing bounded source pruning.
 
 ## Delivery order
 
@@ -454,40 +521,62 @@ with an actual migration and removal of the displaced logic. Use the
 [developer guide](../../packages/core/src/data/columnar/README.md) to document
 the contract alongside its first supported example.
 
-1. **Safety net and partition parity.** Extend the
-   [existing fixtures](../../packages/core/src/data/columnar/tests/fixtures.js)
-   with the smallest paired representation case for Collect → Filter → Collect →
-   Window. Fix sort-only identity handling. Verify the partition oracle below
-   plus actual reordering, grouped facets and duplicates. Document empty runs.
-   `fix(core): preserve file boundaries across unchanged sorts`
-2. **Physical operations and storage.** Document the contracts in the helper
-   guide and [table types](../../packages/core/src/data/columnar/table.d.ts).
-   Deliver the following as separate changes.
+1. **File experiment follow-ups.** These can land separately. Start with the
+   measured cohort benefit. Require an explicit decision before any user-visible
+   change to file partitioning.
 
-   - **Sparse storage and presence.** Preserve missing cells when gathering
-     typed or dictionary columns before compacting sparse Bin inputs. Check
-     per-facet RegexFold layouts separately. Follow up on repeated selections,
-     sparse label writers, packed list padding and selection-sensitive binding
-     in separate slices. Check dense controls.
-     `perf(core): bound bin storage on sparse file runs`
-   - **Inherited types.** Preserve homogeneous typed foreign fields in
-     [Cross](../../packages/core/src/data/columnar/transforms/cross.js). Check
-     both expansion and reuse after side replacements. Keep the existing mixed
-     and ordinary array paths where they preserve values.
-     `perf(core): preserve typed columns on both sides of cross`
-   - **Generated coordinates.** Apply the range policy to FlattenSequence.
-     Verify base positions through worker packing and downstream sorting. Keep
-     the existing compact base dictionary.
+   - **TSV pruning.** Under
+     [#815](https://github.com/genome-spy/genome-spy/issues/815), support an
+     unshared, fixed source prefix with an optional static Filter, RegexFold and
+     inclusive Project. Reuse existing input-field rules. Narrow the token
+     arrays and conversions in
+     [delimitedRead](../../packages/core/src/data/formats/delimitedRead.js).
+     Check the cohort below, dynamic fallback, typos, attached fields, competing
+     readers, empty headers and local/worker agreement. Include a narrow-input
+     control. Document the safe prefix in the dataflow guide.
+     `perf(core): skip unrelated TSV columns before regexFold`
+   - **Parquet.** Reuse the field rules after reading each footer in
+     [parquetColumns](../../packages/core/src/data/formats/parquetColumns.js).
+     Check full and range responses, missing roots, different headers, nulls and
+     request counts. Document when projection saves decoding only. Defer changes
+     to footer size and nested VCF FORMAT parsing.
+     `perf(core): resolve folded Parquet fields per input schema`
+   - **Window and JoinAggregate.** Test the expected results below, explicit
+     sample grouping, ties, duplicate visits, legends and both sequence position
+     widths. Revise Window batch docs, release notes and the developer guide
+     together. Reassess #1029 here.
+     `fix(core): calculate window functions within explicit groups and facets`
+   - **Other stateful transforms.** Keep independent migrations. Before changing
+     self-Lookup, demonstrate composite keys for reused VCF IDs and decide how
+     unlabeled URL lists get a discriminator. Verify forward references and
+     omitted values. Require sorted starts and contiguous chromosomes before
+     changing Coverage. Coordinate grouping with
+     [#768](https://github.com/genome-spy/genome-spy/issues/768). Preserve
+     duplicate-key, tree and membership diagnostics for Dendrogram and
+     SetIntersection. Show explicit alternatives in the respective transform
+     guides. Remove `iterateFilePartitions` with its last caller.
+     `refactor(core): scope self lookups to facets`
+   - **Layouts before coalescing.** Resolve the sparse rule above and revisit
+     #1030. Require split/unsplit parity for declared inputs and sort/fold
+     cardinality for loose records. Preserve compact categories and packed
+     children, worker transfer bounds, readout order and source diagnostics.
+     Revisit [#777](https://github.com/genome-spy/genome-spy/issues/777) using
+     interleaved and consecutive inputs. Keep the current writer if these checks
+     fail. Update block guidance with any proven rule.
+     `fix(core): preserve measurement membership across block boundaries`
+
+2. **Physical operations and storage.** The [merged changes](#round-1-progress)
+   cover gathers, sparse Bin, Cross and Inspector. Document remaining contracts
+   in the helper guide and
+   [table types](../../packages/core/src/data/columnar/table.d.ts).
+
+   - **Sparse storage and presence.** Follow up on repeated selections, sparse
+     label writers, packed list padding and selection-sensitive binding in
+     separate slices. Check dense controls.
+   - **Generated coordinates.** Resume #1029 after the Window decision. Verify
+     base positions through worker packing and downstream sorting. Keep the
+     existing compact base dictionary.
      `perf(core): store sequence positions in uint32 when they fit`
-   - **Inspector.** Extend the
-     [Core debug snapshot](../../packages/core/src/debug/dataflowDebugSnapshot.js)
-     and
-     [Dataflow panel](../../packages/inspector/src/components/dataflowPanel.js)
-     to show each loaded field's observed storage types and typed view bytes.
-     Describe mixed blocks explicitly. Label unmeasured storage as unknown.
-     Inspect host-visible publications only, with no row scans, forced decoding,
-     new worker messages or tracking in the execution path.
-     `feat(inspector): show column storage in the dataflow panel`
 
 3. **Field effects.** Migrate Formula, RegexExtract and Window, then Project,
    CategoricalCoverage and SetIntersection. Exercise empty retain, Inspector
@@ -509,18 +598,18 @@ the contract alongside its first supported example.
    typed columns through publication and check the BigWig case below. Update
    [lazy source guidance](../../packages/core/src/data/sources/lazy/README.md).
    `refactor(core): publish accepted reader results through one adapter`
-6. **Measured follow-ups.** After the compatibility decisions, evaluate BBI file
-   separation, selection-only FilterViewport replies and proportional copying of
-   small typed views in distinct PRs. Measure the complete reply across shared
-   exports and verify reuse after a parameter update. Keep eligibility in one
-   place, exclude resident inputs from index-only replies and preserve generated
-   steps. Update [worker documentation](../../docs/api/worker-execution.md).
+6. **Measured follow-ups.** After the compatibility decisions, evaluate
+   selection-only FilterViewport replies and proportional copying of small typed
+   views in distinct PRs. Measure the complete reply across shared exports and
+   verify reuse after a parameter update. Keep eligibility in one place, exclude
+   resident inputs from index-only replies and preserve generated steps. Update
+   [worker documentation](../../docs/api/worker-execution.md).
    `perf(core): return viewport selections over host tables`
 
-Steps 1–2 and 3–4 are independent until integration. Source freshness and empty
-schemas can proceed alongside them. Land sparse allocation fixes before
-increasing file fragmentation. Keep independent reader and label bugs in the
-[journal](journal.md) separate. Benchmark only plausible performance risks.
+Reader pruning can use today's field rules. Steps 3–4 must preserve the same
+fallbacks. Source freshness and empty schemas can proceed independently. Keep
+independent reader and label bugs in the [journal](journal.md) separate.
+Benchmark only plausible performance risks.
 
 ## Acceptance and integration
 
@@ -565,26 +654,40 @@ lengths alongside the expected values.
   [snapshot](../../packages/core/src/debug/dataflowDebugSnapshot.test.js) works
   with previews disabled and leaves lazy data untouched.
 
-Benchmark Cross on initial expansion and repeated side updates. For
+For changes to Cross, compare initial expansion and repeated side updates. For
 FlattenSequence, compare compact and wide inputs through Collect, including the
 cost of reading starts during sizing. Record timing and output bytes separately.
 Check the
 [indexed FASTA track](../../examples/docs/grammar/data/lazy/indexed-fasta-sequence-track.json)
 for base labels and positions while panning.
 
+### Patient cohort checks
+
+Use 300 patient headers, 300 variants each and the repeating sample counts 1, 2,
+2, 3, 7. Filter 10% of rows and fold AF and DP, then project position, sample
+and AF. Check 243,000 rows and all 900 sample facets. Include DP-only samples,
+explicit nulls, unselected rows, different headers and both zero and 80
+unrelated numeric annotations. Compare values, labels and order before timing.
+Validate explicit `skipRegex` behavior separately. A fixed Project can replace
+it in a closed example but cannot in general express an open-ended regular
+expression exclusion. Check existing specs and document a migration before
+deprecating it. [#940](https://github.com/genome-spy/genome-spy/issues/940)
+already covers reviewing redundant `copyFields` lists. Neither property needs to
+be removed to deliver projection.
+
 ### Pipeline checks
 
-| Fixture                                                                          | Required observation                                                                                                                                                                                                           |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Files A = [1, 3], B = [2], sort, remove 2, sort again, row number                | [1, 1] for ordinary, Float64 and Uint32 keys. [1, 2] inside one keyed facet. Preserve stable ties and repeated physical visits.                                                                                                |
-| Two 256-row interleaved files → Bin                                              | 512 logical rows. The sum of the physical lengths of `bin0` and `bin1` across all runs is at most 1,024 on this narrow fixture. Same edge values, file associations and order.                                                 |
-| Gather → Fold or Flatten                                                         | Compare property presence, nulls, padding, duplicates and nested order across sparse, typed, indexed, dictionary with validity and packed inputs. Preserve deferred decoding.                                                  |
-| Empty Project → Window, RegexExtract or Bin                                      | Reject the same typo at the authored retain field. Accept generated and inherited roots. Defer unknown schemas.                                                                                                                |
-| Shared expansion → Lookup and late reader                                        | Collision still fails. Optional-to-required upgrade replays. A covered request and unrelated attach leave valid snapshots alone.                                                                                               |
-| Named fields, FlattenSequence → Formula(`random()` as r) → Project r             | Attach a sibling Project spare at the expansion without updating inputs. The first branch keeps its original snapshot and revision.                                                                                            |
-| BAM / VCF / Parquet                                                              | Keep the [BAM decoder cases](../../packages/core/src/data/sources/lazy/bamSource.test.js), genotype skipping and [URL sharing tests](../../packages/core/src/data/sources/parquetProjection.test.js). No child-only narrowing. |
-| Worker and local publication                                                     | Compare values, domains, file relationships and visible fields. Check revision transitions separately at each endpoint. Delay a reply, widen, change a parameter and dispose a sibling without detaching cached buffers.       |
-| [Deferred work](../../packages/core/src/data/columnar/deferredWork.js#L163-L224) | Discard replies for superseded inputs or sides. Allow a successful reply to advance after a parameter-only change. Suppress obsolete errors.                                                                                   |
+| Fixture                                                                          | Required observation                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files A = [1, 3], B = [2], sort, remove 2, sort again, row number                | Proposed Window result [1, 2] for ordinary, Float64 and Uint32 keys with or without a facet key. Preserve stable ties, explicit grouping and repeated visits.                                                                                        |
+| Two 256-row interleaved files → Bin                                              | 512 logical rows. The sum of the physical lengths of `bin0` and `bin1` across all runs is at most 1,024 on this narrow fixture. Same edge values, explicit sample labels and order. Check block identities separately while callers still need them. |
+| Gather → Fold or Flatten                                                         | Compare property presence, nulls, padding, duplicates and nested order across sparse, typed, indexed, dictionary with validity and packed inputs. Preserve deferred decoding.                                                                        |
+| Empty Project → Window, RegexExtract or Bin                                      | Reject the same typo at the authored retain field. Accept generated and inherited roots. Defer unknown schemas.                                                                                                                                      |
+| Shared expansion → Lookup and late reader                                        | Collision still fails. Optional-to-required upgrade replays. A covered request and unrelated attach leave valid snapshots alone.                                                                                                                     |
+| Named fields, FlattenSequence → Formula(`random()` as r) → Project r             | Attach a sibling Project spare at the expansion without updating inputs. The first branch keeps its original snapshot and revision.                                                                                                                  |
+| BAM / VCF / Parquet                                                              | Keep the [BAM decoder cases](../../packages/core/src/data/sources/lazy/bamSource.test.js), genotype skipping and [URL sharing tests](../../packages/core/src/data/sources/parquetProjection.test.js). No child-only narrowing.                       |
+| Worker and local publication                                                     | Compare values, domains, file relationships and visible fields. Check revision transitions separately at each endpoint. Delay a reply, widen, change a parameter and dispose a sibling without detaching cached buffers.                             |
+| [Deferred work](../../packages/core/src/data/columnar/deferredWork.js#L163-L224) | Discard replies for superseded inputs or sides. Allow a successful reply to advance after a parameter-only change. Suppress obsolete errors.                                                                                                         |
 
 For integration, pan and zoom the
 [ONT pileup](../../examples/core/lazy-data/na12878-ont-pileup.json), inspect
