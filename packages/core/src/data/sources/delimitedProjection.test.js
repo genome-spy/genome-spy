@@ -30,11 +30,11 @@ test.each([true, false])(
             layer: late ? [folded] : [folded, whole],
         });
         onTestFinished(() => view.disposeSubtree());
-        if (late)
-            await createViewMutationApi({ viewRoot: view }).insert(
-                "root",
-                whole
-            );
+        if (late) {
+            const views = createViewMutationApi({ viewRoot: view });
+            await views.insert("root", whole);
+            await views.insert("root", { ...whole, name: "again" });
+        }
         const child = view.getDescendants().find((v) => v.name === "whole");
         expect(Array.from(child.getDataReadout().getData())).toMatchObject([
             { other: "left" },
@@ -72,6 +72,38 @@ test.each(["typo", "A_AF", "skipped"])(
         );
     }
 );
+
+test("keeps category filter inputs without a static field mapping", async () => {
+    vi.stubGlobal(
+        "fetch",
+        async () => new Response("A_AF\tgroup\n0.1\tA\n0.2\tB")
+    );
+    const { view } = await createHeadlessEngine({
+        ...folded,
+        params: [
+            {
+                name: "focus",
+                select: { type: "point", encodings: ["color"] },
+                value: [{ color: "A" }],
+            },
+        ],
+        transform: [
+            { type: "filter", param: "focus", fields: { color: "group" } },
+            ...folded.transform,
+        ],
+        encoding: {
+            color: {
+                field: "sample",
+                type: "nominal",
+                scale: { domain: ["A"] },
+            },
+        },
+    });
+    onTestFinished(() => view.disposeSubtree());
+    expect(Array.from(view.getDataReadout().getData())).toMatchObject([
+        { af: 0.1 },
+    ]);
+});
 
 test("keeps every dynamic filter input across parameter changes", async () => {
     vi.stubGlobal(

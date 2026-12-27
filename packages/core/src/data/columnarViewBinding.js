@@ -754,13 +754,15 @@ export default class ColumnarViewBinding {
                         (Array.isArray(data.url) &&
                             data.url.every((url) => typeof url === "string")))
                 ));
-        let key = named ?? (scopedUrl ? source : (source.shareKey ?? source));
+        const key = named ?? (scopedUrl ? source : (source.shareKey ?? source));
         let connection = this.#sources.get(key);
         if (connection?.source instanceof UrlSource) {
             // A late reader cannot reuse an already narrowed load. Readers
             // bound together can still share a single full-width request.
             if (connection.initialLoad && connection.source.headerProjection) {
-                key = source;
+                // Keep the original URL key available to subsequent full reads.
+                this.#sources.delete(key);
+                this.#sources.set(connection.source, connection);
                 connection = undefined;
             } else {
                 connection.source.headerProjection = null;

@@ -15,6 +15,6 @@ export function planHeaderProjection(operators) {
     if (fields === "*") return;
     const plan = expansion.projectHeader(fields);
     if (!plan || !filter) return plan;
-    const required = filter.inputFields(plan.required);
+    const required = filter.inputFields?.(plan.required) ?? "*";
     if (required !== "*") return { ...plan, required };
 }

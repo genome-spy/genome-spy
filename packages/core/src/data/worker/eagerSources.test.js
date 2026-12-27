@@ -667,6 +667,7 @@ const fold = {
     type: "regexFold",
     columnRegex: ["^(.+)\\.AF$", "^(.+)\\.DP$"],
     asValue: ["af", "dp"],
+    skipRegex: "",
 };
 
 /** @type {import("../../spec/transform.js").TransformParams[]} */

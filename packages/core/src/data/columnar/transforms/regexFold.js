@@ -26,7 +26,7 @@ export function createRegexFold({
         if (new RegExp("|" + pattern.source).exec("").length !== 2)
             throw new Error(`Regex ${pattern} must have one capturing group.`);
     }
-    const skip = skipRegex && new RegExp(skipRegex);
+    const skip = skipRegex ? new RegExp(skipRegex) : undefined;
 
     /** @param {string[]} fields @param {import("../operator.js").ColumnProjection} [projection] */
     function schema(fields, projection) {
