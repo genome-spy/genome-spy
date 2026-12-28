@@ -37,35 +37,16 @@ test("extractTabixTsvColumnsFromFirstLine reads an unprefixed tabix header", () 
     ]);
 });
 
-test("parseTabixTsvLines parses headerless rows using provided columns", () => {
+test("parseTabixTsvLines keeps distinct numeric names while inferring other fields", () => {
     expect(
         parseTabixTsvLines(
-            ["chr1\t10\t20", "chr2\t30\t40"],
-            ["chrom", "start", "end"]
+            ["01\t10\t0.817", "1\t20\t0.823"],
+            ["chromosome", "position", "score"]
         )
     ).toEqual([
-        {
-            chrom: "chr1",
-            start: 10,
-            end: 20,
-        },
-        {
-            chrom: "chr2",
-            start: 30,
-            end: 40,
-        },
+        { chromosome: "01", position: 10, score: 0.817 },
+        { chromosome: "1", position: 20, score: 0.823 },
     ]);
-});
-
-test("parseTabixTsvLines preserves the first column as a string", () => {
-    const result = parseTabixTsvLines(
-        ["8\t56649825\t0.817", "8\t56649826\t0.823", "9\t56649827\t0.815"],
-        ["chromosome", "base_pair_location", "p_value"]
-    );
-
-    expect(result[0].chromosome).toBe("8");
-    expect(result[1].chromosome).toBe("8");
-    expect(result[2].chromosome).toBe("9");
 });
 
 test("parseTabixTsvLines honors explicit parse mappings", () => {

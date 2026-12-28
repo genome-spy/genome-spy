@@ -85,13 +85,11 @@ export function readDelimitedColumns(text, format, projection, file, rawField) {
     /** @type {Record<string, import("../columnar/table.js").Column>} */
     const columns = Object.create(null);
     for (const [i, name] of names.entries()) {
-        let kind = null;
-        if (parse === "auto") kind = name ? undefined : "string";
-        else if (parse && Object.hasOwn(parse, name)) kind = parse[name];
-        const column =
-            name === rawField
-                ? tokens[i]
-                : convertValues(tokens[i], name, kind, i < indices.length);
+        let kind;
+        if (name === rawField) kind = null;
+        else if (parse === "auto") kind = name ? undefined : "string";
+        else kind = parse && Object.hasOwn(parse, name) ? parse[name] : null;
+        const column = convertValues(tokens[i], name, kind, i < indices.length);
         markDenseColumn(column);
         columns[name] = column;
     }
