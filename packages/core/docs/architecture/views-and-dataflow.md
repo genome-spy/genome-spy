@@ -213,7 +213,8 @@ fields or extents use local indexing.
 
 For host inputs, regions made up entirely of `filter` and `filterViewport`
 return physical row indices for each changed export. Placement keeps generated
-steps on the host and records the choice in the recipe. Source-only URL
+steps on the host and records the choice in the recipe. If a filter depends on
+generated grouping, the region keeps the grouping and returns tables. Source-only URL
 and tile regions can have a host-owned input, so they also keep generated work
 local. A later view can run its generated operations locally on a previously
 available export. Removing a child detaches its host collector. The fixed worker

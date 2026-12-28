@@ -126,7 +126,16 @@ function collectRegions(graph, bound, origins) {
 
     for (const region of regions.values()) {
         const { members, generated, source, sourceHandle } = region;
-        // Keep generated work local when the host can reconstruct every export.
+        // Only trailing generated work can move to the host. A facet
+        // collect feeding another filter changes the blocks it selects from.
+        region.selectionOnly &&= members
+            .values()
+            .every(
+                (handle) =>
+                    !generated.has(
+                        graph.primaryPath(handle).drop(1).next().value
+                    )
+            );
         if (region.selectionOnly) {
             for (const handle of members) region.publications.add(handle);
             continue;

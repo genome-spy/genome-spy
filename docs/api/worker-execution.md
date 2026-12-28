@@ -153,9 +153,9 @@ run where requested.
 Workers can prepare genomic coordinates, assign picking IDs and sort or group
 rows for a mark, even when the mark has no transforms of its own. The main
 thread still receives the resulting tables for rendering and export. When a
-worker uses only `filter` and `filterViewport` on a table already on the main
-thread, it sends just the selected row indices. The main thread prepares the
-rows for rendering.
+worker only selects rows from a table already on the main thread, it can send
+just the row indices. This works for `filter` and `filterViewport`, including
+chains of filters. Grouping rows into facets between filters requires tables.
 
 Read BAM alignments and compute coverage in the same worker so that only
 coverage intervals cross to the main thread. Adding a local layer that shows

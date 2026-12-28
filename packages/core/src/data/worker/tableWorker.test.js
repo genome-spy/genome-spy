@@ -1703,6 +1703,28 @@ test("a delayed transform advances locus marks but holds back the lookup", async
     ]);
 });
 
+test("grouping between worker filters preserves facet membership", async () => {
+    const { readout } = await setup({
+        execution: "worker",
+        data: {
+            values: [
+                { group: "A", x: 1 },
+                { group: "B", x: 2 },
+            ],
+        },
+        transform: [{ type: "filter", expr: "datum.x > 0" }],
+        facet: { field: "group" },
+        spec: {
+            name: "points",
+            mark: "point",
+            transform: [{ type: "filter", expr: "datum.x > 1" }],
+        },
+    });
+    const points = readout("points");
+    expect(Array.from(points.getFacetRows(["A"]))).toEqual([]);
+    expect(Array.from(points.getFacetRows(["B"]))).toMatchObject([{ x: 2 }]);
+});
+
 test("viewport selections reuse the host input through chained filters and panning", async () => {
     const { view, sent, tableCounts, reply } = await setup({
         execution: "worker",
