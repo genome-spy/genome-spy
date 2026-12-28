@@ -18,11 +18,21 @@ led to the
 [retention and projection merges](journal.md#retention-and-projection-merges)
 complete the correctness work. Check retained fields against populated output.
 
-The [authoring cleanups](journal.md#authoring-cleanups) are ready for review as
-four independent changes. The
-[Parquet row reader decision](journal.md#parquet-row-reader-decision) supersedes
-the earlier recommendation to keep the custom decoder. The project summary and
-retirement are pending.
+Four independent [authoring cleanups](journal.md#authoring-cleanups) are open
+against `master`.
+
+- [#1068](https://github.com/genome-spy/genome-spy/pull/1068) · Developer guide
+  and URL list default
+- [#1069](https://github.com/genome-spy/genome-spy/pull/1069) · Remove
+  `mapBlockField.perOccurrence`
+- [#1070](https://github.com/genome-spy/genome-spy/pull/1070) · Use the Window
+  factory for JoinAggregate
+- [#1071](https://github.com/genome-spy/genome-spy/pull/1071) · Publish the
+  existing legend entries
+
+The [Parquet row reader decision](journal.md#parquet-row-reader-decision)
+supersedes the earlier recommendation to keep the custom decoder. The project
+summary and retirement are pending.
 
 ## Binary URL ingestion
 
