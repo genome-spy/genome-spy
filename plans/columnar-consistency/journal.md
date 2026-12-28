@@ -2474,3 +2474,69 @@ example against the reader and inspected the generated schema. The
 [v2.0 issue](https://github.com/genome-spy/genome-spy/issues/1073) leaves the
 treatment of literal dots in numeric fields open. The reader still converts them
 to `NaN` under explicit numeric parsing and empty fields to `null`.
+
+## Missing numeric values
+
+2026-12-28 · Investigated at `8afd80fbd`. Recommendation only. Preserve explicit
+nulls, NaNs, absent fields and undefined through the public row and expression
+APIs. A numeric operation can skip both null and NaN without discarding the
+distinction at ingestion. The field type alone cannot tell whether a NaN was
+missing in the source or produced by a calculation. Avoid a global conversion or
+a new column kind for now.
+
+### Behavior
+
+Ran the delimited reader, filter and domain scan on the
+[ASCAT TSV](https://data.genomespy.app/sample-data/ASCAT/raw_S96.tsv). Replaced
+only null BAF entries with NaN in a temporary Float64Array. The
+[example filter](../../examples/docs/examples/genomic-data/ASCAT.json#L151) kept
+5,995 rows before and 10,000 after. `isValid(datum.baf)` kept 5,995 in both
+cases. `datum.baf <= 0.1` kept 4,021 and 16 respectively because JavaScript
+coerces null to zero. The quantitative domain stayed [0.0436, 0.9493].
+
+Additional Node probes used the real operators with plain and typed columns.
+
+- [Arrow](../../packages/core/src/data/formats/arrowRead.js) and the collector
+  round-tripped `[1.5, null, NaN, 0]`. Combining null and NaN merged distinct
+  Aggregate groups and caused a duplicate self-Lookup key. Keep raw values in
+  group keys, sorting, lookup, expression inputs and published data.
+- On `[2, missing, 4]`, Aggregate valid, sum, mean, median, min and max and
+  Window mean agreed.
+  [Window](../../packages/core/src/data/columnar/kernels/windowOps.js)
+  prev_value and next_value returned 2 and 4 for null, but NaN twice for NaN.
+  This matches the documented non-null contract. Review separately.
+- [Stack](../../packages/core/src/data/columnar/transforms/stack.js) zero
+  produced upper bounds `[2, 2, 6]` for null and `[2, NaN, NaN]` for NaN.
+  Normalize also lost the final segment. Diverging handled both correctly.
+- A [brush](../../packages/core/src/selection/selection.js) spanning [0, 2]
+  accepted a null coordinate as zero.
+  [Linearization](../../packages/core/src/data/columnar/transforms/linearizeGenomicCoordinate.js)
+  mapped null to the chromosome offset and NaN to NaN. Check numeric validity at
+  those boundaries and preserve integer storage for complete inputs.
+- Code inspection found that the App's
+  [Remove missing values](../../packages/app/src/sampleView/state/sampleOperations.js#L271)
+  leaves NaNs in place. Unformatted text can display NaN where null produced an
+  empty label. No browser or rendered output tests in this audit.
+
+### Transport experiment
+
+Measured all five ASCAT columns in Node 26.8.1 using
+[the worker packer](../../packages/core/src/data/worker/packTable.js) and
+structuredClone, including reconstruction. No browser, thread scheduling,
+parsing or drawing in timings. Six warmups and 18 rotating trials per option
+with GC before each. Median milliseconds.
+
+|    Rows | Existing | Temporary lossless bitmap | Prebuilt NaN column |
+| ------: | -------: | ------------------------: | ------------------: |
+|  10,000 |     1.11 |                      0.88 |                0.66 |
+| 250,000 |    17.16 |                      7.07 |                4.89 |
+
+Repeated the source lines 25 times for the larger table. A second large run gave
+17.01, 7.02 and 4.74 ms. The prototype packed just BAF into a fresh Float64Array
+and one bit per row, transferred both and reconstructed the ordinary array.
+Checked full column equality. The NaN case excludes conversion and changes
+values. The prototype omits general dispatch and shared buffer handling. On the
+repeated BAF column alone, a prebuilt NaN column sped up Aggregate sum (3.27 to
+2.17 ms), but mean went from 2.75 to 3.05 ms. Single-column clone timings varied
+substantially between harnesses. Profile real browser traffic before considering
+any transport change. No prototype code added to the repository.

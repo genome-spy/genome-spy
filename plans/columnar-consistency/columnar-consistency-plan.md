@@ -45,7 +45,9 @@ results when panning.
 [PR #1074](https://github.com/genome-spy/genome-spy/pull/1074) documents the
 current behavior.
 [Issue #1073](https://github.com/genome-spy/genome-spy/issues/1073) tracks the
-proposed v2.0 defaults.
+proposed v2.0 defaults. The
+[missing number audit](journal.md#missing-numeric-values) recommends preserving
+source values and checking validity in numeric operations.
 [Each parser attaches its own labels](journal.md#tabix-descriptor-fields). See
 the [measurements](journal.md#tabix-tsv-publication).
 
