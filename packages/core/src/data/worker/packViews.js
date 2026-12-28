@@ -20,8 +20,10 @@ import { isLazyStringColumn } from "../columnar/lazyStringColumn.js";
  * @param {ArrayBuffer[]} transfer
  */
 export function compactViews(facets, transfer) {
-    /** @type {Map<ArrayBuffer, number>} */
-    const bytes = new Map();
+    // A sort can split one buffer into thousands of one-row selections.
+    // Keep that buffer shared rather than transferring each run separately.
+    /** @type {Map<ArrayBuffer, Set<TypedColumn> | null>} */
+    const groups = new Map();
     /** @type {Map<TypedColumn, TypedColumn>} */
     const views = new Map();
     /** @type {Map<Column, Column>} */
@@ -38,11 +40,15 @@ export function compactViews(facets, transfer) {
         if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 65536)
             return value;
         const array = /** @type {TypedColumn} */ (value);
-        if (!copying && !views.has(array)) {
-            bytes.set(buffer, (bytes.get(buffer) ?? 0) + byteLength);
-            views.set(array, array);
-        }
-        return /** @type {T} */ (views.get(array));
+        if (copying) return /** @type {T} */ (views.get(array) ?? array);
+        let group = groups.get(buffer);
+        if (group === undefined) groups.set(buffer, (group = new Set()));
+        if (
+            group &&
+            (byteLength * 2 > buffer.byteLength || group.add(array).size > 64)
+        )
+            groups.set(buffer, null);
+        return value;
     }
 
     /** @param {Columns} source @returns {Columns} */
@@ -108,18 +114,19 @@ export function compactViews(facets, transfer) {
     }
 
     walk();
-    for (const array of views.keys()) {
-        if (
-            bytes.get(/** @type {ArrayBuffer} */ (array.buffer)) * 2 >
-            array.buffer.byteLength
-        )
-            continue;
-        const copy = allocateTypedColumn(array, array.length);
-        copy.set(array);
-        views.set(array, copy);
-        transfer.push(/** @type {ArrayBuffer} */ (copy.buffer));
-        copying = true;
+    for (const [buffer, group] of groups) {
+        if (!group) continue;
+        let bytes = 0;
+        for (const view of group) bytes += view.byteLength;
+        if (bytes * 2 > buffer.byteLength) continue;
+        for (const array of group) {
+            const copy = allocateTypedColumn(array, array.length);
+            copy.set(array);
+            views.set(array, copy);
+            transfer.push(/** @type {ArrayBuffer} */ (copy.buffer));
+        }
     }
+    copying = views.size > 0;
     if (copying) {
         columns.clear();
         fields.clear();

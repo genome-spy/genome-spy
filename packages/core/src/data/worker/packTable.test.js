@@ -76,6 +76,21 @@ test("worker replies compact shared typed views without detaching cached inputs"
     expect(buffer.byteLength).toBe(16 * 1024 * 1024);
 });
 
+test("a partial set of interleaved runs keeps one shared selection buffer", () => {
+    const order = new Uint32Array(65536);
+    const columns = { x: [1] };
+    const blocks = Array.from({ length: 1024 }, (_, i) => ({
+        columns,
+        length: 1,
+        selection: order.subarray(i, i + 1),
+    }));
+    const { pack, transfer, finish } = createTablePacker();
+    const result = pack([{ key: null, blocks }]);
+    finish();
+    const [facet] = structuredClone(result, { transfer });
+    expect(new Set(facet.blocks.map((b) => b.selection.buffer)).size).toBe(1);
+});
+
 test("a wide sibling keeps one shared backing across exports", () => {
     const full = new Uint32Array(65536);
     const x = full.subarray(8, 10);
