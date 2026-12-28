@@ -1,12 +1,18 @@
+/**
+ * Pack result tables before the worker sends them to the main thread.
+ * A filter can select one row while still referencing a million-row column.
+ * Sending that table as-is would clone the entire column, and transferring
+ * its buffer would detach it from the worker. We compact sparse results here
+ * and let packViews decide which buffers and labels to share across the reply.
+ */
+
 import { mapBlocks, rowCount } from "../columnar/block.js";
 import { encodeStringColumn } from "../columnar/dictionaryColumn.js";
-import { isLazyStringColumn } from "../columnar/lazyStringColumn.js";
 import { hasCompleteFields } from "../columnar/fields.js";
 import { gatherColumn } from "../columnar/nestedColumns.js";
 import { buildColumnarBins } from "../columnarXIndex.js";
 import { scanFieldDomain } from "../fieldDomain.js";
 import { createViewPacker } from "./packViews.js";
-import { prepareTable } from "./prepareTable.js";
 
 /** @typedef {import("../columnar/table.js").Block} Block */
 /** @typedef {import("../columnar/table.js").Column} Column */
@@ -25,7 +31,7 @@ const MIN_ROWS = 512;
 export function createTablePacker() {
     /** @type {ArrayBuffer[]} */
     const transfer = [];
-    const { prepare, finish } = createViewPacker(transfer);
+    const { prepare, finish } = createViewPacker(transfer, MIN_ROWS);
 
     /** @type {Map<Table, import("../fieldDomain.js").Summary[]>} */
     const domains = new Map();
@@ -39,12 +45,6 @@ export function createTablePacker() {
     /** @param {Column} column */
     function encode(column) {
         if (column.length < MIN_ROWS) return column;
-        if (isLazyStringColumn(column) && column.selection) {
-            // Preserve negative padding and the full unsigned row range.
-            const selection = new Float64Array(column.selection);
-            transfer.push(selection.buffer);
-            return { ...column, selection };
-        }
         if (!Array.isArray(column)) return column;
 
         const encoded = encodeStringColumn(column, {
@@ -91,7 +91,7 @@ export function createTablePacker() {
         }
 
         // Filter before gathering or encoding. Only retained lazy backings
-        // should reach prepareTable, even for small blocks.
+        // should reach the reply, even for small blocks.
         /** @type {Record<string, Column>} */
         const columns = Object.create(null);
         for (const [name, column] of Object.entries(source)) {
@@ -161,9 +161,7 @@ export function createTablePacker() {
             return { ...block, ...cache.get(columns) };
         }
 
-        const result = prepareTable(
-            mapBlocks(table, (block) => prepare(packBlock(block)))
-        );
+        const result = mapBlocks(table, (block) => prepare(packBlock(block)));
         const index = request?.index;
         if (index) {
             const { domain } = index;

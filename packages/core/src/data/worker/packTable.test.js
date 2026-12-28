@@ -335,3 +335,61 @@ test("sorting interleaved files shares packed columns across runs", () => {
         }))
     );
 });
+
+test("sparse worker replies read only selected labels and preserve aliases", () => {
+    const length = 4096;
+    const values = Array.from({ length }, (_, i) => "feature-" + i);
+    const label = lazyStringColumn(length, {
+        read: (i) => values[i],
+        decodeAll: () => {
+            throw Error("unexpected full decode");
+        },
+    });
+    const validity = new Uint8Array(length / 8).fill(255);
+    validity[0] = 0xfd;
+    const dictionary = dictionaryColumn(
+        Uint16Array.from(values, (_, i) => i),
+        values,
+        validity
+    );
+    const selection = Uint32Array.of(42, 1, 42);
+    const source = {
+        length,
+        columns: { label, alias: label, dictionary },
+        selection,
+    };
+    const small = {
+        length: 2,
+        columns: { label: gatherLazyStrings(label, [3, -1]) },
+    };
+    const { pack, finish, transfer } = createTablePacker();
+    const table = pack([{ key: null, blocks: [source, small] }]);
+    finish();
+    const [first, second] = structuredClone(table, { transfer })[0].blocks;
+    expect(first.columns.alias).toBe(first.columns.label);
+    const { label: sent, dictionary: encoded } = first.columns;
+    assert(sent.kind === "lazyString" && encoded.kind === "dictionary");
+    expect(encoded.dictionary).toEqual(["feature-42"]);
+    expect(sent.backing.length).toBe(4);
+    expect(Array.from(materializeRows([first, second]))).toEqual(
+        Array.from(materializeRows([source, small]))
+    );
+    expect(label.backing.data).toHaveProperty("read");
+});
+
+test("a dense export keeps its shared string backing in the same reply", () => {
+    const length = 2048;
+    const label = lazyStringColumn(length, new Array(length).fill("value"));
+    const { pack, finish, transfer } = createTablePacker();
+    const tables = [Uint32Array.of(42), undefined].map((selection) =>
+        pack([
+            { key: null, blocks: [{ length, columns: { label }, selection }] },
+        ])
+    );
+    finish();
+    const [small, full] = structuredClone(tables, { transfer }).map(
+        ([facet]) => facet.blocks[0].columns.label
+    );
+    assert(small.kind === "lazyString" && full.kind === "lazyString");
+    expect(small.backing).toBe(full.backing);
+});

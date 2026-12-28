@@ -8,7 +8,7 @@
  * @returns {LazyStringColumn}
  */
 export function lazyStringColumn(length, data) {
-    return { kind: "lazyString", length, backing: { data } };
+    return { kind: "lazyString", length, backing: { length, data } };
 }
 
 /** @param {import("./table.js").Column | undefined} column @returns {column is LazyStringColumn} */

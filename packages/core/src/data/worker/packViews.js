@@ -1,21 +1,94 @@
-import { allocateTypedColumn } from "../columnar/nestedColumns.js";
+import createIndexer from "../../utils/indexer.js";
+import {
+    allocateDictionaryCodes,
+    isValidCode,
+} from "../columnar/dictionaryColumn.js";
+import { materializeStringBacking } from "../columnar/lazyStringColumn.js";
+import { allocateTypedColumn, readCell } from "../columnar/nestedColumns.js";
 
 /** @typedef {import("../columnar/table.js").TypedColumn} TypedColumn */
 /** @typedef {Record<string, unknown>} Storage */
 /** @typedef {Map<TypedColumn, [Storage, string][]>} Views */
+/** @typedef {import("../columnar/table.js").DictionaryColumn | import("../columnar/table.js").LazyStringColumn} Labels */
 
 /**
  * Structured clone copies a backing buffer once per message. Remember the
  * slots in outgoing records that refer to each view, then decide once all
  * exports have been packed. Never patch a retained column or block.
  * @param {ArrayBuffer[]} transfer
+ * @param {number} minRows
  */
-export function createViewPacker(transfer) {
+export function createViewPacker(transfer, minRows) {
     /** @type {Map<ArrayBuffer, Views | null>} */
     const groups = new Map();
 
     /** @type {Map<object, object>} */
     const descriptors = new Map();
+
+    /** @type {Map<{length:number}, Map<Labels,Storage>>} */
+    const labels = new Map();
+
+    // A dense sibling or many small runs can justify sharing one backing.
+    function finishLabels() {
+        for (const [backing, columns] of labels) {
+            let count = 0;
+            for (const column of columns.keys()) count += column.length;
+            if (backing.length >= minRows && count * 4 < backing.length) {
+                compactLabels(columns, count);
+                continue;
+            }
+            for (const [column, output] of columns) {
+                if (column.kind === "dictionary") {
+                    track(output, "codes", column.codes);
+                } else {
+                    materializeStringBacking(column);
+                    if (column.selection && column.length >= minRows) {
+                        // Preserve negative padding and unsigned source indices.
+                        const selection = new Float64Array(column.selection);
+                        transfer.push(selection.buffer);
+                        output.selection = selection;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Remap source indices once per backing. Repeated rows can share long
+     * labels and sequences without copying their text into every slot.
+     * @param {Map<Labels,Storage>} columns @param {number} count
+     */
+    function compactLabels(columns, count) {
+        const index = createIndexer();
+        /** @type {unknown[]} */
+        const values = [];
+        const backing = { data: values, length: 0 };
+        for (const [column, output] of columns) {
+            const dictionary = column.kind === "dictionary";
+            const rows = dictionary ? column.codes : column.selection;
+            const codes = allocateDictionaryCodes(column.length, count);
+            for (let i = 0; i < column.length; i++) {
+                if (
+                    dictionary &&
+                    column.validity &&
+                    !isValidCode(column.validity, i)
+                )
+                    continue;
+                const code = index(rows[i]);
+                if (code === values.length) values.push(readCell(column, i));
+                codes[i] = code;
+            }
+            if (column.length >= minRows) transfer.push(codes.buffer);
+            if (dictionary) {
+                output.dictionary = values;
+                output.codes = codes;
+            } else {
+                output.backing = backing;
+                output.selection = codes;
+            }
+        }
+        backing.length = values.length;
+    }
 
     /** @param {Storage} target @param {string} key @param {ArrayBufferView} value */
     function track(target, key, value) {
@@ -51,6 +124,18 @@ export function createViewPacker(transfer) {
             Array.isArray(source) ? source.slice() : { ...source }
         );
         descriptors.set(source, result);
+        if (result.kind === "lazyString" || result.kind === "dictionary") {
+            const column = /** @type {Labels} */ (source);
+            const backing =
+                column.kind === "dictionary"
+                    ? column.dictionary
+                    : column.backing;
+            if (!labels.has(backing)) labels.set(backing, new Map());
+            labels.get(backing).set(column, result);
+            if (column.kind === "dictionary" && column.validity)
+                track(result, "validity", column.validity);
+            return /** @type {T} */ (result);
+        }
         for (const key of Object.keys(result)) {
             const value = result[key];
             if (ArrayBuffer.isView(value)) track(result, key, value);
@@ -67,6 +152,7 @@ export function createViewPacker(transfer) {
     }
 
     function finish() {
+        finishLabels();
         for (const [buffer, views] of groups) {
             if (!views) continue;
             let bytes = 0;
