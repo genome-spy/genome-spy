@@ -18,13 +18,15 @@ test("keeps the edges of a rectangular brush and excludes NaN coordinates", () =
         },
     };
     const brush = intervalSelection({ x: [0, 2], y: [0, 2] });
-    const interval = {
-        type: /** @type {const} */ ("filter"),
-        param: "brush",
-        fields: { x: "x", y: "y" },
-    };
     const filter = createFilter(
-        selectionFilterOptions(interval, brush),
+        selectionFilterOptions(
+            {
+                type: "filter",
+                param: "brush",
+                fields: { x: "x", x2: undefined, y: "y" },
+            },
+            brush
+        ),
         compileExpression
     );
 
@@ -34,6 +36,32 @@ test("keeps the edges of a rectangular brush and excludes NaN coordinates", () =
         {}
     );
     expect(result.blocks[0].selection).toEqual(Uint32Array.of(0, 2, 5));
+});
+
+test("a positional brush distinguishes nested paths from escaped dots", () => {
+    const brush = intervalSelection({ x: [5, 10] });
+    const block = {
+        length: 2,
+        columns: {
+            region: [{ start: 3 }, { start: 7 }],
+            "region.start": Uint32Array.of(7, 3),
+        },
+    };
+    for (const [row, x] of ["region\\.start", "region.start"].entries()) {
+        const filter = createFilter(
+            selectionFilterOptions(
+                { type: "filter", param: "brush", fields: { x } },
+                brush
+            ),
+            compileExpression
+        );
+        const [result] = filter.run(
+            [{ key: null, blocks: [block] }],
+            { brush },
+            {}
+        );
+        expect(result.blocks[0].selection).toEqual(Uint32Array.of(row));
+    }
 });
 
 test("a brush across zero excludes missing points and incomplete intervals", () => {
