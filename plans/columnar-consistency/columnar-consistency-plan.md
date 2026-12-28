@@ -847,14 +847,17 @@ the contract alongside its first supported example.
 
 ### Independent audit fixes
 
-- **Inline reader completion · ready for review.**
+- **Inline reader completion ·
+  [PR #1061](https://github.com/genome-spy/genome-spy/pull/1061) open.**
   [The inline loader](journal.md#inline-reader-completion) awaits asynchronous
   rows and publishes immediate results synchronously.
-- **Empty Parquet rows · ready for review.**
+- **Empty Parquet rows ·
+  [PR #1062](https://github.com/genome-spy/genome-spy/pull/1062) open.**
   [The row reader](journal.md#empty-parquet-rows) preserves the footer schema
   through parsing and URL labels.
-- **Text and layout outputs · in progress.** Trace inherited and written fields
-  and keep file schemas when Stack emits no rows.
+- **Text and layout outputs · ready for review.**
+  [The four operators](journal.md#text-and-layout-outputs) trace inherited and
+  written fields and keep file schemas when Stack emits no rows.
 - **Scored label overlaps ·
   [PR #1057](https://github.com/genome-spy/genome-spy/pull/1057) closed without
   merging.** [Tests and measurements](journal.md#scored-label-overlaps). Only

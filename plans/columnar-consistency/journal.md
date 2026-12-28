@@ -2128,3 +2128,25 @@ the assertions with Arrow and TSV. All 47 focused tests passed, as did Core type
 checks, lint, formatting and release checks. The existing empty-file patch note
 covers Parquet. Core production JS +10 / −4 non-comment lines. The larger
 decoder replacement remains a separate experiment.
+
+## Text and layout outputs
+
+2026-12-28 · Confirmed the silent typo in a headless binding after Project on
+`2c72920ed`. The
+[four operators](https://github.com/genome-spy/genome-spy/commit/e5f43a57d1c856113b360db1a6621fb462e91ccf)
+use the existing derived field helper. Collector projection includes the inputs
+for text, preferences, grouping, sorting, values and gaps. It leaves fixed
+source reads alone.
+
+Declaring the fields fixed Project but a header-only TSV still lost the schema
+at Stack. A row-based reorder emits no blocks when there are no rows. Stack now
+preserves empty output blocks and gathers zero rows if gaps removed the whole
+input. An unknown named schema can still be filled later.
+
+The headless test checks inherited and generated fields before a typo. An
+encoded collector over Flatten exercises optional fields and a Stack output
+overwriting its input. Review added the all-gap regression. Simplification
+reused the shared row fixtures. The 167 focused tests passed, with 67 rerun
+after the test cleanup. Core types, lint, formatting and release checks passed.
+Updated the existing derived-field patch note. Core production JS +29 / −13
+non-comment lines. The populated row loops are unchanged.
