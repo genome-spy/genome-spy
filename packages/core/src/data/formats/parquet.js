@@ -39,9 +39,7 @@ function getExactBuffer(data) {
     ) {
         return data.buffer;
     } else {
-        const copy = new Uint8Array(data.byteLength);
-        copy.set(data);
-        return copy.buffer;
+        return new Uint8Array(data).buffer;
     }
 }
 
