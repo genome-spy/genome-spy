@@ -277,13 +277,14 @@ Keep field information on the operator. Three independent questions matter.
 Include optional fields in `preserveFields` when their presence matters, for
 example to detect a collision.
 
-For expansions with typed output, follow
-[FlattenSequence](transforms/flattenSequence.js). For the generic expansion
-helper, see [FlattenDelimited](transforms/flattenDelimited.js).
-[`expandBlock`](transforms/expandBlock.js) uses the supplied input paths and
-output names to plan field projection. It gathers inherited columns and keeps
-alternatives for diagnostics when a required field is missing. Declare only
-unconditional outputs as generated. [Lookup](transforms/lookup.js) shows how to
+For expansions that inherit the other columns, use
+[`expansionFields`](transforms/expandBlock.js) with the generated names and
+located input paths. This declares field origins and allows the expansion to
+omit unused inherited columns. The default mapping also applies to fixed
+reads. Use `{ fixed: false }` for collector-only projection as in
+[FlattenSequence](transforms/flattenSequence.js). Explicit copy lists and
+sparse outputs such as mismatch scores need more conservative declarations.
+[Lookup](transforms/lookup.js) shows how to
 preserve optional fields for collision checks.
 
 ### Sources

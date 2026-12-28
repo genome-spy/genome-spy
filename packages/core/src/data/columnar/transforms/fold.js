@@ -51,14 +51,13 @@ export function createFold(
 
     return {
         name: "fold",
-        fieldOrigin: (field) => (as.includes(field) ? "output" : "input"),
-        // An explicit project can narrow the expansion under either public field policy.
+        // Project can narrow Fold itself under either policy. Only active readers
+        // can narrow its parent, where a missing input yields undefined.
         generatedFields,
-        collectorProjection: {
-            ...expansionFields(generatedFields, []),
-            // Missing cells yield undefined, so the inputs are optional.
+        ...expansionFields(generatedFields, [], {
+            fixed: false,
             preserveFields: new Set(paths.map((path) => path[0])),
-        },
+        }),
         run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
                 const retained = completeProjection(block, projection);

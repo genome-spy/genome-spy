@@ -731,20 +731,41 @@ test("encoded fold preserves sparse inputs without widening the preceding expans
     expect(expanded(context, "fold")).not.toHaveProperty("score");
 });
 
-test("fold exposes its aliases and inherited schema even with no rows", async () => {
+test("retain traces inherited fields through empty expansions", async () => {
     /** @param {string} field */
     const bind = (field) =>
         createTestEmbed({
             data: { values: [] },
             transform: [
-                { type: "project", fields: ["a"] },
-                { type: "fold", fields: ["a"] },
+                { type: "project", fields: ["reads", "sample"] },
+                {
+                    type: "flatten",
+                    fields: ["reads"],
+                    as: ["read"],
+                    index: "i",
+                },
+                {
+                    type: "flattenDelimited",
+                    field: "read",
+                    separator: ",",
+                    as: "seq",
+                },
+                { type: "flattenSequence", field: "seq", as: ["pos", "base"] },
+                { type: "fold", fields: ["base"] },
             ],
             mark: "point",
             encoding: {
-                retain: [{ field: "key" }, { field: "value" }, { field }],
+                retain: [
+                    "sample",
+                    "i",
+                    "seq",
+                    "pos",
+                    "key",
+                    "value",
+                    field,
+                ].map((field) => ({ field })),
             },
         });
-    await bind("a");
+    await bind("base");
     await expect(bind("typo")).rejects.toThrow(/Invalid field "typo"/);
 });

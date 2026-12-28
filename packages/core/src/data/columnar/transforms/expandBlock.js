@@ -1,4 +1,4 @@
-import { derivedProjection } from "../derivedFields.js";
+import derivedFields, { derivedProjection } from "../derivedFields.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
 import {
@@ -76,14 +76,35 @@ export function expandBlock(name, names, paths, bind) {
 }
 
 /**
- * Explicit copy lists define their own shape. Otherwise, every input path
- * is read, including lists replaced under the same name.
+ * Declare guaranteed outputs and the input paths read to generate them.
+ * Fixed mappings also apply to source requests and reserved exports.
+ * @param {ReadonlySet<string>} generatedFields
+ * @param {import("../fields.js").FieldPath[]} paths
+ * @param {{copyFields?: string[], fixed?: boolean, preserveFields?: ReadonlySet<string>}} [options]
+ */
+export function expansionFields(
+    generatedFields,
+    paths,
+    { copyFields, fixed = true, preserveFields } = {}
+) {
+    if (copyFields) return { addedFields: generatedFields };
+    const { fieldOrigin, ...mapping } = derivedFields(
+        generatedFields,
+        paths.map((path) => path[0]),
+        { fixed: true }
+    );
+    const rule = { ...mapping, generatedFields, preserveFields };
+    return { fieldOrigin, ...(fixed ? rule : { collectorProjection: rule }) };
+}
+
+/**
+ * Map the input paths without assuming that every other field is inherited.
  * @param {ReadonlySet<string>} generatedFields
  * @param {import("../fields.js").FieldPath[]} paths
  * @param {string[]} [copyFields]
  * @returns {import("../operator.js").Projection}
  */
-export function expansionFields(generatedFields, paths, copyFields) {
+export function expansionProjection(generatedFields, paths, copyFields) {
     if (copyFields) return { addedFields: generatedFields };
     return {
         generatedFields,
