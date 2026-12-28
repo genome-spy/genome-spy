@@ -46,49 +46,35 @@ export default class InlineSource extends DataSource {
         );
     }
 
-    /**
-     * Programmatically updates the inline-provided data with new data.
-     *
-     * @param {import("../dataReadout.js").Datum[]} data
-     */
+    // Replacing inline rows is immediate, even when the initial parser was async.
+    get replaysSynchronously() {
+        return true;
+    }
+
+    /** @param {Exclude<import("../../spec/data.js").InlineDataset, string>} data */
     updateDynamicData(data) {
-        this.#loadValuesSynchronously(data);
+        this.#publish({ file: { type: "file" }, chunks: [inlineRows(data)] });
     }
 
-    loadSynchronously() {
-        this.#loadValuesSynchronously(this.params.values);
-    }
-
-    /**
-     *
-     * @param {import("../../spec/data.js").InlineDataset} values
-     */
-    #loadValuesSynchronously(values) {
-        const batch = this.#readValues(values);
+    /** @param {import("./sourcePublication.js").SourceFile} batch */
+    #publish(batch) {
         this.reset();
         this.complete(this.stageResult({ files: [batch] }));
     }
 
-    /**
-     * @param {import("../../spec/data.js").InlineDataset} values
-     * @returns {import("./sourcePublication.js").SourceFile}
-     */
-    #readValues(values) {
-        const file = { type: /** @type {const} */ ("file") };
-        if (typeof values !== "string")
-            return { file, chunks: [inlineRows(values)] };
+    async load() {
+        const { values } = this.params;
+        if (typeof values !== "string") return this.updateDynamicData(values);
 
+        const file = { type: /** @type {const} */ ("file") };
         const format = getFormat(this.params);
         if (isDelimitedFormat(format.type)) {
-            return {
-                file,
-                block: readDelimitedColumns(values, format, undefined, file),
-            };
+            const block = readDelimitedColumns(values, format, undefined, file);
+            this.#publish({ file, block });
+        } else {
+            const result = readFileRows(values, format, file);
+            const rows = result instanceof Promise ? await result : result;
+            this.#publish({ file, chunks: [rows] });
         }
-        return { file, chunks: [readFileRows(values, format, file)] };
-    }
-
-    async load() {
-        this.loadSynchronously();
     }
 }
