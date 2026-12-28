@@ -766,14 +766,13 @@ test("encoded fold preserves sparse inputs without widening the preceding expans
 
 test("projected expansions keep optional pileup and stack inputs", async () => {
     const shared = { sample: "B", base: "A", group: 1 };
+    const values = [
+        { ...shared, pos: [1], end: 1, rank: 2, count: 2 },
+        { ...shared, pos: [2], end: 2, rank: 1, count: 1 },
+    ];
     const { views } = await createTestEmbed(
         {
-            data: {
-                values: [
-                    { ...shared, pos: [1], end: 1, rank: 2, count: 2 },
-                    { ...shared, pos: [2], end: 2, rank: 1, count: 1 },
-                ],
-            },
+            data: { values },
             transform: [
                 { type: "flatten", fields: ["pos"] },
                 {
