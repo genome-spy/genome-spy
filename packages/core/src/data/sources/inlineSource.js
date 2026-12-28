@@ -1,6 +1,6 @@
 import { readDelimitedColumns } from "../formats/delimitedRead.js";
 import { isDelimitedFormat, readFileRows } from "../formats/builtInReader.js";
-import { getFormat, makeWrapper } from "./dataUtils.js";
+import { getFormat, inlineRows } from "./dataUtils.js";
 import DataSource from "./dataSource.js";
 
 export { isInlineData } from "./dataUtils.js";
@@ -64,50 +64,28 @@ export default class InlineSource extends DataSource {
      * @param {import("../../spec/data.js").InlineDataset} values
      */
     #loadValuesSynchronously(values) {
-        /** @type {import("../../types/flowBatch.js").FileBatch} */
-        const file = { type: "file" };
-        let data = [];
-
-        /** @type {(x: any) => import("../dataReadout.js").Datum} */
-        let wrap = (x) => x;
-
-        if (Array.isArray(values)) {
-            if (values.length > 0) {
-                data = values;
-                // TODO: Should check the whole array and abort if types are heterogeneous
-                wrap = makeWrapper(values[0]);
-            }
-        } else if (typeof values == "object") {
-            data = [values];
-        } else if (typeof values == "string") {
-            const format = getFormat(this.params);
-            if (isDelimitedFormat(format.type)) {
-                const block = readDelimitedColumns(
-                    values,
-                    format,
-                    undefined,
-                    file
-                );
-                this.reset();
-                this.publishBlock(file, block);
-                this.complete();
-                return;
-            }
-            data = readFileRows(values, format, file);
-        } else {
-            throw new Error(
-                '"values" in data configuration is not an array, object, or a string!'
-            );
-        }
-
+        const batch = this.#readValues(values);
         this.reset();
-        this.beginBatch(file);
+        this.complete(this.stageResult({ files: [batch] }));
+    }
 
-        for (const d of data) {
-            this.appendRow(wrap(d));
+    /**
+     * @param {import("../../spec/data.js").InlineDataset} values
+     * @returns {import("./sourcePublication.js").SourceFile}
+     */
+    #readValues(values) {
+        const file = { type: /** @type {const} */ ("file") };
+        if (typeof values !== "string")
+            return { file, chunks: [inlineRows(values)] };
+
+        const format = getFormat(this.params);
+        if (isDelimitedFormat(format.type)) {
+            return {
+                file,
+                block: readDelimitedColumns(values, format, undefined, file),
+            };
         }
-
-        this.complete();
+        return { file, chunks: [readFileRows(values, format, file)] };
     }
 
     async load() {

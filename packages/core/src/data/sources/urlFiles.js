@@ -62,11 +62,20 @@ export async function readUrlFiles(
             type: "file",
             url: descriptor.url,
         };
-        // Readers add fieldNames during decoding. Relabel only after the read.
-        const label = () =>
-            descriptor.sourceUrl === undefined
+        const attached = descriptor.fields;
+        // Decoders can supply a schema even when the file has no records.
+        function label() {
+            if (attached && file.fieldNames) {
+                file.fieldNames = extendFieldNames(
+                    file.fieldNames,
+                    Object.keys(attached)
+                );
+            }
+            return descriptor.sourceUrl === undefined
                 ? file
                 : { ...file, url: descriptor.sourceUrl };
+        }
+
         const readRanges =
             descriptor.onLoadError !== "skip" && readProjectedUrl;
         /** @param {Response} [response] */
@@ -89,7 +98,6 @@ export async function readUrlFiles(
         try {
             if (!readRanges) await beginProcessing();
             if (reader.readTable) {
-                const attached = descriptor.fields;
                 const block = await reader.readTable(
                     content,
                     format,
@@ -97,13 +105,6 @@ export async function readUrlFiles(
                     file
                 );
                 if (signal.aborted) return [];
-                if (!attached) return [{ file: label(), block }];
-                if (file.fieldNames)
-                    file.fieldNames = extendFieldNames(
-                        file.fieldNames,
-                        Object.keys(attached)
-                    );
-
                 return [
                     {
                         file: label(),
@@ -129,18 +130,8 @@ export async function readUrlFiles(
 
             const data = await readFileRows(content, format, file);
             if (signal.aborted) return [];
-            const attached = descriptor.fields;
-            if (file.fieldNames)
-                file.fieldNames = extendFieldNames(
-                    file.fieldNames,
-                    Object.keys(attached ?? {})
-                );
-            return [
-                {
-                    file: label(),
-                    chunks: [attachDescriptorFieldsToData(data, attached)],
-                },
-            ];
+            const rows = attachDescriptorFieldsToData(data, attached);
+            return [{ file: label(), chunks: [rows] }];
         } catch (e) {
             if (signal.aborted) return [];
             if (e.errorPhase === "request") throw e;
@@ -202,7 +193,7 @@ function decompressGzip(bytes) {
 /**
  * @param {string} url
  * @param {string} type
- * @param {AbortSignal} signal
+ * @param {AbortSignal} [signal]
  * @param {DownloadActivity} [activity]
  * @param {Response} [response]
  */

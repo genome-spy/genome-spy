@@ -12,7 +12,7 @@ import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import ColumnarReadout from "../columnarReadout.js";
 import { workerFixture } from "../columnar/tests/sourceFixtures.js";
 import * as parquet from "../formats/parquetColumns.js";
-import * as delimited from "../formats/delimitedRead.js";
+import { getReader } from "../formats/builtInReader.js";
 import { parquetFixture } from "../formats/parquet.test.fixture.js";
 import { createTestEmbed } from "../../view/embedTestUtils.js";
 import { createPickedTooltip } from "../../tooltip/tooltipContext.js";
@@ -818,7 +818,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
         );
         // Worker source blocks stay resident, so inspect the actual decoded
         // columns in the in-process worker before they enter the graph.
-        const read = vi.spyOn(delimited, "readDelimitedColumns");
+        const read = vi.spyOn(getReader("tsv"), "readTable");
         onTestFinished(() => read.mockRestore());
         const { rows } = await launch({
             execution,

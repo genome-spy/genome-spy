@@ -23,10 +23,10 @@ export function checkDescriptorField(columns, key, value, first, end) {
 /**
  * Attach file context to a dense, unfiltered table after type conversion.
  * @param {import("../columnar/table.js").Block} block
- * @param {NonNullable<import("./urlDescriptor.js").UrlDescriptor["fields"]>} fields
+ * @param {import("./urlDescriptor.js").UrlDescriptor["fields"]} fields
  */
 export function attachDescriptorColumns(block, fields) {
-    if (!block.length) return block;
+    if (!fields || !block.length) return block;
     const columns = Object.assign(Object.create(null), block.columns);
     for (const [key, value] of Object.entries(fields)) {
         if (Object.hasOwn(columns, key)) {

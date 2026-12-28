@@ -1,5 +1,5 @@
 import DataSource from "./dataSource.js";
-import { makeWrapper } from "./dataUtils.js";
+import { inlineRows } from "./dataUtils.js";
 
 /**
  * @param {Partial<import("../../spec/data.js").Data>} data
@@ -64,11 +64,7 @@ export default class NamedSource extends DataSource {
             const file = data.file ?? { type: /** @type {const} */ ("file") };
             for (const block of data.blocks) this.publishBlock(file, block);
         } else {
-            this.beginBatch({ type: "file" });
-            if (data.rows.length > 0) {
-                const wrap = makeWrapper(data.rows[0]);
-                for (const datum of data.rows) this.appendRow(wrap(datum));
-            }
+            this.publishFileRows({ type: "file" }, [inlineRows(data.rows)]);
         }
 
         this.complete();

@@ -105,3 +105,43 @@ medians from decoded text through the returned 50,000-row block were 8.0 and 8.0
 ms with typed columns, 8.0 and 7.9 ms with annotations and 5.3 and 5.2 ms with
 projection. We checked equivalent blocks before timing. These figures exclude
 byte decoding and decompression.
+
+## Trimming and final comparison
+
+The first implementation (`bbcc3b469`) added 57 net production JavaScript lines.
+Sharing inline array handling across named, inline and metadata inputs, using
+Core's response loader for metadata and centralizing schema extension removed 70
+net lines (96 added, 166 deleted). The branch totals 345 added and 358 deleted
+against `20cc873f9` across packages, excluding tests, comments and declarations.
+The metadata test now uses real Response objects. The two projection tests
+observe the registered reader directly. Row consumers can also await a table
+reader and use the standard row materializer.
+
+The final suite passed 6,549 tests in 632 files and both Playground upload
+tests. Type checks, lint on the changed files, builds, dependency, minimal
+bundle and release checks passed. Gzipped UMD sizes in bytes fell from 670,689
+to 668,155 for Core and from 1,354,736 to 1,351,562 for App. The disposable
+reader passed the host and worker checks again, including a separate comparison
+of row results. Final native and delegated times were 7.95 and 7.90 ms typed,
+8.10 and 8.00 ms annotated and 5.30 and 5.30 ms projected.
+
+With the matched short-row history described above, the baseline and final
+column readers took 13.76 and 13.16 ms for ordinary CSV (50 pairs). Both cohort
+runs validated 243,000 ordered records and 900 groups. Median times through
+grouping were 37.85 and 37.68 ms for narrow tables and 161.64 and 168.11 ms for
+wide tables (11 pairs). Reversing the initial order in a fresh process gave
+38.08 and 37.65 ms narrow, 163.51 and 157.86 ms wide (13 pairs). The difference
+for wide tables changed sign.
+
+Chromium verified the same 50,000 ordinary records and both cohort outputs in
+production builds. With eight alternating pairs per page order, median startup
+times in ms varied with the order in which the pages were created.
+
+| Embed       | Baseline first, baseline / branch | Branch first, baseline / branch |
+| ----------- | --------------------------------: | ------------------------------: |
+| Core        |                     34.95 / 38.40 |                   42.85 / 38.05 |
+| Core worker |                     29.20 / 29.20 |                   28.35 / 28.35 |
+| App         |                     36.95 / 44.85 |                   42.80 / 42.75 |
+
+These runs support removing duplicate work while retaining comparable parsing
+costs. They do not establish an overall startup speedup.

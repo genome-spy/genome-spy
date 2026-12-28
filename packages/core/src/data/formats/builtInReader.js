@@ -8,16 +8,17 @@ import {
 
 /** @typedef {import("../columnar/table.js").Block} Block */
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
-/** @typedef {import("../../spec/data.js").DataFormat} DataFormat */
+/** @typedef {import("../../spec/data.js").Parse} Parse */
+/** @typedef {import("./delimitedRead.js").DelimitedFormat & {property?:string}} ReadFormat */
 /** @typedef {import("../columnar/operator.js").HeaderProjection} HeaderProjection */
 
 /**
  * Table readers apply the requested conversions while building a dense block.
  * Binary readers can supply raw columns only when no conversions are requested.
- * @typedef {(content: any, format: DataFormat, projection: HeaderProjection | undefined, file: FileBatch) => Block | Promise<Block>} TableReader
- * @typedef {((content: any, format: any) => any) & import("../sources/urlFiles.js").ColumnarFormat} RowReader
+ * @typedef {(content: any, format: ReadFormat, projection: HeaderProjection | undefined, file: FileBatch) => Block | Promise<Block>} TableReader
+ * @typedef {(content: any, format: any) => any} RowReader
  * @typedef {(RowReader | {readTable: TableReader}) & import("../sources/urlFiles.js").ColumnarFormat & {
- *   readTable?: TableReader, responseType?: string, autoParse?: boolean
+ *   readTable?: TableReader, responseType?: string
  * }} Reader
  */
 
@@ -47,12 +48,7 @@ function json(content, format) {
 json.responseType = "json";
 registerReader("json", json);
 
-const delimited = {
-    autoParse: true,
-    /** @type {typeof readDelimitedColumns} */
-    readTable: (text, format, projection, file) =>
-        readDelimitedColumns(text, format, projection, file),
-};
+const delimited = { readTable: readDelimitedColumns };
 for (const type of ["csv", "tsv", "dsv"]) registerReader(type, delimited);
 
 /** @param {string} type */
@@ -63,15 +59,20 @@ export function isDelimitedFormat(type) {
 /**
  * Read records for callers outside the columnar graph and row-based formats.
  * @param {any} content
- * @param {{type?: string, parse?: import("../../spec/data.js").Parse | "auto" | null}} format
+ * @param {ReadFormat} format
  * @param {FileBatch} [file]
  */
 export function readFileRows(content, format, file) {
     const { type = "json", parse } = format;
     const reader = getReader(type);
-    if (reader === delimited) {
-        const block = readDelimitedColumns(content, format, undefined, file);
-        return Array.from(materializeRows([block]));
+    if (reader?.readTable) {
+        const block = reader.readTable(
+            content,
+            format,
+            undefined,
+            file ?? { type: "file" }
+        );
+        return block instanceof Promise ? block.then(toRows) : toRows(block);
     }
     if (typeof reader !== "function") {
         throw new Error("No row reader for format: " + type);
@@ -85,9 +86,14 @@ export function readFileRows(content, format, file) {
         : parseRows(rows, parse, file);
 }
 
+/** @param {Block} block */
+function toRows(block) {
+    return Array.from(materializeRows([block]));
+}
+
 /**
  * @param {Record<string, any>[]} rows
- * @param {import("../../spec/data.js").Parse | "auto"} parse
+ * @param {Parse | "auto"} parse
  * @param {FileBatch} [file]
  */
 function parseRows(rows, parse, file) {

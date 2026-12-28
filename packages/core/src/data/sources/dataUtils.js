@@ -1,4 +1,4 @@
-import { getReader } from "../formats/builtInReader.js";
+import { getReader, isDelimitedFormat } from "../formats/builtInReader.js";
 
 const compressionExtensions = new Set(["gz", "bgz", "bgzf"]);
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
@@ -18,7 +18,7 @@ export function getFormat(params, urls = []) {
     const format = { ...params.format };
 
     format.type ??= isUrlData(params) && extractTypeFromUrl(urls);
-    if (format.parse === undefined && getReader(format.type)?.autoParse) {
+    if (format.parse === undefined && isDelimitedFormat(format.type)) {
         // @ts-ignore TODO: Fix typing
         format.parse = "auto";
     }
@@ -100,14 +100,23 @@ function stripUrlQueryAndHash(url) {
     return url.replace(/[?#].*$/, "");
 }
 
-export const makeWrapper = (/** @type {any} */ d) =>
-    typeof d != "object" ? scalarWrapper : nopWrapper;
-
-const scalarWrapper = (
-    /** @type {import("../../spec/channel.js").Scalar} */ x
-) => ({ data: x });
-
-const nopWrapper = (/** @type {import("../dataReadout.js").Datum} */ x) => x;
+/**
+ * Inline and named arrays are homogeneous. Snapshot the array while keeping
+ * object identities and wrapping primitive values for field access.
+ * @param {object} values
+ * @returns {import("../dataReadout.js").Datum[]}
+ */
+export function inlineRows(values) {
+    if (Array.isArray(values)) {
+        return typeof values[0] === "object"
+            ? values.slice()
+            : values.map((data) => ({ data }));
+    }
+    if (typeof values === "object") return [values];
+    throw new Error(
+        "Expected inline data to be an array, object or formatted string."
+    );
+}
 
 /**
  * @param {Partial<import("../../spec/data.js").Data>} data

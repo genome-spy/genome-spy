@@ -17,11 +17,10 @@ const UINT32_MAX = 2 ** 32 - 1;
  * @returns {string[]}
  */
 export function parseFields(parse) {
-    return parse
-        ? Object.getOwnPropertyNames(parse).filter(
-              (name) => parse[name] !== null
-          )
-        : [];
+    if (!parse) return [];
+    return Object.getOwnPropertyNames(parse).filter(
+        (name) => parse[name] !== null
+    );
 }
 
 /** @param {string} text
@@ -72,8 +71,7 @@ export function readDelimitedColumns(text, format, projection, file) {
     );
 
     // Explicit parsing can add a field even when the file omits it.
-    const directives = parse === "auto" ? null : parse;
-    for (const name of parseFields(directives)) {
+    for (const name of parseFields(parse === "auto" ? null : parse)) {
         if (!names.includes(name)) {
             names.push(name);
             tokens.push(new Array(length).fill(undefined));
@@ -86,15 +84,9 @@ export function readDelimitedColumns(text, format, projection, file) {
     /** @type {Record<string, import("../columnar/table.js").Column>} */
     const columns = Object.create(null);
     for (const [i, name] of names.entries()) {
-        let kind;
-        if (parse === "auto") {
-            if (!name) kind = "string";
-        } else {
-            kind =
-                directives && Object.hasOwn(directives, name)
-                    ? directives[name]
-                    : null;
-        }
+        let kind = null;
+        if (parse === "auto") kind = name ? undefined : "string";
+        else if (parse && Object.hasOwn(parse, name)) kind = parse[name];
         const column = convertValues(tokens[i], name, kind, i < indices.length);
         markDenseColumn(column);
         columns[name] = column;
@@ -143,6 +135,14 @@ export function inferType(values) {
         : "string";
 }
 
+const parsers = {
+    boolean: toBoolean,
+    number: toNumber,
+    integer: toNumber,
+    string: toString,
+    date: toDate,
+};
+
 /**
  * Undefined requests inference. Parse numeric tokens once when possible.
  * @param {any[]} values
@@ -171,13 +171,6 @@ export function convertValues(values, field, kind, tokens = false) {
             )
         );
     }
-    const parsers = {
-        boolean: toBoolean,
-        number: toNumber,
-        integer: toNumber,
-        string: toString,
-        date: toDate,
-    };
     if (!Object.hasOwn(parsers, kind))
         throw new Error(`Illegal format pattern: ${field}:${kind}`);
     const convert = parsers[/** @type {keyof typeof parsers} */ (kind)];

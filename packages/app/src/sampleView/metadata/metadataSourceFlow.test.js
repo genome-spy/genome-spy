@@ -136,27 +136,19 @@ describe("augmentAddMetadataFromSourceAction", () => {
 
     it("loads imported source definitions before augmenting metadata", async () => {
         const fetchMock = vi.fn();
-        fetchMock.mockResolvedValueOnce({
-            ok: true,
-            status: 200,
-            statusText: "OK",
-            json: async () => ({
+        fetchMock.mockResolvedValueOnce(
+            Response.json({
                 id: "clinical",
                 backend: {
                     backend: "data",
-                    data: {
-                        url: "../data/samples.tsv",
-                    },
+                    data: { url: "../data/samples.tsv" },
                     sampleIdField: "sample",
                 },
-            }),
-        });
-        fetchMock.mockResolvedValueOnce({
-            ok: true,
-            status: 200,
-            statusText: "OK",
-            text: async () => "sample\tTP53\ns1\t1.2\ns2\t-0.2\n",
-        });
+            })
+        );
+        fetchMock.mockResolvedValueOnce(
+            new Response("sample\tTP53\ns1\t1.2\ns2\t-0.2\n")
+        );
         vi.stubGlobal("fetch", fetchMock);
 
         const sampleView = createSampleViewStub(
