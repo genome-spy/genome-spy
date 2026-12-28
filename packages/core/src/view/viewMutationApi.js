@@ -100,7 +100,9 @@ function createViewDatasetApi(
             const owner = getOwnerView();
             const binding = getOwnedNamedDataBinding(owner, name, getRootView);
             const block = borrowColumns(data);
-            updateNamedDataBinding(owner, binding, { blocks: [block] });
+            updateNamedDataBinding(owner, binding, {
+                files: [{ file: { type: "file" }, block }],
+            });
         },
 
         async load(name, data, format) {
