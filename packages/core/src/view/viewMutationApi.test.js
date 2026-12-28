@@ -7,6 +7,7 @@ import { isDictionaryColumn } from "../data/columnar/dictionaryColumn.js";
 import ColumnarReadout from "../data/columnarReadout.js";
 import { makeReplacementDictionaryStream } from "../data/formats/arrow.test.fixture.js";
 import {
+    emptyParquetFixture,
     parquetExpectedRows,
     parquetFixture,
 } from "../data/formats/parquet.test.fixture.js";
@@ -424,23 +425,32 @@ describe("ViewMutationApi", () => {
         );
     });
 
-    test("validates the schema of an empty named Arrow replacement", async () => {
-        const { view } = await createHeadlessEngine({
-            datasets: { results: [] },
-            data: { name: "results" },
-            mark: "point",
-            encoding: { retain: [{ field: "pos" }, { field: "id" }] },
-        });
-        onTestFinished(() => view.disposeSubtree());
-        const datasets = createTopLevelDatasetApi({ viewRoot: view });
-        const bytes = tableToIPC(
-            tableFromArrays({ pos: [] }, { types: { pos: int32() } }),
-            { format: "stream" }
-        );
-        await expect(
-            datasets.load("results", bytes, { type: "arrow" })
-        ).rejects.toThrow(/Invalid field "id".*pos/);
-    });
+    test.each(/** @type {const} */ (["arrow", "parquet"]))(
+        "validates the schema of an empty named %s replacement",
+        async (type) => {
+            const { view } = await createHeadlessEngine({
+                datasets: { results: [] },
+                data: { name: "results" },
+                mark: "point",
+                encoding: { retain: [{ field: "pos" }, { field: "id" }] },
+            });
+            onTestFinished(() => view.disposeSubtree());
+            const datasets = createTopLevelDatasetApi({ viewRoot: view });
+            const bytes =
+                type === "parquet"
+                    ? emptyParquetFixture
+                    : tableToIPC(
+                          tableFromArrays(
+                              { pos: [] },
+                              { types: { pos: int32() } }
+                          ),
+                          { format: "stream" }
+                      );
+            await expect(
+                datasets.load("results", bytes, { type })
+            ).rejects.toThrow(/Invalid field "id".*pos/);
+        }
+    );
 
     test("loads top-level Parquet data from memory", async () => {
         const { view } = await createNamedDatasetEngine([
