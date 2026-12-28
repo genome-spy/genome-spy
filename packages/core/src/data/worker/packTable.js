@@ -5,6 +5,7 @@ import { hasCompleteFields } from "../columnar/fields.js";
 import { gatherColumn } from "../columnar/nestedColumns.js";
 import { buildColumnarBins } from "../columnarXIndex.js";
 import { scanFieldDomain } from "../fieldDomain.js";
+import { createViewPacker } from "./packViews.js";
 import { prepareTable } from "./prepareTable.js";
 
 /** @typedef {import("../columnar/table.js").Block} Block */
@@ -24,6 +25,7 @@ const MIN_ROWS = 512;
 export function createTablePacker() {
     /** @type {ArrayBuffer[]} */
     const transfer = [];
+    const { prepare, finish } = createViewPacker(transfer);
 
     /** @type {Map<Table, import("../fieldDomain.js").Summary[]>} */
     const domains = new Map();
@@ -159,8 +161,9 @@ export function createTablePacker() {
             return { ...block, ...cache.get(columns) };
         }
 
-        const result = mapBlocks(table, packBlock);
-        prepareTable(result);
+        const result = prepareTable(
+            mapBlocks(table, (block) => prepare(packBlock(block)))
+        );
         const index = request?.index;
         if (index) {
             const { domain } = index;
@@ -201,5 +204,5 @@ export function createTablePacker() {
         return result;
     }
 
-    return { pack, transfer, domains, indexes };
+    return { pack, transfer, domains, indexes, finish };
 }

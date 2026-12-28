@@ -15,7 +15,6 @@ import { compileExpression } from "../../paramRuntime/expressionCompiler.js";
 import { buildRunner } from "./region.js";
 import { locatedFieldPath } from "../columnar/fields.js";
 import { createTablePacker } from "./packTable.js";
-import { compactViews } from "./packViews.js";
 import { packSelection } from "./selection.js";
 
 /** @typedef {{slot:number, count:number, operator:ReturnType<typeof createIdentifier>}} BlockRequest */
@@ -163,8 +162,6 @@ export function createTableProcessor() {
 
     /** @param {TableInput} request */
     function run(request) {
-        /** @type {import("../columnar/table.js").Block[][]} */
-        const facets = [];
         const { table, outputIndices } = request;
         if (returnSelection && table) base = table;
         const exports = compute(
@@ -182,7 +179,8 @@ export function createTableProcessor() {
             };
         }
 
-        const { pack, transfer, domains, indexes } = createTablePacker();
+        const { pack, transfer, domains, indexes, finish } =
+            createTablePacker();
 
         /** @type {(import("../columnar/deferredWork.js").ExportResult | {status:"selection", selections:import("./selection.js").Selections, workerRevision:number})[]} */
         const results = exports.map((result, i) => {
@@ -199,10 +197,9 @@ export function createTableProcessor() {
                     workerRevision,
                 };
             const packed = pack(table, outputs?.[slot]);
-            for (const { blocks } of packed) facets.push(blocks);
             return { status: "ready", table: packed, workerRevision };
         });
-        if (facets.length) compactViews(facets, transfer);
+        finish();
         return { outcome: results, transfer, domains, indexes };
     }
 

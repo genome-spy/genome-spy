@@ -1,129 +1,93 @@
-import {
-    allocateTypedColumn,
-    isIndexed,
-    isList,
-    isStruct,
-} from "../columnar/nestedColumns.js";
+import { allocateTypedColumn } from "../columnar/nestedColumns.js";
 
-/** @typedef {import("../columnar/table.js").Column} Column */
 /** @typedef {import("../columnar/table.js").TypedColumn} TypedColumn */
-/** @typedef {import("../columnar/table.js").Columns} Columns */
-/** @typedef {import("../columnar/table.js").Block} Block */
+/** @typedef {Record<string, unknown>} Storage */
+/** @typedef {Map<TypedColumn, [Storage, string][]>} Views */
 
 /**
- * Structured cloning a subarray copies the whole backing once per message.
- * Count distinct views across all projected exports before copying any.
- * @param {Block[][]} facets Private block arrays created by the packer.
+ * Structured clone copies a backing buffer once per message. Remember the
+ * slots in outgoing records that refer to each view, then decide once all
+ * exports have been packed. Never patch a retained column or block.
  * @param {ArrayBuffer[]} transfer
  */
-export function compactViews(facets, transfer) {
-    /** @type {Map<ArrayBuffer, Set<TypedColumn> | null>} */
+export function createViewPacker(transfer) {
+    /** @type {Map<ArrayBuffer, Views | null>} */
     const groups = new Map();
 
     /** @type {Map<object, object>} */
-    const copies = new Map();
+    const descriptors = new Map();
 
-    /** @template {ArrayLike<unknown> | Column | undefined} T @param {T} value @returns {T} */
-    function view(value) {
-        if (!ArrayBuffer.isView(value)) return value;
-        if (copies.size) return /** @type {T} */ (copies.get(value) ?? value);
+    /** @param {Storage} target @param {string} key @param {ArrayBufferView} value */
+    function track(target, key, value) {
         const { buffer, byteLength } = value;
         if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 64 * 1024)
-            return value;
-        let group = groups.get(buffer);
-        if (group === undefined) {
-            group = new Set();
-            groups.set(buffer, group);
-        }
-        // A sort can split one buffer into thousands of one-row selections.
-        // Leave those shared, even when the visible rows cover little space.
-        if (
-            group &&
-            (byteLength * 2 > buffer.byteLength ||
-                group.add(/** @type {TypedColumn} */ (value)).size > 64)
-        )
+            return;
+        let views = groups.get(buffer);
+        if (views === null) return;
+        if (byteLength * 2 > buffer.byteLength) {
             groups.set(buffer, null);
-        return value;
+            return;
+        }
+        if (!views) {
+            views = new Map();
+            groups.set(buffer, views);
+        }
+        const view = /** @type {TypedColumn} */ (value);
+        if (!views.has(view)) views.set(view, []);
+
+        // A sort can split one buffer into thousands of one-row selections.
+        if (views.size > 64) groups.set(buffer, null);
+        else views.get(view).push([target, key]);
     }
 
-    // Adjacent runs often share columns. Avoid keeping a set of every
-    // short-lived block just to skip this common repeat.
-    /** @type {Columns} */
-    let previous;
+    /** Fields, nested column descriptors and indexed source lists are the
+     * only containers. Never descend into cell values or lazy backings.
+     * @template {object} T @param {T} source @returns {T}
+     */
+    function storage(source) {
+        if (descriptors.has(source))
+            return /** @type {T} */ (descriptors.get(source));
+        const result = /** @type {Storage} */ (
+            Array.isArray(source) ? source.slice() : { ...source }
+        );
+        descriptors.set(source, result);
+        for (const key of Object.keys(result)) {
+            const value = result[key];
+            if (ArrayBuffer.isView(value)) track(result, key, value);
+            else if (
+                value &&
+                typeof value === "object" &&
+                ("kind" in value ||
+                    (result.kind === "struct" && key === "fields") ||
+                    (result.kind === "indexed" && key === "sources"))
+            )
+                result[key] = storage(value);
+        }
+        return /** @type {T} */ (result);
+    }
 
-    /** @param {Columns} source @returns {Columns} */
-    function fields(source) {
-        if (!copies.size) {
-            if (source !== previous) {
-                previous = source;
-                for (const name in source)
-                    if (Object.hasOwn(source, name)) column(source[name]);
+    function finish() {
+        for (const [buffer, views] of groups) {
+            if (!views) continue;
+            let bytes = 0;
+            for (const view of views.keys()) bytes += view.byteLength;
+            if (bytes * 2 > buffer.byteLength) continue;
+            for (const [view, slots] of views) {
+                const copy = allocateTypedColumn(view, view.length);
+                copy.set(view);
+                transfer.push(/** @type {ArrayBuffer} */ (copy.buffer));
+                for (const [target, key] of slots) target[key] = copy;
             }
-            return source;
-        }
-        if (!copies.has(source)) {
-            const result = Object.create(null);
-            for (const key of Object.keys(source))
-                result[key] = column(source[key]);
-            copies.set(source, result);
-        }
-        return /** @type {Columns} */ (copies.get(source));
-    }
-
-    /** @param {Column} source @returns {Column} */
-    function column(source) {
-        if (!source.kind) return view(source);
-        if (copies.has(source))
-            return /** @type {Column} */ (copies.get(source));
-        const result = { ...source };
-        if (isStruct(result)) result.fields = fields(result.fields);
-        else if (result.kind === "dictionary") {
-            result.codes = view(result.codes);
-            result.validity = view(result.validity);
-        } else if (isIndexed(result)) {
-            result.sources = result.sources.map(column);
-            result.slots = view(result.slots);
-            result.rows = view(result.rows);
-        } else if (isList(result)) {
-            result.values = column(result.values);
-            result.offsets = view(result.offsets);
-            result.indices = view(result.indices);
-            result.selection = view(result.selection);
-        } else if (result.kind === "lazyString")
-            result.selection = view(result.selection);
-        if (copies.size) copies.set(source, result);
-        return result;
-    }
-
-    // The first pass collects views. Only if there are copies to install
-    // do we repeat the walk with the replacements, memoizing shared fields.
-    function walk() {
-        for (const blocks of facets)
-            for (let i = 0; i < blocks.length; i++) {
-                const block = blocks[i];
-                const columns = fields(block.columns);
-                const selection = block.selection && view(block.selection);
-                const root =
-                    block.root &&
-                    /** @type {Block["root"]} */ (column(block.root));
-                if (copies.size)
-                    blocks[i] = { ...block, columns, selection, root };
-            }
-    }
-
-    walk();
-    for (const [buffer, group] of groups) {
-        if (!group) continue;
-        let bytes = 0;
-        for (const array of group) bytes += array.byteLength;
-        if (bytes * 2 > buffer.byteLength) continue;
-        for (const array of group) {
-            const copy = allocateTypedColumn(array, array.length);
-            copy.set(array);
-            copies.set(array, copy);
-            transfer.push(/** @type {ArrayBuffer} */ (copy.buffer));
         }
     }
-    // Preserve table and block array identity for domains and range indexes.
-    if (copies.size) walk();
+
+    /** @param {import("../columnar/table.js").Block} block */
+    function prepare(block) {
+        const output = { ...block, columns: storage(block.columns) };
+        if (block.root) output.root = storage(block.root);
+        if (block.selection) track(output, "selection", block.selection);
+        return output;
+    }
+
+    return { prepare, finish };
 }
