@@ -1,3 +1,4 @@
+import { isValidCode } from "../dictionaryColumn.js";
 import { derivedProjection } from "../derivedFields.js";
 import { hasCell } from "../nestedColumns.js";
 import { preserveOrdering } from "../ordering.js";
@@ -12,7 +13,13 @@ import {
     bindSharedFields,
     blockRows,
 } from "../blockRows.js";
-import { bindField, fieldPath, getColumn, markDenseColumn } from "../fields.js";
+import {
+    bindField,
+    fieldPath,
+    getColumn,
+    getRepeatedDictionaryColumn,
+    markDenseColumn,
+} from "../fields.js";
 
 /** @typedef {import("../table.js").Block} Block */
 /** @typedef {import("../table.js").Table} Table */
@@ -130,11 +137,41 @@ export function createLookup(
         };
     }
 
+    /** @param {Block} block @param {ReturnType<typeof prepare>} lookup
+     * @returns {(row: number) => BlockRow | number | undefined}
+     */
+    function bindMatch(block, { singleIndex, tupleIndex }) {
+        if (singleIndex) {
+            const path = primaryPaths[0];
+            const column =
+                path.length === 1 &&
+                getRepeatedDictionaryColumn(block, path[0]);
+            if (column) {
+                // Codes are local to the primary dictionary. Resolve labels once
+                // per block, leaving value reads lazy for unselected keys.
+                const { codes, dictionary, validity } = column;
+                const matches = dictionary.map((label) =>
+                    singleIndex.get(label)
+                );
+                if (!validity) return (row) => matches[codes[row]];
+                const missing = singleIndex.get(null);
+                return (row) =>
+                    isValidCode(validity, row) ? matches[codes[row]] : missing;
+            }
+            const read = bindField(block, path);
+            return (row) => singleIndex.get(read(row));
+        }
+        const keys = primaryPaths.map((path) => bindField(block, path));
+        return (row) =>
+            findKey(
+                tupleIndex,
+                keys.map((read) => read(row))
+            );
+    }
+
     /** @param {Block} block @param {ReturnType<typeof prepare>} lookup */
-    function extend(
-        block,
-        { singleIndex, tupleIndex, positionalBlock, names, bindValues }
-    ) {
+    function extend(block, lookup) {
+        const { positionalBlock, names, bindValues } = lookup;
         const count = rowCount(block);
         if (!count || !names.length) return block;
         block = compactSparseBlock(block, names.length);
@@ -152,15 +189,13 @@ export function createLookup(
             }
         }
         const columns = names.map(() => new Array(block.length));
+        const matchRow = bindMatch(block, lookup);
         if (positionalBlock) {
-            const readKey = bindField(block, primaryPaths[0]);
             /** @type {ReturnType<typeof bindValues>} */
             let readValues;
             for (let i = 0; i < count; i++) {
                 const row = physicalIndex(block, i);
-                const from = /** @type {number | undefined} */ (
-                    singleIndex.get(readKey(row))
-                );
+                const from = /** @type {number | undefined} */ (matchRow(row));
                 if (from !== undefined)
                     readValues ??= bindValues(positionalBlock);
                 for (let j = 0; j < columns.length; j++) {
@@ -171,25 +206,15 @@ export function createLookup(
                 }
             }
         } else {
-            const keys = primaryPaths.map((path) => bindField(block, path));
-            /** @type {(row: number) => BlockRow | undefined} */
-            const matchRow = singleIndex
-                ? (row) =>
-                      /** @type {BlockRow | undefined} */ (
-                          singleIndex.get(keys[0](row))
-                      )
-                : (row) =>
-                      findKey(
-                          tupleIndex,
-                          keys.map((read) => read(row))
-                      );
             /** @type {Block | undefined} */
             let foreignBlock;
             /** @type {((row: number) => unknown)[]} */
             let readValues;
             for (let i = 0; i < count; i++) {
                 const row = physicalIndex(block, i);
-                const match = matchRow(row);
+                const match = /** @type {BlockRow | undefined} */ (
+                    matchRow(row)
+                );
                 if (match && foreignBlock !== match.block) {
                     foreignBlock = match.block;
                     readValues = bindValues(foreignBlock);

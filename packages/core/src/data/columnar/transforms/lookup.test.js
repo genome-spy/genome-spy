@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { snapshot } from "../collector.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
 import { bindField } from "../fields.js";
 import { packRows } from "../fromRows.js";
 import { readRows } from "../tests/fixtures.js";
@@ -30,12 +31,14 @@ test("reads single-key matches across side blocks in selected order", () => {
         default: -1,
     });
     const input = {
-        ...packRows([
-            { id: "a" },
-            { id: "b" },
-            { id: "missing" },
-            { id: "unused" },
-        ]),
+        length: 4,
+        columns: {
+            id: dictionaryColumn(Uint8Array.of(1, 0, 2, 0), [
+                "b",
+                "a",
+                "missing",
+            ]),
+        },
         selection: Uint32Array.of(1, 0, 2, 1),
     };
     /** @type {import("../table.js").Table} */
@@ -68,6 +71,48 @@ test("reads single-key matches across side blocks in selected order", () => {
     expect(() =>
         lookup.run(table, {}, { lookup: [{ key: null, blocks: [duplicate] }] })
     ).toThrow('Duplicate lookup key ["b"].');
+});
+
+test("matches dictionary labels across code orders and treats invalid codes as null keys", () => {
+    const lookup = createLookup({
+        key: "name",
+        fields: "chrom",
+        values: ["odd"],
+    });
+    const primary = {
+        length: 6,
+        columns: {
+            chrom: dictionaryColumn(
+                Uint8Array.of(0, 1, 0, 2, 0, 1),
+                ["chr1", "chr2", "chrX"],
+                Uint8Array.of(0b101111)
+            ),
+        },
+    };
+    const foreign = {
+        length: 3,
+        columns: {
+            name: dictionaryColumn(Uint8Array.of(0, 1, 2), [
+                "chr2",
+                "chr1",
+                null,
+            ]),
+            odd: [false, true, "unknown"],
+        },
+    };
+    const output = lookup.run(
+        [{ key: null, blocks: [primary] }],
+        {},
+        { lookup: [{ key: null, blocks: [foreign] }] }
+    );
+    expect(readRows(output).map((row) => row.odd)).toEqual([
+        true,
+        false,
+        true,
+        null,
+        "unknown",
+        false,
+    ]);
 });
 
 test("distinguishes tuple keys with a shared first component", () => {
