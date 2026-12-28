@@ -74,7 +74,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     /** @type {number[] | undefined} */
     #lastDomain;
 
-    /** @type {{window: number[] | undefined} | undefined} */
+    /** @type {((domain: number[]) => boolean) | undefined} */
     #activeRequest;
 
     /** A foreground publication is waiting for its worker region to settle. */
@@ -221,8 +221,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
 
         this.onDomainChanged = (/** @type {number[]} */ domain) => {
             this.#lastDomain = domain;
-            const window = this.#activeRequest?.window;
-            if (window && !this.#coversCurrentDomain(window)) {
+            if (this.#activeRequest && !this.#activeRequest(domain)) {
                 this.#cancelRequest();
                 this.setLoadingStatus("complete");
             }
@@ -274,7 +273,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     /** @param {number[]} domain Linearized domain */
     onDomainChanged(domain) {
         const windowSize = this.#getWindowSizeForDomain(domain);
-        if (windowSize !== undefined && !this.#activeRequest?.window) {
+        if (windowSize !== undefined && !this.#activeRequest) {
             const interval = this.getChangedWindow(domain, windowSize);
             if (interval) {
                 this.#debouncedRequest(interval, windowSize);
@@ -342,7 +341,19 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @protected
      */
     queueDomain(domain) {
-        this.#debouncedRequest(domain);
+        if (!this.#activeRequest) this.#debouncedRequest(domain);
+    }
+
+    /**
+     * Once the header is available, a pending read can survive viewport changes
+     * that still need the same data. Cancel obsolete reads before debounce.
+     * @protected
+     * @param {number[]} interval
+     * @param {(domain: number[]) => boolean} matchesResolution
+     */
+    trackWindow(interval, matchesResolution) {
+        this.#activeRequest = (domain) =>
+            this.covers(domain, interval) && matchesResolution(domain);
     }
 
     /**
@@ -359,9 +370,10 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         this.#pendingReload = false;
         // A cache hit can still depend on the previous worker result.
         this.#abortController.abort();
-        this.#activeRequest = {
-            window: windowSize === undefined ? undefined : domain,
-        };
+        this.#activeRequest =
+            windowSize === undefined
+                ? (next) => next[0] === domain[0] && next[1] === domain[1]
+                : () => this.#coversCurrentDomain(domain);
         this.#abortController = new AbortController();
         const signal = this.#abortController.signal;
 

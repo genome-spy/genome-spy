@@ -83,6 +83,14 @@ export default class BigWigSource extends IntervalUrlSource {
             ? this.getChangedWindow(domain, windowSize)
             : this.quantizeWindow(domain, windowSize);
         if (!interval) return;
+        this.trackWindow(interval, (next) => {
+            const width = this.scaleResolution.getAxisLength() || 700;
+            return handles.every(
+                ({ reductionLevels }, i) =>
+                    findReductionLevel(next, width, reductionLevels) ===
+                    levels[i]
+            );
+        });
         const intervals =
             this.genome.continuousToDiscreteChromosomeIntervals(interval);
         const regions = intervals.map((d) => ({

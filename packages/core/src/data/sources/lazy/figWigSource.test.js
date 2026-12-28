@@ -482,9 +482,13 @@ describe("FigWigSource", () => {
         expect(firstStart()).toBeLessThan(100);
 
         hold = false;
-        await source.requestWindow([0, 100]);
+        vi.useFakeTimers();
+        source.onDomainChanged([0, 100]);
         release();
         await pending;
+        expect(source.getLoadedDomain()[0]).toBe(0);
+        await vi.advanceTimersByTimeAsync(0);
+        vi.useRealTimers();
         expect(firstStart()).toBeLessThan(100);
 
         vi.spyOn(console, "error").mockImplementation(() => undefined);
