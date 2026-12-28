@@ -22,7 +22,6 @@ export function passThrough(reads) {
  * @param {Roots} outputs
  * @param {Roots | undefined} inputs
  * @param {{fixed?: boolean}} [options]
- * @returns {Projection & Pick<Operator, "fieldOrigin" | "collectorProjection">}
  */
 export default function derivedFields(outputs, inputs, { fixed = false } = {}) {
     return inheritedFields(derivedProjection(outputs, inputs), fixed);

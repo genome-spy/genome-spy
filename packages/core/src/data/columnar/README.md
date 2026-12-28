@@ -275,17 +275,16 @@ Keep field information on the operator. Three independent questions matter.
   reads ignore these overrides.
 
 Include optional fields in `preserveFields` when their presence matters, for
-example to detect a collision.
+example to detect a collision in [Lookup](transforms/lookup.js).
 
 For expansions that inherit the other columns, use
 [`expansionFields`](transforms/expandBlock.js) with the generated names and
 located input paths. This declares field origins and allows the expansion to
 omit unused inherited columns. The default mapping also applies to fixed
 reads. Use `{ fixed: false }` for collector-only projection as in
-[FlattenSequence](transforms/flattenSequence.js). Explicit copy lists and
-sparse outputs such as mismatch scores need more conservative declarations.
-[Lookup](transforms/lookup.js) shows how to
-preserve optional fields for collision checks.
+[FlattenSequence](transforms/flattenSequence.js). Pass `copyFields` when the
+spec limits copied columns. Use `expansionProjection` alone when a field may
+be generated or inherited, as with mismatch quality scores.
 
 ### Sources
 

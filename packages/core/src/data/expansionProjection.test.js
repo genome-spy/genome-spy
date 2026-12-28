@@ -220,17 +220,14 @@ test.each([true, false])(
     "mismatch scores preserve optional inherited quality (present: %s)",
     async (inherit) => {
         const input = { start: 1, cigar: "1M", seq: ["T"], md: "0A0" };
+        const score = inherit ? { baseQuality: 17 } : { qual: [17] };
+        const values = [
+            { ...input, ...score },
+            { ...input, qual: [0] },
+        ];
         const { context, views } = await createTestEmbed(
             {
-                data: {
-                    values: [
-                        {
-                            ...input,
-                            ...(inherit ? { baseQuality: 17 } : { qual: [17] }),
-                        },
-                        { ...input, qual: [0] },
-                    ],
-                },
+                data: { values },
                 transform: [
                     // A score can be generated even if the input schema excludes it.
                     {
@@ -742,21 +739,17 @@ test("encoded fold preserves sparse inputs without widening the preceding expans
 });
 
 test("retain traces inherited fields through empty expansions", async () => {
+    const outputs = ["sample", "i", "seq", "pos", "key", "value"];
     /** @param {string} field */
     const bind = (field) =>
         createTestEmbed({
             data: { values: [] },
             transform: [
                 { type: "project", fields: ["reads", "sample"] },
-                {
-                    type: "flatten",
-                    fields: ["reads"],
-                    as: ["read"],
-                    index: "i",
-                },
+                { type: "flatten", fields: ["reads"], index: "i" },
                 {
                     type: "flattenDelimited",
-                    field: "read",
+                    field: "reads",
                     separator: ",",
                     as: "seq",
                 },
@@ -765,15 +758,7 @@ test("retain traces inherited fields through empty expansions", async () => {
             ],
             mark: "point",
             encoding: {
-                retain: [
-                    "sample",
-                    "i",
-                    "seq",
-                    "pos",
-                    "key",
-                    "value",
-                    field,
-                ].map((field) => ({ field })),
+                retain: [...outputs, field].map((field) => ({ field })),
             },
         });
     await bind("base");
