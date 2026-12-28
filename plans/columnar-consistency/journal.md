@@ -1827,3 +1827,46 @@ automatic parsing. Both merit independent fixes. Measure the impact of overlap
 checks on zooming. Before retiring the plan, recheck the remaining Phase 2
 sparse cases against the per-file tabular contract and reconcile #1033 with the
 merged field planning work.
+
+## Scored label overlaps
+
+2026-12-28
+
+Compared `df9b7504b` against `eb571bee9`. The selector formerly searched the
+ends as though they were sorted. The regression with 71 higher-scoring offscreen
+rows inside a visible interval failed on master. Cache running maximum ends
+alongside the existing start order for `pos2` only (eight bytes per row). Check
+earlier intervals before admitting them to the final ranking. The first version
+copied all visible rows when an expired interval intervened. Review identified
+this cost and a wide replay took 0.347 vs 0.256 ms. Keep at most 70 winners from
+the contiguous in-window starts. Prepend the overlapping earlier rows for stable
+tie order. Reuse the selector and reservations across viewports. Core runtime JS
++39 / −31 non-comment lines.
+
+Measured the operator in Node 26.8.1 on 30,000 synthetic rows with starts 100
+apart, width 35, axis 1,200 px and scores i × 1,597 modulo 32,767. Used 64
+linear domains starting at 700,000 + (j × 7,151 modulo 300,000), spanning 2,500
+× (1 + j modulo 8) or 1.5 million for wide. Compared selected starts and
+midpoints with a full overlap scan followed by the baseline selector. Repeated
+the checks with three tied score levels. The fix matched all 640 comparisons.
+Master differed on 19 of 64 nested domains with the original scores. These
+fixtures exercise the defect and cannot estimate prevalence. Both shipped
+examples use points.
+
+Medians in ms per operator call across seven alternating batches after two
+warmup batches, each with 320 replays (64 for wide) and three fresh block
+arrays. Equal spans were 500. Nested spans were 5,500 every 83rd row and 50 + (i
+× 29 modulo 400) otherwise. Long extends the first nested interval to 3 million.
+
+| Workload    | Master replay | Fix replay | Master first | Fix first |
+| ----------- | ------------: | ---------: | -----------: | --------: |
+| Points      |         0.026 |      0.025 |         1.21 |      1.06 |
+| Equal spans |         0.026 |      0.031 |         1.12 |      1.45 |
+| Nested      |         0.026 |      0.029 |         1.08 |      1.30 |
+| Wide nested |         0.247 |      0.251 |         1.30 |      1.52 |
+| Long        |         0.026 |      0.096 |         1.03 |      1.36 |
+
+One long interval can still force a scan back to its start. The results are
+isolated operator timings and the old output differs on nested inputs. The 19
+focused tests, Core type check, changed-file lint, formatting and release checks
+passed. The changeset requests a patch.

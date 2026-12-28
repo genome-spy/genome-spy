@@ -825,6 +825,15 @@ the contract alongside its first supported example.
      one backing when copying would cost more. The change adds 72 production JS
      lines. Cached inputs remain reusable.
 
+### Independent audit fixes
+
+- **Scored label overlaps · ready for review.**
+  [Tests and measurements](journal.md#scored-label-overlaps). Only interval
+  labels with `pos2` need an overlap index. Both example specs use point
+  positions. We have no report from a deployed track.
+- **Tabix TSV names · in review locally.** Keep indexed names verbatim before
+  conversion and verify both prefix modes.
+
 Reader pruning depends on the composable field rules in step 1. Steps 3–4 must
 preserve their fallbacks. Source freshness and empty schemas can proceed
 independently. Keep independent reader and label bugs in the
