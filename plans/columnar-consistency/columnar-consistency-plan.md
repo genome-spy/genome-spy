@@ -12,13 +12,16 @@ correctness. To resume work, start with the
 
 The
 [audit and reproductions](journal.md#final-simplification-and-developer-experience-audit)
-identified three correctness fixes. The decision to
-[check populated output](journal.md#retained-output-columns) supersedes the
-earlier field-origin work. Track each change under
-[independent audit fixes](#independent-audit-fixes). The shared reader fix
-merged in [PR #1059](https://github.com/genome-spy/genome-spy/pull/1059). Keep
-the [deletion candidates](journal.md#deletion-candidates) separate and measure
-the Parquet fallback before replacing it. The remaining project summary and
+led to the
+[shared reader fix](https://github.com/genome-spy/genome-spy/pull/1059) and the
+[independent audit fixes](#independent-audit-fixes). The
+[retention and projection merges](journal.md#retention-and-projection-merges)
+complete the correctness work. Check retained fields against populated output.
+
+Suggested follow-up work includes
+[author guidance](journal.md#make-the-supported-path-easier-to-follow) and the
+small [deletion candidates](journal.md#deletion-candidates). Measure the Parquet
+fallback separately before considering a replacement. The project summary and
 retirement are pending.
 
 ## Decision after the file experiment
@@ -854,16 +857,18 @@ the contract alongside its first supported example.
   [The row reader](journal.md#empty-parquet-rows) preserves the footer schema
   through parsing and URL labels.
 - **Text and layout outputs ·
-  [PR #1063](https://github.com/genome-spy/genome-spy/pull/1063) superseded,
-  still open.** [The earlier approach](journal.md#text-and-layout-outputs) would
-  carry otherwise unnecessary empty blocks through Stack. Keep the collector
-  declarations separately.
+  [PR #1063](https://github.com/genome-spy/genome-spy/pull/1063) closed without
+  merging.** [The earlier approach](journal.md#text-and-layout-outputs) would
+  carry otherwise unnecessary empty blocks through Stack. The collector
+  declarations landed in #1065.
 - **Retained output columns ·
-  [PR #1064](https://github.com/genome-spy/genome-spy/pull/1064) open.**
+  [PR #1064](https://github.com/genome-spy/genome-spy/pull/1064) merged as
+  [`725813398`](https://github.com/genome-spy/genome-spy/commit/725813398f86cb1dbcb79c3ce8c9c6ace9f9aecd).**
   [Decision and verification](journal.md#retained-output-columns). Check
-  populated output blocks and remove backward origin tracking. Merge this first.
+  populated output blocks and remove backward origin tracking.
 - **Text and layout projection ·
-  [PR #1065](https://github.com/genome-spy/genome-spy/pull/1065) open.**
+  [PR #1065](https://github.com/genome-spy/genome-spy/pull/1065) merged as
+  [`831e1966d`](https://github.com/genome-spy/genome-spy/commit/831e1966d7ac7b0d4e9758075c9d4eaeaa2e7669).**
   [Verification](journal.md#text-and-layout-projection). Pass collector demand
   through the four transforms with the shared helper.
 - **Scored label overlaps ·

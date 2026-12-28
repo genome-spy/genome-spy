@@ -2218,3 +2218,23 @@ coordinates for inline BED and VCF. An initially empty named dataset accepted a
 row and cleared again. The empty Parquet fixture completed with a URL label and
 parse directive, including when a retained name was misspelled. Combined Core
 production JS net −35 lines, excluding tests and declarations.
+
+## Retention and projection merges
+
+2026-12-28 · Squash-merged
+[#1064](https://github.com/genome-spy/genome-spy/pull/1064) as
+[`725813398`](https://github.com/genome-spy/genome-spy/commit/725813398f86cb1dbcb79c3ce8c9c6ace9f9aecd)
+followed by [#1065](https://github.com/genome-spy/genome-spy/pull/1065) as
+[`831e1966d`](https://github.com/genome-spy/genome-spy/commit/831e1966d7ac7b0d4e9758075c9d4eaeaa2e7669).
+Closed [#1063](https://github.com/genome-spy/genome-spy/pull/1063) without
+merging. Both PRs passed CI. The second commit has the first as its parent. The
+final tree matches the independently tested branches combined.
+
+The authoring audit still has a few small follow-ups. SequenceSource stages
+accepted worker results through `stageResult`, while the guide still constructs
+a resident result by hand. The URL list specification says `txt` but the reader
+defaults to TSV. Only a test uses `mapBlockField`'s per-occurrence option. The
+one-shot JoinAggregate wrapper duplicates the existing Window dispatch and the
+ChromHMM benchmark imports it with different casing. Legend entries can use the
+existing row-array publication path. No decision on replacing the Parquet row
+reader.
