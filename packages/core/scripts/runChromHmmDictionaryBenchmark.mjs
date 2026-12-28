@@ -18,11 +18,11 @@ import { createCategoricalCoverage } from "../src/data/columnar/transforms/categ
 import { createCollect } from "../src/data/columnar/transforms/collect.js";
 import { createFilter } from "../src/data/columnar/transforms/filter.js";
 import { createFormula } from "../src/data/columnar/transforms/formula.js";
-import { createJoinAggregate } from "../src/data/columnar/transforms/joinAggregate.js";
 import { createLinearizeGenomicCoordinate } from "../src/data/columnar/transforms/linearizeGenomicCoordinate.js";
 import { createLookup } from "../src/data/columnar/transforms/lookup.js";
 import { createMergeFacets } from "../src/data/columnar/transforms/mergeFacets.js";
 import { createStack } from "../src/data/columnar/transforms/stack.js";
+import { createWindow } from "../src/data/columnar/transforms/window.js";
 import { readDelimitedColumns } from "../src/data/formats/delimitedRead.js";
 import {
     createParser,
@@ -159,7 +159,7 @@ const sideData = flat(
 );
 const visible = createFilter(filterSpec, compile);
 const aggregate = createAggregate(aggregateSpec);
-const total = createJoinAggregate(totalSpec);
+const total = createWindow(totalSpec);
 const sideFormulas = sideSpecs
     .filter((spec) => spec.type === "formula")
     .map((spec) => createFormula(spec, compile));

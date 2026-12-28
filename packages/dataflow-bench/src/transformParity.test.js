@@ -10,7 +10,6 @@ import {
     createFlattenCompressedExons,
     createFlattenDelimited,
     createFlattenSequence,
-    createJoinAggregate,
     createPileup,
     createProject,
     createRegexExtract,
@@ -72,7 +71,8 @@ test("collect, window and joinaggregate preserve window order and multi-file fac
                     specs[1]
                 )
             ),
-            createJoinAggregate({
+            createWindow({
+                type: "joinaggregate",
                 ops: ["mean"],
                 fields: ["value"],
                 groupby: ["group"],
