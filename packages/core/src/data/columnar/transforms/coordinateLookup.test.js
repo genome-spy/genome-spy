@@ -33,27 +33,10 @@ test("waits for the target window before publishing clipped primary rows", () =>
             },
         ],
     });
+    const blocks = [packRows([null, 0, 1, 3].map((pos) => ({ pos })))];
     graph.settle({
         sources: new Map([
-            [
-                primary,
-                {
-                    status: "ready",
-                    table: [
-                        {
-                            key: null,
-                            blocks: [
-                                packRows([
-                                    { pos: null },
-                                    { pos: 0 },
-                                    { pos: 1 },
-                                    { pos: 3 },
-                                ]),
-                            ],
-                        },
-                    ],
-                },
-            ],
+            [primary, { status: "ready", table: [{ key: null, blocks }] }],
             [foreign, side([0, 1])],
         ]),
     });

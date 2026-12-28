@@ -35,18 +35,17 @@ export function getMarkReadout(mark) {
     const previous = cache.get(input);
     if (previous && previous.encoders === encoders) return previous.readout;
 
-    const paths = positionalChannels.flatMap((channel) => {
+    /** @type {import("../data/columnar/fields.js").FieldPath[]} */
+    const paths = [];
+    for (const channel of positionalChannels) {
         const encoder = encoders?.[channel];
-        if (
-            !isIndexLikeDomainType(encoder?.scale?.type) ||
-            encoder.branches.length !== 1
-        )
-            return [];
+        if (!isIndexLikeDomainType(encoder?.scale?.type)) continue;
+        if (encoder.branches.length !== 1) continue;
         const binding = encoder.branches[0].accessor.fieldBinding;
-        return binding
-            ? [locatedFieldPath(binding.field, binding.diagnostic)]
-            : [];
-    });
+        if (binding)
+            paths.push(locatedFieldPath(binding.field, binding.diagnostic));
+    }
+
     let readout = source;
     if (paths.length) {
         let changed = false;
@@ -77,20 +76,21 @@ function withPositions(block, path) {
         !(column instanceof Float32Array || column instanceof Float64Array)
     )
         return block;
-    const read = bindField(block, path);
+    const read = column
+        ? (/** @type {number} */ row) => column[row]
+        : bindField(block, path);
+
+    // Allocate a selection only after finding a missing position.
     let rows;
     let size = 0;
     for (let i = 0; i < count; i++) {
         const row = physicalIndex(block, i);
-        if (!Number.isFinite(toCoordinate(read(row)))) {
-            if (!rows) {
-                rows = new Uint32Array(count);
-                while (size < i) {
-                    rows[size] = physicalIndex(block, size);
-                    size++;
-                }
-            }
-        } else if (rows) rows[size++] = row;
+        if (Number.isFinite(toCoordinate(read(row)))) {
+            if (rows) rows[size++] = row;
+        } else if (!rows) {
+            rows = new Uint32Array(count);
+            for (; size < i; size++) rows[size] = physicalIndex(block, size);
+        }
     }
     return rows ? finishFilter(block, rows, size) : block;
 }

@@ -96,13 +96,8 @@ test("missing positions stay distinct from the chromosome start", () => {
     const plain = packRows(
         [null, 0, "", "2"].map((pos) => ({ chrom: "chr2", pos }))
     );
-    const block = {
-        length: plain.length,
-        columns: {
-            ...plain.columns,
-            chrom: allocateDictionaryColumn(plain.length, ["chr2"]),
-        },
-    };
+    const chrom = allocateDictionaryColumn(plain.length, ["chr2"]);
+    const block = { ...plain, columns: { ...plain.columns, chrom } };
     const blocks = [
         block,
         { ...block, selection: Uint32Array.of(1, 0) },
@@ -113,17 +108,12 @@ test("missing positions stay distinct from the chromosome start", () => {
         { assembly },
         {}
     );
+    const expected = [NaN, 10, NaN, 12];
     expect(readRows(result).map((row) => row.x)).toEqual([
-        NaN,
+        ...expected,
         10,
         NaN,
-        12,
-        10,
-        NaN,
-        NaN,
-        10,
-        NaN,
-        12,
+        ...expected,
     ]);
 });
 

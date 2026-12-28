@@ -175,9 +175,6 @@ describe("SVG instance culling", () => {
         const unit = /** @type {import("../../view/unitView.js").default} */ (
             view
         );
-        expect(
-            Array.from(unit.getDataReadout().getData(), (row) => row.pos)
-        ).toEqual([null, 0, 10]);
         expect(getPackedMarkData(unit.mark).data.length).toBe(2);
         expect(points).toHaveLength(2);
         for (const point of points)

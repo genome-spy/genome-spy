@@ -268,20 +268,18 @@ test("reports uninitialized searchable views without loading their records", asy
 });
 
 test("a missing locus remains searchable without a target at the chromosome start", async () => {
+    /** @type {Record<string, unknown>} */
+    const gene = {
+        chrom: "chrB",
+        start: null,
+        end: 5,
+        other: 1,
+        symbol: "TP53",
+        alias: null,
+    };
     const { views } = await createTestEmbed({
         ...genes("genes"),
-        data: {
-            values: [
-                {
-                    chrom: "chrB",
-                    start: null,
-                    end: 5,
-                    other: 1,
-                    symbol: "TP53",
-                    alias: null,
-                },
-            ],
-        },
+        data: { values: [gene] },
     });
     const [match] = createDatumSearch(views).findDatums("TP53", {
         limit: 1,
