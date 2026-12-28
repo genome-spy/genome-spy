@@ -273,12 +273,9 @@ export function completeProjection(block, projection) {
 
 /** @param {Block} block @param {FieldPath} path */
 export function borrowColumn(block, path) {
-    const flat = path.length === 1;
+    if (path.length === 1 && path[0] in ordinaryRecord) return;
     const column = rawColumnAtPath(block, path);
-    if (column && !(flat && path[0] in ordinaryRecord)) {
-        const row = firstMissingCell(block, column);
-        if (row === undefined) return column;
-    }
+    if (column && firstMissingCell(block, column) === undefined) return column;
 }
 
 /**
@@ -297,8 +294,7 @@ export function materializeColumn(block, path, output = block) {
     const read = bindField(block, path);
     const values = new Array(output.length);
     for (let i = 0, count = rowCount(block); i < count; i++) {
-        const row = physicalIndex(block, i);
-        values[physicalIndex(output, i)] = read(row);
+        values[physicalIndex(output, i)] = read(physicalIndex(block, i));
     }
     markDenseColumn(values, output.selection);
     return values;

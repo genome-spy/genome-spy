@@ -1,5 +1,5 @@
 import { gatherColumn } from "../nestedColumns.js";
-import { compactSparseBlock, mapBlocks } from "../block.js";
+import { gatherBlock, mapBlocks, shouldCompact } from "../block.js";
 import { borrowColumn, fieldPath, materializeColumn } from "../fields.js";
 
 /**
@@ -59,20 +59,18 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
                     if (!column) missing++;
                     return column;
                 });
-                const output =
-                    missing && block.selection
-                        ? compactSparseBlock(
-                              { ...block, columns: {} },
-                              missing,
-                              paths.length - missing
-                          )
-                        : block;
+                const compact =
+                    missing > 0 &&
+                    shouldCompact(block, missing, paths.length - missing);
+                const output = compact
+                    ? gatherBlock({ ...block, columns: {} }, block.selection)
+                    : block;
                 const columns = Object.create(null);
                 for (let i = 0; i < paths.length; i++) {
                     const column = borrowed[i];
                     columns[names[i]] = !column
                         ? materializeColumn(block, paths[i], output)
-                        : block.selection && !output.selection
+                        : compact
                           ? gatherColumn(column, block.selection)
                           : column;
                 }
