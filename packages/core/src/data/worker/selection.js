@@ -6,11 +6,10 @@
  * so transferring them cannot detach a cached or published selection.
  * @param {Table} base
  * @param {Table} selected
+ * @param {ArrayBuffer[]} transfer
  */
-export function packSelection(base, selected) {
-    /** @type {ArrayBuffer[]} */
-    const transfer = [];
-    const selections = selected.map((facet, i) =>
+export function packSelection(base, selected, transfer) {
+    return selected.map((facet, i) =>
         facet.blocks.map((block, j) => {
             if (block.columns !== base[i].blocks[j].columns)
                 throw new Error(
@@ -22,7 +21,6 @@ export function packSelection(base, selected) {
             return indices;
         })
     );
-    return { selections, transfer };
 }
 
 /** @param {Table} base @param {Selections} selections @returns {Table} */

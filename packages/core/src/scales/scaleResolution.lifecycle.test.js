@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { workerFixture } from "../data/columnar/tests/sourceFixtures.js";
 import { registerLazyDataSource } from "../data/sources/dataSourceFactory.js";
 import IntervalUrlSource from "../data/sources/lazy/intervalUrlSource.js";
 import { createViewMutationApi } from "../view/viewMutationApi.js";
@@ -683,27 +684,10 @@ test("removing a busy worker releases a public wait on a shared remote source", 
     // and cannot signal the change in membership to the public wait.
     /** @type {()=>void} */
     let reply;
-    view.context.dataflowWorkerFactory = () => {
-        const worker = /** @type {Worker} */ (
-            /** @type {unknown} */ ({
-                terminate() {},
-                postMessage() {
-                    reply = () =>
-                        worker.onmessage(
-                            new MessageEvent("message", {
-                                data: {
-                                    outcome: {
-                                        status: "selection",
-                                        selections: [[undefined]],
-                                    },
-                                },
-                            })
-                        );
-                },
-            })
-        );
-        return worker;
-    };
+    view.context.dataflowWorkerFactory = workerFixture((_, deliver) => {
+        reply = deliver;
+    }).factory;
+    disposers.push(() => vi.unstubAllGlobals());
     const insertion = api.insert(api.root(), {
         name: "worker",
         execution: "worker",

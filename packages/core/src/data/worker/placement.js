@@ -54,7 +54,7 @@ function checkTransform(view, spec) {
  * @param {import("./region.js").Origins} origins
  */
 function collectRegions(graph, bound, origins) {
-    /** @type {Map<View, {owner:BoundView, members:Set<symbol>, generated:Map<symbol, BoundView>, publications:Set<symbol>, source?:ReaderSource, sourceHandle?: symbol}>} */
+    /** @type {Map<View, {owner:BoundView, members:Set<symbol>, selectionOnly:boolean, generated:Map<symbol, BoundView>, publications:Set<symbol>, source?:ReaderSource, sourceHandle?: symbol}>} */
     const regions = new Map();
     for (const owner of bound) {
         const { view, worker, dataSource, sources } = owner;
@@ -80,6 +80,7 @@ function collectRegions(graph, bound, origins) {
         regions.set(view, {
             owner,
             members: new Set(),
+            selectionOnly: !source,
             generated: new Map(),
             publications: new Set(),
             source,
@@ -122,13 +123,19 @@ function collectRegions(graph, bound, origins) {
 
     for (const region of regions.values()) {
         const { members, generated, source, sourceHandle } = region;
-        // A lone filter on a host table returns only selection indices.
-        if (!source && members.size === 1) {
-            const handle = members.values().next().value;
-            if (origins.get(handle).spec.type === "filter") {
-                region.publications.add(handle);
-                continue;
-            }
+        // Filters preserve physical blocks. Only trailing generated steps can
+        // move to the host, since grouping between filters changes the blocks.
+        region.selectionOnly &&= members.values().every((handle) => {
+            const { type } = origins.get(handle).spec;
+            const [, input] = graph.primaryPath(handle);
+            return (
+                (type === "filter" || type === "filterViewport") &&
+                !generated.has(input)
+            );
+        });
+        if (region.selectionOnly) {
+            for (const handle of members) region.publications.add(handle);
+            continue;
         }
 
         // Preserve the raw URL export for source inspection. Tile caches
@@ -227,6 +234,7 @@ export class WorkerBindings {
                 });
                 const dispatch = createTableClient(plan, origins, {
                     requests,
+                    selectionOnly: region.selectionOnly,
                     source: region.source,
                     identifierPool,
                     complete: (reply) => this.complete(plan.output, reply),

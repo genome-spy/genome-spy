@@ -25,7 +25,9 @@ test("transferring a filter result preserves physical row order and leaves the i
     );
     function roundTrip(/** @type {number} */ limit) {
         const selected = filter.run(base, { limit }, {});
-        const { selections, transfer } = packSelection(base, selected);
+        /** @type {ArrayBuffer[]} */
+        const transfer = [];
+        const selections = packSelection(base, selected, transfer);
         const bytes = transfer.reduce((n, buffer) => n + buffer.byteLength, 0);
         const wire = globalThis.structuredClone(selections, { transfer });
         const received = applySelection(base, wire);

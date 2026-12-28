@@ -211,7 +211,10 @@ WebGL can receive bins it ignores. Later attachments can reuse matching bins
 but cannot add requests to the installed recipe. Small facets and unmatched
 fields or extents use local indexing.
 
-A lone filter on a host input still returns selection indices. Source-only URL
+For host inputs, regions made up entirely of `filter` and `filterViewport`
+return physical row indices for each changed export. Placement keeps generated
+steps on the host and records the choice in the recipe. If a filter depends on
+generated grouping, the region keeps the grouping and returns tables. Source-only URL
 and tile regions can have a host-owned input, so they also keep generated work
 local. A later view can run its generated operations locally on a previously
 available export. Removing a child detaches its host collector. The fixed worker
