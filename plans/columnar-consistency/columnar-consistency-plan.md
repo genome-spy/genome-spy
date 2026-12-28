@@ -546,9 +546,10 @@ and public visibility.
 ### A window source
 
 Keep [`SourceFile`](../../packages/core/src/data/sources/sourcePublication.js)
-and the existing worker protocol. Add one protected operation for an accepted
-reader result, first used by Tabix and the single-axis adapter. Example for a
-multi-file reader whose result includes a row count.
+and the existing worker protocol. Use the shared staging operation for an
+accepted reader result. Keep completion separate so URL readers can distinguish
+a staging failure from a downstream error. Example for a multi-file reader whose
+result includes a row count.
 
 ```js
 /**
@@ -562,7 +563,7 @@ publishWindow(result, loadedDomain, handles) {
       ? undefined
       : { rowCount: result.rowCount, fileCount: handles.length };
   this.reset();
-  this.publishResult(result, { loadedDomain, metadata });
+  this.complete(this.stageResult(result, { loadedDomain, metadata }));
 }
 ```
 
@@ -780,20 +781,21 @@ the contract alongside its first supported example.
    now use shared field declarations. Only explicit foreign lookups trace
    inherited primary fields. Keep inferred and self-lookups conservative.
 
-5. **Sources.** The [adaptive window fix](journal.md#adaptive-window-freshness)
-   is ready for review. Obsolete BigWig and FigWig reads are canceled before
-   debounce, preserving the previous publication and ongoing worker processing.
+5. **Sources.** [PR #1049](https://github.com/genome-spy/genome-spy/pull/1049)
+   implements the [adaptive window fix](journal.md#adaptive-window-freshness).
+   Obsolete BigWig and FigWig reads are canceled before debounce, preserving the
+   previous publication and ongoing worker processing.
 
-   Share local and resident completion separately, then carry known schemas
-   through empty delimited, Arrow, named binary and Tabix reads. An empty named
-   row array has unknown fields. Verify initialization, set, clear, refill and
-   reset through the embed API. Verify file identity, cancellation, and retained
-   diagnostics in both execution modes. Test with and without a metadata
-   parameter. Observers should see counts for the accepted window only,
-   including after a resolution change during debounce. Preserve each reader's
-   typed columns through publication and check the BigWig case below. Update
+   The [shared publication change](journal.md#shared-reader-publication) is
+   ready for review. Carry known schemas through empty delimited, Arrow, named
+   binary and Tabix reads. An empty named row array has unknown fields. Verify
+   initialization, set, clear, refill and reset through the embed API. Verify
+   file identity, cancellation, and retained diagnostics in both execution
+   modes. Test with and without a metadata parameter. Observers should see
+   counts for the accepted window only, including after a resolution change
+   during debounce. Preserve each reader's typed columns through publication and
+   check the BigWig case below. Update
    [lazy source guidance](../../packages/core/src/data/sources/lazy/README.md).
-   `refactor(core): publish accepted reader results through one adapter`
 
 6. **Measured follow-ups.** After the compatibility decisions, evaluate
    selection-only FilterViewport replies and proportional copying of small typed

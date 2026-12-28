@@ -1526,3 +1526,22 @@ pans fell from 0.131 to 0.038. Small zooms within one reduction level cost 0.717
 (middle half 0.713–0.723) versus 0.116 (0.114–0.130). Checking all 300 levels
 adds about 0.6 microseconds on that stress case. Keep the straightforward
 comparison. These times exclude I/O and drawing.
+
+## Shared reader publication
+
+2026-12-28
+
+[Implementation](https://github.com/genome-spy/genome-spy/commit/37808a2d6c48f334549d7a291fbde5f5e40e3075).
+URL, Sequence, Tabix and single-axis readers now stage local files and worker
+tickets with one protected operation. The source retains control of reset
+timing, validation and metadata. URL staging can fail before completion. Keeping
+completion separate prevents a downstream failure from triggering a second
+submission. Existing publication, fallback and worker APIs are unchanged.
+
+Review separated top-level acceptance from the ordered file loop and protected
+the accepted ID and status from option overrides. Simplified the options and
+removed seven net production JavaScript lines. The two-file Tabix integration
+case now compares worker coverage with accepted metadata. All 321 source and
+eager worker tests, Core type checking, lint, formatting and release checks
+passed. No changeset or benchmark for this internal change. Row processing,
+storage and transfer are unchanged.
