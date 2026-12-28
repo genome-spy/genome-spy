@@ -38,16 +38,22 @@ const MOMENT_OPS = new Set(["mean", "variance"]);
 /** @type {Record<FieldAggregateOp, AggregateValueReader>} */
 const aggregateReaders = {
     valid: (state) => state.valid,
-    sum: (state) => (state.valid ? state.sum : undefined),
+    sum: (state) =>
+        state.valid ? (state.exceptionalValue() ?? state.sum) : undefined,
     min: (state) => (state.valid ? state.values[0] : undefined),
     max: (state) =>
         state.valid ? state.values[state.values.length - 1] : undefined,
-    mean: (state) => (state.valid ? state.mean : undefined),
+    mean: (state) =>
+        state.valid ? (state.exceptionalValue() ?? state.mean) : undefined,
     q1: (state) => (state.valid ? state.q1() : undefined),
     median: (state) => (state.valid ? state.median() : undefined),
     q3: (state) => (state.valid ? state.q3() : undefined),
     variance: (state) =>
-        state.valid > 1 ? state.m2 / (state.valid - 1) : undefined,
+        state.valid > 1
+            ? state.nonFinite
+                ? NaN
+                : state.m2 / (state.valid - 1)
+            : undefined,
 };
 
 export const WINDOW_AGGREGATE_OPS = new Set([
@@ -163,6 +169,10 @@ export class WindowAggregateState {
     /** @type {number} */
     m2;
 
+    nonFinite = 0;
+    positive = 0;
+    negative = 0;
+
     // TODO: Use an ordered multiset if large moving frames make splice-based
     // updates a bottleneck.
     /** @type {number[]} */
@@ -187,10 +197,27 @@ export class WindowAggregateState {
     reset(deferSorting) {
         this.deferSorting = deferSorting;
         this.valid = 0;
+        this.nonFinite = this.positive = this.negative = 0;
         this.sum = 0;
         this.mean = 0;
         this.m2 = 0;
         this.values.length = 0;
+    }
+
+    // Subtracting infinities or coerced NaNs cannot undo their contribution.
+    // Count them separately so the finite state survives their departure.
+    /** @param {number} value @param {number} change */
+    trackNonFinite(value, change) {
+        this.nonFinite += change;
+        if (value === Infinity) this.positive += change;
+        if (value === -Infinity) this.negative += change;
+    }
+
+    exceptionalValue() {
+        if (!this.nonFinite) return;
+        if (this.positive === this.nonFinite) return Infinity;
+        if (this.negative === this.nonFinite) return -Infinity;
+        return NaN;
     }
 
     /** @param {Row} datum */
@@ -206,14 +233,6 @@ export class WindowAggregateState {
         }
 
         const numericValue = +value;
-        if (this.needsSum) {
-            this.sum += numericValue;
-        }
-        if (this.needsMoments) {
-            const delta = numericValue - this.mean;
-            this.mean += delta / this.valid;
-            this.m2 += delta * (numericValue - this.mean);
-        }
         if (this.needsOrderedValues) {
             if (this.deferSorting) {
                 this.values.push(numericValue);
@@ -225,6 +244,18 @@ export class WindowAggregateState {
                 );
             }
         }
+        if (!this.deferSorting && !Number.isFinite(numericValue)) {
+            this.trackNonFinite(numericValue, 1);
+            return;
+        }
+        if (this.needsSum) {
+            this.sum += numericValue;
+        }
+        if (this.needsMoments) {
+            const delta = numericValue - this.mean;
+            this.mean += delta / (this.valid - this.nonFinite);
+            this.m2 += delta * (numericValue - this.mean);
+        }
     }
 
     /** @param {Row} datum */
@@ -234,33 +265,41 @@ export class WindowAggregateState {
             return;
         }
 
-        const oldCount = this.valid;
         this.valid -= 1;
         if (!this.needsSum && !this.needsMoments && !this.needsOrderedValues) {
             return;
         }
 
         const numericValue = +value;
+        if (this.needsOrderedValues) {
+            if (Number.isNaN(numericValue)) {
+                this.values.pop();
+            } else {
+                const index = bisectLeft(this.values, numericValue);
+                if (this.values[index] !== numericValue) {
+                    throw new Error("Window aggregate state is inconsistent.");
+                }
+                this.values.splice(index, 1);
+            }
+        }
+        if (!Number.isFinite(numericValue)) {
+            this.trackNonFinite(numericValue, -1);
+            return;
+        }
         if (this.needsSum) {
             this.sum -= numericValue;
         }
         if (this.needsMoments) {
-            if (this.valid) {
+            const count = this.valid - this.nonFinite;
+            if (count) {
                 const oldMean = this.mean;
-                this.mean = (oldMean * oldCount - numericValue) / this.valid;
+                this.mean = (oldMean * (count + 1) - numericValue) / count;
                 this.m2 -=
                     (numericValue - oldMean) * (numericValue - this.mean);
             } else {
                 this.mean = 0;
                 this.m2 = 0;
             }
-        }
-        if (this.needsOrderedValues) {
-            const index = bisectLeft(this.values, numericValue);
-            if (this.values[index] !== numericValue) {
-                throw new Error("Window aggregate state is inconsistent.");
-            }
-            this.values.splice(index, 1);
         }
     }
 
