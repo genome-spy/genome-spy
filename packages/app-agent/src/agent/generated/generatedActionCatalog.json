@@ -381,7 +381,7 @@
   {
     "actionType": "sampleView/removeUndefined",
     "description": "Remove samples whose selected attribute value is missing.",
-    "usage": "Use this before later analysis steps when samples with `undefined` or `null` values should be excluded. The attribute may be metadata or a selection-derived aggregation candidate from `selectionAggregation.fields`.",
+    "usage": "Exclude `null`, `undefined` and `NaN` values in metadata or a selection-derived attribute from `selectionAggregation.fields`.",
     "payloadType": "RemoveUndefined",
     "payloadFields": [
       {

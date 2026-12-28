@@ -601,10 +601,8 @@ export const sampleSlice = createSlice({
         /**
          * Remove samples whose selected attribute value is missing.
          *
-         * Use this before later analysis steps when samples with `undefined`
-         * or `null` values should be excluded. The attribute may be metadata or
-         * a selection-derived aggregation candidate from
-         * `selectionAggregation.fields`.
+         * Exclude `null`, `undefined` and `NaN` values in metadata or a
+         * selection-derived attribute from `selectionAggregation.fields`.
          *
          * @agent.payloadType RemoveUndefined
          * @agent.category filtering

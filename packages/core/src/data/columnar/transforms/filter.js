@@ -27,13 +27,17 @@ function numericColumn(block, field) {
 function filterIntervalBlock(
     block,
     count,
-    { fields: { x, y }, empty },
+    { fields: { x, x2, y, y2 }, empty },
     intervals
 ) {
     const first = numericColumn(block, x ?? y);
     const twoAxes = x != null && y != null;
     const second = twoAxes ? numericColumn(block, y) : undefined;
-    if (!first || (twoAxes && !second)) return;
+    // A point uses the same column at both ends of the overlap test.
+    const end = x == null ? y2 : x2;
+    const firstEnd = end == null ? first : numericColumn(block, end);
+    const secondEnd = twoAxes && y2 != null ? numericColumn(block, y2) : second;
+    if (!first || !firstEnd || (twoAxes && (!second || !secondEnd))) return;
 
     // Bind numeric bounds once so brushing doesn't re-read and validate the
     // same selection parameter for every row in the scan.
@@ -66,9 +70,9 @@ function filterIntervalBlock(
             const y = second[row];
             output[size] = row;
             size +=
-                +(lower <= x) &
+                +(lower <= firstEnd[row]) &
                 +(x <= upper) &
-                +(secondLower <= y) &
+                +(secondLower <= secondEnd[row]) &
                 +(y <= secondUpper);
         }
     } else {
@@ -76,10 +80,11 @@ function filterIntervalBlock(
             const row = selection ? selection[i] : i;
             const value = first[row];
             if (
-                lower <= value &&
+                lower <= firstEnd[row] &&
                 value <= upper &&
                 (!second ||
-                    (secondLower <= second[row] && second[row] <= secondUpper))
+                    (secondLower <= secondEnd[row] &&
+                        second[row] <= secondUpper))
             )
                 output[size++] = row;
         }

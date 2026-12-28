@@ -35,8 +35,6 @@ export function createStack(
     const keyReaders = groupPaths.map(bindBlockRowField);
     const valuePath = field && locate(field, "field");
     const basePath = baseField && locate(baseField, "baseField");
-    const readValue = valuePath ? bindBlockRowField(valuePath) : () => 1;
-    const readBase = basePath && bindBlockRowField(basePath);
     const sortPaths = sort
         ? [sort.field].flat().map((name, i) => locate(name, "field", i, "sort"))
         : [];
@@ -47,8 +45,17 @@ export function createStack(
         name: "stack",
         ...derivedFields([as[0], as[1]], inputs),
         run(table) {
+            const read = valuePath ? bindStackField(valuePath) : () => 1;
+            const readBase = basePath && bindStackField(basePath);
+
+            /** @param {BlockRow} row */
+            function finiteValue(row) {
+                const value = read(row);
+                return Number.isFinite(value) ? value : NaN;
+            }
+
             const compareRows = sort
-                ? compare(sortPaths.map(bindSortField), sort.order)
+                ? compare(sortPaths.map(bindStackField), sort.order)
                 : undefined;
             return table.map((facet) => {
                 /** @type {Map<Block, {output: Block, lower: Float64Array, upper: Float64Array}>} */
@@ -84,21 +91,32 @@ export function createStack(
 
                 for (const group of groups) {
                     if (compareRows) group.sort(compareRows);
-                    const included = readBase
-                        ? group.filter((row) => readBase(row) !== null)
-                        : group;
+                    let gaps = 0;
+                    let included = group;
+                    if (readBase) {
+                        included = [];
+                        for (const row of group) {
+                            if (readBase(row) !== null) included.push(row);
+                            else if (
+                                offset === "information" &&
+                                Number.isFinite(read(row))
+                            )
+                                gaps++;
+                        }
+                    }
                     const total =
                         offset === "zero" || offset === "diverging"
                             ? 1
-                            : sum(group, readValue);
+                            : sum(group, finiteValue);
                     let denominator = total;
                     if (offset === "information") {
-                        const nonGaps =
-                            total - (group.length - included.length);
+                        // A gap counts once, even when its row holds an aggregate.
+                        const nonGaps = total - gaps;
                         let entropy = 0;
                         for (const row of included) {
-                            const probability = readValue(row) / nonGaps;
-                            entropy -= probability * Math.log2(probability);
+                            const probability = finiteValue(row) / nonGaps;
+                            if (probability)
+                                entropy -= probability * Math.log2(probability);
                         }
                         denominator =
                             (nonGaps / (Math.log2(cardinality) - entropy)) *
@@ -107,14 +125,12 @@ export function createStack(
                     let positive = 0;
                     let negative = 0;
                     for (const row of included) {
-                        const value = readValue(row);
+                        const value = read(row);
                         let left;
                         let right;
-                        if (
-                            offset === "diverging" &&
-                            (!Number.isFinite(value) || value === 0)
-                        )
-                            left = right = value === 0 ? 0 : NaN;
+                        if (!Number.isFinite(value)) left = right = NaN;
+                        else if (offset === "diverging" && value === 0)
+                            left = right = 0;
                         else if (offset === "diverging" && value < 0) {
                             right = negative;
                             left = negative += value;
@@ -151,11 +167,11 @@ export function createStack(
 }
 
 /**
- * Sort comparisons often read the same columns many times. The comparator's
- * cache lives for one run so it releases its columns when the run finishes.
+ * Sorting and stacking repeatedly visit the same columns. Keep the last
+ * binding for one run so the cache releases its columns when the run finishes.
  * @param {readonly string[]} path
  */
-function bindSortField(path) {
+function bindStackField(path) {
     const bind = bindSharedField(path);
     /** @type {import("../table.js").Columns} */
     let columns;

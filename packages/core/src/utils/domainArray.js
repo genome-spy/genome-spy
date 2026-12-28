@@ -1,3 +1,5 @@
+import { toCoordinate } from "./coordinate.js";
+
 /**
  * @typedef {boolean | number | string} scalar
  */
@@ -39,20 +41,6 @@ export class DomainArray /** @type {Array<scalar>} */ extends Array {
 
         return this;
     }
-
-    /**
-     * @param {Iterable<T>} values
-     * @param {function(T):scalar} [accessor]
-     * @returns {DomainArray}
-     * @template T
-     */
-    extendAllWithAccessor(values, accessor) {
-        for (const value of values) {
-            this.extend(accessor(value));
-        }
-
-        return this;
-    }
 }
 
 export class QuantitativeDomain extends DomainArray {
@@ -67,11 +55,15 @@ export class QuantitativeDomain extends DomainArray {
      * @returns {DomainArray}
      */
     extend(value) {
-        if (value === null || value === undefined || Number.isNaN(value)) {
-            return this;
+        if (!Number.isFinite(value)) {
+            if (this.type === "quantitative") {
+                if (value == null || Number.isNaN(value)) return this;
+                value = +value;
+            } else {
+                value = toCoordinate(value);
+                if (!Number.isFinite(value)) return this;
+            }
         }
-
-        value = +value;
 
         if (this.length) {
             if (value < this[0]) {

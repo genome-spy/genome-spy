@@ -191,7 +191,7 @@ export function createTablePacker() {
             try {
                 // Keep domain summaries small even for wider dictionaries.
                 const domain = scanFieldDomain(result, field, 256);
-                // Re-extending an index coerced to NaN would erase its extrema.
+                // A raw quantitative extent starting with NaN cannot round-trip.
                 if (!domain || Number.isNaN(domain[0])) continue;
                 const values = Array.from(domain);
                 summaries.push({ ...field, values });

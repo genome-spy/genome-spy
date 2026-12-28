@@ -677,7 +677,7 @@
             }
           },
 
-          "transform": [{ "type": "filter", "expr": "datum.baf !== null" }],
+          "transform": [{ "type": "filter", "expr": "isValid(datum.baf)" }],
 
           "title": "Single probe",
 

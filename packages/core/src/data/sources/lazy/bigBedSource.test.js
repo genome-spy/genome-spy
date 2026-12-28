@@ -284,7 +284,7 @@ describe("BigBedSource", () => {
             { type: "bigbed", url },
             /** @type {any} */ (createViewStub())
         );
-        const readout = readoutForSource(source, { acceptColumns: true });
+        const readout = readoutForSource(source);
         await source.requestWindow([0, 100]);
         return readout;
     }
@@ -396,7 +396,7 @@ describe("BigBedSource", () => {
         ]);
     });
 
-    it("publishes native windows with the same records, descriptor, and coverage as the row path", async () => {
+    it("publishes native windows with descriptor fields and matching coverage", async () => {
         const url = "https://example.org/spec/features/A.bb";
         autoSqlByUrl.set(
             url,
@@ -494,14 +494,6 @@ describe("BigBedSource", () => {
             })
         );
         expect(source.getLoadedDomain()).toEqual([90, 110]);
-
-        // Exercise the same handle through the existing adapter.
-        source.acceptColumnBlock = undefined;
-        await source.requestWindow([90, 110]);
-        expect(
-            Array.from(readout.getData(), ({ __uniqueId, ...row }) => row)
-        ).toStrictEqual(rows.map(({ __uniqueId, ...row }) => row));
-        source.acceptColumnBlock = publish;
 
         const current = source.paramRuntime.getValue("stats");
         const metadata = vi.spyOn(source.view, "setSourceMetadata");
@@ -729,7 +721,7 @@ describe("BigBedSource", () => {
             },
             /** @type {any} */ ({ ...createViewStub(), setSourceMetadata })
         );
-        const collector = readoutForSource(source, { acceptColumns: false });
+        const collector = readoutForSource(source);
         /**
          * Collector observers must see descriptor readiness at completion time.
          * @type {boolean[]}
@@ -791,7 +783,7 @@ describe("BigBedSource", () => {
             },
             /** @type {any} */ (createViewStub())
         );
-        const collector = readoutForSource(source, { acceptColumns: false });
+        const collector = readoutForSource(source);
 
         await source.requestWindow([0, 100]);
 
@@ -836,7 +828,7 @@ describe("BigBedSource", () => {
             { type: "bigbed", debounceMode: "domain", url: "features/A.bb" },
             /** @type {any} */ (view)
         );
-        const collector = readoutForSource(source, { acceptColumns: false });
+        const collector = readoutForSource(source);
 
         const first = source.requestWindow([0, 10]);
         await vi.waitFor(() => expect(requestedIntervals).toHaveLength(1));
@@ -879,7 +871,7 @@ describe("BigBedSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = readoutForSource(source, { acceptColumns: false });
+        const collector = readoutForSource(source);
         const features = () =>
             Array.from(collector.getData(), (row) => [row.sample, row.name]);
 
@@ -963,7 +955,7 @@ describe("BigBedSource", () => {
             },
             /** @type {any} */ (view)
         );
-        const collector = readoutForSource(source, { acceptColumns: false });
+        const collector = readoutForSource(source);
 
         await source.requestWindow([0, 100]);
 

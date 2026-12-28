@@ -289,6 +289,31 @@ test("information stacks retain a compact selection when most positions are gaps
     );
 });
 
+test("information stacks count a finite gap once and ignore missing counts", () => {
+    const rows = transform(
+        { ...baseParams, offset: "information", baseField: "base" },
+        [
+            { group: "a", base: "A", value: 1 },
+            { group: "a", base: null, value: 2 },
+            { group: "a", base: null, value: NaN },
+        ]
+    );
+    expect(rows).toHaveLength(1);
+    // One of two non-gap units, scaled by the three total observations.
+    expect(rows[0].z1).toBeCloseTo(1.125);
+});
+
+test("a discarded gap needs no measurement for a zero stack", () => {
+    const rows = transform(
+        { ...baseParams, baseField: "base", sort: undefined },
+        [
+            { group: "a", base: null },
+            { group: "a", base: "A", value: 2 },
+        ]
+    );
+    expect(rows.map((row) => row.z1)).toEqual([2]);
+});
+
 test("No field", () => {
     const conf = Object.assign({}, baseParams, {
         field: undefined,
@@ -417,6 +442,24 @@ test("diverging stacks keep invalid values missing", () => {
         [-3, 0],
     ]);
 });
+
+test.each(
+    /** @type {const} */ (["zero", "normalize", "center", "information"])
+)(
+    "%s stacks ignore missing measurements without dropping their rows",
+    (offset) => {
+        /** @type {typeof baseParams} */
+        const params = { ...baseParams, offset, groupby: [], sort: undefined };
+        const rows = transform(
+            params,
+            [2, null, NaN, Infinity, 4].map((value) => ({ value }))
+        );
+        const valid = [rows[0], rows[4]];
+        expect(valid).toEqual(transform(params, [{ value: 2 }, { value: 4 }]));
+        for (const { z0, z1 } of rows.slice(1, 4))
+            expect([z0, z1]).toEqual([NaN, NaN]);
+    }
+);
 
 test("Descending sort", () => {
     const conf = Object.assign({}, baseParams, {

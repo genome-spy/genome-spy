@@ -274,11 +274,7 @@ export default class ColumnarReadout {
         if (!this.completed) return createDomain(type);
 
         const request = fieldDomain(type, accessor);
-        if (!request)
-            return createDomain(type).extendAllWithAccessor(
-                this.getData(),
-                accessor
-            );
+        if (!request) return this.getViewportDomain(type, accessor, []);
 
         const table = this.snapshot.facets;
         const summary = findFieldDomain(preparedDomains.get(table), request);

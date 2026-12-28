@@ -162,11 +162,9 @@ export default class UrlSource extends DataSource {
                     throw new Error(
                         "Data format is not registered: " + format.type
                     );
-                const columnar = !!this.acceptColumnBlock;
-                this.requestedFields =
-                    columnar && reader.readProjectedUrl
-                        ? this.#projectedColumns
-                        : undefined;
+                this.requestedFields = reader.readProjectedUrl
+                    ? this.#projectedColumns
+                    : undefined;
 
                 const registry =
                     this.view.context.dataFlow.loadingStatusRegistry;
@@ -181,7 +179,6 @@ export default class UrlSource extends DataSource {
                     descriptors,
                     projection: this.requestedFields,
                     headerProjection: this.headerProjection ?? undefined,
-                    columnar,
                 };
                 if (this.workerLoad) {
                     request.descriptors = descriptors.map((d) => ({

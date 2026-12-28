@@ -7,6 +7,7 @@ import {
     rowCount,
 } from "../block.js";
 import {
+    bindDictionaryMatch,
     bindField,
     fieldPath,
     getDenseFlatColumn,
@@ -112,15 +113,15 @@ export function createLinearizeGenomicCoordinate(
 
             return mapBlocks(table, (input) => {
                 const block = compactSparseBlock(input, names.length);
+                const count = rowCount(block);
                 const encoded =
                     chromPath.length === 1 &&
                     getDictionaryColumn(block, chromPath[0]);
-                // Empty selections must not validate an unused chromosome.
                 const singleOffset =
+                    count &&
                     encoded &&
                     !encoded.validity &&
-                    encoded.dictionary.length === 1 &&
-                    rowCount(block)
+                    encoded.dictionary.length === 1
                         ? getOffset(encoded.dictionary[0])
                         : undefined;
                 const output = names.map(() => new Storage(block.length));
@@ -145,13 +146,21 @@ export function createLinearizeGenomicCoordinate(
                     }
                 } else {
                     const readChromosome = bindField(block, chromPath);
+                    const byCode = bindDictionaryMatch(
+                        block,
+                        chromPath,
+                        chromosomeOffsets
+                    );
                     const reads = positions.map((path) =>
                         bindField(block, path)
                     );
-                    for (let i = 0, count = rowCount(block); i < count; i++) {
+                    for (let i = 0; i < count; i++) {
                         const row = physicalIndex(block, i);
+                        // Only report unknown chromosomes when a selected row uses them.
                         const offset =
-                            singleOffset ?? getOffset(readChromosome(row));
+                            singleOffset ??
+                            byCode?.(row) ??
+                            getOffset(readChromosome(row));
                         for (let j = 0; j < reads.length; j++) {
                             const coordinate =
                                 offset +

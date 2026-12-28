@@ -21,6 +21,16 @@ const linearizePosition = createLinearizeGenomicCoordinate({
     as: "x",
 });
 
+/** @param {import("../table.js").Block[]} blocks */
+function positions(blocks) {
+    const result = linearizePosition.run(
+        [{ key: null, blocks }],
+        { assembly },
+        {}
+    );
+    return readRows(result).map((row) => row.x);
+}
+
 test("resolves each block's chromosome in selected row order", () => {
     /** @param {string} label @param {number[]} selection */
     const block = (label, selection) => ({
@@ -33,12 +43,26 @@ test("resolves each block's chromosome in selected row order", () => {
         block("unknown", []),
         block("chr1", [0]),
     ];
-    const result = linearizePosition.run(
-        [{ key: null, blocks }],
-        { assembly },
-        {}
+    expect(positions(blocks)).toEqual([15, 12, 15, 2]);
+});
+
+test("validates only selected chromosomes in a mixed dictionary", () => {
+    const chrom = dictionaryColumn(Uint8Array.of(0, 1, 0, 2, 1, 0, 1), [
+        "chr2",
+        "chr1",
+        "unknown",
+    ]);
+    const block = {
+        length: chrom.length,
+        columns: { chrom, pos: Uint32Array.of(1, 2, 3, 4, 5, 6, 7) },
+    };
+    const selection = Uint32Array.of(6, 2, 1, 0, 5, 2);
+    expect(positions([{ ...block, selection }])).toEqual([
+        7, 13, 2, 11, 16, 13,
+    ]);
+    expect(() => positions([block])).toThrow(
+        'Unknown chromosome/contig "unknown".'
     );
-    expect(readRows(result).map((row) => row.x)).toEqual([15, 12, 15, 2]);
 });
 
 test("a single chromosome label does not mask a null chromosome", () => {
@@ -48,13 +72,9 @@ test("a single chromosome label does not mask a null chromosome", () => {
         Uint8Array.of(1)
     );
     const block = { length: 2, columns: { chrom, pos: [2, 5] } };
-    expect(() =>
-        linearizePosition.run(
-            [{ key: null, blocks: [block] }],
-            { assembly },
-            {}
-        )
-    ).toThrow('Unknown chromosome/contig "null".');
+    expect(() => positions([block])).toThrow(
+        'Unknown chromosome/contig "null".'
+    );
 });
 
 test("widens a dense column only when the overflowing row is selected", () => {

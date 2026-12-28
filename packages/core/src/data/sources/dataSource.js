@@ -1,4 +1,3 @@
-import { materializeRows } from "../columnar/block.js";
 import { metadataSnapshot } from "./sourceMetadata.js";
 
 /** @typedef {import("../dataReadout.js").Datum} Datum */
@@ -59,15 +58,13 @@ export default class DataSource {
     /**
      * Attach the sole receiver of this source's publications.
      * @param {(publication: SourcePublication) => void} submit
-     * @param {{acceptColumns?: boolean}} [options]
      */
-    connectPublication(submit, { acceptColumns = true } = {}) {
+    connectPublication(submit) {
         if (this.#submit || this.disposed)
             throw new Error("Expected an unbound data source.");
         this.#submit = submit;
-        this.acceptColumnBlock = acceptColumns
-            ? (file, block) => this.#files.push({ file, block })
-            : undefined;
+        this.acceptColumnBlock = (file, block) =>
+            this.#files.push({ file, block });
         return () => {
             if (this.#submit === submit) this.#disconnectPublication();
         };
@@ -131,18 +128,6 @@ export default class DataSource {
     }
 
     /**
-     * Keep columns intact unless the receiver requires rows.
-     * @param {FileBatch} file
-     * @param {import("../columnar/table.js").Block} block
-     * @protected
-     */
-    publishBlock(file, block) {
-        if (this.acceptColumnBlock) this.acceptColumnBlock(file, block);
-        else if (this.#submit)
-            this.publishFileRows(file, [Array.from(materializeRows([block]))]);
-    }
-
-    /**
      * Stage an accepted result and pass the returned outcome directly to complete.
      * A resident ticket may cover several files. Only a single-block reader
      * supplies a file override.
@@ -156,12 +141,12 @@ export default class DataSource {
             for (const batch of result.files) {
                 if ("chunks" in batch)
                     this.publishFileRows(batch.file, batch.chunks);
-                else this.publishBlock(batch.file, batch.block);
+                else this.acceptColumnBlock?.(batch.file, batch.block);
             }
         } else if ("accept" in result.block) {
             const id = result.block.accept(result.file, options.loadedDomain);
             return { ...options, status: "resident", id };
-        } else this.publishBlock(result.file, result.block);
+        } else this.acceptColumnBlock?.(result.file, result.block);
         return { ...options, status: "ready" };
     }
 

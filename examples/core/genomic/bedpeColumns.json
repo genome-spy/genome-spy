@@ -26,7 +26,10 @@
   },
 
   "transform": [
-    { "type": "filter", "expr": "datum.start1 != null && datum.start2 != null" }
+    {
+      "type": "filter",
+      "expr": "isValid(datum.start1) && isValid(datum.start2)"
+    }
   ],
 
   "mark": {
