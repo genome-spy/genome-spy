@@ -12,13 +12,12 @@ correctness. To resume work, start with the
 
 The
 [audit and reproductions](journal.md#final-simplification-and-developer-experience-audit)
-identify three follow-ups on the merged tree. Resolve asynchronous inline
-decoding, preserve schema on empty Parquet row reads and declare the outputs of
-simple transforms that interrupt empty-table validation. None needs a new
-planner concept. Keep the [deletion candidates](journal.md#deletion-candidates)
-separate and measure the Parquet fallback before replacing it. The shared reader
-fix is in [PR #1059](https://github.com/genome-spy/genome-spy/pull/1059). The
-remaining project summary and retirement are pending.
+identified three correctness fixes. Track each under
+[independent audit fixes](#independent-audit-fixes). The shared reader fix
+merged in [PR #1059](https://github.com/genome-spy/genome-spy/pull/1059). Keep
+the [deletion candidates](journal.md#deletion-candidates) separate and measure
+the Parquet fallback before replacing it. The remaining project summary and
+retirement are pending.
 
 ## Decision after the file experiment
 
@@ -752,7 +751,7 @@ the contract alongside its first supported example.
    [table types](../../packages/core/src/data/columnar/table.d.ts).
 
    - **Shared field readers ·
-     [PR #1059](https://github.com/genome-spy/genome-spy/pull/1059) open.**
+     [PR #1059](https://github.com/genome-spy/genome-spy/pull/1059) merged.**
      [Regression and timings](journal.md#shared-field-readers). Shared readers
      check inheritance on the requested physical row. Borrowing a column for a
      specific selection still uses that selection’s proof.
@@ -848,6 +847,14 @@ the contract alongside its first supported example.
 
 ### Independent audit fixes
 
+- **Inline reader completion · ready for review.**
+  [The inline loader](journal.md#inline-reader-completion) awaits asynchronous
+  rows and publishes immediate results synchronously.
+- **Empty Parquet rows · ready for review.**
+  [The row reader](journal.md#empty-parquet-rows) preserves the footer schema
+  through parsing and URL labels.
+- **Text and layout outputs · in progress.** Trace inherited and written fields
+  and keep file schemas when Stack emits no rows.
 - **Scored label overlaps ·
   [PR #1057](https://github.com/genome-spy/genome-spy/pull/1057) closed without
   merging.** [Tests and measurements](journal.md#scored-label-overlaps). Only

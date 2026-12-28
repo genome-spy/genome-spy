@@ -2089,3 +2089,42 @@ selection transfer tied to unchanged storage and row mappings. Field names alone
 cannot establish that guarantee. There is no case here for another
 transform-sequence detector, a new descriptor framework or broad block
 coalescing.
+
+## Inline reader completion
+
+2026-12-28 · [PR #1059](https://github.com/genome-spy/genome-spy/pull/1059)
+landed as
+[`2c72920ed`](https://github.com/genome-spy/genome-spy/commit/2c72920edb48a8697aabd7fbaf14c5d8ee45c8f5),
+the common baseline for the three independent audit fixes.
+
+[InlineSource](https://github.com/genome-spy/genome-spy/blob/e6579d14cf8445562ea83bd0aa787339d18116e8/packages/core/src/data/sources/inlineSource.js)
+now awaits a reader promise before constructing a row chunk. Row readers declare
+the two possible results. Synchronous readers, delimited blocks and replacement
+arrays publish immediately. The binding already awaits initial loads. Its
+synchronous replay check now uses an explicit getter for inline updates. Only a
+test used the former internal synchronous load method.
+
+The collector regression read zero BED records before the fix. It now reads the
+expected BED and VCF records. A malformed VCF rejects at the source line without
+a ready publication. Review found no lifecycle blockers. Simplification shared
+array publication and trimmed duplicate test setup. The 83 focused tests, Core,
+App and Playground type checks, lint, formatting and release checks passed. New
+patch changeset. Core production JS +15 / −18 non-comment lines. Only the reader
+completion boundary changed. No row loop changed.
+
+## Empty Parquet rows
+
+2026-12-28 · The
+[row decoder](https://github.com/genome-spy/genome-spy/blob/e149e105d3d7eb954914a5d43d29420912bf3762/packages/core/src/data/formats/parquetRead.js)
+now retains the top-level names from the existing footer when a file contains
+zero rows. The normal parse and URL descriptor code adds fields to that schema.
+Review suggested returning early so an empty file skips row-group planning and
+prefetch. The decoder for populated files is unchanged.
+
+With the empty DuckDB fixture, host and worker previously accepted a typo on row
+reads. Both now accept the file, parsed and attached names before rejecting the
+misspelling. The same test covers the normal column path. Simplification shared
+the assertions with Arrow and TSV. All 47 focused tests passed, as did Core type
+checks, lint, formatting and release checks. The existing empty-file patch note
+covers Parquet. Core production JS +10 / −4 non-comment lines. The larger
+decoder replacement remains a separate experiment.
