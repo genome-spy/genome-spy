@@ -9,7 +9,7 @@ import {
     bindField,
     fieldPath,
     getDenseFlatColumn,
-    getDictionaryColumn,
+    getRepeatedDictionaryColumn,
 } from "../fields.js";
 
 /**
@@ -113,7 +113,7 @@ export function createLinearizeGenomicCoordinate(
                 const block = compactSparseBlock(input, names.length);
                 const encoded =
                     chromPath.length === 1 &&
-                    getDictionaryColumn(block, chromPath[0]);
+                    getRepeatedDictionaryColumn(block, chromPath[0]);
                 // Empty selections must not validate an unused chromosome.
                 const singleOffset =
                     encoded &&
@@ -144,13 +144,26 @@ export function createLinearizeGenomicCoordinate(
                     }
                 } else {
                     const readChromosome = bindField(block, chromPath);
+                    // An unknown label can belong only to filtered-out rows.
+                    // Defer the error until a selected row actually uses it.
+                    const byCode =
+                        encoded &&
+                        !encoded.validity &&
+                        encoded.dictionary.length > 1 &&
+                        encoded.dictionary.length * 2 <= rowCount(block)
+                            ? encoded.dictionary.map((label) =>
+                                  chromosomeOffsets.get(label)
+                              )
+                            : undefined;
                     const reads = positions.map((path) =>
                         bindField(block, path)
                     );
                     for (let i = 0, count = rowCount(block); i < count; i++) {
                         const row = physicalIndex(block, i);
                         const offset =
-                            singleOffset ?? getOffset(readChromosome(row));
+                            singleOffset ??
+                            (byCode ? byCode[encoded.codes[row]] : undefined) ??
+                            getOffset(readChromosome(row));
                         for (let j = 0; j < reads.length; j++) {
                             const coordinate =
                                 offset + +reads[j](row) - adjustments[j];

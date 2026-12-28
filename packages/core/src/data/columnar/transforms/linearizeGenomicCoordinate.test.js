@@ -41,6 +41,33 @@ test("resolves each block's chromosome in selected row order", () => {
     expect(readRows(result).map((row) => row.x)).toEqual([15, 12, 15, 2]);
 });
 
+test("validates only selected chromosomes in a mixed dictionary", () => {
+    const chrom = dictionaryColumn(Uint8Array.of(0, 1, 0, 2, 1, 0, 1), [
+        "chr2",
+        "chr1",
+        "unknown",
+    ]);
+    const columns = { chrom, pos: Uint32Array.of(1, 2, 3, 4, 5, 6, 7) };
+    /** @param {Uint32Array} [selection] */
+    const run = (selection) =>
+        linearizePosition.run(
+            [
+                {
+                    key: null,
+                    blocks: [{ length: chrom.length, columns, selection }],
+                },
+            ],
+            { assembly },
+            {}
+        );
+
+    const selected = run(Uint32Array.of(6, 2, 1, 0, 5, 2));
+    expect(readRows(selected).map((row) => row.x)).toEqual([
+        7, 13, 2, 11, 16, 13,
+    ]);
+    expect(() => run()).toThrow('Unknown chromosome/contig "unknown".');
+});
+
 test("a single chromosome label does not mask a null chromosome", () => {
     const chrom = dictionaryColumn(
         new Uint8Array(2),
