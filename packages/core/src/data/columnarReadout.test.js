@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import { createCollect } from "./columnar/transforms/collect.js";
 import { snapshot } from "./columnar/collector.js";
 import { dictionaryColumn } from "./columnar/dictionaryColumn.js";
+import { lazyStringColumn } from "./columnar/lazyStringColumn.js";
 import { packRows } from "./columnar/fromRows.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import ColumnarReadout from "./columnarReadout.js";
@@ -55,6 +56,32 @@ test("preserves distinct facets even when JSON representations match", () => {
             Array.from(readout.getFacetRows([label]), (row) => row.id)
         )
     ).toEqual([[0], [1, 7], [2], [3], [4], [5, 8], [6]]);
+});
+
+test("nested domains visit selected positions without decoding other columns", () => {
+    const readout = new ColumnarReadout();
+    const read = vi.fn(() => "unrelated");
+    const block = {
+        length: 4,
+        columns: {
+            sample: [9, 3, "1", 6].map((score) => ({ score })),
+            label: lazyStringColumn(4, { read, decodeAll: vi.fn() }),
+        },
+        selection: Uint32Array.of(3, 1, 2, 1),
+    };
+    readout.install({
+        status: "ready",
+        snapshot: snapshot([{ key: null, blocks: [block] }], 1),
+    });
+    const score = createAccessor(
+        "y",
+        { field: "sample.score", type: "quantitative" },
+        { createExpression: vi.fn() }
+    );
+    expect(Array.from(readout.getDomain("quantitative", score))).toEqual([
+        3, 6,
+    ]);
+    expect(read).not.toHaveBeenCalled();
 });
 
 test("worker extrema respect selections and leave missing-field diagnostics to the accessor", () => {
