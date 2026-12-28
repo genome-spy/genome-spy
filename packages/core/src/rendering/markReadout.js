@@ -1,3 +1,4 @@
+import { bindAccessorField } from "../data/columnar/accessors.js";
 import ColumnarReadout from "../data/columnarReadout.js";
 import {
     finishFilter,
@@ -6,18 +7,15 @@ import {
     rowCount,
 } from "../data/columnar/block.js";
 import { snapshot } from "../data/columnar/collector.js";
-import {
-    bindField,
-    locatedFieldPath,
-    getDenseFlatColumn,
-} from "../data/columnar/fields.js";
+import { fieldPath, getDenseFlatColumn } from "../data/columnar/fields.js";
 import { positionalChannels } from "../encoder/channels.js";
 import { isIndexLikeDomainType } from "../scales/indexLikeDomainUtils.js";
 import { toCoordinate } from "../utils/coordinate.js";
 
 /** @typedef {import("../marks/mark.js").default} Mark */
+/** @typedef {NonNullable<import("../types/encoder.js").Accessor["fieldBinding"]>} FieldBinding */
 
-/** @type {WeakMap<ColumnarReadout["snapshot"], {encoders: Mark["encoders"], readout: ColumnarReadout}>} */
+/** @type {WeakMap<ColumnarReadout["snapshot"], WeakMap<Mark["encoders"], ColumnarReadout>>} */
 const cache = new WeakMap();
 
 /**
@@ -28,29 +26,32 @@ const cache = new WeakMap();
  */
 export function getMarkReadout(mark) {
     const source = mark.unitView.getDataReadout();
-    if (!(source instanceof ColumnarReadout) || !source.completed)
-        return source;
     const { encoders } = mark;
+    if (!encoders || !(source instanceof ColumnarReadout) || !source.completed)
+        return source;
     const input = source.snapshot;
-    const previous = cache.get(input);
-    if (previous && previous.encoders === encoders) return previous.readout;
 
-    /** @type {import("../data/columnar/fields.js").FieldPath[]} */
-    const paths = [];
+    // Sibling layers can share a snapshot but require different rows.
+    let byEncoder = cache.get(input);
+    if (!byEncoder) cache.set(input, (byEncoder = new WeakMap()));
+    const previous = byEncoder.get(encoders);
+    if (previous) return previous;
+
+    /** @type {FieldBinding[]} */
+    const bindings = [];
     for (const channel of positionalChannels) {
-        const encoder = encoders?.[channel];
+        const encoder = encoders[channel];
         if (!isIndexLikeDomainType(encoder?.scale?.type)) continue;
         if (encoder.branches.length !== 1) continue;
         const binding = encoder.branches[0].accessor.fieldBinding;
-        if (binding)
-            paths.push(locatedFieldPath(binding.field, binding.diagnostic));
+        if (binding) bindings.push(binding);
     }
 
     let readout = source;
-    if (paths.length) {
+    if (bindings.length) {
         let changed = false;
         const facets = mapBlocks(input.facets, (block) => {
-            const result = paths.reduce(withPositions, block);
+            const result = bindings.reduce(withPositions, block);
             if (result !== block) changed = true;
             return result;
         });
@@ -62,23 +63,25 @@ export function getMarkReadout(mark) {
             });
         }
     }
-    cache.set(input, { encoders, readout });
+    byEncoder.set(encoders, readout);
     return readout;
 }
 
-/** @param {import("../data/columnar/table.js").Block} block @param {import("../data/columnar/fields.js").FieldPath} path */
-function withPositions(block, path) {
+/** @param {import("../data/columnar/table.js").Block} block @param {FieldBinding} binding */
+function withPositions(block, binding) {
     const count = rowCount(block);
     if (!count) return block;
+    const path = fieldPath(binding.field);
     const column = path.length === 1 && getDenseFlatColumn(block, path[0]);
     if (
         ArrayBuffer.isView(column) &&
         !(column instanceof Float32Array || column instanceof Float64Array)
     )
         return block;
-    const read = column
-        ? (/** @type {number} */ row) => column[row]
-        : bindField(block, path);
+    const read =
+        column && !binding.normalize
+            ? (/** @type {number} */ row) => column[row]
+            : bindAccessorField(block, binding);
 
     // Allocate a selection only after finding a missing position.
     let rows;

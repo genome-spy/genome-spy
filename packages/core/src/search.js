@@ -1,3 +1,4 @@
+import { toCoordinate } from "./utils/coordinate.js";
 import { positionBounds } from "./encoder/positionBounds.js";
 import { getViewRuntime } from "./view/viewRuntime.js";
 import { getEncodingSearchFields } from "./encoder/metadataChannels.js";
@@ -280,16 +281,8 @@ function createTargetProjector(unit) {
             extent,
             kind,
         } of projectors) {
-            const rawA = accessor(datum);
-            const rawB = accessor2 ? accessor2(datum) : Number(rawA) + 1;
-            const a =
-                rawA === null || rawA === undefined || rawA === ""
-                    ? NaN
-                    : Number(rawA);
-            const b =
-                rawB === null || rawB === undefined || rawB === ""
-                    ? NaN
-                    : Number(rawB);
+            const a = toCoordinate(accessor(datum));
+            const b = accessor2 ? toCoordinate(accessor2(datum)) : a + 1;
             const interval = /** @type {[number, number]} */ ([
                 Math.min(a, b),
                 Math.max(a, b),

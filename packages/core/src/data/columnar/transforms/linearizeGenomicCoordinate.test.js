@@ -123,18 +123,8 @@ test("missing positions stay distinct from the chromosome start", () => {
         { ...block, selection: Uint32Array.of(1, 0) },
         plain,
     ];
-    const result = linearizePosition.run(
-        [{ key: null, blocks }],
-        { assembly },
-        {}
-    );
     const expected = [NaN, 10, NaN, 12];
-    expect(readRows(result).map((row) => row.x)).toEqual([
-        ...expected,
-        10,
-        NaN,
-        ...expected,
-    ]);
+    expect(positions(blocks)).toEqual([...expected, 10, NaN, ...expected]);
 });
 
 test.each([3.5, -1, 2 ** 32, NaN])(
