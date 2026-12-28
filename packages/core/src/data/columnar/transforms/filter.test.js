@@ -21,7 +21,7 @@ test("keeps the edges of a rectangular brush and excludes NaN coordinates", () =
     const interval = {
         type: /** @type {const} */ ("filter"),
         param: "brush",
-        fields: { x: "x", y: "y" },
+        fields: { x: "x", x2: undefined, y: "y" },
     };
     const filter = createFilter(
         selectionFilterOptions(interval, brush),

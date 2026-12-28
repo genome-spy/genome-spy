@@ -4,4 +4,5 @@
 
 <!-- category: fix -->
 
-Respect nested field paths and escaped dots in positional interval filters.
+Respect nested field paths in positional interval filters. Escape a literal dot
+in a JSON field name as in `"region\\.start"`.

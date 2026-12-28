@@ -176,6 +176,7 @@ export function selectionFilterOptions(spec, selection) {
     const positionalInterval =
         isIntervalSelection(selection) &&
         Object.values(fields).every((field) => {
+            if (field == null) return true;
             const path = splitAccessPath(field);
             return path.length === 1 && path[0] === field;
         }) &&
