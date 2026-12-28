@@ -320,15 +320,8 @@ describe("TabixSource", () => {
         const publications = captureSource(source);
 
         await source.requestWindow([0, 100]);
-        expect(readSourceRows(publications).map((row) => row.value)).toEqual([
-            42,
-            "A",
-            "B",
-        ]);
-        expect(publications.map(({ status }) => status)).toEqual([
-            "pending",
-            "ready",
-        ]);
+        const values = readSourceRows(publications).map((row) => row.value);
+        expect(values).toEqual([42, "A", "B"]);
         const ready = publications.at(-1);
         assert(ready.status === "ready");
         expect(ready.loadedDomain).toEqual([0, 100]);

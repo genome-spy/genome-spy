@@ -48,14 +48,11 @@ test("keeps literal chromosome names while inferring numeric columns", () => {
 });
 
 test("explicit parse mappings leave chromosome names and unlisted fields alone", () => {
-    const { columns } = parseTabixTsvLines(
-        ["01\t10\t3.5"],
-        ["chrom", "start", "score"],
-        {
-            chrom: "number",
-            score: "number",
-        }
-    );
+    const fields = ["chrom", "start", "score"];
+    const { columns } = parseTabixTsvLines(["01\t10\t3.5"], fields, {
+        chrom: "number",
+        score: "number",
+    });
     expect(columns.chrom).toEqual(["01"]);
     expect(columns.start).toEqual(["10"]);
     expect(columns.score).toEqual(Float64Array.of(3.5));

@@ -86,7 +86,7 @@ export function createTabixReader(type, usePool = true) {
              * @param {Request["regions"][number]} region
              */
             async function readRegion(
-                { index, names, parser, fields },
+                { index, names, parser },
                 { chrom, startPos, endPos }
             ) {
                 const name = names.get(chrom);
@@ -102,32 +102,33 @@ export function createTabixReader(type, usePool = true) {
                 await context.beginProcessing?.();
 
                 featureLineCount += lines.length;
-                if (!lines.length) return;
-                const data = parser.parse(lines, request);
-                rowCount += data.length;
-                if (!Array.isArray(data))
-                    return attachDescriptorColumns(data, fields);
-                return type === "gff3"
-                    ? data
-                    : attachDescriptorFieldsToData(data, fields);
+                if (lines.length) return parser.parse(lines, request);
             }
 
             /** @param {typeof handles[number]} handle */
             async function readFile(handle) {
-                const file = handle.batch;
+                const { batch: file, fields } = handle;
                 const regions = await Promise.all(
                     request.regions.map((region) => readRegion(handle, region))
                 );
-                // Keep decoded blocks in genomic order under one file identity.
-                // Row parsers still pack their chunks once per file.
+
+                // Preserve per-region inference under one file identity.
+                // Row parsers still pack once per file, including empty windows.
                 /** @type {import("../sourcePublication.js").SourceFile[]} */
                 const batches = [];
                 /** @type {Rows[]} */
                 const chunks = [];
                 for (const data of regions) {
                     if (!data) continue;
-                    if (Array.isArray(data)) chunks.push(data);
-                    else batches.push({ file, block: data });
+                    rowCount += data.length;
+                    if (Array.isArray(data)) {
+                        if (type !== "gff3")
+                            attachDescriptorFieldsToData(data, fields);
+                        chunks.push(data);
+                    } else {
+                        const block = attachDescriptorColumns(data, fields);
+                        batches.push({ file, block });
+                    }
                 }
                 return batches.length ? batches : [{ file, chunks }];
             }

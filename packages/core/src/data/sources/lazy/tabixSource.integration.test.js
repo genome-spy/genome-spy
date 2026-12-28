@@ -129,11 +129,11 @@ function createSource(Source, params, chromosome = "chr1") {
         const publication = publications.at(-1);
         if (publication?.status !== "ready")
             throw new Error("Expected a ready Tabix publication.");
-        return publication.files.flatMap((file) => {
-            return "block" in file
+        return publication.files.flatMap((file) =>
+            "block" in file
                 ? Array.from(materializeRows([file.block]))
-                : file.chunks.flat();
-        });
+                : file.chunks.flat()
+        );
     };
 
     return {
