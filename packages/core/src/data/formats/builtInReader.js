@@ -17,12 +17,21 @@ export function readFileRows(content, format, file) {
     const rows = read(content, format);
     if (rows.length === 0 && isAutoParseFormat(type)) {
         const { columns } = reader(content, format);
-        // Explicit parse directives can add fields absent from the header.
-        const extra = parse && parse !== "auto" ? Object.keys(parse) : [];
-        if (columns.length)
-            file.fieldNames = Array.from(new Set([...columns, ...extra]));
+        const fields = parse === "auto" ? undefined : parse;
+        if (columns.length) file.fieldNames = extendFieldNames(columns, fields);
     }
     return rows;
+}
+
+/**
+ * Parse directives and URL descriptors can add fields to a known schema.
+ * @param {readonly string[]} names
+ * @param {Record<string,unknown>} [fields]
+ */
+export function extendFieldNames(names, fields) {
+    return fields
+        ? Array.from(new Set([...names, ...Object.keys(fields)]))
+        : names;
 }
 
 // Capture Vega's defaults when Core loads. A replacement registered by an

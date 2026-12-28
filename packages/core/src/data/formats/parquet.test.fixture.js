@@ -12,6 +12,16 @@ export const parquetFixture = Uint8Array.from(
     (character) => character.charCodeAt(0)
 );
 
+// DuckDB output for SELECT 1::INTEGER AS pos WHERE false.
+export const emptyParquetFixture = Uint8Array.from(
+    atob(
+        "UEFSMRUCGSw1ABgNZHVja2RiX3NjaGVtYRUCABUCJQIYA3BvcyUiABYAGQwo" +
+            "KER1Y2tEQiB2ZXJzaW9uIHYxLjUuMCAoYnVpbGQgM2EzOTY3YWE4MSkZHBwA" +
+            "AABYAAAAUEFSMQ=="
+    ),
+    (character) => character.charCodeAt(0)
+);
+
 export const parquetExpectedRows = [
     { sample: "S1", value: 10 },
     { sample: "S2", value: 20 },

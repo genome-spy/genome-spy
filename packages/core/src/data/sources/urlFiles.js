@@ -8,7 +8,11 @@ import {
 } from "./dataUtils.js";
 import { readDownload } from "./downloadProgress.js";
 import { readDelimitedColumns } from "../formats/delimitedRead.js";
-import { isBuiltInReader, readFileRows } from "../formats/builtInReader.js";
+import {
+    extendFieldNames,
+    isBuiltInReader,
+    readFileRows,
+} from "../formats/builtInReader.js";
 import {
     attachDescriptorFieldsToData,
     loadUrlDescriptorOrSkip,
@@ -125,17 +129,13 @@ export async function readUrlFiles(
             const options = toVegaLoaderFormat(format);
             const data = await readFileRows(content, options, file);
             if (signal.aborted) return [];
-            if (file.fieldNames && descriptor.fields)
-                file.fieldNames = [
-                    ...file.fieldNames,
-                    ...Object.keys(descriptor.fields),
-                ];
+            const attached = descriptor.fields;
+            if (file.fieldNames)
+                file.fieldNames = extendFieldNames(file.fieldNames, attached);
             return [
                 {
                     file: label(),
-                    chunks: [
-                        attachDescriptorFieldsToData(data, descriptor.fields),
-                    ],
+                    chunks: [attachDescriptorFieldsToData(data, attached)],
                 },
             ];
         } catch (e) {
