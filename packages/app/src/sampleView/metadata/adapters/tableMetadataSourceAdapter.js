@@ -1,10 +1,10 @@
-import { read } from "vega-loader";
+import { readFileRows } from "@genome-spy/core/data/formats/builtInReader.js";
 import {
     getFormat,
-    makeWrapper,
+    inlineRows,
     responseType,
-    toVegaLoaderFormat,
 } from "@genome-spy/core/data/sources/dataUtils.js";
+import { loadResponse } from "@genome-spy/core/data/sources/urlFiles.js";
 import { concatUrl } from "@genome-spy/core/utils/url.js";
 import { validateMetadata } from "../metadataValidation.js";
 import { wrangleMetadata } from "../metadataUtils.js";
@@ -260,25 +260,16 @@ export default class TableMetadataSourceAdapter {
         }
         const data = backend.data;
 
-        if ("url" in data) {
-            return this.#loadRowsFromUrlData(data, signal);
-        }
-
         if ("values" in data) {
-            return this.#loadRowsFromInlineData(data);
+            return typeof data.values === "string"
+                ? readFileRows(data.values, getFormat(data))
+                : inlineRows(data.values);
         }
-
-        throw new Error(
-            "Metadata source data backend supports only UrlData and InlineData."
-        );
-    }
-
-    /**
-     * @param {import("@genome-spy/core/spec/data.js").UrlData} data
-     * @param {AbortSignal} [signal]
-     * @returns {Promise<Record<string, any>[]>}
-     */
-    async #loadRowsFromUrlData(data, signal) {
+        if (!("url" in data)) {
+            throw new Error(
+                "Metadata source data backend supports only UrlData and InlineData."
+            );
+        }
         if (typeof data.url !== "string") {
             throw new Error(
                 "Metadata source UrlData currently supports only string URLs."
@@ -287,77 +278,21 @@ export default class TableMetadataSourceAdapter {
 
         const url = concatUrl(this.#baseUrl, data.url);
         const format = getFormat(data, url);
-        const type = responseType(format.type);
-
-        let response;
         try {
-            response = await fetch(url, { signal });
+            const content = await loadResponse(
+                url,
+                responseType(format.type),
+                signal
+            );
+            return readFileRows(content, format);
         } catch (error) {
+            if (error.errorPhase !== "request") throw error;
+            // Keep the metadata diagnostic free of signed URLs.
             throw new Error(
-                "Could not load metadata source: " + error.message,
+                "Could not load metadata source: " + error.cause.message,
                 { cause: error }
             );
         }
-
-        if (!response.ok) {
-            throw new Error(
-                "Could not load metadata source: " +
-                    response.status +
-                    " " +
-                    response.statusText
-            );
-        }
-
-        /** @type {any} */
-        let content;
-        // @ts-ignore
-        if (typeof response[type] === "function") {
-            // @ts-ignore
-            content = await response[type]();
-        } else {
-            content = await response.text();
-        }
-
-        /** @type {Record<string, any>[]} */
-        const parsed = read(content, toVegaLoaderFormat(format));
-        return parsed;
-    }
-
-    /**
-     * @param {import("@genome-spy/core/spec/data.js").InlineData} data
-     * @returns {Promise<Record<string, any>[]>}
-     */
-    async #loadRowsFromInlineData(data) {
-        const values = data.values;
-
-        /** @type {Record<string, any>[]} */
-        let rows = [];
-
-        if (Array.isArray(values)) {
-            if (values.length > 0) {
-                const wrap = makeWrapper(values[0]);
-                rows = values.map(
-                    (value) =>
-                        /** @type {Record<string, any>} */
-                        (wrap(value))
-                );
-            }
-        } else if (typeof values === "object") {
-            rows = [
-                /** @type {Record<string, any>} */
-                (values),
-            ];
-        } else if (typeof values === "string") {
-            rows =
-                /** @type {Record<string, any>[]} */
-                (read(values, toVegaLoaderFormat(getFormat(data))));
-        } else {
-            throw new Error(
-                "Inline metadata source values must be an array, object, or a string."
-            );
-        }
-
-        return rows;
     }
 
     /**

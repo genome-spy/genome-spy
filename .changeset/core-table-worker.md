@@ -16,9 +16,8 @@ picking IDs and sorted or grouped tables for marks. Workers can fold columns by
 name or pattern with `fold` and `regexFold`. They can compute numeric ranges and
 small categorical domains for scales as they prepare those tables. For large
 interval layers, workers can also build the indexes that Canvas and WebGPU use
-to find visible rows while zooming and panning. Custom formats load on the main
-thread. Loading indicators include the time spent processing new genomic
-windows.
+to find visible rows while zooming and panning. Loading indicators include the
+time spent processing new genomic windows.
 
 Sequences on either thread require finite bounds and a positive, finite step
 large enough to advance the current value.

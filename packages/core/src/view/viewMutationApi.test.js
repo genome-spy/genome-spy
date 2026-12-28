@@ -1,6 +1,6 @@
 import { runInNewContext } from "node:vm";
 import { int32, tableFromArrays, tableToIPC } from "@uwdata/flechette";
-import { formats } from "vega-loader";
+import * as readers from "../data/formats/builtInReader.js";
 import { assert, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { isDictionaryColumn } from "../data/columnar/dictionaryColumn.js";
@@ -231,16 +231,15 @@ function createNamedDatasetEngine(rows) {
  * @param {() => Promise<void>} callback
  */
 async function withArrowReader(reader, callback) {
-    const originalReader = formats("arrow");
-    if (!originalReader) {
-        throw new Error("Expected registered Arrow reader.");
-    }
-
-    formats("arrow", reader);
+    const getReader = vi
+        .spyOn(readers, "getReader")
+        .mockReturnValue(
+            reader && Object.assign(vi.fn(), { readColumns: reader })
+        );
     try {
         await callback();
     } finally {
-        formats("arrow", originalReader);
+        getReader.mockRestore();
     }
 }
 
@@ -603,12 +602,10 @@ describe("ViewMutationApi", () => {
         const views = createViewMutationApi({ viewRoot: view });
         const first = deferred();
         const second = deferred();
-        const reader = Object.assign(vi.fn(), {
-            readColumns: vi
-                .fn()
-                .mockReturnValueOnce(first.promise)
-                .mockReturnValueOnce(second.promise),
-        });
+        const reader = vi
+            .fn()
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(second.promise);
 
         await withArrowReader(reader, async () => {
             const firstLoad = datasets.load("results", new ArrayBuffer(0), {
@@ -653,7 +650,7 @@ describe("ViewMutationApi", () => {
                 } else {
                     datasets.set("results", [{ value: 7 }]);
                 }
-                first.resolve([{ value: 2 }]);
+                first.resolve({ length: 1, columns: { value: [2] } });
                 await beforeSet;
                 expect(getCollectorValues(view)).toEqual([7]);
 
@@ -665,7 +662,7 @@ describe("ViewMutationApi", () => {
                     }
                 );
                 datasets.reset("results");
-                second.resolve([{ value: 3 }]);
+                second.resolve({ length: 1, columns: { value: [3] } });
                 await beforeReset;
                 expect(getCollectorValues(view)).toEqual([1]);
             });
@@ -702,7 +699,7 @@ describe("ViewMutationApi", () => {
                 );
                 expect(getCollectorValues(view)).toEqual([1]);
 
-                pending.resolve([{ value: 2 }]);
+                pending.resolve({ length: 1, columns: { value: [2] } });
                 await load;
                 expect(getCollectorValues(view)).toEqual([2]);
             }
@@ -736,7 +733,7 @@ describe("ViewMutationApi", () => {
                 type: "arrow",
             });
             await api.remove(owner);
-            pending.resolve([{ value: 2 }]);
+            pending.resolve({ length: 1, columns: { value: [2] } });
 
             await expect(load).rejects.toMatchObject({
                 code: "staleHandle",
@@ -759,7 +756,7 @@ describe("ViewMutationApi", () => {
                 type: "arrow",
             });
             active = false;
-            pending.resolve([{ value: 2 }]);
+            pending.resolve({ length: 1, columns: { value: [2] } });
 
             await expect(load).rejects.toMatchObject({
                 code: "staleEmbed",

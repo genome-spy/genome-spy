@@ -1,5 +1,4 @@
-import { formats } from "vega-loader";
-import { isBuiltInReader } from "./builtInReader.js";
+import { getReader } from "./builtInReader.js";
 
 /**
  * Reads an in-memory binary dataset through a registered format reader.
@@ -15,30 +14,19 @@ export async function readBinaryData(data, format) {
         throw new Error("Unsupported binary data format: " + String(type));
     }
 
-    const reader = formats(type);
+    const reader = getReader(type);
     if (!reader) {
         throw new Error("Data format is not registered: " + type);
     }
 
-    const bytes = toUint8Array(data);
-    if (reader.readColumns) {
-        /** @type {import("../../types/flowBatch.js").FileBatch} */
-        const file = { type: "file" };
-        // Columns may borrow storage, so own just the addressed bytes.
-        const buffer = bytes.slice().buffer;
-        const blocks = await (isBuiltInReader(type)
-            ? reader.readColumns(buffer, file)
-            : reader.readColumns(buffer));
-        return { file, blocks: Array.isArray(blocks) ? blocks : [blocks] };
-    }
-
-    const rows = await reader(bytes, format);
-
-    if (!Array.isArray(rows)) {
-        throw new Error(`The ${type} data reader did not return an array.`);
-    }
-
-    return { rows };
+    /** @type {import("../../types/flowBatch.js").FileBatch} */
+    const file = { type: "file" };
+    // Columns may borrow storage, so own just the addressed bytes.
+    const blocks = await reader.readColumns(
+        toUint8Array(data).slice().buffer,
+        file
+    );
+    return { file, blocks: Array.isArray(blocks) ? blocks : [blocks] };
 }
 
 /**

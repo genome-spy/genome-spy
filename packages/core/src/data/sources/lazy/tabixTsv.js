@@ -1,5 +1,4 @@
-import { read } from "vega-loader";
-import { toVegaLoaderFormat } from "../dataUtils.js";
+import { readFileRows } from "../../formats/builtInReader.js";
 
 /**
  * Extract a TSV header from a tabix file header.
@@ -71,15 +70,12 @@ export function parseTabixTsvLines(lines, columns, parse) {
         return [];
     }
 
-    /** @type {any} */
-    const format = {
+    /** @type {Record<string, any>[]} */
+    const data = readFileRows(lines.join("\n"), {
         type: "tsv",
         columns,
         parse: parse ?? "auto",
-    };
-
-    /** @type {Record<string, any>[]} */
-    const data = read(lines.join("\n"), toVegaLoaderFormat(format));
+    });
 
     const chromField = columns[0];
     /** @type {unknown} */

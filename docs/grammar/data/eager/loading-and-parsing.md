@@ -12,6 +12,9 @@ specify the format.
 See also [genomic formats](genomic-formats.md) and
 [Arrow and Parquet](arrow-and-parquet.md).
 
+For other file formats, decode the file in your application and provide
+[the resulting rows or columns as a named dataset](../../../api/runtime-state.md).
+
 ## Tabular Formats
 
 The first row of a CSV or TSV file supplies the field names. Check the
@@ -65,10 +68,13 @@ using `format.property`. Here the rows come from the `items` array inside `value
 
 ## Parsing Field Types
 
-GenomeSpy infers field types for CSV, TSV and DSV by default. This can
-remove leading zeros from identifiers or interpret labels as dates. Set
-`format.parse` to keep an identifier such as `0012` as text while converting
-the measurement to a number.
+GenomeSpy infers field types for CSV, TSV and DSV by default. Type inference and
+parsing follow Vega Loader’s conventions. If JavaScript’s `Date.parse()` accepts
+every label in a column, GenomeSpy may treat those labels as dates.
+
+Type inference can also remove leading zeros from identifiers. Set
+`format.parse` to keep an identifier such as `0012` as text while converting the
+measurement to a number.
 
 ```json title="Example: Explicit parse mapping"
 {

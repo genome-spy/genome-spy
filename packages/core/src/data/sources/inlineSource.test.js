@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
-import { readoutForSource } from "../columnar/tests/sourceFixtures.js";
+import {
+    captureSource,
+    readoutForSource,
+} from "../columnar/tests/sourceFixtures.js";
 import InlineSource from "./inlineSource.js";
 
 /**
@@ -31,6 +34,38 @@ test("InlineSource wraps scalars to objects", async () => {
     expect(
         await collectSource(new InlineSource({ values: [1, 2] }, undefined))
     ).toEqual([{ data: 1 }, { data: 2 }]);
+});
+
+test("inline DSV publishes typed columns and can switch to dynamic rows", () => {
+    const source = new InlineSource(
+        {
+            values: "001|4\n002|5",
+            format: {
+                type: "dsv",
+                delimiter: "|",
+                columns: ["id", "value"],
+                parse: { value: "number" },
+            },
+        },
+        undefined
+    );
+    const publications = captureSource(source);
+    source.loadSynchronously();
+    expect(publications.at(-1)).toMatchObject({
+        status: "ready",
+        files: [
+            {
+                block: {
+                    columns: { id: ["001", "002"], value: Int32Array.of(4, 5) },
+                },
+            },
+        ],
+    });
+    source.updateDynamicData([{ id: "003", value: 6 }]);
+    expect(publications.at(-1)).toMatchObject({
+        status: "ready",
+        files: [{ chunks: [[{ id: "003", value: 6 }]] }],
+    });
 });
 
 test("InlineSource parses a string", async () => {

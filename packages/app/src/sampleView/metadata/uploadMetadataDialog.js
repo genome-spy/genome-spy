@@ -1,4 +1,4 @@
-import { read } from "vega-loader";
+import { readFileRows } from "@genome-spy/core/data/formats/builtInReader.js";
 import {
     faCaretLeft,
     faCaretRight,
@@ -134,7 +134,7 @@ class UploadMetadataDialog extends BaseDialog {
 
         this._parsedItems =
             /** @type {import("@genome-spy/core/data/dataReadout.js").Datum[]} */
-            (read(textContent, { type, parse: "auto" }));
+            (readFileRows(textContent, { type, parse: "auto" }));
         this._fileName = file.name;
 
         this.#validationResult = validateMetadata(

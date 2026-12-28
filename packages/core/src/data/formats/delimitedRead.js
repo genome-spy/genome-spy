@@ -1,40 +1,39 @@
-import { dsvFormat } from "d3-dsv";
-import { typeParsers } from "vega-loader";
-import { stringValue } from "vega-util";
-import { markDenseColumn } from "../columnar/fields.js";
-import { packRows } from "../columnar/fromRows.js";
-import { readFileRows } from "./builtInReader.js";
 import projectHeader from "./projectHeader.js";
+import { dsvFormat } from "d3-dsv";
+import { timeFormatDefaultLocale } from "vega-format";
+import { toBoolean, toDate, toNumber, toString } from "vega-util";
+import { markDenseColumn } from "../columnar/fields.js";
 
 /** @typedef {import("../../spec/data.js").Parse} Parse */
-/** @typedef {{type?: "csv" | "tsv", parse?: Parse | "auto" | null, header?: string[]}} DelimitedFormat */
+/** @typedef {{type?: string, delimiter?:string, parse?: Parse | "auto" | null, columns?: string[]}} DelimitedFormat */
 /** @typedef {import("../columnar/table.js").Block} Block */
-/** @typedef {{names: string[], tokens: string[][], length: number}} DelimitedTokens */
 
 const INT32_MIN = -(2 ** 31);
 const INT32_MAX = 2 ** 31 - 1;
 const UINT32_MAX = 2 ** 32 - 1;
 
-/**
- * Read a built-in CSV or TSV response as one owned block. The fallback handles
- * parse options and headers that depend on Vega's row representation.
- * @param {string} text
+/** Only conversions can add fields that were absent in the input.
+ * @param {Parse | null | undefined} parse
+ * @returns {string[]}
+ */
+export function parseFields(parse) {
+    if (!parse) return [];
+    return Object.getOwnPropertyNames(parse).filter(
+        (name) => parse[name] !== null
+    );
+}
+
+/** @param {string} text
  * @param {DelimitedFormat} format
  * @param {import("../columnar/operator.js").HeaderProjection} [projection]
  * @param {import("../../types/flowBatch.js").FileBatch} [file]
  * @returns {Block}
  */
 export function readDelimitedColumns(text, format, projection, file) {
-    const readRows = () => packRows(readFileRows(text, format, file));
-    const parse = getDelimitedColumnParse(format);
-    if (parse === undefined) return readRows();
-
-    const delimiter = format.type === "tsv" ? "\t" : ",";
-    // Match the synthetic header used by the Vega reader.
-    const source = format.header
-        ? format.header.map(stringValue).join(delimiter) + "\n" + text
-        : text;
-
+    const { type, parse } = format;
+    const delimiter =
+        type === "tsv" ? "\t" : type === "dsv" ? format.delimiter : ",";
+    const declared = format.columns;
     /** @type {string[]} */
     let names = [];
     /** @type {number[]} */
@@ -43,17 +42,24 @@ export function readDelimitedColumns(text, format, projection, file) {
     let tokens = [];
     let length = 0;
 
+    /** @param {string[]} header */
+    function init(header) {
+        const fields = new Map(header.map((name, index) => [name, index]));
+        if (projection && (!parse || parse === "auto"))
+            projectDelimitedHeader(fields, projection, file);
+        fields.delete("__proto__");
+        names = Array.from(fields.keys());
+        indices = Array.from(fields.values());
+        tokens = names.map(/** @returns {string[]} */ () => []);
+    }
+
+    if (declared) init(declared);
     dsvFormat(delimiter).parseRows(
-        source,
+        text,
         /** @returns {null} */ (row, index) => {
-            if (index === 0) {
+            if (index === 0 && !declared) {
                 // D3 uses the last cell for a repeated header name.
-                const fields = new Map(row.map((name, index) => [name, index]));
-                if (projection && (!parse || parse === "auto"))
-                    projectDelimitedHeader(fields, projection, file);
-                names = Array.from(fields.keys());
-                indices = Array.from(fields.values());
-                tokens = names.map(/** @returns {string[]} */ () => []);
+                init(row);
             } else {
                 for (let i = 0; i < tokens.length; i++) {
                     tokens[i].push(row[indices[i]] ?? "");
@@ -64,15 +70,32 @@ export function readDelimitedColumns(text, format, projection, file) {
         }
     );
 
-    if (!length && file && names.length) file.fieldNames ??= names;
-    return (
-        readDelimitedTokenColumns({ names, tokens, length }, parse) ??
-        readRows()
-    );
+    // Explicit parsing can add a field even when the file omits it.
+    for (const name of parseFields(parse === "auto" ? null : parse)) {
+        if (!names.includes(name)) {
+            names.push(name);
+            tokens.push(new Array(length).fill(undefined));
+        }
+    }
+    if (!length) {
+        if (file && indices.length) file.fieldNames ??= names;
+        return { length, columns: {} };
+    }
+    /** @type {Record<string, import("../columnar/table.js").Column>} */
+    const columns = Object.create(null);
+    for (const [i, name] of names.entries()) {
+        let kind = null;
+        if (parse === "auto") kind = name ? undefined : "string";
+        else if (parse && Object.hasOwn(parse, name)) kind = parse[name];
+        const column = convertValues(tokens[i], name, kind, i < indices.length);
+        markDenseColumn(column);
+        columns[name] = column;
+    }
+    return { length, columns };
 }
 
 /**
- * Leave unknown names and special headers to the usual diagnostic and row paths.
+ * Keep the full schema for special headers and diagnostics.
  * @param {Map<string, number>} fields
  * @param {import("../columnar/operator.js").HeaderProjection} projection
  * @param {import("../../types/flowBatch.js").FileBatch} [file]
@@ -83,96 +106,74 @@ function projectDelimitedHeader(fields, projection, file) {
     projectHeader(fields, projection);
 }
 
-/**
- * Identify conversion rules that can be applied independently to columns.
- * @param {DelimitedFormat} format
- * @returns {Parse | "auto" | null | undefined}
- */
-export function getDelimitedColumnParse(format) {
-    const parse = format.parse ?? null;
+// Based on vega-loader 5.1.3, src/type.js and src/read.js (BSD-3-Clause).
+// https://registry.npmjs.org/vega-loader/-/vega-loader-5.1.3.tgz
+// Integer and number share a converter. Only storage needs to distinguish them.
+/** @param {any[]} values */
+export function inferType(values) {
+    if (!values.length) return "unknown";
+    const missing = (/** @type {unknown} */ value) =>
+        value == null || Number.isNaN(value);
     if (
-        parse &&
-        parse !== "auto" &&
-        Object.values(parse).some((type) => !Object.hasOwn(typeParsers, type))
-    ) {
-        return undefined;
-    }
-    return parse;
-}
-
-/**
- * Convert an already tokenized file, using the same interpretation regardless
- * of how the tokens were found. Undefined requests Vega's row-based handling.
- * @param {DelimitedTokens} data
- * @param {Parse | "auto" | null} parse
- * @returns {Block | undefined}
- */
-export function readDelimitedTokenColumns({ names, tokens, length }, parse) {
-    const auto = parse === "auto";
-    const directives = auto ? null : /** @type {Parse | null} */ (parse);
-    const parsedFields = /** @type {string[]} */ (
-        Object.keys(directives ?? {})
-    );
-
+        values.every(
+            (v) =>
+                missing(v) ||
+                v === "true" ||
+                v === "false" ||
+                typeof v === "boolean"
+        )
+    )
+        return "boolean";
     if (
-        names.includes("__proto__") ||
-        (auto && names.includes("")) ||
-        parsedFields.some((name) => !names.includes(name))
-    ) {
-        return undefined;
-    }
-    if (!length) return { length, columns: {} };
-
-    /** @type {Record<string, import("../columnar/table.js").Column>} */
-    const columns = Object.create(null);
-    for (let i = 0; i < names.length; i++) {
-        const name = names[i];
-        const values = tokens[i];
-        const type =
-            directives && Object.hasOwn(directives, name)
-                ? directives[name]
-                : null;
-        let column;
-        if (auto) {
-            column = inferColumn(values);
-        } else if (type === "number" || type === "integer") {
-            column = readNumbers(values, false);
-        } else {
-            column =
-                type && type !== "unknown"
-                    ? convertColumn(values, type)
-                    : values;
-        }
-        markDenseColumn(column);
-        columns[name] = column;
-    }
-
-    return { length, columns };
-}
-
-/** @param {string[]} values */
-function inferColumn(values) {
-    if (values.every((value) => value === "true" || value === "false")) {
-        return convertColumn(values, "boolean");
-    }
-
-    // A numeric candidate must be confirmed across the entire column. Retain
-    // the tokens until then, since one late value can make the column textual.
-    if (!Number.isNaN(+values[0])) {
-        const numeric = readNumbers(values, true);
-        if (numeric) return numeric;
-    }
-
-    const type = values.every((value) => !Number.isNaN(Date.parse(value)))
+        values.every(
+            (v) => missing(v) || (!(v instanceof Date) && !Number.isNaN(+v))
+        )
+    )
+        return "number";
+    return values.every((v) => missing(v) || !Number.isNaN(Date.parse(v)))
         ? "date"
         : "string";
-    return convertColumn(values, type);
 }
 
-/** @param {string[]} values @param {string} type */
-function convertColumn(values, type) {
-    const convert = typeParsers[type];
-    // The optional second argument to the date converter is a parser.
+const parsers = {
+    boolean: toBoolean,
+    number: toNumber,
+    integer: toNumber,
+    string: toString,
+    date: toDate,
+};
+
+/**
+ * Undefined requests inference. Parse numeric tokens once when possible.
+ * @param {any[]} values
+ * @param {string} field
+ * @param {string|null|undefined} kind
+ * @param {boolean} [tokens]
+ */
+export function convertValues(values, field, kind, tokens = false) {
+    if (
+        tokens &&
+        (kind === "number" ||
+            kind === "integer" ||
+            (kind === undefined && !Number.isNaN(+values[0])))
+    ) {
+        const numbers = readNumbers(values, kind === undefined);
+        if (numbers) return numbers;
+    }
+    if (kind === undefined) kind = inferType(values);
+    if (kind === null || kind === "unknown") return values;
+    const pattern = /^(utc|date):(['"]?)(.+)\2$/.exec(kind);
+    if (pattern) {
+        const locale = timeFormatDefaultLocale();
+        return values.map(
+            (pattern[1] === "utc" ? locale.utcParse : locale.timeParse)(
+                pattern[3]
+            )
+        );
+    }
+    if (!Object.hasOwn(parsers, kind))
+        throw new Error(`Illegal format pattern: ${field}:${kind}`);
+    const convert = parsers[/** @type {keyof typeof parsers} */ (kind)];
     return values.map((value) => convert(value));
 }
 
@@ -192,7 +193,7 @@ function readNumbers(tokens, infer) {
     let max = 0;
 
     for (let i = 0; i < tokens.length; i++) {
-        const value = typeParsers.number(tokens[i]);
+        const value = toNumber(tokens[i]);
         if (infer && Number.isNaN(value)) return undefined;
         values[i] = value;
         if (integer) {

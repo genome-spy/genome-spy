@@ -1,7 +1,7 @@
 import { allocateDictionaryColumn } from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
 import { createWindowReader } from "./windowReader.js";
-import { checkDescriptorField } from "./descriptorField.js";
+import { checkDescriptorField } from "../descriptorField.js";
 import FigWigBinCache, { runFigWigBackgroundTask } from "./figWigBinCache.js";
 
 /** @typedef {import("../../columnar/table.js").Block} Block */

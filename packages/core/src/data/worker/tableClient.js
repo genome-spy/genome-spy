@@ -45,7 +45,7 @@ export function createTableClient(
         );
     if (source) {
         if ("workerLoad" in source) source.workerLoad = reader.load;
-        else if (!source.useLocalReader) source.windowReader = reader.instance;
+        else source.windowReader = reader.instance;
     }
 
     /** @type {Request | undefined} */
@@ -70,7 +70,7 @@ export function createTableClient(
     /** @param {import("../columnar/deferredWork.js").Dispatch} job */
     function run({ start, accepted }) {
         const { input, parameters, sides } = start;
-        // Tile caches and custom readers can already own the final table.
+        // Tile caches can already own the final table.
         // Cloning it could fail even though no worker transform needs it.
         if (input.status === "ready" && !recipe.steps.length) {
             queueMicrotask(() => finish({ request: start, outcome: [input] }));

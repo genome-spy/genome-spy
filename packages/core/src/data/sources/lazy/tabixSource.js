@@ -1,7 +1,6 @@
 import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import { urlDescriptorKey } from "../urlDescriptor.js";
 import { createTabixReader, vcfFieldNames } from "./tabixWindow.js";
-import { isBuiltInReader } from "../../formats/builtInReader.js";
 import { windowReaderHandles } from "./windowReader.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
@@ -60,10 +59,6 @@ export default class TabixSource extends IntervalUrlSource {
                 return reader.open(input);
             },
         });
-    }
-
-    get useLocalReader() {
-        return this.params.type === "tabix" && !isBuiltInReader("tsv");
     }
 
     get declaredFieldNames() {

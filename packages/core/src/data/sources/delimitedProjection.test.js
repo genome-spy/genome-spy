@@ -1,5 +1,5 @@
 import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
-import * as delimited from "../formats/delimitedRead.js";
+import { getReader } from "../formats/builtInReader.js";
 import ColumnarReadout from "../columnarReadout.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../view/viewMutationApi.js";
@@ -92,7 +92,7 @@ test("folds aliases in measure order after a dynamic filter", async () => {
         "fetch",
         async () => new Response("first\tsecond\tunused\n4\t0.5\tx")
     );
-    const read = vi.spyOn(delimited, "readDelimitedColumns");
+    const read = vi.spyOn(getReader("tsv"), "readTable");
     onTestFinished(() => read.mockRestore());
     const { view } = await createHeadlessEngine({
         ...folded,

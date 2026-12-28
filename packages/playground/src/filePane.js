@@ -2,7 +2,7 @@ import "@genome-spy/ui-components/define/filePicker";
 import { html, LitElement, css, nothing } from "lit";
 import { playgroundComponentStyles } from "./componentStyles.js";
 import { map } from "lit/directives/map.js";
-import { read } from "vega-loader";
+import { readFileRows } from "@genome-spy/core/data/formats/builtInReader.js";
 
 /**
  * @typedef {Record<string, any>} Datum
@@ -287,7 +287,7 @@ export default class FilePane extends LitElement {
         for (const file of selected) {
             try {
                 const textContent = await readFileAsync(file);
-                const data = read(textContent, {
+                const data = readFileRows(textContent, {
                     type: inferFileType(textContent, file.name),
                     parse: "auto",
                 });

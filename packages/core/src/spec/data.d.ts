@@ -30,12 +30,15 @@ export interface Parse {
 
 export interface DataFormatBase {
     /**
-     * If set to `null`, disable type inference based on the spec and only use type inference based on the data.
-     * Alternatively, a parsing directive object can be provided for explicit data types. Each property of the object corresponds to a field name, and the value to the desired data type (one of `"number"`, `"boolean"`, `"date"`, or null (do not parse the field)).
-     * For example, `"parse": {"modified_on": "date"}` parses the `modified_on` field in each input record a Date value.
+     * GenomeSpy infers field types for CSV, TSV and DSV files. Set `parse` to
+     * `null` to keep all fields as strings. A mapping converts only the listed
+     * fields. Use `"number"`, `"string"`, `"boolean"`, `"date"` or `null`
+     * (leave the field unchanged).
      *
-     * For `"date"`, we parse data based using Javascript's [`Date.parse()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse).
-     * Specific date formats can be provided (e.g., `{foo: "date:'%m%d%Y'"}`), using the [d3-time-format syntax](https://github.com/d3/d3-time-format#locale_format). UTC date format parsing is supported similarly (e.g., `{foo: "utc:'%m%d%Y'"}`). See more about UTC parsing in the [Vega-Lite UTC time documentation](https://vega.github.io/vega-lite/docs/timeunit.html#utc).
+     * `"date"` uses JavaScript's `Date.parse()`. For a specific format, use
+     * [d3-time-format syntax](https://github.com/d3/d3-time-format#locale_format).
+     * For example, `{"modified_on": "utc:'%m%d%Y'"}` parses dates in UTC.
+     * Use the `date:` prefix for local time.
      */
     parse?: Parse | null;
 

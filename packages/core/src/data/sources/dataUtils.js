@@ -1,6 +1,5 @@
-import { formats } from "vega-loader";
+import { getReader, isDelimitedFormat } from "../formats/builtInReader.js";
 
-const autoParseFormats = new Set(["csv", "tsv", "dsv"]);
 const compressionExtensions = new Set(["gz", "bgz", "bgzf"]);
 const gzipMimeTypes = new Set(["application/gzip", "application/x-gzip"]);
 
@@ -19,7 +18,7 @@ export function getFormat(params, urls = []) {
     const format = { ...params.format };
 
     format.type ??= isUrlData(params) && extractTypeFromUrl(urls);
-    if (format.parse === undefined && isAutoParseFormat(format.type)) {
+    if (format.parse === undefined && isDelimitedFormat(format.type)) {
         // @ts-ignore TODO: Fix typing
         format.parse = "auto";
     }
@@ -35,32 +34,11 @@ export function getFormat(params, urls = []) {
 }
 
 /**
- * Vega's DSV readers support synthetic header rows via `format.header`.
- * GenomeSpy exposes the user-facing option as `format.columns`.
- *
- * @template {import("../../spec/data.js").DataFormat} Format
- * @param {Format} format
- * @returns {Format & {header?: string[]}}
- */
-export function toVegaLoaderFormat(format) {
-    /** @type {Format & {header?: string[]}} */
-    const readFormat = { ...format };
-    if (
-        (isCsvDataFormat(readFormat) || isDsvDataFormat(readFormat)) &&
-        readFormat.columns &&
-        !("header" in readFormat)
-    ) {
-        readFormat.header = readFormat.columns;
-    }
-    return readFormat;
-}
-
-/**
  * @param {string} type
  * @returns {string}
  */
 export function responseType(type) {
-    return formats(type)?.responseType ?? "text";
+    return getReader(type)?.responseType ?? "text";
 }
 
 /**
@@ -87,7 +65,7 @@ export function extractTypeFromUrl(url) {
         }
 
         const extension = extensions.at(-1);
-        if (extension && formats(extension)) {
+        if (extension && getReader(extension)) {
             return extension;
         }
     }
@@ -122,29 +100,22 @@ function stripUrlQueryAndHash(url) {
     return url.replace(/[?#].*$/, "");
 }
 
-export const makeWrapper = (/** @type {any} */ d) =>
-    typeof d != "object" ? scalarWrapper : nopWrapper;
-
-const scalarWrapper = (
-    /** @type {import("../../spec/channel.js").Scalar} */ x
-) => ({ data: x });
-
-const nopWrapper = (/** @type {import("../dataReadout.js").Datum} */ x) => x;
-
 /**
- * @param {import("../../spec/data.js").DataFormat} dataFormat
- * @return {dataFormat is import("../../spec/data.js").CsvDataFormat}
+ * Inline and named arrays are homogeneous. Snapshot the array while keeping
+ * object identities and wrapping primitive values for field access.
+ * @param {object} values
+ * @returns {import("../dataReadout.js").Datum[]}
  */
-export function isCsvDataFormat(dataFormat) {
-    return dataFormat.type == "csv" || dataFormat.type == "tsv";
-}
-
-/**
- * @param {import("../../spec/data.js").DataFormat} dataFormat
- * @return {dataFormat is import("../../spec/data.js").DsvDataFormat}
- */
-export function isDsvDataFormat(dataFormat) {
-    return dataFormat.type == "dsv";
+export function inlineRows(values) {
+    if (Array.isArray(values)) {
+        return typeof values[0] === "object"
+            ? values.slice()
+            : values.map((data) => ({ data }));
+    }
+    if (typeof values === "object") return [values];
+    throw new Error(
+        "Expected inline data to be an array, object or formatted string."
+    );
 }
 
 /**
@@ -161,11 +132,4 @@ export function isInlineData(data) {
  */
 export function isUrlData(data) {
     return "url" in data;
-}
-
-/**
- * @param {string | undefined} type
- */
-export function isAutoParseFormat(type) {
-    return autoParseFormats.has(type);
 }

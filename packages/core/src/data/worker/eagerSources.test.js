@@ -7,13 +7,12 @@ import { getPackedMarkData } from "../../rendering/webgpu/webGpuMarkData.js";
 import PlacementSource from "../../view/layout/placementSource.js";
 import { getSpecErrorLocation } from "../../utils/specError.js";
 import { getRequiredScaleResolution } from "../../scales/scaleResolutionTestUtils.js";
-import { formats } from "vega-loader";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import ColumnarReadout from "../columnarReadout.js";
 import { workerFixture } from "../columnar/tests/sourceFixtures.js";
 import * as parquet from "../formats/parquetColumns.js";
-import * as delimited from "../formats/delimitedRead.js";
+import { getReader } from "../formats/builtInReader.js";
 import { parquetFixture } from "../formats/parquet.test.fixture.js";
 import { createTestEmbed } from "../../view/embedTestUtils.js";
 import { createPickedTooltip } from "../../tooltip/tooltipContext.js";
@@ -726,13 +725,12 @@ test("keeps explicitly placed URL sources separate from each other and local sib
     }
 });
 
-test("uses the current URL's registered reader before worker transforms", async () => {
-    vi.stubGlobal("fetch", async () => new Response("x\n42"));
-    const original = formats("tsv");
-    formats("tsv", () => [{ x: 7 }]);
-    onTestFinished(() => {
-        formats("tsv", original);
-    });
+test("switches worker readers when the reactive URL changes format", async () => {
+    vi.stubGlobal(
+        "fetch",
+        async (/** @type {string} */ url) =>
+            new Response(url.endsWith(".tsv") ? "x\ty\n7\t1" : "x,y\n42,1")
+    );
     const { view, rows, sent } = await launch({
         execution: "worker",
         params: [{ name: "path", value: "test.tsv" }],
@@ -741,7 +739,7 @@ test("uses the current URL's registered reader before worker transforms", async 
         mark: "point",
     });
     expect(rows()).toMatchObject([{ x: 7 }]);
-    expect(sent.some((m) => m.type === "load")).toBe(false);
+    expect(sent.some((m) => m.type === "load")).toBe(true);
     view.paramRuntime.setValue("path", "test.csv");
     await vi.waitFor(() => expect(rows()).toMatchObject([{ x: 42 }]));
     expect(sent.some((m) => m.residentId !== undefined)).toBe(true);
@@ -765,6 +763,48 @@ const projectedFold = [
 ];
 
 test.each(/** @type {const} */ (["main", "worker"]))(
+    "converts DSV columns before attaching file fields and folding on %s",
+    async (execution) => {
+        vi.stubGlobal(
+            "fetch",
+            async (/** @type {string} */ url) =>
+                new Response(
+                    "pos|Q|A.AF|A.DP|patient\n" +
+                        (url.endsWith("1.dsv")
+                            ? "1|1|0.5|4|1\n2|0|0.7|2|1"
+                            : "")
+                )
+        );
+        const { rows } = await launch({
+            execution,
+            data: {
+                url: {
+                    template: "{patient}.dsv",
+                    values: [1, 2],
+                    field: "patient",
+                },
+                format: {
+                    type: "dsv",
+                    delimiter: "|",
+                    parse: { patient: "number", Q: "number", "A.AF": "number" },
+                },
+            },
+            transform: [
+                { type: "filter", expr: "datum.Q > 0" },
+                {
+                    type: "regexFold",
+                    columnRegex: ["^(.+)\\.AF$", "^(.+)\\.DP$"],
+                    asValue: ["af", "dp"],
+                },
+                { type: "project", fields: ["patient", "sample", "af"] },
+            ],
+            mark: "point",
+        });
+        expect(rows()).toMatchObject([{ patient: 1, sample: "A", af: 0.5 }]);
+    }
+);
+
+test.each(/** @type {const} */ (["main", "worker"]))(
     "projects each TSV header before folding on %s",
     async (execution) => {
         vi.stubGlobal(
@@ -778,7 +818,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
         );
         // Worker source blocks stay resident, so inspect the actual decoded
         // columns in the in-process worker before they enter the graph.
-        const read = vi.spyOn(delimited, "readDelimitedColumns");
+        const read = vi.spyOn(getReader("tsv"), "readTable");
         onTestFinished(() => read.mockRestore());
         const { rows } = await launch({
             execution,
@@ -884,6 +924,10 @@ test.each(/** @type {const} */ (["main", "worker"]))(
             { url: "signal.tsv", retain: ["pos", "typo"] },
             { url: "signal.arrow", retain: ["pos", "typo"] },
             { url: labelled, retain: ["patient", "pos", "typo"] },
+            {
+                url: { ...labelled, template: "{patient}.tsv" },
+                retain: ["patient", "pos", "typo"],
+            },
         ]) {
             const { view } = await launch({
                 execution,
@@ -934,22 +978,6 @@ test("reports invalid worker sequences without waiting for a table", async () =>
             message: expect.stringMatching(/positive step/),
         })
     );
-});
-
-test("keeps a custom reader's source-only result local", async () => {
-    vi.stubGlobal("fetch", async () => new Response(""));
-    const original = formats("csv");
-    formats("csv", () => [{ x: 42 }]);
-    onTestFinished(() => {
-        formats("csv", original);
-    });
-    const { factory, rows } = await launch({
-        execution: "worker",
-        data: { url: "custom.csv" },
-        mark: "point",
-    });
-    expect(rows()).toMatchObject([{ x: 42 }]);
-    expect(factory).not.toHaveBeenCalled();
 });
 
 test("reports a worker download error only through its URL source", async () => {

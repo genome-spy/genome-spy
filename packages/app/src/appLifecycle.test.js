@@ -41,17 +41,6 @@ vi.mock("@genome-spy/figwig", () => ({
 
 // Exercise the real App shell and lifecycle while replacing only GPU startup.
 vi.mock("@genome-spy/core/styles/genome-spy.css.js", () => ({ default: "" }));
-// The browser loader has no filesystem fallback; keep its real HTTP path in Node.
-vi.mock("vega-loader", async (importOriginal) => {
-    const actual = /** @type {typeof import("vega-loader")} */ (
-        await importOriginal()
-    );
-    return {
-        ...actual,
-        loader: (options) => actual.loader({ ...options, mode: "http" }),
-    };
-});
-
 /** @type {App[]} */
 const apps = [];
 
@@ -1181,7 +1170,8 @@ test("switches source bookmark contexts and clears old hash actions while preser
     ).rejects.toThrow("baseUrl");
     await app.setPersistenceContext({
         specId: "dataset-a",
-        baseUrl: "https://example.org/a/",
+        // The base is a directory even without a trailing slash.
+        baseUrl: "https://example.org/a",
         remoteBookmarks: { url: "notes/list.json" },
     });
     const firstDatabase = app.localBookmarkDatabase;
@@ -1246,6 +1236,32 @@ test("switches source bookmark contexts and clears old hash actions while preser
     await app.setPersistenceContext(null);
     expect(app.localBookmarkDatabase).toBeUndefined();
     expect(app.globalBookmarkDatabase).toBeUndefined();
+});
+
+test("reports remote bookmark request failures and rejects unsupported schemes", async () => {
+    const fetchBookmarks = vi.fn(async (/** @type {string} */ url) =>
+        url.endsWith("missing.json")
+            ? new Response(null, { status: 404, statusText: "Not Found" })
+            : new Response(url.endsWith("invalid.json") ? "{" : "[]")
+    );
+    vi.stubGlobal("fetch", fetchBookmarks);
+    const app = await createApp([], { embedMode: "standalone" });
+    const load = (/** @type {string} */ url) =>
+        app.setPersistenceContext({
+            baseUrl: "https://example.org/a",
+            remoteBookmarks: { url },
+        });
+    await expect(load("missing.json")).rejects.toThrow("404");
+    await expect(load("invalid.json")).rejects.toThrow(
+        "Cannot fetch bookmarks: Invalid JSON"
+    );
+    await expect(load("javascript:alert(0)")).rejects.toThrow(
+        "Unsupported bookmark URL scheme"
+    );
+    expect(fetchBookmarks.mock.calls.map(([url]) => url)).toEqual([
+        "https://example.org/a/missing.json",
+        "https://example.org/a/invalid.json",
+    ]);
 });
 
 test("embedded persistence changes do not own bookmark storage or the page URL", async () => {

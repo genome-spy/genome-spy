@@ -1,4 +1,4 @@
-import { inferType } from "vega-loader";
+import { inferType } from "@genome-spy/core/data/formats/delimitedRead.js";
 import { joinPathParts, splitPath } from "../../utils/escapeSeparator.js";
 import { rowsToColumns } from "../../utils/dataLayout.js";
 import deepEqual from "@genome-spy/core/utils/deepEqual.js";
@@ -611,19 +611,13 @@ export function placeMetadataUnderGroup(columnarMetadata, groupPath = []) {
 }
 
 /**
- * Infer a basic metadata type using vega-loader's type detection.
+ * Infer a basic metadata type using Core's type detection.
  *
  * @param {import("@genome-spy/core/utils/domainArray.js").scalar[]} values
  * @returns {import("@genome-spy/app/spec/sampleView.js").SampleAttributeType}
  */
 export function inferMetadataFieldType(values) {
-    switch (inferType(values)) {
-        case "integer":
-        case "number":
-            return "quantitative";
-        default:
-            return "nominal";
-    }
+    return inferType(values) === "number" ? "quantitative" : "nominal";
 }
 
 /**

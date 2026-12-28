@@ -1,16 +1,9 @@
-import { formats } from "vega-loader";
-import {
-    hasGzipExtension,
-    isCsvDataFormat,
-    isGzipMimeType,
-    responseType,
-    toVegaLoaderFormat,
-} from "./dataUtils.js";
+import { hasGzipExtension, isGzipMimeType, responseType } from "./dataUtils.js";
 import { readDownload } from "./downloadProgress.js";
-import { readDelimitedColumns } from "../formats/delimitedRead.js";
+import { attachDescriptorColumns } from "./descriptorField.js";
 import {
+    getReader,
     extendFieldNames,
-    isBuiltInReader,
     readFileRows,
 } from "../formats/builtInReader.js";
 import {
@@ -48,27 +41,12 @@ export async function readUrlFiles(
     const beginProcessing = () => (processing ??= progress.beginProcessing());
     const type = responseType(format.type);
 
-    const reader = /** @type {ColumnarFormat | undefined} */ (
-        formats(format.type)
-    );
-    const builtIn = isBuiltInReader(format.type);
-    /** @type {((content: any, file: FileBatch, projection?: FileProjection) => Block | Promise<Block | Block[]>) | undefined} */
-    let readColumns;
-    const binary = type === "arrayBuffer" && !format.parse;
-    if (columnar) {
-        if (type === "text" && builtIn && isCsvDataFormat(format)) {
-            const options = toVegaLoaderFormat(format);
-            readColumns = (content, file) =>
-                readDelimitedColumns(content, options, headerProjection, file);
-        } else if (binary) {
-            readColumns = reader?.readColumns;
-        }
-    }
+    const reader = getReader(format.type);
+    const readColumns = columnar && !format.parse && reader.readColumns;
+
     // Only explicit requests use ranges. A probe per small cohort file can
     // double the number of requests without saving any transfer.
-    const fields =
-        projection ??
-        (builtIn && format.type === "parquet" ? headerProjection : undefined);
+    const fields = projection ?? headerProjection;
     const readProjectedUrl = projection && reader.readProjectedUrl;
 
     const activity =
@@ -84,11 +62,20 @@ export async function readUrlFiles(
             type: "file",
             url: descriptor.url,
         };
-        // Readers add fieldNames during decoding. Relabel only after the read.
-        const label = () =>
-            descriptor.sourceUrl === undefined
+        const attached = descriptor.fields;
+        // Decoders can supply a schema even when the file has no records.
+        function label() {
+            if (attached && file.fieldNames) {
+                file.fieldNames = extendFieldNames(
+                    file.fieldNames,
+                    Object.keys(attached)
+                );
+            }
+            return descriptor.sourceUrl === undefined
                 ? file
                 : { ...file, url: descriptor.sourceUrl };
+        }
+
         const readRanges =
             descriptor.onLoadError !== "skip" && readProjectedUrl;
         /** @param {Response} [response] */
@@ -110,6 +97,21 @@ export async function readUrlFiles(
 
         try {
             if (!readRanges) await beginProcessing();
+            if (reader.readTable) {
+                const block = await reader.readTable(
+                    content,
+                    format,
+                    attached ? undefined : headerProjection,
+                    file
+                );
+                if (signal.aborted) return [];
+                return [
+                    {
+                        file: label(),
+                        block: attachDescriptorColumns(block, attached),
+                    },
+                ];
+            }
             if (readColumns) {
                 const data = readRanges
                     ? await readRanges({
@@ -126,18 +128,10 @@ export async function readUrlFiles(
                 return blocks.map((block) => ({ file: batch, block }));
             }
 
-            const options = toVegaLoaderFormat(format);
-            const data = await readFileRows(content, options, file);
+            const data = await readFileRows(content, format, file);
             if (signal.aborted) return [];
-            const attached = descriptor.fields;
-            if (file.fieldNames)
-                file.fieldNames = extendFieldNames(file.fieldNames, attached);
-            return [
-                {
-                    file: label(),
-                    chunks: [attachDescriptorFieldsToData(data, attached)],
-                },
-            ];
+            const rows = attachDescriptorFieldsToData(data, attached);
+            return [{ file: label(), chunks: [rows] }];
         } catch (e) {
             if (signal.aborted) return [];
             if (e.errorPhase === "request") throw e;
@@ -199,7 +193,7 @@ function decompressGzip(bytes) {
 /**
  * @param {string} url
  * @param {string} type
- * @param {AbortSignal} signal
+ * @param {AbortSignal} [signal]
  * @param {DownloadActivity} [activity]
  * @param {Response} [response]
  */

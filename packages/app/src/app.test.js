@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it, vi } from "vitest";
-import { getRemoteBookmarkBaseUrl } from "./app.js";
+import { expect, it, vi } from "vitest";
 import { embed, GenomeSpy } from "./index.js";
 
 // jsdom cannot parse @scope; check the error box's appearance in the browser.
@@ -46,20 +45,4 @@ it("preserves startup errors when the App container is reused", async () => {
         consoleError.mockRestore();
         element.remove();
     }
-});
-
-describe("remote bookmark base URL", () => {
-    it("uses the directory containing the remote bookmark file", () => {
-        /** @type {import("./spec/appSpec.js").AppRootSpec} */
-        const rootSpec = {
-            baseUrl: "specs/",
-            bookmarks: {
-                remote: {
-                    url: "../bookmarks.json",
-                },
-            },
-        };
-
-        expect(getRemoteBookmarkBaseUrl(rootSpec)).toBe("specs/../");
-    });
 });

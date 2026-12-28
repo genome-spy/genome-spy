@@ -356,7 +356,7 @@ export interface ViewSpecBase extends ResolveSpec {
      * Omission follows the primary data input. Independent sources start
      * locally unless their own view requests a worker. Workers can also
      * prepare genomic coordinates, picking IDs and sorted or grouped tables.
-     * Custom format readers and rendering stay local.
+     * Rendering stays on the main thread.
      */
     execution?: "main" | "worker";
 

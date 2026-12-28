@@ -1,57 +1,93 @@
 import { expect, test } from "vitest";
-import { read } from "vega-loader";
-import { materializeRow } from "../columnar/block.js";
+import { materializeRows } from "../columnar/block.js";
 import { readDelimitedColumns } from "./delimitedRead.js";
 
-/** @type {[string, string, Parameters<typeof readDelimitedColumns>[1]][]} */
+/** @type {[string, string, Parameters<typeof readDelimitedColumns>[1],object[]][]} */
 const fixtures = [
     [
         "inferred types, late text, short records, and quoted line endings",
         'chr,value,date,flag,label\r\n01,1,2021-03-05,true,"café,\r\n""A"""\r\n02,0.5,2021-03-06,false,\r\nX,2',
         { type: "csv", parse: "auto" },
+        [
+            {
+                chr: "01",
+                value: 1,
+                date: "2021-03-05",
+                flag: "true",
+                label: 'café,\r\n"A"',
+            },
+            {
+                chr: "02",
+                value: 0.5,
+                date: "2021-03-06",
+                flag: "false",
+                label: null,
+            },
+            { chr: "X", value: 2, date: null, flag: null, label: null },
+        ],
     ],
     [
         "headerless TSV with declared numeric and unparsed fields",
         "001\t2147483648\n002\t4294967295",
         {
             type: "tsv",
-            header: ["sample", "position"],
-            parse: { position: "integer" },
+            columns: ["sample", "position"],
+            parse: { sample: null, position: "integer" },
         },
+        [
+            { sample: "001", position: 2147483648 },
+            { sample: "002", position: 4294967295 },
+        ],
     ],
     [
         "inferred dates and Booleans",
         "date,flag\n2021-03-05,true\n2021-03-06,false",
         { type: "csv", parse: "auto" },
+        [
+            { date: Date.UTC(2021, 2, 5), flag: true },
+            { date: Date.UTC(2021, 2, 6), flag: false },
+        ],
     ],
     [
         "a declared UTC date pattern",
         "001\t1\t20210103\n002\t\t20210104",
         {
             type: "tsv",
-            header: ["sample", "score", "date"],
+            columns: ["sample", "score", "date"],
             parse: { score: "number", date: "utc:'%Y%m%d'" },
         },
+        [
+            { sample: "001", score: 1, date: new Date(Date.UTC(2021, 0, 3)) },
+            {
+                sample: "002",
+                score: null,
+                date: new Date(Date.UTC(2021, 0, 4)),
+            },
+        ],
     ],
     [
         "duplicate headers and an unparsed short record",
         "value\tvalue\traw\n1\t2\t0001\n3",
         { type: "tsv", parse: null },
+        [
+            { value: "2", raw: "0001" },
+            { value: "", raw: "" },
+        ],
     ],
     [
         "an explicit parse field absent from the header",
         "a\n1",
-        { type: "csv", parse: { missing: "number" } },
+        { type: "csv", parse: { missing: "number", ignored: null } },
+        [{ a: "1", missing: null }],
     ],
-    ["header only", "x,y\n", { type: "csv", parse: "auto" }],
-    ["empty file", "", { type: "csv", parse: "auto" }],
+    ["header only", "x,y\n", { type: "csv", parse: "auto" }, []],
+    ["empty file", "", { type: "csv", parse: "auto" }, []],
 ];
 
-test.each(fixtures)("matches Vega for %s", (_name, text, format) => {
-    const block = readDelimitedColumns(text, format);
+test.each(fixtures)("parses %s", (_name, text, format, expected) => {
     expect(
-        Array.from({ length: block.length }, (_, i) => materializeRow(block, i))
-    ).toEqual(read(text, format));
+        Array.from(materializeRows([readDelimitedColumns(text, format)]))
+    ).toStrictEqual(expected);
 });
 
 test("chooses an exact numeric width for the whole column", () => {
@@ -72,5 +108,4 @@ test("chooses an exact numeric width for the whole column", () => {
     expect(block.columns.negativeZero).toEqual(Float64Array.of(1, -0));
     expect(block.columns.nullable).toEqual([0, null]);
     expect(block.columns.fraction).toEqual(Float64Array.of(0, 0.5));
-    expect(materializeRow(block, 1)).toEqual(read(text, format)[1]);
 });

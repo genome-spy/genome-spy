@@ -1,8 +1,6 @@
+import { parseFields } from "../../formats/delimitedRead.js";
 import { attachDescriptorFieldsToData } from "../urlDescriptor.js";
-import {
-    extendFieldNames,
-    isBuiltInReader,
-} from "../../formats/builtInReader.js";
+import { extendFieldNames } from "../../formats/builtInReader.js";
 import { createVcfParser, parseVcfLines } from "../../formats/vcfParser.js";
 import {
     extractTabixTsvColumns,
@@ -67,7 +65,10 @@ export function createTabixReader(type, usePool = true) {
             /** @type {import("../../../types/flowBatch.js").FileBatch} */
             const batch = { type: "file", url: sourceUrl };
             if (parser.fieldNames)
-                batch.fieldNames = extendFieldNames(parser.fieldNames, fields);
+                batch.fieldNames = extendFieldNames(
+                    parser.fieldNames,
+                    Object.keys(fields ?? {})
+                );
             return {
                 file: { index, names, batch, parser, fields },
                 header: { sampleCount: parser.sampleCount },
@@ -188,9 +189,7 @@ async function createParser(type, header, index, descriptor) {
                 );
             const { parse } = descriptor;
             return {
-                fieldNames: isBuiltInReader("tsv")
-                    ? extendFieldNames(columns, parse)
-                    : undefined,
+                fieldNames: extendFieldNames(columns, parseFields(parse)),
                 parse: (lines) => parseTabixTsvLines(lines, columns, parse),
             };
         }

@@ -15,7 +15,7 @@ export function readTextFile(file) {
 }
 
 /**
- * Infers a vega-loader tabular/json type from file name and content.
+ * Infers a tabular/json type from file name and content.
  *
  * @param {string} contents
  * @param {string} name
