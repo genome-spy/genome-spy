@@ -51,7 +51,7 @@ export default class InlineSource extends DataSource {
         return true;
     }
 
-    /** @param {import("../dataReadout.js").Datum[]} data */
+    /** @param {Exclude<import("../../spec/data.js").InlineDataset, string>} data */
     updateDynamicData(data) {
         this.#publish({ file: { type: "file" }, chunks: [inlineRows(data)] });
     }
@@ -64,12 +64,9 @@ export default class InlineSource extends DataSource {
 
     async load() {
         const { values } = this.params;
-        const file = { type: /** @type {const} */ ("file") };
-        if (typeof values !== "string") {
-            this.#publish({ file, chunks: [inlineRows(values)] });
-            return;
-        }
+        if (typeof values !== "string") return this.updateDynamicData(values);
 
+        const file = { type: /** @type {const} */ ("file") };
         const format = getFormat(this.params);
         if (isDelimitedFormat(format.type)) {
             this.#publish({
