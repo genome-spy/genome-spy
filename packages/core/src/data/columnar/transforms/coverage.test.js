@@ -29,6 +29,27 @@ function testCoverage(reads, expected) {
 }
 
 describe("Coverage transform", () => {
+    test.each([
+        [NaN, 1],
+        [0, Infinity],
+        [1, 1],
+        [2, 1],
+    ])("rejects invalid interval [%s, %s)", (start, end) => {
+        expect(() => testCoverage([[start, end]], [])).toThrow("start < end");
+    });
+
+    test("rejects a missing weight before it can affect overlapping intervals", () => {
+        expect(() =>
+            testCoverage(
+                [
+                    [0, 3, 1],
+                    [1, 2, NaN],
+                ],
+                []
+            )
+        ).toThrow("finite weights");
+    });
+
     test("Typical case", () =>
         testCoverage(
             [
