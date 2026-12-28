@@ -802,18 +802,21 @@ the contract alongside its first supported example.
    clear, refill and reset through the embed API are regression tested. Keep
    custom TSV schemas open.
 
-   [#783](https://github.com/genome-spy/genome-spy/issues/783) tracks a separate
-   evaluation of shared parsing rules. Check whether a shared reader can
-   eliminate header recovery and duplicate conversion logic while preserving the
-   direct columnar path.
+   [PR #1053](https://github.com/genome-spy/genome-spy/pull/1053) closed
+   [#783](https://github.com/genome-spy/genome-spy/issues/783). The shared
+   delimited reader preserves headers without a second parse, keeps the columnar
+   path and removes Vega Loader.
 
-6. **Measured follow-ups.** After the compatibility decisions, evaluate
-   selection-only FilterViewport replies and proportional copying of small typed
-   views in distinct PRs. Measure the complete reply across shared exports and
-   verify reuse after a parameter update. Keep eligibility in one place, exclude
-   resident inputs from index-only replies and preserve generated steps. Update
-   [worker documentation](../../docs/api/worker-execution.md).
-   `perf(core): return viewport selections over host tables`
+6. **Measured follow-ups.**
+
+   - **Viewport selections · ready for review.**
+     [Measurements and review](journal.md#viewport-selections). Placement keeps
+     generated work on the host only for filter-only regions over host data with
+     no intervening generated step. Each changed export sends physical row
+     indices. See [worker execution](../../docs/api/worker-execution.md).
+   - **Typed views · in progress.** Measure the whole reply across shared
+     exports after projection. Keep cached inputs and shared storage reusable on
+     parameter updates. `perf(core): compact small views in worker replies`
 
 Reader pruning depends on the composable field rules in step 1. Steps 3–4 must
 preserve their fallbacks. Source freshness and empty schemas can proceed

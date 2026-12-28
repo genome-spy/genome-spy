@@ -1641,3 +1641,46 @@ Updated [#783](https://github.com/genome-spy/genome-spy/issues/783) with the
 empty header workaround, named dataset contract, and criteria for comparing a
 shared reader with the current ingestion paths. Stop if the prototype recreates
 most of Vega Loader beside the columnar reader.
+
+## Viewport selections
+
+2026-12-28
+
+[PR #1053](https://github.com/genome-spy/genome-spy/pull/1053) landed at
+`cab80352e`. It retired #1051's header recovery and kept named empty row arrays
+open. Its reported net reduction of 14 production lines and the single
+conversion path meet the simplification criterion for #783.
+
+Compared `d123b14b0` with that master using Node 26.8.1 and the headless worker
+fixture. Use 100,000 inline points with index x, quantitative y and four extra
+numeric columns. Cycle four adjacent aligned windows via zoomTo. Time through
+structured cloning in both directions, reconstruction, generated IDs, collection
+and host item count. Check positions, y and a retained field after timing. Every
+case sent input once. Deduplicate all backing buffers in each reply including
+map keys and values. JS objects, browser scheduling and painting are outside the
+byte and timing claims.
+
+Three paired trials alternating order, 32 warmups then 64 updates per case.
+Ranges are per-run median milliseconds. Initial headless construction took 60–65
+ms for the first case in each process and 37–51 ms on subsequent cases.
+
+| Window                          | Bytes before → after | Master ms | Branch ms |
+| ------------------------------- | -------------------- | --------- | --------- |
+| 500                             | 2,000 → 2,000        | 1.25–1.33 | 1.19–1.23 |
+| 1,000                           | 32,000 → 4,000       | 1.18–1.26 | 1.21–1.23 |
+| 5,000                           | 160,000 → 20,000     | 1.46–1.51 | 1.40–1.47 |
+| 20,000                          | 640,000 → 80,000     | 3.69–3.83 | 1.70–1.75 |
+| 1,000 following even-row filter | 2,000 → 2,000        | 0.73–0.75 | 0.58–0.59 |
+
+Plain arrays below the packing threshold also traveled previously. An earlier
+short run with only ten warmups showed a 0.15 ms slowdown at 1,000. The longer
+comparison puts this case within noise. Moving generated work back to the host
+can change main-thread cost even when total time improves.
+
+Independent review found a generated facet collect between two filters split the
+worker input. Reproduced the placement failure, preserved the grouping and added
+a regression. The same selection rule now covers chained and branched filters
+with unchanged revisions. Worker readers keep table replies. Shared the transfer
+list while trimming. 98 focused tests, Core types, changed JS lint and
+formatting and release checks passed. Core production JS +42/−40, net +2. Core
+patch improvement.
