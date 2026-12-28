@@ -852,6 +852,13 @@ test.each(/** @type {const} */ (["main", "worker"]))(
     }
 );
 
+/** @param {import("../../view/view.js").default} view */
+function sourceStatus(view) {
+    return view.context.dataFlow.loadingStatusRegistry.getSource(
+        view.getDataSource()
+    );
+}
+
 test.each(["parquet", "arrow"])(
     "rejects format.parse on inferred %s URLs before download",
     async (type) => {
@@ -866,17 +873,18 @@ test.each(["parquet", "arrow"])(
             },
             mark: "point",
         });
-        expect(
-            view.context.dataFlow.loadingStatusRegistry.getSource(
-                view.getDataSource()
-            )
-        ).toMatchObject({
+        expect(sourceStatus(view)).toMatchObject({
             status: "error",
             message: expect.stringContaining("format.parse"),
         });
         expect(fetch).not.toHaveBeenCalled();
     }
 );
+
+/** @param {string} type @param {string[]} values */
+function patientFiles(type, values) {
+    return { template: "{patient}." + type, values, field: "patient" };
+}
 
 test.each(/** @type {const} */ (["main", "worker"]))(
     "attaches patients to Parquet columns before projection on %s",
@@ -889,13 +897,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
         onTestFinished(() => read.mockRestore());
         const { rows } = await launch({
             execution,
-            data: {
-                url: {
-                    template: "{patient}.parquet",
-                    values: ["A", "B"],
-                    field: "patient",
-                },
-            },
+            data: { url: patientFiles("parquet", ["A", "B"]) },
             transform: [{ type: "project", fields: ["patient", "value"] }],
             mark: "point",
         });
@@ -906,6 +908,8 @@ test.each(/** @type {const} */ (["main", "worker"]))(
             { patient: "B", value: 20 },
         ]);
         expect(read).toHaveBeenCalledTimes(2);
+        const block = await read.mock.results[0].value;
+        expect(Object.keys(block.columns)).toEqual(["value"]);
     }
 );
 
@@ -924,11 +928,7 @@ test("a project cannot hide a conflicting Parquet label", async () => {
         transform: [{ type: "project", fields: ["value"] }],
         mark: "point",
     });
-    expect(
-        view.context.dataFlow.loadingStatusRegistry.getSource(
-            view.getDataSource()
-        )
-    ).toMatchObject({
+    expect(sourceStatus(view)).toMatchObject({
         status: "error",
         message: expect.stringContaining('Descriptor field "sample" conflicts'),
     });
@@ -941,13 +941,7 @@ test("attaches the file label to every Arrow dictionary batch", async () => {
     );
     const { rows, view } = await launch({
         execution: "worker",
-        data: {
-            url: {
-                template: "{patient}.arrow",
-                values: ["A"],
-                field: "patient",
-            },
-        },
+        data: { url: patientFiles("arrow", ["A"]) },
         mark: "point",
     });
     const readout = view.getDataReadout();
@@ -1044,11 +1038,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
         const { view, reportError } = await launch({
             execution,
             data: {
-                url: {
-                    template: "{patient}.parquet",
-                    values: ["A"],
-                    field: "patient",
-                },
+                url: patientFiles("parquet", ["A"]),
                 format: { parse: null },
             },
             mark: "point",
@@ -1098,11 +1088,10 @@ test("reports a worker download error only through its URL source", async () => 
         data: { url: "missing.csv" },
         mark: "point",
     });
-    expect(
-        view.context.dataFlow.loadingStatusRegistry.getSource(
-            view.getDataSource()
-        )
-    ).toMatchObject({ status: "error", errorPhase: "request" });
+    expect(sourceStatus(view)).toMatchObject({
+        status: "error",
+        errorPhase: "request",
+    });
     expect(logged).toHaveBeenCalledOnce();
     expect(reportError).not.toHaveBeenCalled();
 });

@@ -96,51 +96,50 @@ export async function readUrlFiles(
 
         try {
             if (!readRanges) await beginProcessing();
-            if (reader.readTable) {
-                const block = await reader.readTable(
-                    content,
-                    format,
-                    attached ? undefined : headerProjection,
-                    file
-                );
+            if (!reader.readTable && !readColumns) {
+                const data = await readFileRows(content, format, file);
                 if (signal.aborted) return [];
-                return [
-                    {
-                        file: label(),
-                        block: attachDescriptorColumns(block, attached),
-                    },
-                ];
-            }
-            if (readColumns) {
-                const data = readRanges
-                    ? await readRanges({
-                          file,
-                          fields: projection,
-                          signal,
-                          download,
-                      })
-                    : await readColumns(
-                          content,
-                          file,
-                          attached
-                              ? undefined
-                              : (projection ?? headerProjection)
-                      );
-                // Sparse range reads have no meaningful download percentage.
-                if (readRanges) await beginProcessing();
-                if (signal.aborted) return [];
-                const blocks = Array.isArray(data) ? data : [data];
-                const batch = label();
-                return blocks.map((block) => ({
-                    file: batch,
-                    block: attachDescriptorColumns(block, attached),
-                }));
+                const rows = attachDescriptorFieldsToData(data, attached);
+                return [{ file: label(), chunks: [rows] }];
             }
 
-            const data = await readFileRows(content, format, file);
+            // Labels supply missing fields, but a same-named input must still
+            // be read so that a projection cannot hide conflicting values.
+            let header = headerProjection;
+            if (attached && (projection || header)) {
+                const names = new Set(Object.keys(attached));
+                const explicit = projection && new Set(projection);
+                header = {
+                    ...header,
+                    required: (explicit ?? header.required).difference(names),
+                    retained: (explicit ?? header.retained).union(names),
+                };
+            }
+
+            /** @type {Block | Block[]} */
+            let data;
+            if (reader.readTable) {
+                data = await reader.readTable(content, format, header, file);
+            } else if (readRanges) {
+                data = await readRanges({
+                    file,
+                    fields: projection,
+                    signal,
+                    download,
+                });
+                // Sparse range reads have no meaningful download percentage.
+                await beginProcessing();
+            } else {
+                data = await readColumns(content, file, header ?? projection);
+            }
             if (signal.aborted) return [];
-            const rows = attachDescriptorFieldsToData(data, attached);
-            return [{ file: label(), chunks: [rows] }];
+
+            const blocks = Array.isArray(data) ? data : [data];
+            const batch = label();
+            return blocks.map((block) => ({
+                file: batch,
+                block: attachDescriptorColumns(block, attached),
+            }));
         } catch (e) {
             if (signal.aborted) return [];
             if (e.errorPhase === "request") throw e;
