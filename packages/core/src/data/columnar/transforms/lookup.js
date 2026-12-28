@@ -1,4 +1,3 @@
-import { isValidCode } from "../dictionaryColumn.js";
 import { derivedProjection } from "../derivedFields.js";
 import { hasCell } from "../nestedColumns.js";
 import { preserveOrdering } from "../ordering.js";
@@ -14,10 +13,10 @@ import {
     blockRows,
 } from "../blockRows.js";
 import {
+    bindDictionaryMatch,
     bindField,
     fieldPath,
     getColumn,
-    getRepeatedDictionaryColumn,
     markDenseColumn,
 } from "../fields.js";
 
@@ -137,28 +136,6 @@ export function createLookup(
         };
     }
 
-    /**
-     * @param {Block} block
-     * @param {Map<unknown, BlockRow | number>} index
-     * @returns {((row: number) => BlockRow | number | undefined) | undefined}
-     */
-    function bindDictionaryMatch(block, index) {
-        const path = primaryPaths[0];
-        const column =
-            path.length === 1 && getRepeatedDictionaryColumn(block, path[0]);
-        // Even small dictionaries need enough reuse to offset the extra table.
-        if (!column || column.dictionary.length * 2 > rowCount(block)) return;
-
-        // Codes are local to the primary dictionary. Resolve labels once
-        // per block, leaving value reads lazy for unselected keys.
-        const { codes, dictionary, validity } = column;
-        const matches = dictionary.map((label) => index.get(label));
-        if (!validity) return (row) => matches[codes[row]];
-        const nullMatch = index.get(null);
-        return (row) =>
-            isValidCode(validity, row) ? matches[codes[row]] : nullMatch;
-    }
-
     /** @param {Block} block @param {ReturnType<typeof prepare>} lookup */
     function extend(
         block,
@@ -181,7 +158,9 @@ export function createLookup(
             }
         }
         const columns = names.map(() => new Array(block.length));
-        const byCode = singleIndex && bindDictionaryMatch(block, singleIndex);
+        const byCode =
+            singleIndex &&
+            bindDictionaryMatch(block, primaryPaths[0], singleIndex);
         if (positionalBlock) {
             const readKey = !byCode && bindField(block, primaryPaths[0]);
             /** @type {ReturnType<typeof bindValues>} */
