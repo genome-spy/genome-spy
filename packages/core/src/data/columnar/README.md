@@ -88,22 +88,19 @@ sorts cannot rely on stale keys. For a filter that keeps a subsequence, pass
 
 ### Missing numeric values
 
-Preserve values when copying, grouping or looking up fields. An Arrow column can
-contain both `null` and `NaN`. A missing field, a present `undefined` and a
-numeric zero also have distinct meanings.
+Preserve source values when copying, grouping and looking up fields. Arrow can
+store both `null` and `NaN` in one column. Check for missing inputs before
+arithmetic or typed array writes. Numeric coercion turns `null` and `""` into
+zero. Integer arrays also turn `NaN` into zero.
 
-Check the input before arithmetic or a typed array write. JavaScript converts
-`null` and `""` to zero, and integer arrays store `NaN` as zero. For finite
-measurements use `Number.isFinite(value)`. If numeric strings are allowed,
-handle missing tokens before conversion. In specs, [`isValid(datum.score)`](../../../../../docs/grammar/expressions.md)
-rejects `null`, `undefined` and `NaN` while keeping zero. The field must exist.
-Strings and infinities pass this check.
-
-Decide what a missing measurement means for the operation. For example,
-[Window](kernels/windowAggregateOps.js) skips missing inputs for `sum` and
-counts every row for `count`. A floating-point
-result can use `NaN` for a missing coordinate. Test a missing value between two
-valid measurements so that it cannot silently corrupt subsequent results.
+- Use `Number.isFinite(value)` for finite measurements. If numeric strings are
+  allowed, handle missing tokens before conversion.
+- In specs, [`isValid(datum.score)`](../../../../../docs/grammar/expressions.md)
+  rejects `null`, `undefined` and `NaN`. The field must exist. Zero, strings and
+  infinities pass.
+- Test a missing input between valid rows. For example,
+  [Window](kernels/windowAggregateOps.js) skips it for `sum` and counts the row
+  for `count`.
 
 ## Adding a transform
 
