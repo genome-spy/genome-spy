@@ -1,3 +1,5 @@
+import { toCoordinate } from "../utils/coordinate.js";
+
 /**
  * @typedef {object} ViewportConstraint
  * @property {"x" | "y"} channel
@@ -57,13 +59,9 @@ export function matchesViewportValues(value, value2, constraint) {
  * @returns {{ start: number, end: number } | undefined}
  */
 function readInterval(value, value2) {
-    if (value == null || value2 == null) {
-        return undefined;
-    }
-
-    const numericValue = +value;
-    const numericValue2 = +value2;
-    if (Number.isNaN(numericValue) || Number.isNaN(numericValue2)) {
+    const numericValue = toCoordinate(value);
+    const numericValue2 = toCoordinate(value2);
+    if (!Number.isFinite(numericValue) || !Number.isFinite(numericValue2)) {
         return undefined;
     }
 

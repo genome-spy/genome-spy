@@ -1,3 +1,5 @@
+import { toCoordinate } from "./coordinate.js";
+
 /**
  * @typedef {boolean | number | string} scalar
  */
@@ -88,6 +90,14 @@ export class QuantitativeDomain extends DomainArray {
     }
 }
 
+class PositionDomain extends QuantitativeDomain {
+    /** @param {scalar} value */
+    extend(value) {
+        const position = toCoordinate(value);
+        return Number.isFinite(position) ? super.extend(position) : this;
+    }
+}
+
 class CategoricalDomain extends DomainArray {
     /** @type {Set<scalar>} */
     uniqueValues = new Set();
@@ -154,8 +164,8 @@ export class PiecewiseDomain extends DomainArray {
  */
 const domainTypes = {
     quantitative: QuantitativeDomain,
-    index: QuantitativeDomain,
-    locus: QuantitativeDomain,
+    index: PositionDomain,
+    locus: PositionDomain,
     nominal: CategoricalDomain,
     ordinal: CategoricalDomain,
 };
