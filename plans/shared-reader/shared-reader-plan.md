@@ -80,6 +80,17 @@ on the public entry points. Remove override detection and routing in
 worker dispatch. Retain source-only worker placement for raw Parquet inspector
 snapshots and keep tile handling local where required.
 
+Keep it possible to add a format module in a downstream build. Import its
+registration in
+[the common list](../../packages/core/src/data/formats/registerBuiltInFormats.js)
+so the default runtime and worker both install it. An asynchronous reader can
+request an ArrayBuffer, decode it to text, then call the same delimited block
+reader with the original file batch and parse directives. The outer format
+controls default inference. Let the decoder apply explicit conversions once
+after awaiting the text. Do not rely on a synchronous conversion loop skipping a
+promise. Keep this composition inside the reader module without adding a public
+registry or format-specific branches to URL loading.
+
 Use `format.columns` directly for headerless files. Retain field names on the
 file batch during tokenization, including declared and parse-added fields. Keep
 a known empty schema distinct from an empty named array with no schema. Preserve
@@ -163,6 +174,11 @@ Tentative commit
   metadata, source reloads, disposal and error propagation. Run affected
   workspace type checks, lint, dependency checks, minimal bundle verification
   and release checks.
+- Check the module boundary in a disposable build with an asynchronous binary
+  reader delegating to TSV. Infer its type from a URL extension. Verify default
+  strings such as `0012`, explicit number conversion, disabled parsing, attached
+  fields and header-only input on the host and in a real worker. Compare the
+  block and row results and preserve the original file metadata.
 - In the browser, select and clear categories in the
   [legend example](../../examples/core/interaction/legend-categories.json),
   compare host and worker readback, and load a TSV identity table in the
