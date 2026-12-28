@@ -3009,3 +3009,9 @@ compatible files. The stub measures packing, excluding BED parsing. Two plain
 JSON responses with 20,000 rows each took 2.23 → 2.22 ms, median of 21
 alternating measurements after six warmups. No network or drawing time was
 included.
+
+[All five PRs](columnar-consistency-plan.md#source-and-restoration-follow-ups)
+opened without conflicts. BigBed #1099 targets #1098, so the repository's
+master-only PR workflows do not run on that branch yet. The combined local
+lazy source, worker and RegexFold suites passed 317 tests. After squashing
+#1098, rebase #1099 onto master and confirm CI before merging it.

@@ -36,14 +36,19 @@ original implementation phases remain complete.
 
 ## Source and restoration follow-ups
 
-Five changes are ready for review. Merge lazy publication before BigBed. See
+Five PRs are open for review. Merge lazy publication before BigBed. See
 [results and scope](journal.md#source-and-restoration-follow-ups).
 
-1. BigBed file schemas (based on lazy publication)
-2. JSON parsing after download
-3. Lazy result publication
-4. Filter author guide
-5. App selection restoration after synchronous filtering
+1. [#1099](https://github.com/genome-spy/genome-spy/pull/1099) BigBed file
+   schemas (based on lazy publication)
+2. [#1100](https://github.com/genome-spy/genome-spy/pull/1100) JSON parsing
+   after download
+3. [#1098](https://github.com/genome-spy/genome-spy/pull/1098) Lazy result
+   publication
+4. [#1101](https://github.com/genome-spy/genome-spy/pull/1101) Filter author
+   guide
+5. [#1102](https://github.com/genome-spy/genome-spy/pull/1102) App selection
+   restoration after synchronous filtering
 
 ## Follow-up priorities
 
