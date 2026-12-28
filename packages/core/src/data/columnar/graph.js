@@ -96,6 +96,24 @@ export class Graph {
     #usesDeferredWork = false;
     #hasProjections = false;
 
+    /** @type {boolean} */
+    #projectCollectors;
+
+    /**
+     * An expansion narrowed for current readers must still widen after they detach.
+     * @param {{projectCollectors?: boolean}} [options] Allow replay for new readers.
+     */
+    constructor({ projectCollectors = false } = {}) {
+        this.#projectCollectors = projectCollectors;
+    }
+
+    /** @param {Operator} operator @returns {Projection} */
+    #projectionFor(operator) {
+        return this.#projectCollectors && operator.collectorProjection
+            ? operator.collectorProjection
+            : operator;
+    }
+
     /** @param {string} name */
     source(name) {
         const handle = Symbol(name);
@@ -140,10 +158,8 @@ export class Graph {
             for (const [, input] of boundSides) this.#checkValueInput(input);
         }
 
-        this.#hasProjections ||= !!(
-            operator.generatedFields ||
-            operator.collectorProjection?.generatedFields
-        );
+        this.#hasProjections ||=
+            !!this.#projectionFor(operator).generatedFields;
         const handle = Symbol(operator.name);
         this.#relations.set(handle, {
             kind: "transform",
@@ -341,13 +357,10 @@ export class Graph {
 
         /** @type {Map<Handle, Demand>} */
         const needs = new Map();
-        let projectCollectors = false;
         if (planWidth) {
             for (const handle of exports) needs.set(handle, "*");
-            for (const { input, fields } of this.#collectors.values()) {
-                projectCollectors ||= !!fields;
+            for (const { input, fields } of this.#collectors.values())
                 needs.set(input, widen(needs.get(input), fields?.() ?? "*"));
-            }
         }
 
         // Relations attach only to existing inputs, so all children contribute
@@ -360,8 +373,7 @@ export class Graph {
             const { operator, primary, sides } = node;
             for (const [, side] of sides) needs.set(side, "*");
             const demand = needs.get(handle);
-            const rule =
-                (projectCollectors && operator.collectorProjection) || operator;
+            const rule = this.#projectionFor(operator);
             if (
                 node.boundary ||
                 (sides.length && !rule.inputFields) ||

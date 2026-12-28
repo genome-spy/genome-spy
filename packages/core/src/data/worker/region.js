@@ -104,7 +104,13 @@ export function buildRunner(
     { steps, outputs, parameterCount, sideCount, requests },
     create
 ) {
-    const graph = new Graph();
+    // Only encoded terminal requests opt into replay. Otherwise reserve
+    // every possible export up front, including dormant intermediates.
+    const fields = requests?.map(({ projection }) =>
+        projection && !projection.named ? () => projection.fields : undefined
+    );
+    const activeOnly = fields?.some(Boolean);
+    const graph = new Graph({ projectCollectors: activeOnly });
     const source = graph.source("input");
     const parameters = Array.from({ length: parameterCount }, () =>
         graph.parameter("captured", undefined)
@@ -129,12 +135,6 @@ export function buildRunner(
             )
         );
     }
-    // Only encoded terminal requests opt into replay. Otherwise reserve
-    // every possible export up front, including dormant intermediates.
-    const fields = requests?.map(({ projection }) =>
-        projection && !projection.named ? () => projection.fields : undefined
-    );
-    const activeOnly = fields?.some(Boolean);
     if (!activeOnly)
         graph.planFields({ exports: outputs.map((slot) => relations[slot]) });
     /** @type {symbol[]} */

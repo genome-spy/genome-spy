@@ -14,16 +14,11 @@ function input(value) {
     };
 }
 
-test("an operator without field metadata sees all inherited fields", () => {
-    const graph = new Graph();
-    const source = graph.source("reads");
-    const bases = graph.transform(source, createFlattenSequence());
-    const custom = graph.transform(bases, {
-        name: "custom",
-        run: (table) => table,
-    });
-    const output = graph.collect(custom, "bases", () => new Set(["pos"]));
+/** @param {Graph} graph @param {symbol} source @param {symbol} relation */
+function expectInheritedLabel(graph, source, relation) {
+    const output = graph.collect(relation, "positions", () => new Set(["pos"]));
     graph.planFields();
+
     const block = packRows([{ sequence: "AC", label: "read" }]);
     /** @type {import("./table.js").Table} */
     const table = [{ key: null, blocks: [block] }];
@@ -31,6 +26,24 @@ test("an operator without field metadata sees all inherited fields", () => {
     const result = graph.read(output);
     if (result.status !== "ready") throw new Error("Missing bases");
     expect(result.snapshot.readRow(1)).toMatchObject({ pos: 1, label: "read" });
+}
+
+test("a field callback alone cannot enable collector projection", () => {
+    const graph = new Graph();
+    const source = graph.source("reads");
+    const bases = graph.transform(source, createFlattenSequence());
+    expectInheritedLabel(graph, source, bases);
+});
+
+test("an operator without field metadata sees all inherited fields", () => {
+    const graph = new Graph({ projectCollectors: true });
+    const source = graph.source("reads");
+    const bases = graph.transform(source, createFlattenSequence());
+    const custom = graph.transform(bases, {
+        name: "custom",
+        run: (table) => table,
+    });
+    expectInheritedLabel(graph, source, custom);
 });
 
 test("finds unique sources through side relations and produced values", () => {
