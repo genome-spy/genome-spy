@@ -1,4 +1,3 @@
-import { getMarkReadout } from "../markReadout.js";
 import { buildColumnarBins } from "../../data/columnarXIndex.js";
 import { createBinnedLookup } from "../../utils/binnedIndex.js";
 import { getFacetRowArray } from "../facetRows.js";
@@ -34,7 +33,7 @@ export default class CanvasXIndexManager {
      */
     prepare(mark) {
         this.#preparedEntry = undefined;
-        const readout = getMarkReadout(mark);
+        const readout = mark.unitView.getDataReadout();
         const xScaleResolution = getMarkXIndexScaleResolution(mark);
         const xIndexDomain = xScaleResolution?.zoomExtent;
         let markEntry = this.#marks.get(mark);

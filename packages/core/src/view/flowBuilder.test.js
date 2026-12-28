@@ -68,6 +68,28 @@ test("Collector sorting uses normalized inherited locus encoding", async () => {
     expect(Array.from(collector.getData(), (row) => row.pos)).toEqual([1, 2]);
 });
 
+test("a filter can remove missing positions before implicit locus linearization", async () => {
+    /** @type {import("../spec/root.js").RootSpec} */
+    const spec = {
+        genomes: { test: { contigs: [{ name: "chr1", size: 10 }] } },
+        data: {
+            values: [null, 0, "2"].map((start) => ({ chrom: "chr1", start })),
+        },
+        mark,
+        encoding: { x: { chrom: "chrom", pos: "start", type: "locus" } },
+    };
+    await expect(createHeadlessEngine(spec)).rejects.toThrow(
+        /start.*chr1.*null/
+    );
+    const { view } = await createHeadlessEngine({
+        ...spec,
+        transform: [{ type: "filter", expr: "isValid(datum.start)" }],
+    });
+    expect(
+        Array.from(view.getDataReadout().getData(), (row) => row.start)
+    ).toEqual([0, "2"]);
+});
+
 test("a unit receives transformed rows", async () => {
     const { view } = await createHeadlessEngine({
         data: { values: [3.141] },

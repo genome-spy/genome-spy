@@ -1,4 +1,3 @@
-import { getMarkReadout } from "../markReadout.js";
 import Rectangle from "../../view/layout/rectangle.js";
 import { getFacetRowArray } from "../facetRows.js";
 
@@ -125,7 +124,7 @@ export class SampleFacetCoordsResolver {
  * @param {import("../../types/rendering.js").RenderingOptions} options
  */
 export function getMarkFacet(mark, options) {
-    const readout = getMarkReadout(mark);
+    const readout = mark.unitView.getDataReadout();
     if (!readout) {
         throw new Error(
             `Cannot render an uninitialized mark. View: ${mark.unitView.getPathString()}`

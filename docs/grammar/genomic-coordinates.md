@@ -217,17 +217,17 @@ scale, which provides a chromosome-aware axis. However, you can also use the
 `field` property with the locus data type if the coordinate has already been
 linearized. The `offset` property is explained [below](#coordinate-counting).
 
-!!! note "What happens under the hood"
+With `chrom` and `pos`, GenomeSpy automatically runs
+[`linearizeGenomicCoordinate`](transform/linearize-genomic-coordinate.md) after
+the view's transforms. It adds a field containing the linearized position and
+uses that field for the channel. You can also run the transform explicitly if
+you need the result earlier in the data flow.
 
-    When the `chrom` and `pos` properties are used used in channel definitions,
-    GenomeSpy inserts an implicit
-    [linearizeGenomicCoordinate](transform/linearize-genomic-coordinate.md)
-    transformation into the data flow. The transformation introduces a new
-    field with the linearized coordinate for the (chromosome, position) pair.
-    The channel definition is modified to use the new field.
-
-    In some cases you may want to insert an explicit transformation to the data
-    flow to have better control on its behavior.
+Linearization requires a finite position. It accepts zero and numeric strings,
+but reports an error for missing, empty or non-finite values. If the input can
+contain incomplete records, [filter](transform/filter.md) them out before
+linearization. For example, `isValid(datum.Pos)` excludes `null`, `undefined`
+and `NaN`.
 
 ## Coordinate counting
 

@@ -112,22 +112,34 @@ test("widens a dense column only when the overflowing row is selected", () => {
     ]);
 });
 
-test("missing positions stay distinct from the chromosome start", () => {
-    const plain = packRows(
-        [null, 0, "", "2"].map((pos) => ({ chrom: "chr2", pos }))
-    );
-    const chrom = allocateDictionaryColumn(plain.length, ["chr2"]);
-    const block = { ...plain, columns: { ...plain.columns, chrom } };
-    const blocks = [
-        block,
-        { ...block, selection: Uint32Array.of(1, 0) },
-        plain,
-    ];
-    const expected = [NaN, 10, NaN, 12];
-    expect(positions(blocks)).toEqual([...expected, 10, NaN, ...expected]);
+test("validates only selected positions in a dense column", () => {
+    const block = {
+        length: 3,
+        columns: {
+            chrom: allocateDictionaryColumn(3, ["chr2"]),
+            pos: Float64Array.of(0, NaN, 2),
+        },
+    };
+    const selection = Uint32Array.of(2, 0, 2);
+    expect(positions([{ ...block, selection }])).toEqual([12, 10, 12]);
+    expect(() => positions([block])).toThrow(/pos.*chr2.*NaN/);
+    expect(() =>
+        positions([{ ...block, selection: Uint32Array.of(1) }])
+    ).toThrow(/NaN/);
 });
 
-test.each([3.5, -1, 2 ** 32, NaN])(
+test.each([null, undefined, "", "invalid", Infinity])(
+    "rejects %s even after widening a coordinate column",
+    (pos) => {
+        const block = packRows([
+            { chrom: "chr1", pos: 1.5 },
+            { chrom: "chr2", pos },
+        ]);
+        expect(() => positions([block])).toThrow(/finite.*pos.*chr2/);
+    }
+);
+
+test.each([3.5, -1, 2 ** 32])(
     "preserves %s by widening only the affected coordinate column",
     (end) => {
         const linearize = createLinearizeGenomicCoordinate({

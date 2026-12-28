@@ -1,4 +1,3 @@
-import { getMarkReadout } from "../markReadout.js";
 import {
     groupingGapKey,
     hasGroupingGaps,
@@ -473,7 +472,7 @@ export default class WebGLRendererResources {
                     mark.getRenderingRevision("configuration") ||
                 entry.encodedDataRevision != mark.getEncodedDataRevision()
             ) {
-                entry.graphics.updateGraphicsData(getMarkReadout(mark));
+                entry.graphics.updateGraphicsData(readout);
                 this.#recordRevisions(entry);
             }
         }

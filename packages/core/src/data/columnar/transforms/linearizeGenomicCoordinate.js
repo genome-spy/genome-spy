@@ -1,3 +1,4 @@
+import { annotateSpecError } from "../../../utils/specError.js";
 import { toCoordinate } from "../../../utils/coordinate.js";
 import derivedFields from "../derivedFields.js";
 import {
@@ -14,38 +15,33 @@ import {
     getDictionaryColumn,
 } from "../fields.js";
 
-/**
- * Preserve fractional and out-of-range positions without widening other columns.
- * @param {Uint32Array | Float64Array} column
- * @param {number} coordinate
- */
-function needsWidening(column, coordinate) {
-    return coordinate !== coordinate >>> 0 && column instanceof Uint32Array;
-}
+/** @typedef {Uint32Array<ArrayBuffer> | Float64Array<ArrayBuffer>} Positions */
 
 /**
  * Keep the contiguous scan free of selection checks. A selection can reorder
  * or repeat rows, but results still belong at their physical indices.
  * @param {import("../table.js").FlatColumn} input
- * @param {Uint32Array<ArrayBuffer> | Float64Array<ArrayBuffer>} column
+ * @param {Positions} column
+ * @param {number} origin
  * @param {number} offset
- * @param {number} adjustment
  * @param {Uint32Array | undefined} selection
+ * @param {number} j Position field index for diagnostics.
+ * @param {(column: Positions, coordinate: number, j: number, row: number) => Float64Array<ArrayBuffer>} widen
  */
-function linearizeDense(input, column, offset, adjustment, selection) {
+function linearizeDense(input, column, origin, offset, selection, j, widen) {
     if (selection) {
         for (let i = 0; i < selection.length; i++) {
             const row = selection[i];
-            const coordinate = offset + toCoordinate(input[row]) - adjustment;
-            if (needsWidening(column, coordinate))
-                column = new Float64Array(column);
+            const coordinate = origin + toCoordinate(input[row]) - offset;
+            if (coordinate !== coordinate >>> 0)
+                column = widen(column, coordinate, j, row);
             column[row] = coordinate;
         }
     } else {
         for (let row = 0, count = input.length; row < count; row++) {
-            const coordinate = offset + toCoordinate(input[row]) - adjustment;
-            if (needsWidening(column, coordinate))
-                column = new Float64Array(column);
+            const coordinate = origin + toCoordinate(input[row]) - offset;
+            if (coordinate !== coordinate >>> 0)
+                column = widen(column, coordinate, j, row);
             column[row] = coordinate;
         }
     }
@@ -117,7 +113,7 @@ export function createLinearizeGenomicCoordinate(
                 const encoded =
                     chromPath.length === 1 &&
                     getDictionaryColumn(block, chromPath[0]);
-                const singleOffset =
+                const singleOrigin =
                     count &&
                     encoded &&
                     !encoded.validity &&
@@ -126,9 +122,34 @@ export function createLinearizeGenomicCoordinate(
                         : undefined;
                 const output = names.map(() => new Storage(block.length));
 
+                /**
+                 * Only values outside uint32 need a finiteness check. Even
+                 * columns that already use Float64 must reject invalid positions.
+                 * @param {Positions} column
+                 * @param {number} coordinate
+                 * @param {number} j
+                 * @param {number} row
+                 */
+                function widen(column, coordinate, j, row) {
+                    if (!Number.isFinite(coordinate)) {
+                        const path = positions[j];
+                        const contig = bindField(block, chromPath)(row);
+                        const raw = bindField(block, path)(row);
+                        throw annotateSpecError(
+                            new Error(
+                                `Expected a finite position in field "${path.join(".")}" on contig "${contig}", got "${raw}".`
+                            ),
+                            path.diagnostic
+                        );
+                    }
+                    return column instanceof Uint32Array
+                        ? new Float64Array(column)
+                        : column;
+                }
+
                 // With a fixed origin, dense positions can be read one column at a time.
                 const inputs =
-                    singleOffset !== undefined &&
+                    singleOrigin !== undefined &&
                     positions.map((path) =>
                         path.length === 1
                             ? getDenseFlatColumn(block, path[0])
@@ -139,9 +160,11 @@ export function createLinearizeGenomicCoordinate(
                         output[j] = linearizeDense(
                             inputs[j],
                             output[j],
-                            singleOffset,
+                            singleOrigin,
                             adjustments[j],
-                            block.selection
+                            block.selection,
+                            j,
+                            widen
                         );
                     }
                 } else {
@@ -157,18 +180,20 @@ export function createLinearizeGenomicCoordinate(
                     for (let i = 0; i < count; i++) {
                         const row = physicalIndex(block, i);
                         // Only report unknown chromosomes when a selected row uses them.
-                        const offset =
-                            singleOffset ??
+                        const origin =
+                            singleOrigin ??
                             byCode?.(row) ??
                             getOffset(readChromosome(row));
                         for (let j = 0; j < reads.length; j++) {
                             const coordinate =
-                                offset +
+                                origin +
                                 toCoordinate(reads[j](row)) -
                                 adjustments[j];
                             let column = output[j];
-                            if (needsWidening(column, coordinate))
-                                column = output[j] = new Float64Array(column);
+                            if (coordinate !== coordinate >>> 0) {
+                                column = widen(column, coordinate, j, row);
+                                output[j] = column;
+                            }
                             column[row] = coordinate;
                         }
                     }

@@ -4,8 +4,9 @@
 
 <!-- category: fix -->
 
-Keep missing genomic positions from appearing at the start of a chromosome or
-entering a coordinate lookup window.
+Prevent missing genomic positions from being mistaken for chromosome starts.
 
-Marks with missing positions in unconditional index or locus fields are omitted
-from the plot. The records remain searchable.
+GenomeSpy now reports an error for missing, empty or non-finite positions in
+`chrom`/`pos` encodings and `linearizeGenomicCoordinate`. Filter incomplete
+records before linearization. Coordinate lookups skip missing positions when
+selecting rows in a window.

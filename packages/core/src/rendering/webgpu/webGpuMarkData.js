@@ -1,4 +1,3 @@
-import { getMarkReadout } from "../markReadout.js";
 import { writeSeries } from "./webGpuSeries.js";
 import { buildColumnarBins } from "../../data/columnarXIndex.js";
 import { createBinnedLookup } from "../../utils/binnedIndex.js";
@@ -143,7 +142,7 @@ const PACKED_DATA_CACHE = new WeakMap();
  * @returns {PackedMarkData}
  */
 export function getPackedMarkData(mark, placementSource) {
-    const readout = getMarkReadout(mark);
+    const readout = mark.unitView.getDataReadout();
     if (!(readout instanceof ColumnarReadout)) {
         throw new Error(
             `Cannot render a mark without a columnar readout. View: ${mark.unitView.getPathString()}`
