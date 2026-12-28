@@ -26,7 +26,8 @@ project summary and retirement are pending.
 
 ## Binary URL ingestion
 
-**Ready for review.** [Tests and benchmarks](journal.md#binary-url-ingestion).
+**[PR #1066](https://github.com/genome-spy/genome-spy/pull/1066) open.**
+[Tests and benchmarks](journal.md#binary-url-ingestion).
 
 Keep Arrow and Parquet typed throughout URL ingestion in the graph. The
 registered reader checks `format.parse` after format inference, before URL
