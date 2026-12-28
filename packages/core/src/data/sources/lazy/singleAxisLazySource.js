@@ -3,7 +3,7 @@ import DataSource from "../dataSource.js";
 
 /** @typedef {import("../../columnar/table.js").Block} Block */
 /** @typedef {Block | import("../sourcePublication.js").ResidentBlock} WindowBlock */
-/** @typedef {import("../../dataReadout.js").Datum[][] | WindowBlock} WindowData */
+/** @typedef {import("../../dataReadout.js").Datum[][] | WindowBlock | import("../sourcePublication.js").FileResult} WindowData */
 
 /**
  * @typedef {Partial<Record<import("../../../spec/channel.js").PrimaryPositionalChannel, number[]>>} DataReadinessRequest
@@ -168,7 +168,7 @@ export default class SingleAxisLazySource extends DataSource {
     }
 
     /**
-     * Publish one file batch as rows, local columns or a retained window.
+     * Publish a reader's ordered files, row chunks, a local block or a retained window.
      * @param {WindowData} data
      * @param {number[]} [loadedDomain] Continuous interval covered by the batch.
      * @param {import("../sourceMetadata.js").SourceMetadata} [metadata]
@@ -182,13 +182,18 @@ export default class SingleAxisLazySource extends DataSource {
         this._lastLoadedDomain = Array.from(loadedDomain);
         this.reset();
 
+        const options = { loadedDomain: this._lastLoadedDomain, metadata };
+        if ("files" in data) {
+            this.complete(this.stageResult(data, options));
+            return;
+        }
+
         const fieldNames = this.declaredFieldNames;
         /** @type {import("../../../types/flowBatch.js").FileBatch} */
         const file = { type: "file", ...(fieldNames && { fieldNames }) };
         const result = Array.isArray(data)
             ? { files: [{ file, chunks: data }] }
             : { file, block: data };
-        const options = { loadedDomain: this._lastLoadedDomain, metadata };
         this.complete(this.stageResult(result, options));
     }
 

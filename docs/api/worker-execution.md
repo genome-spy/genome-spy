@@ -124,14 +124,14 @@ worker on a view with at least one explicit supported transform.
 
 ### Transforms
 
-| Task                        | Supported transforms                                                                                     |
-| --------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Filter rows                 | `filter` with an expression or interval selection                                                        |
-| Calculate and summarize     | `formula`, `bin`, `aggregate`, `joinaggregate`, `stack`, `window`, `setIntersection`                     |
-| Reshape tables              | `flatten`, `flattenDelimited`, `fold`, `regexFold`, `regexExtract`                                       |
-| Organize and combine tables | `collect`, `project`, `branch`, `publish`, `lookup` against a direct source or the same table            |
-| Process genomic intervals   | `pileup`, `coverage`, `categoricalCoverage`, `flattenCompressedExons`                                    |
-| Process alignments          | `flattenCigar`, `flattenSequence`, `alignmentMismatches`                                                 |
+| Task                        | Supported transforms                                                                          |
+| --------------------------- | --------------------------------------------------------------------------------------------- |
+| Filter rows                 | `filter` with an expression or interval selection, `filterViewport`                           |
+| Calculate and summarize     | `formula`, `bin`, `aggregate`, `joinaggregate`, `stack`, `window`, `setIntersection`          |
+| Reshape tables              | `flatten`, `flattenDelimited`, `fold`, `regexFold`, `regexExtract`                            |
+| Organize and combine tables | `collect`, `project`, `branch`, `publish`, `lookup` against a direct source or the same table |
+| Process genomic intervals   | `pileup`, `coverage`, `categoricalCoverage`, `flattenCompressedExons`                         |
+| Process alignments          | `flattenCigar`, `flattenSequence`, `alignmentMismatches`                                      |
 
 GenomeSpy reports an error if a worker factory is missing or a transform cannot
 run where requested.
@@ -153,8 +153,9 @@ run where requested.
 Workers can prepare genomic coordinates, assign picking IDs and sort or group
 rows for a mark, even when the mark has no transforms of its own. The main
 thread still receives the resulting tables for rendering and export. When a
-worker only filters a table already on the main thread, it can send just the
-selected row indices and leave the remaining work to the main thread.
+worker only selects rows from a table already on the main thread, it can send
+just the row indices. This works for `filter` and `filterViewport`, including
+chains of filters. Grouping rows into facets between filters requires tables.
 
 Read BAM alignments and compute coverage in the same worker so that only
 coverage intervals cross to the main thread. Adding a local layer that shows

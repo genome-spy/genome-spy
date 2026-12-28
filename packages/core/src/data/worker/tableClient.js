@@ -26,15 +26,14 @@ function prepareSide(side) {
  * Place one fixed region. Core owns the active request and latest demand.
  * @param {ReturnType<import("../columnar/graph.js").Graph["defer"]>} plan
  * @param {import("./region.js").Origins} origins
- * @param {{requests:import("./region.js").OutputRequest[], source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, identifierPool:import("../columnar/index.js").IdentifierPool, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
+ * @param {{selectionOnly:boolean, requests:import("./region.js").OutputRequest[], source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, identifierPool:import("../columnar/index.js").IdentifierPool, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
  */
-export function createTableClient(
-    plan,
-    origins,
-    { source, workerFactory, identifierPool, complete, report, owner, requests }
-) {
+export function createTableClient(plan, origins, options) {
+    const { source, workerFactory, identifierPool, complete, report, owner } =
+        options;
     const recipe = workerRecipe(plan, origins);
-    recipe.requests = requests;
+    recipe.requests = options.requests;
+    recipe.selectionOnly = options.selectionOnly;
     // Keep diagnostics in recipe order, independent of the live view bindings.
     const locators = plan.steps.map(({ handle }) => origins.get(handle).locate);
     const reader =
@@ -121,7 +120,7 @@ export function createTableClient(
                 return;
             }
             const request = sent;
-            let outcome = data.outcome;
+            const { outcome } = data;
             try {
                 // Block grants resume the active job. Only its final reply
                 // can advance the host's accepted revisions.
@@ -138,7 +137,20 @@ export function createTableClient(
                 for (const [blocks, index] of data.indexes ?? [])
                     preparedIndexes.set(blocks, index);
                 if (Array.isArray(outcome)) {
-                    for (const result of outcome) {
+                    for (const [i, result] of outcome.entries()) {
+                        if (result.status === "selection") {
+                            if (request.input.status !== "ready")
+                                throw Error("Missing local selection input.");
+                            outcome[i] = {
+                                status: "ready",
+                                workerRevision: result.workerRevision,
+                                table: applySelection(
+                                    request.input.table,
+                                    result.selections
+                                ),
+                            };
+                            continue;
+                        }
                         if (
                             result.status !== "failed" ||
                             !result.error?.fieldArgs
@@ -152,16 +164,6 @@ export function createTableClient(
                             locate?.(...fieldArgs).diagnostic
                         );
                     }
-                }
-                // Decode with this request's storage before settlement can start the next job.
-                if ("selections" in outcome) {
-                    if (request.input.status !== "ready")
-                        throw Error("Missing local selection input.");
-                    const table = applySelection(
-                        request.input.table,
-                        outcome.selections
-                    );
-                    outcome = [{ status: "ready", table }];
                 }
             } catch (error) {
                 stop(error);
