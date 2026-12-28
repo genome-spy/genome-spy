@@ -86,11 +86,9 @@ whose row order stays the same, [`preserveOrdering`](ordering.js) can transfer
 ordering guarantees. Pass all overwritten roots in `writtenFields` so downstream
 sorts cannot rely on stale keys.
 
-A filter can drop rows without changing the order of the survivors. For example,
-keeping the first and last visits in `[2, 0, 2]` yields `[2, 2]`. Write physical
-indices in visit order and use [`finishFilter`](block.js) to keep the original
-columns. Pass `filtered: true` to `preserveOrdering`. Sorting or reversing the
-rows can invalidate the input order even if every field is unchanged.
+For a filter that only drops rows, pass `filtered: true` to `preserveOrdering`.
+Dropping row 0 from `[2, 0, 1, 2]` leaves `[2, 1, 2]`. Keep both visits to
+row 2. Sorting or reversing rows can invalidate the input order.
 
 ### Missing numeric values
 
