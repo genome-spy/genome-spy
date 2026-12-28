@@ -69,16 +69,12 @@ export default class InlineSource extends DataSource {
         const file = { type: /** @type {const} */ ("file") };
         const format = getFormat(this.params);
         if (isDelimitedFormat(format.type)) {
-            this.#publish({
-                file,
-                block: readDelimitedColumns(values, format, undefined, file),
-            });
+            const block = readDelimitedColumns(values, format, undefined, file);
+            this.#publish({ file, block });
         } else {
-            const rows = readFileRows(values, format, file);
-            this.#publish({
-                file,
-                chunks: [rows instanceof Promise ? await rows : rows],
-            });
+            const result = readFileRows(values, format, file);
+            const rows = result instanceof Promise ? await result : result;
+            this.#publish({ file, chunks: [rows] });
         }
     }
 }
