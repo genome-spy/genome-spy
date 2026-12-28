@@ -619,6 +619,7 @@ test.each(["json", "json.gz"])(
         await expect(
             readUrlFiles(
                 {
+                    type: "url",
                     descriptors: [{ url, onLoadError: "skip" }],
                     format: { type: "json" },
                 },
