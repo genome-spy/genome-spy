@@ -1,4 +1,4 @@
-import { read } from "vega-loader";
+import { readFileRows } from "../formats/builtInReader.js";
 import { getFormat, makeWrapper, toVegaLoaderFormat } from "./dataUtils.js";
 import DataSource from "./dataSource.js";
 
@@ -63,6 +63,8 @@ export default class InlineSource extends DataSource {
      * @param {import("../../spec/data.js").InlineDataset} values
      */
     #loadValuesSynchronously(values) {
+        /** @type {import("../../types/flowBatch.js").FileBatch} */
+        const file = { type: "file" };
         let data = [];
 
         /** @type {(x: any) => import("../dataReadout.js").Datum} */
@@ -77,8 +79,8 @@ export default class InlineSource extends DataSource {
         } else if (typeof values == "object") {
             data = [values];
         } else if (typeof values == "string") {
-            // It's a string that needs to be parsed
-            data = read(values, toVegaLoaderFormat(getFormat(this.params)));
+            const format = toVegaLoaderFormat(getFormat(this.params));
+            data = readFileRows(values, format, file);
         } else {
             throw new Error(
                 '"values" in data configuration is not an array, object, or a string!'
@@ -86,7 +88,7 @@ export default class InlineSource extends DataSource {
         }
 
         this.reset();
-        this.beginBatch({ type: "file" });
+        this.beginBatch(file);
 
         for (const d of data) {
             this.appendRow(wrap(d));

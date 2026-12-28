@@ -1,4 +1,5 @@
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { int32, tableFromArrays, tableToIPC } from "@uwdata/flechette";
+import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
 import { startPerformanceProfiler } from "../../debug/performanceProfiler.js";
 import CanvasXIndexManager from "../../rendering/canvas2d/canvasXIndexManager.js";
 import { getMarkFacet } from "../../rendering/immediate/markData.js";
@@ -9,6 +10,7 @@ import { getRequiredScaleResolution } from "../../scales/scaleResolutionTestUtil
 import { formats } from "vega-loader";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
+import ColumnarReadout from "../columnarReadout.js";
 import { workerFixture } from "../columnar/tests/sourceFixtures.js";
 import * as parquet from "../formats/parquetColumns.js";
 import * as delimited from "../formats/delimitedRead.js";
@@ -855,6 +857,46 @@ test.each(/** @type {const} */ (["main", "worker"]))(
         const block = await read.mock.results[0].value;
         expect(Object.keys(block.columns)).toEqual(["value"]);
         expect(read.mock.calls[0][1].fieldNames).toEqual(["sample", "value"]);
+    }
+);
+
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "validates retained fields on header-only files on %s",
+    async (execution) => {
+        const arrow = tableToIPC(
+            tableFromArrays({ pos: [] }, { types: { pos: int32() } }),
+            { format: "file" }
+        );
+        vi.stubGlobal(
+            "fetch",
+            async (/** @type {string} */ url) =>
+                new Response(
+                    url.endsWith(".arrow") ? arrow.slice() : "pos\tvalue\n"
+                )
+        );
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const labelled = {
+            template: "{patient}.arrow",
+            values: ["A"],
+            field: "patient",
+        };
+        for (const { url, retain } of [
+            { url: "signal.tsv", retain: ["pos", "typo"] },
+            { url: "signal.arrow", retain: ["pos", "typo"] },
+            { url: labelled, retain: ["patient", "pos", "typo"] },
+        ]) {
+            const { view } = await launch({
+                execution,
+                data: { url },
+                mark: "point",
+                encoding: { retain: retain.map((field) => ({ field })) },
+            });
+            const readout = view.getDataReadout();
+            assert(readout instanceof ColumnarReadout);
+            expect(readout.failure?.error).toMatchObject({
+                message: expect.stringMatching(/Invalid field "typo".*pos/),
+            });
+        }
     }
 );
 

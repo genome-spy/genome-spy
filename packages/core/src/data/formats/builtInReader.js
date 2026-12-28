@@ -1,4 +1,29 @@
-import { formats } from "vega-loader";
+import { formats, read } from "vega-loader";
+import { isAutoParseFormat } from "../sources/dataUtils.js";
+
+/**
+ * Vega strips DSV column names after parsing. Recover them only for an
+ * empty built-in read, when there is no first row to describe the fields.
+ * @param {unknown} content
+ * @param {{type?: string, parse?:import("../../spec/data.js").Parse|"auto"|null}} format
+ * @param {import("../../types/flowBatch.js").FileBatch} [file]
+ */
+export function readFileRows(content, format, file) {
+    const { type, parse } = format;
+    if (!file || !isBuiltInReader(type)) return read(content, format);
+    const reader = formats(type);
+    if (reader.readColumns) return read(content, { ...format, file });
+
+    const rows = read(content, format);
+    if (rows.length === 0 && isAutoParseFormat(type)) {
+        const { columns } = reader(content, format);
+        // Explicit parse directives can add fields absent from the header.
+        const extra = parse && parse !== "auto" ? Object.keys(parse) : [];
+        if (columns.length)
+            file.fieldNames = Array.from(new Set([...columns, ...extra]));
+    }
+    return rows;
+}
 
 // Capture Vega's defaults when Core loads. A replacement registered by an
 // embedder exists only in the main thread's registry.

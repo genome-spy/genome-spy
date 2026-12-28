@@ -11,25 +11,34 @@ import { lazyStringColumn } from "../columnar/lazyStringColumn.js";
 
 /**
  * @param {ArrayBuffer | Uint8Array | Uint8Array[]} data
+ * @param {import("../../types/flowBatch.js").FileBatch} [file]
  */
-export function readArrow(data) {
+export function readArrow(data, file) {
     // Flechette creates typed-array views over the input. Copy misaligned views
     // so Arrow's 8-byte alignment does not depend on the caller's byte offset.
     if (data instanceof Uint8Array && data.byteOffset % 8 !== 0) {
         data = new Uint8Array(data);
     }
 
-    return tableFromIPC(data).toArray();
+    return readTable(data, file).toArray();
+}
+
+/** @param {ArrayBuffer | Uint8Array | Uint8Array[]} data @param {import("../../types/flowBatch.js").FileBatch} [file] */
+function readTable(data, file) {
+    const table = tableFromIPC(data);
+    if (!table.numRows && file) file.fieldNames = table.names;
+    return table;
 }
 
 /**
  * Decode an engine-owned Arrow IPC payload. Flechette can use typed views
  * into that buffer for columns with matching layout.
  * @param {ArrayBuffer} buffer
+ * @param {import("../../types/flowBatch.js").FileBatch} [file]
  * @returns {Block | Block[]}
  */
-export function readArrowColumns(buffer) {
-    const table = tableFromIPC(buffer);
+export function readArrowColumns(buffer, file) {
+    const table = readTable(buffer, file);
     const length = table.numRows;
     if (!length) return { length, columns: {} };
 
