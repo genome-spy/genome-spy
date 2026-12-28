@@ -3,6 +3,7 @@ import { createCollect } from "./columnar/transforms/collect.js";
 import { snapshot } from "./columnar/collector.js";
 import { dictionaryColumn } from "./columnar/dictionaryColumn.js";
 import { lazyStringColumn } from "./columnar/lazyStringColumn.js";
+import { structColumn } from "./columnar/nestedColumns.js";
 import { packRows } from "./columnar/fromRows.js";
 import { UNIQUE_ID_KEY } from "./columnar/kernels/identifierAllocator.js";
 import ColumnarReadout from "./columnarReadout.js";
@@ -64,8 +65,10 @@ test("nested domains visit selected positions without decoding other columns", (
     const block = {
         length: 4,
         columns: {
-            sample: [9, 3, "1", 6].map((score) => ({ score })),
-            label: lazyStringColumn(4, { read, decodeAll: vi.fn() }),
+            sample: structColumn(4, {
+                score: [9, 3, "1", 6],
+                label: lazyStringColumn(4, { read, decodeAll: vi.fn() }),
+            }),
         },
         selection: Uint32Array.of(3, 1, 2, 1),
     };
