@@ -271,6 +271,13 @@ export function completeProjection(block, projection) {
         return projection.retained;
 }
 
+/** @param {Block} block @param {FieldPath} path */
+export function borrowColumn(block, path) {
+    if (path.length === 1 && path[0] in ordinaryRecord) return;
+    const column = rawColumnAtPath(block, path);
+    if (column && firstMissingCell(block, column) === undefined) return column;
+}
+
 /**
  * Borrow a complete column or materialize the selected rows. Missing top-level
  * fields are errors, while nested reads follow member-access semantics.
@@ -279,20 +286,17 @@ export function completeProjection(block, projection) {
  * @returns {import("./table.js").Column}
  */
 export function requireColumn(block, path) {
-    const flat = path.length === 1;
-    const column = rawColumnAtPath(block, path);
-    if (column && !(flat && path[0] in ordinaryRecord)) {
-        const row = firstMissingCell(block, column);
-        if (row === undefined) return column;
-        if (flat) throw missingField(block, path[0], row, path.diagnostic);
-    }
+    return borrowColumn(block, path) ?? materializeColumn(block, path);
+}
+
+/** @param {Block} block @param {FieldPath} path @param {Block} [output] */
+export function materializeColumn(block, path, output = block) {
     const read = bindField(block, path);
-    const values = new Array(block.length);
+    const values = new Array(output.length);
     for (let i = 0, count = rowCount(block); i < count; i++) {
-        const row = physicalIndex(block, i);
-        values[row] = read(row);
+        values[physicalIndex(output, i)] = read(physicalIndex(block, i));
     }
-    markDenseColumn(values, block.selection);
+    markDenseColumn(values, output.selection);
     return values;
 }
 

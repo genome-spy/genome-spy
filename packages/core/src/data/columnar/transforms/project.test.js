@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import { structColumn } from "../nestedColumns.js";
+import { createCollect } from "./collect.js";
 import { createProject } from "./project.js";
 import { packRows } from "../fromRows.js";
 import { snapshot } from "../collector.js";
@@ -51,4 +53,48 @@ test("rejects mixing exclusion with selection or renaming", () => {
     expect(() => createProject({ fields: [], exclude: [] })).toThrow(/exclude/);
     expect(() => createProject({ exclude: [], as: [] })).toThrow(/exclude/);
     expect(() => createProject({})).toThrow(/requires either/);
+});
+
+test("bounds nested output storage across interleaved file runs", () => {
+    const blocks = [0, 1].map((offset) =>
+        packRows(
+            Array.from({ length: 16 }, (_, i) => ({
+                x: i * 2 + offset,
+                meta: { score: i },
+            })),
+            String(offset)
+        )
+    );
+    const sorted = createCollect({ sort: { field: "x" } }).run(
+        [{ key: null, blocks }],
+        {},
+        {}
+    );
+    const direct = createProject({ fields: ["x"] }).run(sorted, {}, {});
+    expect(direct[0].blocks[0].columns.x).toBe(blocks[0].columns.x);
+    const result = createProject({
+        fields: ["x", "meta.score"],
+        as: ["x", "score"],
+    }).run(sorted, {}, {});
+    const slots = result[0].blocks.reduce(
+        (n, block) => n + block.columns.score.length,
+        0
+    );
+    expect(slots).toBe(32);
+    expect(snapshot(result, 1).readRow(13)).toEqual({ x: 13, score: 6 });
+});
+
+test("borrows a packed child even for a sparse selection", () => {
+    const score = new Uint32Array(512);
+    const block = {
+        columns: { info: structColumn(512, { score }) },
+        length: 512,
+        selection: Uint32Array.of(42),
+    };
+    const [facet] = createProject({ fields: ["info.score"] }).run(
+        [{ key: null, blocks: [block] }],
+        {},
+        {}
+    );
+    expect(facet.blocks[0].columns["info.score"]).toBe(score);
 });

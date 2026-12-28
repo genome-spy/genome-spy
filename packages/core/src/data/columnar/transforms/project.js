@@ -1,5 +1,6 @@
-import { mapBlocks } from "../block.js";
-import { fieldPath, requireColumn } from "../fields.js";
+import { gatherColumn } from "../nestedColumns.js";
+import { gatherBlock, mapBlocks, shouldCompact } from "../block.js";
+import { borrowColumn, fieldPath, materializeColumn } from "../fields.js";
 
 /**
  * @param {{fields?: readonly string[], as?: readonly string[], exclude?: readonly string[]}} spec
@@ -50,13 +51,30 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
         },
         run(input) {
             return mapBlocks(input, (block) => {
-                const columns = Object.fromEntries(
-                    paths.map((path, i) => [
-                        names[i],
-                        requireColumn(block, path),
-                    ])
-                );
-                return { ...block, columns };
+                // Budget only columns that survive the projection. Bind
+                // computed fields against the original rows for diagnostics.
+                let missing = 0;
+                const borrowed = paths.map((path) => {
+                    const column = borrowColumn(block, path);
+                    if (!column) missing++;
+                    return column;
+                });
+                const compact =
+                    missing > 0 &&
+                    shouldCompact(block, missing, paths.length - missing);
+                const output = compact
+                    ? gatherBlock({ ...block, columns: {} }, block.selection)
+                    : block;
+                const columns = Object.create(null);
+                for (let i = 0; i < paths.length; i++) {
+                    const column = borrowed[i];
+                    columns[names[i]] = !column
+                        ? materializeColumn(block, paths[i], output)
+                        : compact
+                          ? gatherColumn(column, block.selection)
+                          : column;
+                }
+                return { ...output, columns };
             });
         },
     };
