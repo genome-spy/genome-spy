@@ -1389,3 +1389,37 @@ The changeset requests a Core patch.
 and the
 [site preview](https://github.com/genome-spy/genome-spy/actions/runs/52174624125).
 GitHub reported the reviewed branch mergeable against master at `ba5f7e1b9`.
+
+## Expansion field origins
+
+After
+[#1046 merged](https://github.com/genome-spy/genome-spy/commit/d3af4dd38e7b59123402ceffa843624ba63d5e2f),
+the host and worker still accepted missing retained fields on empty tables after
+expansion. Both regression cases failed at that revision. The host now traces a
+typo back through Fold, sequence, delimited and list expansions to Project. The
+worker accepts names recreated by CIGAR expansion and Window and rejects a name
+neither restores.
+
+[Expansion declarations](https://github.com/genome-spy/genome-spy/blob/19443fe0aa10d362a39ff71382b46ed0e27714d5/packages/core/src/data/columnar/transforms/expandBlock.js)
+reuse
+[the field origin and projection rules](https://github.com/genome-spy/genome-spy/blob/19443fe0aa10d362a39ff71382b46ed0e27714d5/packages/core/src/data/columnar/derivedFields.js).
+Fixed reads and reserved exports keep their previous mappings. Fold can still
+omit inherited columns under either policy, while only active collectors can
+narrow its parent. The
+[author guide](https://github.com/genome-spy/genome-spy/blob/19443fe0aa10d362a39ff71382b46ed0e27714d5/packages/core/src/data/columnar/README.md#transforms)
+distinguishes inherited fields from partial output schemas.
+
+Independent review led to a shared helper and a mismatch score check. A
+temporary version that treated every other mismatch field as inherited
+incorrectly rejected `baseQuality` after Project excluded that input name. The
+transform can generate the score from `qual`. Keep its mapping separate. The
+simplification reused output sets and shortened the regression fixtures.
+Production JavaScript grew by six lines.
+
+Compared 12 configurations with `d3af4dd38` using wildcard, empty and finite
+demand. Fixed and collector inputs, preserved fields, added and generated fields
+and dictionary hint mappings matched. The comparison covered both Flatten forms,
+delimited and exon expansion, sequence expansion, Fold and CIGAR and mismatch
+expansion with omitted, empty and nonempty copy lists. All 218 focused tests,
+Core type checking, lint, formatting and release checks passed. No row loops or
+column representations changed. The changeset requests a Core patch.

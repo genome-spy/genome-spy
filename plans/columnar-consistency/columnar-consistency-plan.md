@@ -761,16 +761,18 @@ the contract alongside its first supported example.
    [landed on master](journal.md#replay-after-the-last-unit-detaches).
 
 4. **Replay policy.**
-   [PR #1046](https://github.com/genome-spy/genome-spy/pull/1046) is open with
+   [PR #1046](https://github.com/genome-spy/genome-spy/pull/1046) merged after
    [passing CI](journal.md#field-planning-verification). It
    [preserves the graph policy](journal.md#stable-field-planning) when readers
    detach. The
    [dataflow architecture](https://github.com/genome-spy/genome-spy/blob/5897b0fdb2e9f56f3cfbe9399343d3c79c38cd46/packages/core/docs/architecture/views-and-dataflow.md#dataflow-graph)
    describes the host and worker choices. Fixed source planning stays unchanged.
 
-   Then reassess expansion declarations, explicit Lookup and the worker
-   Identifier wrapper separately. Check late widening, decoder calls,
-   publication barriers and parameter replay before simplifying them.
+   [Expansion declarations](journal.md#expansion-field-origins) now trace
+   retained fields when an operator inherits all other columns. Keep explicit
+   copy lists, sparse scores, root Flatten and RegexFold conservative. Reassess
+   explicit Lookup and the worker Identifier wrapper separately. Preserve
+   collision checks, publication barriers and parameter replay.
 
 5. **Sources.** Guard stale adaptive results independently. Share local and
    resident completion, then carry known schemas through empty delimited, Arrow,
