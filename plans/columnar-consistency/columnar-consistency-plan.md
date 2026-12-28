@@ -739,9 +739,13 @@ the contract alongside its first supported example.
    in the helper guide and
    [table types](../../packages/core/src/data/columnar/table.d.ts).
 
-   - **Sparse storage and presence.** Follow up on repeated selections, sparse
-     label writers, packed list padding and selection-sensitive binding in
-     separate slices. Check dense controls.
+   - **Sparse storage and presence.** The
+     [closeout review](journal.md#phase-2-recheck) reproduced a
+     selection-dependent grouping error on sparse nested keys and excessive axis
+     label allocation on synthetic interleaved runs. The generated axis path
+     measures text first and already compacts sparse blocks. Existing
+     repeated-selection and list padding tests passed. Revisit these cases only
+     with a concrete failure or a practical workload.
    - **Generated coordinates.** #1029 keeps the compact base dictionary and uses
      Uint32 positions when the full emitted span fits.
      [Worker, sorting and RegexFold checks](journal.md#tabular-inputs-and-sequence-positions)
@@ -828,12 +832,13 @@ the contract alongside its first supported example.
 ### Independent audit fixes
 
 - **Scored label overlaps ·
-  [PR #1057](https://github.com/genome-spy/genome-spy/pull/1057) open.**
-  [Tests and measurements](journal.md#scored-label-overlaps). Only interval
-  labels with `pos2` need an overlap index. Both example specs use point
-  positions. We have no report from a deployed track.
+  [PR #1057](https://github.com/genome-spy/genome-spy/pull/1057) closed without
+  merging.** [Tests and measurements](journal.md#scored-label-overlaps). Only
+  interval labels with `pos2` need an overlap index. Both example specs use
+  point positions. We have no report from a deployed track.
 - **Tabix TSV names ·
-  [PR #1058](https://github.com/genome-spy/genome-spy/pull/1058) open.**
+  [PR #1058](https://github.com/genome-spy/genome-spy/pull/1058) merged as
+  [`8a2c3f690`](https://github.com/genome-spy/genome-spy/commit/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552).**
   [Parsing and lookup checks](journal.md#tabix-tsv-reference-names). Preserve
   the indexed name independently of lookup prefixes and parse mappings.
 

@@ -1891,3 +1891,42 @@ check distinguishes "01" and "1" in one batch. The 48 focused tests including
 real indexed files, Core type check, changed-file lint, formatting and release
 checks passed. The changeset requests a patch. Core runtime JS +15 / −22
 non-comment lines.
+
+## Phase 2 recheck
+
+2026-12-28
+
+[PR #1058](https://github.com/genome-spy/genome-spy/pull/1058) squash-merged as
+[8a2c3f690](https://github.com/genome-spy/genome-spy/commit/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552).
+The tested branch and master have the same tree.
+[PR #1057](https://github.com/genome-spy/genome-spy/pull/1057) closed without
+merging. The interval bug remains.
+[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is still open and
+superseded by the composable field mapping and readers.
+
+On that tree, 142 tests across Flatten, Fold, Collect, Formula, Window, Stack,
+Identifier and AxisLabelLayout passed. These include repeated logical rows and
+packed list padding. No new failure identified in those two areas.
+
+- **Shared field binding.** Group three rows by `payload.toString` on a packed
+  struct with the child array `[null, , undefined]`. Collect produced three
+  groups in one selection, two when split into [0] and [1, 2] over the same
+  columns, and three in the opposite block order. The first selection can
+  authorize borrowing the child lane for later selections where the missing
+  property should inherit from the prototype. The top-level schema is uniform.
+  Limit any fix to the unsafe proof, retaining storage reuse for ordinary
+  fields.
+- **Axis labels.** Interleave two equal-sized files with even and odd Uint32
+  values in Collect. Passing 512 rows directly to AxisLabelLayout produced
+  262,144 distinct offset and visibility slots versus 1,024 on two dense blocks.
+  These are slots, not heap bytes. The generated axis runs MeasureText first,
+  which uses mapBlockField and compacts sparse runs. No demonstrated need to
+  optimize the direct case.
+
+Against `9f2450400`, the production line counter found +1,127 / −849 non-comment
+JS lines across packages, excluding tests and declarations. Core data accounts
+for +39 net in columnar, +107 in formats, +78 in workers, +5 in sources and +4
+in top-level data modules. The other packages and remaining Core modules account
+for +45. This is a whole-tree comparison and includes concurrent work such as
+#1056. The final performance summary and decision on retiring the plan remain
+open.
