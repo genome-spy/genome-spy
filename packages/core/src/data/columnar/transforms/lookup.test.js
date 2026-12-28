@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { snapshot } from "../collector.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
 import { bindField } from "../fields.js";
 import { packRows } from "../fromRows.js";
 import { readRows } from "../tests/fixtures.js";
@@ -29,14 +30,18 @@ test("reads single-key matches across side blocks in selected order", () => {
         values: ["length"],
         default: -1,
     });
+    // The unselected key matches a foreign row with no length field.
     const input = {
-        ...packRows([
-            { id: "a" },
-            { id: "b" },
-            { id: "missing" },
-            { id: "unused" },
-        ]),
-        selection: Uint32Array.of(1, 0, 2, 1),
+        length: 4,
+        columns: {
+            id: dictionaryColumn(Uint8Array.of(1, 0, 2, 3), [
+                "b",
+                "a",
+                "missing",
+                "unmatched",
+            ]),
+        },
+        selection: Uint32Array.of(1, 0, 2, 1, 0, 2, 1, 0),
     };
     /** @type {import("../table.js").Table} */
     const table = [{ key: null, blocks: [input] }];
@@ -58,7 +63,7 @@ test("reads single-key matches across side blocks in selected order", () => {
     const next = run(9);
     expect(
         Array.from({ length: next.rowCount }, (_, i) => next.readRow(i).length)
-    ).toEqual([9, 3, -1, 9]);
+    ).toEqual([9, 3, -1, 9, 3, -1, 9, 3]);
     expect(old.readRow(0).length).toBe(7);
     expect(() => bindField(next.facets[0].blocks[0], ["length"])(3)).toThrow(
         'Invalid field "length"'
@@ -95,42 +100,44 @@ test("distinguishes tuple keys with a shared first component", () => {
     ]);
 });
 
-test("indexes physical positions in a selected foreign block", () => {
+test("matches dictionary labels and null keys in a selected foreign block", () => {
     const lookup = createLookup({
         key: "id",
         values: ["score"],
         default: 99,
     });
-    const primary = packRows([
-        { id: "first" },
-        { id: "last" },
-        { id: "omitted" },
-    ]);
-    const foreign = {
-        ...packRows([
-            { id: "first", score: 10 },
-            { id: "omitted" },
-            { id: "last", score: 30 },
-        ]),
-        selection: Uint32Array.of(2, 0),
+    // The dictionaries use different codes. The fourth primary row is null.
+    const primary = {
+        length: 6,
+        columns: {
+            id: dictionaryColumn(
+                Uint8Array.of(1, 0, 2, 0, 1, 0),
+                ["b", "a", "c"],
+                Uint8Array.of(0b110111)
+            ),
+        },
     };
-    const output = snapshot(
-        lookup.run(
-            [{ key: null, blocks: [primary] }],
-            {},
-            {
-                lookup: [{ key: null, blocks: [foreign] }],
-            }
-        ),
-        1
+    const foreign = {
+        length: 4,
+        columns: {
+            id: dictionaryColumn(Uint8Array.of(0, 2, 1, 3), [
+                "a",
+                "b",
+                "c",
+                null,
+            ]),
+            score: [10, 20, 30, 40],
+        },
+        selection: Uint32Array.of(2, 0, 3),
+    };
+    const output = lookup.run(
+        [{ key: null, blocks: [primary] }],
+        {},
+        { lookup: [{ key: null, blocks: [foreign] }] }
     );
-
-    expect(
-        Array.from(
-            { length: output.rowCount },
-            (_, i) => output.readRow(i).score
-        )
-    ).toEqual([10, 30, 99]);
+    expect(readRows(output).map((row) => row.score)).toEqual([
+        10, 30, 99, 40, 10, 30,
+    ]);
 });
 
 /** @param {Record<string, unknown>[]} rows @returns {import("../table.js").Table} */
