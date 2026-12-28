@@ -36,18 +36,9 @@ export function registerReader(type, reader) {
     readers.set(type, reader);
 }
 
-/**
- * @param {string} type
- * @param {ReadFormat["parse"]} [parse]
- */
-export function getReader(type, parse) {
-    const reader = readers.get(type);
-    if (reader?.readColumns && parse != null) {
-        throw new Error(
-            `format.parse is not supported for ${type}. Remove it or use a formula transform to convert values.`
-        );
-    }
-    return reader;
+/** @param {string} type */
+export function getReader(type) {
+    return readers.get(type);
 }
 
 /** @param {any} content @param {{property?:string}} format */
@@ -74,7 +65,7 @@ export function isDelimitedFormat(type) {
  */
 export function readFileRows(content, format, file) {
     const { type = "json", parse } = format;
-    const reader = getReader(type, parse);
+    const reader = getReader(type);
     if (reader?.readTable) {
         const block = reader.readTable(
             content,
@@ -88,7 +79,8 @@ export function readFileRows(content, format, file) {
         throw new Error("No row reader for format: " + type);
     }
 
-    if (reader.readColumns) return reader(content, { ...format, file });
+    // Arrow and Parquet use the file schema even with legacy parse mappings.
+    if (reader.readColumns) return reader(content, { file });
 
     const rows = reader(content, format);
     if (!parse) return rows;

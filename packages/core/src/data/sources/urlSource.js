@@ -67,13 +67,12 @@ export default class UrlSource extends DataSource {
     }
 
     get canProjectHeader() {
-        if (this.headerProjection === null || this.params.format?.parse)
-            return false;
+        if (this.headerProjection === null) return false;
         const type = this.#formatType;
         // The format of a manifest or reactive URL is known only at load time.
         if (!type) return true;
         if (type === "parquet") return !this.#projectedColumns;
-        return !!getReader(type)?.readTable;
+        return !this.params.format?.parse && !!getReader(type)?.readTable;
     }
 
     get identifier() {
@@ -158,7 +157,7 @@ export default class UrlSource extends DataSource {
             const firstUrl = descriptors[0]?.url;
             if (firstUrl) {
                 const format = getFormat(this.params, firstUrl);
-                const reader = getReader(format.type, format.parse);
+                const reader = getReader(format.type);
                 if (!reader)
                     throw new Error(
                         "Data format is not registered: " + format.type

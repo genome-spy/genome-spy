@@ -33,7 +33,8 @@ export interface DataFormatBase {
      * GenomeSpy infers field types for CSV, TSV and DSV files. Set `parse` to
      * `null` to keep all fields as strings. A mapping converts only the listed
      * fields. Use `"number"`, `"string"`, `"boolean"`, `"date"` or `null`
-     * (leave the field unchanged).
+     * (leave the field unchanged). Arrow and Parquet ignore this option and
+     * use the field types stored in the file.
      *
      * `"date"` uses JavaScript's `Date.parse()`. For a specific format, use
      * [d3-time-format syntax](https://github.com/d3/d3-time-format#locale_format).
@@ -122,15 +123,10 @@ export interface VcfDataFormat extends DataFormatBase {
     type: "vcf";
 }
 
-/** Arrow and Parquet store field types in the file. */
-export interface BinaryDataFormat {
-    type: "arrow" | "parquet";
-    parse?: null;
-}
-
-/** Other data format, such as `"fasta"`. */
+/**
+ * Other data format, such as `"fasta"`
+ */
 export interface OtherDataFormat extends DataFormatBase {
-    /** @pattern ^(?!(arrow|parquet)$) */
     type: string;
 }
 
@@ -142,7 +138,6 @@ export type DataFormat =
     | BedpeDataFormat
     | WigDataFormat
     | VcfDataFormat
-    | BinaryDataFormat
     | OtherDataFormat;
 
 export type DataFormatType = "json" | "csv" | "tsv" | "dsv" | string;

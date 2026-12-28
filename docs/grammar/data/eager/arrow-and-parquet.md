@@ -4,8 +4,8 @@ Both formats store tables by column. Use the column names as fields in
 transforms and encodings. For a wide table where you need only a few
 columns, Parquet can also reduce the amount of data downloaded.
 
-Arrow and Parquet store field types in the file. Omit `format.parse` or set it
-to `null`. To convert values after loading, use a
+GenomeSpy uses the field types stored in Arrow and Parquet files and ignores
+`format.parse`. To convert values after loading, use a
 [`formula` transform](../../transform/formula.md).
 
 ## Arrow

@@ -97,10 +97,6 @@ See the [BigWigData documentation](data/lazy/bigwig.md#parameters).
 
 See the [BinParams documentation](transform/bin.md#parameters).
 
-## BinaryDataFormat
-
-SCHEMA BinaryDataFormat
-
 ## BindCheckbox
 
 SCHEMA BindCheckbox
@@ -353,10 +349,6 @@ SCHEMA FilterParams
 
 See the [FilterScoredLabelsParams documentation](transform/filter-scored-labels.md#parameters).
 
-## FilterViewportParams
-
-See the [FilterViewportParams documentation](transform/filter-viewport.md#parameters).
-
 ## FlattenCigarParams
 
 See the [FlattenCigarParams documentation](transform/flatten-cigar.md#parameters).
@@ -376,10 +368,6 @@ See the [FlattenParams documentation](transform/flatten.md#parameters).
 ## FlattenSequenceParams
 
 See the [FlattenSequenceParams documentation](transform/flatten-sequence.md#parameters).
-
-## FoldParams
-
-See the [FoldParams documentation](transform/fold.md#parameters).
 
 ## FontStyle
 

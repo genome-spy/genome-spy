@@ -859,28 +859,6 @@ function sourceStatus(view) {
     );
 }
 
-test.each(["parquet", "arrow"])(
-    "rejects format.parse on inferred %s URLs before download",
-    async (type) => {
-        const fetch = vi.fn();
-        vi.stubGlobal("fetch", fetch);
-        vi.spyOn(console, "error").mockImplementation(() => {});
-        const { view } = await launch({
-            execution: "worker",
-            data: {
-                url: "data." + type,
-                format: { parse: { value: "number" } },
-            },
-            mark: "point",
-        });
-        expect(sourceStatus(view)).toMatchObject({
-            status: "error",
-            message: expect.stringContaining("format.parse"),
-        });
-        expect(fetch).not.toHaveBeenCalled();
-    }
-);
-
 /** @param {string} type @param {string[]} values */
 function patientFiles(type, values) {
     return { template: "{patient}." + type, values, field: "patient" };
@@ -941,7 +919,10 @@ test("attaches the file label to every Arrow dictionary batch", async () => {
     );
     const { rows, view } = await launch({
         execution: "worker",
-        data: { url: patientFiles("arrow", ["A"]) },
+        data: {
+            url: patientFiles("arrow", ["A"]),
+            format: { parse: { label: "number" } },
+        },
         mark: "point",
     });
     const readout = view.getDataReadout();
@@ -989,7 +970,11 @@ test.each(/** @type {const} */ (["main", "worker"]))(
         onTestFinished(() => read.mockRestore());
         const { rows } = await launch({
             execution,
-            data: { url: "values.parquet" },
+            // Legacy mappings must not change values or disable column pruning.
+            data: {
+                url: "values.parquet",
+                format: { parse: { value: "string" } },
+            },
             transform: [
                 {
                     type: "regexFold",
@@ -1039,7 +1024,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
             execution,
             data: {
                 url: patientFiles("parquet", ["A"]),
-                format: { parse: null },
+                format: { parse: { extra: "number" } },
             },
             mark: "point",
             encoding: { retain: { field: "typo" } },

@@ -203,11 +203,10 @@ test("requests binary response data", () => {
     expect(arrow.responseType).toBe("arrayBuffer");
 });
 
-test("row readers reject binary conversions before decoding", () => {
-    expect(() =>
-        readFileRows(new ArrayBuffer(0), {
-            type: "arrow",
-            parse: { value: "number" },
-        })
-    ).toThrow(/format\.parse.*arrow/);
+test("row readers ignore legacy parse directives on typed Arrow columns", async () => {
+    const rows = await readFileRows(makeReplacementDictionaryStream(), {
+        type: "arrow",
+        parse: { position: "string", missing: "number" },
+    });
+    expect(rows[0]).toStrictEqual({ label: "b", position: 1 });
 });
