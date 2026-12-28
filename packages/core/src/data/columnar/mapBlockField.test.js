@@ -1,7 +1,5 @@
 import { expect, test } from "vitest";
-import { physicalIndex, rowCount } from "./block.js";
 import { packRows } from "./fromRows.js";
-import { mapBlockField } from "./mapBlockField.js";
 import { isMarkedDense } from "./nestedColumns.js";
 import {
     getContiguousGroups,
@@ -71,32 +69,4 @@ test("binds the field after compacting a sparse selection", () => {
     const result = widths.run([{ key: null, blocks: [block] }], {}, {});
     expect(result[0].blocks[0].columns.width.length).toBe(1);
     expect(readRows(result)[0].width).toBe(57);
-});
-
-test("separates repeated rows for occurrence-specific results", () => {
-    const source = packRows([{ label: "A" }, { label: "B" }]);
-    const blocks = [
-        { ...source, selection: Uint32Array.of(1, 0, 1) },
-        { ...packRows([{}, { label: "C" }]), selection: Uint32Array.of(1) },
-    ];
-    const result = mapBlockField(
-        [{ key: null, blocks }],
-        ["label"],
-        "name",
-        (block, read) => {
-            const names = new Array(block.length);
-            for (let i = 0, count = rowCount(block); i < count; i++) {
-                const row = physicalIndex(block, i);
-                names[row] = read(row) + i;
-            }
-            return names;
-        },
-        { perOccurrence: true }
-    );
-    expect(readRows(result).map((row) => row.name)).toEqual([
-        "B0",
-        "A1",
-        "B2",
-        "C0",
-    ]);
 });
