@@ -606,6 +606,11 @@ export function resolveSelectionPredicateTree(
     return resolve(tree);
 }
 
+/** @param {any} value */
+function position(value) {
+    return value == null || value === "" ? NaN : value;
+}
+
 /**
  * Compiles a resolved tree for host encoders, Canvas2D, and SVG export.
  *
@@ -686,8 +691,10 @@ export function compileSelectionPredicateTree(tree, getSelection) {
             const interval = /** @type {Record<string, number[]>} */ (
                 selection.intervals
             )[input.component];
-            const first = input.read(datum);
-            const second = input.readSecondary?.(datum);
+            const first = position(input.read(datum));
+            const second = input.readSecondary
+                ? position(input.readSecondary(datum))
+                : undefined;
             if (
                 (input.fieldTarget ||
                     isGradientSelectionChannel(input.component)) &&
