@@ -474,7 +474,7 @@ describe("BigWigSource", () => {
         "keeps the accepted resolution during %s debounce",
         async (debounceMode) => {
             vi.useFakeTimers();
-            const { view, setAxisLength } = createViewStub();
+            const { view, setAxisLength, loadingStatuses } = createViewStub();
             setAxisLength(50);
             const source = new BigWigSource(
                 {
@@ -500,8 +500,10 @@ describe("BigWigSource", () => {
             featuresByUrl.set("signals/A.bw", [
                 { start: 1, end: 2, score: 99 },
             ]);
-            gate.resolve();
+            if (debounceMode === "domain") gate.reject(new Error("obsolete"));
+            else gate.resolve();
             await zoom;
+            expect(loadingStatuses.at(-1).status).toBe("complete");
             expect(rows()[0].score).toBe(3);
             expect(view.setSourceMetadata).toHaveBeenCalledOnce();
             await vi.advanceTimersByTimeAsync(200);

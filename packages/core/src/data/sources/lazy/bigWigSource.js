@@ -85,15 +85,13 @@ export default class BigWigSource extends IntervalUrlSource {
             : this.quantizeWindow(domain, windowSize);
         if (!interval) return;
         this.trackWindow(interval, (next) => {
-            const width = this.scaleResolution.getAxisLength() || 700;
-            const nextScale = (next[1] - next[0]) / width;
-            return (
-                nextScale === bpPerPixel ||
-                handles.every(
-                    ({ reductionLevels }, i) =>
-                        findReductionLevel(nextScale, reductionLevels) ===
-                        levels[i]
-                )
+            const nextScale =
+                (next[1] - next[0]) /
+                (this.scaleResolution.getAxisLength() || 700);
+            if (nextScale === bpPerPixel) return true;
+            return handles.every(
+                ({ reductionLevels }, i) =>
+                    findReductionLevel(nextScale, reductionLevels) === levels[i]
             );
         });
         const intervals =

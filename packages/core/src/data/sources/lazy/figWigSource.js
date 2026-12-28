@@ -71,11 +71,8 @@ export default class FigWigSource extends IntervalUrlSource {
     /** @param {number[]} domain */
     canReuseWindow(domain) {
         const published = this.#published;
-        return (
-            !!published &&
-            this.covers(domain) &&
-            this.#matchesResolution(domain, published)
-        );
+        if (!published || !this.covers(domain)) return false;
+        return this.#matchesResolution(domain, published);
     }
 
     /** @param {number[]} domain @param {FigWigWindow} published */
