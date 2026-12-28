@@ -198,6 +198,21 @@ describe("displace1d", () => {
         expect(readOffsets()).toEqual([0, 0]);
     });
 
+    test.each([
+        { pos: null, length: 2 },
+        { pos: 0, length: "" },
+    ])(
+        "rejects missing field values instead of placing them at zero (%j)",
+        (row) => {
+            const operator = createDisplace1D({
+                type: "displace1d",
+                pos: "pos",
+                length: "length",
+            });
+            expect(() => runRows(operator, [row])).toThrow(/must be finite/);
+        }
+    );
+
     test("uses one and displacement as grammar defaults", () => {
         const operator = createDisplace1D({
             type: "displace1d",

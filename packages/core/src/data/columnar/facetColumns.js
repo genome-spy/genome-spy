@@ -1,3 +1,4 @@
+import { toCoordinate } from "../../utils/coordinate.js";
 import { physicalIndex, rowCount, prepareRowOutputs } from "./block.js";
 import { bindField } from "./fields.js";
 
@@ -19,7 +20,8 @@ export function mapFacetColumns(table, compute) {
             for (const block of facet.blocks) {
                 const read = bindField(block, path);
                 for (let i = 0, n = rowCount(block); i < n; i++) {
-                    values[offset++] = read(physicalIndex(block, i)) * factor;
+                    values[offset++] =
+                        toCoordinate(read(physicalIndex(block, i))) * factor;
                 }
             }
             return values;
