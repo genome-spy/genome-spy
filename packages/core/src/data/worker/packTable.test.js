@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { assert, expect, test } from "vitest";
+import { dictionaryColumn } from "../columnar/dictionaryColumn.js";
 import { materializeRows } from "../columnar/block.js";
 import {
     gatherLazyStrings,
@@ -9,6 +10,92 @@ import { createCollect } from "../columnar/transforms/collect.js";
 import { createFlattenSequence } from "../columnar/transforms/flattenSequence.js";
 import { createTablePacker } from "./packTable.js";
 import { createTableProcessor } from "./tableRunner.js";
+
+test("worker replies compact shared typed views without detaching cached inputs", () => {
+    const buffer = new ArrayBuffer(16 * 1024 * 1024);
+    const x = new Uint32Array(buffer, 64, 512).fill(0xffffffff);
+    const codes = new Uint8Array(buffer, 4096, x.length).fill(1);
+    const validity = new Uint8Array(buffer, 8192, x.length / 8).fill(255);
+    validity[0] = 0xfe;
+    const label = dictionaryColumn(codes, ["A", "B"], validity);
+    const block = { length: x.length, columns: { x, label } };
+    const run = createTableProcessor();
+    /** @param {Partial<import("./tableRunner.js").TableInput>} input */
+    function send(input) {
+        const { transfer, ...reply } = run({
+            accepted: [],
+            sides: [],
+            outputIndices: [0, 1],
+            ...input,
+            parameterUpdates: new Map([[0, input.table ? 1 : 2]]),
+        });
+        if (!("outcome" in reply)) throw Error("Expected exports");
+        const wire = structuredClone(reply.outcome, { transfer });
+        if (!Array.isArray(wire)) throw Error("Expected tables");
+        const [raw, derived] = wire.map((r) => {
+            if (r.status !== "ready") throw Error("Expected table");
+            return r.table[0].blocks[0];
+        });
+        expect(derived.columns.x).toBe(raw.columns.x);
+        assert(derived.columns.x instanceof Uint32Array);
+        assert(raw.columns.label.kind === "dictionary");
+        expect(derived.columns.x.buffer.byteLength).toBe(x.byteLength);
+        expect(raw.columns.label.codes.buffer.byteLength).toBe(
+            codes.byteLength
+        );
+        expect(raw.columns.label.validity.buffer.byteLength).toBe(
+            validity.byteLength
+        );
+        return Array.from(materializeRows([derived])).slice(0, 2);
+    }
+    const rows = send({
+        table: [{ key: null, blocks: [block] }],
+        recipe: {
+            sideCount: 0,
+            parameterCount: 1,
+            outputs: [0, 1],
+            steps: [
+                {
+                    parent: 0,
+                    sides: {},
+                    parameters: { delta: 0 },
+                    operation: {
+                        type: "formula",
+                        expr: "datum.x + delta",
+                        as: "y",
+                    },
+                },
+            ],
+        },
+    });
+    expect(rows).toEqual([
+        { x: 0xffffffff, label: null, y: 2 ** 32 },
+        { x: 0xffffffff, label: "B", y: 2 ** 32 },
+    ]);
+    expect(send({})[0].y).toBe(2 ** 32 + 1);
+    expect(buffer.byteLength).toBe(16 * 1024 * 1024);
+});
+
+test("a wide sibling keeps one shared backing across exports", () => {
+    const full = new Uint32Array(65536);
+    const x = full.subarray(8, 10);
+    const { pack, transfer, finish } = createTablePacker();
+    const tables = [x, full].map((values) =>
+        pack([
+            {
+                key: null,
+                blocks: [{ length: values.length, columns: { values } }],
+            },
+        ])
+    );
+    finish();
+    const [small, large] = structuredClone(tables, { transfer }).map(
+        ([facet]) => facet.blocks[0].columns.values
+    );
+    assert(small instanceof Uint32Array && large instanceof Uint32Array);
+    expect(small.buffer).toBe(large.buffer);
+    expect(small.byteOffset).toBe(x.byteOffset);
+});
 
 test("a worker reply keeps sequence storage and per-block position widths", () => {
     const sequence = "ACTG".repeat(256);
