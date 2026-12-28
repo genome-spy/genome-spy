@@ -345,9 +345,12 @@ test("sparse worker replies read only selected labels and preserve aliases", () 
             throw Error("unexpected full decode");
         },
     });
+    const validity = new Uint8Array(length / 8).fill(255);
+    validity[0] = 0xfd;
     const dictionary = dictionaryColumn(
         Uint16Array.from(values, (_, i) => i),
-        values
+        values,
+        validity
     );
     const selection = Uint32Array.of(42, 1, 42);
     const source = {
@@ -366,7 +369,7 @@ test("sparse worker replies read only selected labels and preserve aliases", () 
     expect(first.columns.alias).toBe(first.columns.label);
     const { label: sent, dictionary: encoded } = first.columns;
     assert(sent.kind === "lazyString" && encoded.kind === "dictionary");
-    expect(encoded.dictionary).toEqual(["feature-42", "feature-1"]);
+    expect(encoded.dictionary).toEqual(["feature-42"]);
     expect(sent.backing.length).toBe(4);
     expect(Array.from(materializeRows([first, second]))).toEqual(
         Array.from(materializeRows([source, small]))
