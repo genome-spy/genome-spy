@@ -17,6 +17,12 @@ export default class CoverageSweep {
 
     /** @param {number} start @param {number} end @param {number} weight */
     add(start, end, weight) {
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end)
+            throw new Error(
+                "coverage requires finite coordinates with start < end."
+            );
+        if (!Number.isFinite(weight))
+            throw new Error("coverage requires finite weights.");
         if (this.#position !== undefined && start < this.#position)
             throw new Error("coverage requires start-sorted intervals.");
         this.#drainEnds(start);

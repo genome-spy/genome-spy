@@ -976,16 +976,14 @@ export interface CategoricalCoverageParams extends CoverageCoordinateParams {
 }
 
 /**
+ * Supply finite numeric coordinates with `start < end`.
  * Sort intervals by start. With `chrom`, keep each chromosome together and
  * sort by start within each chromosome.
  */
 export interface CoverageParams extends CoverageCoordinateParams {
     type: "coverage";
 
-    /**
-     * A field representing an optional weight for the segment. Can be used with
-     * copy ratios, for example.
-     */
+    /** A finite numeric weight field, such as a copy ratio. */
     weight?: Field;
 
     /**
