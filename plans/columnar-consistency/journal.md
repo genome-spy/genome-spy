@@ -1567,3 +1567,31 @@ field on both main and worker URL reads. All 139 focused tests, Core type
 checking, lint, formatting and release checks passed. Net +30 production
 JavaScript lines. The change requests a Core patch. No additional work per
 populated row or change to column storage.
+
+## Named and Tabix schemas
+
+2026-12-28
+
+[Implementation](https://github.com/genome-spy/genome-spy/commit/c07dacd7bf398227e40d6b01c46cbe0da2109d49).
+The named binary and Tabix tests reproduced missing diagnostics on the #1051
+branch. Preserve the file associated with decoded named blocks. Empty named row
+arrays leave fields unknown, including after clearing and resetting. A headless
+embed regression exercises Formula, retain, three row replacements, clearing,
+resetting and a missing retained field. The independent review prompted adding a
+real DuckDB zero-row Parquet file alongside the Arrow stream.
+
+Tabix opens the file with its static TSV columns and parse options. Built-in TSV
+and VCF parsers declare their fields, including attached labels. GFF3 groups and
+replacement TSV parsers keep their existing behavior. The final simplification
+shared how parse and descriptor fields extend known headers with URL readers.
+Focused tests caught a shadowed projection variable during cleanup. Renamed it
+and confirmed all 439 focused tests pass. No extra processing per row. Schema
+construction occurs at open or on empty fallback reads. Core patch.
+
+Combined all four PR heads in a local detached checkout of the #1051 stack. The
+merge was clean. All 5,151 Core tests passed together with Core type checking,
+dependency checks, lint and Prettier on the changed JavaScript, and release
+checks. No integration commit was pushed. Net production Core JavaScript versus
+master 0a448458c is +54 (+21, −7, +30, +10). Excluded eight non-comment lines in
+parquet.test.fixture.js that the production counter classified as source. The
+stacked branch requires a master-targeted CI run after #1051 merges.
