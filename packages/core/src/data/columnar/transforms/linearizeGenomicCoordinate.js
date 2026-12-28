@@ -145,20 +145,17 @@ export function createLinearizeGenomicCoordinate(
                     }
                 } else {
                     const readChromosome = bindField(block, chromPath);
-                    // Only report unknown chromosomes when a selected row uses them.
-                    const byCode =
-                        encoded && singleOffset === undefined
-                            ? bindDictionaryMatch(
-                                  block,
-                                  chromPath,
-                                  chromosomeOffsets
-                              )
-                            : undefined;
+                    const byCode = bindDictionaryMatch(
+                        block,
+                        chromPath,
+                        chromosomeOffsets
+                    );
                     const reads = positions.map((path) =>
                         bindField(block, path)
                     );
                     for (let i = 0; i < count; i++) {
                         const row = physicalIndex(block, i);
+                        // Only report unknown chromosomes when a selected row uses them.
                         const offset =
                             singleOffset ??
                             byCode?.(row) ??

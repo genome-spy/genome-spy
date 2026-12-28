@@ -48,10 +48,7 @@ test("filters selected dictionary points as the genomic window moves", () => {
         ["chr1", "chr2"],
         Uint8Array.of(0b11011)
     );
-    const block = {
-        length: chrom.length,
-        columns: { chrom, pos: [0, 1, 2, 3, 4] },
-    };
+    const columns = { chrom, pos: [0, 1, 2, 3, 4] };
     const selection = Uint32Array.of(4, 0, 3, 1, 4);
     const offsets = new Map([
         ["chr1", 0],
@@ -59,10 +56,9 @@ test("filters selected dictionary points as the genomic window moves", () => {
     ]);
     /** @param {number} start @param {Uint32Array} [selection] */
     function run(start, selection) {
-        /** @type {import("../table.js").Table} */
-        const input = [{ key: null, blocks: [{ ...block, selection }] }];
+        const block = { length: chrom.length, columns, selection };
         const output = operator.run(
-            input,
+            [{ key: null, blocks: [block] }],
             { [windowInput]: [start, start + 10], [offsetsInput]: offsets },
             {}
         );

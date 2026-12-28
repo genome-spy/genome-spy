@@ -54,20 +54,17 @@ export function createFilterViewport(spec, locate = fieldPath) {
                         (readChrom ? getOffset(readChrom(row)) : 0);
                     const a = readStart(row);
                     const b = readEnd ? readEnd(row) : a;
-                    if (
-                        !Number.isFinite(a) ||
-                        (readEnd && (!Number.isFinite(b) || b <= a))
-                    )
+                    const finite = Number.isFinite(a) && Number.isFinite(b);
+                    if (!finite || (readEnd && b <= a))
                         throw new Error(
                             "filterViewport requires finite positions and nonempty intervals."
                         );
 
                     const left = offset + a;
-                    if (
-                        left < upper &&
-                        (readEnd ? offset + b > lower : left >= lower)
-                    )
-                        positions[size++] = row;
+                    const pastLeft = readEnd
+                        ? offset + b > lower
+                        : left >= lower;
+                    if (left < upper && pastLeft) positions[size++] = row;
                 }
                 return finishFilter(block, positions, size, { compact: true });
             });
