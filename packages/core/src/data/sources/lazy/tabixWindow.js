@@ -1,4 +1,5 @@
 import { parseFields } from "../../formats/delimitedRead.js";
+import { attachDescriptorColumns } from "../descriptorField.js";
 import { attachDescriptorFieldsToData } from "../urlDescriptor.js";
 import { extendFieldNames } from "../../formats/builtInReader.js";
 import { createVcfParser, parseVcfLines } from "../../formats/vcfParser.js";
@@ -26,7 +27,9 @@ export const vcfFieldNames = [
 /** @typedef {"tabix"|"gff3"|"vcf"} Format */
 /** @typedef {import("../urlDescriptor.js").UrlDescriptor & {sourceUrl:string, prefix:string, columns?:string[], parse?:import("../../../spec/data.js").Parse|null}} Descriptor */
 /** @typedef {{regions:{chrom:string,startPos:number,endPos:number}[], samples:boolean}} Request */
-/** @typedef {{rowCount:number,featureLineCount:number} & ({files:{file:import("../../../types/flowBatch.js").FileBatch,chunks:import("../../dataReadout.js").Datum[][]}[]} | {block:import("../sourcePublication.js").ResidentBlock})} Result */
+/** @typedef {import("../../columnar/table.js").Block} Block */
+/** @typedef {import("../../dataReadout.js").Datum[]} Rows */
+/** @typedef {{rowCount:number,featureLineCount:number} & (import("../sourcePublication.js").FileResult | {block:import("../sourcePublication.js").ResidentBlock})} Result */
 /** @typedef {{sampleCount?:number}} Header */
 
 /**
@@ -87,7 +90,7 @@ export function createTabixReader(type, usePool = true) {
                 { chrom, startPos, endPos }
             ) {
                 const name = names.get(chrom);
-                if (name === undefined) return [];
+                if (name === undefined) return;
 
                 /** @type {string[]} */
                 const lines = [];
@@ -98,23 +101,39 @@ export function createTabixReader(type, usePool = true) {
                 });
                 await context.beginProcessing?.();
 
-                const rows = parser.parse(lines, request);
-                if (type !== "gff3") attachDescriptorFieldsToData(rows, fields);
-                rowCount += rows.length;
                 featureLineCount += lines.length;
-                return rows;
+                if (!lines.length) return;
+                const data = parser.parse(lines, request);
+                rowCount += data.length;
+                if (!Array.isArray(data))
+                    return attachDescriptorColumns(data, fields);
+                return type === "gff3"
+                    ? data
+                    : attachDescriptorFieldsToData(data, fields);
             }
 
-            const files = await Promise.all(
-                handles.map(async (handle) => ({
-                    file: handle.batch,
-                    chunks: await Promise.all(
-                        request.regions.map((region) =>
-                            readRegion(handle, region)
-                        )
-                    ),
-                }))
-            );
+            /** @param {typeof handles[number]} handle */
+            async function readFile(handle) {
+                const file = handle.batch;
+                const regions = await Promise.all(
+                    request.regions.map((region) => readRegion(handle, region))
+                );
+                // Keep decoded blocks in genomic order under one file identity.
+                // Row parsers still pack their chunks once per file.
+                /** @type {import("../sourcePublication.js").SourceFile[]} */
+                const batches = [];
+                /** @type {Rows[]} */
+                const chunks = [];
+                for (const data of regions) {
+                    if (!data) continue;
+                    if (Array.isArray(data)) chunks.push(data);
+                    else batches.push({ file, block: data });
+                }
+                if (!batches.length) batches.push({ file, chunks });
+                return batches;
+            }
+
+            const files = (await Promise.all(handles.map(readFile))).flat();
             return { files, rowCount, featureLineCount };
         },
     });
@@ -125,7 +144,7 @@ export function createTabixReader(type, usePool = true) {
  * @param {string} header
  * @param {import("@gmod/tabix").TabixIndexedFile} index
  * @param {Descriptor} descriptor
- * @returns {Promise<{sampleCount?:number,fieldNames?:readonly string[],parse:(lines:string[], request:Request)=>import("../../dataReadout.js").Datum[]}>}
+ * @returns {Promise<{sampleCount?:number,fieldNames?:readonly string[],parse:(lines:string[], request:Request)=>Rows | Block}>}
  */
 async function createParser(type, header, index, descriptor) {
     switch (type) {

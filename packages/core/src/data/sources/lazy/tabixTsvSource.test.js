@@ -37,29 +37,26 @@ test("extractTabixTsvColumnsFromFirstLine reads an unprefixed tabix header", () 
     ]);
 });
 
-test("parseTabixTsvLines keeps distinct numeric names while inferring other fields", () => {
-    expect(
-        parseTabixTsvLines(
-            ["01\t10\t0.817", "1\t20\t0.823"],
-            ["chromosome", "position", "score"]
-        )
-    ).toEqual([
-        { chromosome: "01", position: 10, score: 0.817 },
-        { chromosome: "1", position: 20, score: 0.823 },
-    ]);
+test("keeps literal chromosome names while inferring numeric columns", () => {
+    const { columns } = parseTabixTsvLines(
+        ["01\t10\t0.817", "1\t20\t0.823"],
+        ["chromosome", "position", "score"]
+    );
+    expect(columns.chromosome).toEqual(["01", "1"]);
+    expect(columns.position).toEqual(Int32Array.of(10, 20));
+    expect(columns.score).toEqual(Float64Array.of(0.817, 0.823));
 });
 
-test("parseTabixTsvLines honors explicit parse mappings", () => {
-    expect(
-        parseTabixTsvLines(["01\t10\t3.5"], ["chrom", "start", "score"], {
+test("explicit parse mappings leave chromosome names and unlisted fields alone", () => {
+    const { columns } = parseTabixTsvLines(
+        ["01\t10\t3.5"],
+        ["chrom", "start", "score"],
+        {
             chrom: "number",
             score: "number",
-        })
-    ).toEqual([
-        {
-            chrom: "01",
-            start: "10",
-            score: 3.5,
-        },
-    ]);
+        }
+    );
+    expect(columns.chrom).toEqual(["01"]);
+    expect(columns.start).toEqual(["10"]);
+    expect(columns.score).toEqual(Float64Array.of(3.5));
 });

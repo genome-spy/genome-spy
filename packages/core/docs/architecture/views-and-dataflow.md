@@ -272,9 +272,10 @@ recipe slot zero. It stays inactive until a consumer outside the region needs
 it, for example a nested worker. A source without
 authored transforms takes the same path. A lone filter over resident columns
 returns a self-contained table because the host lacks the backing columns for a
-selection. Tabix TSV, GFF3 and VCF preserve one block per file. Sequence and
-URL loads use the same acceptance step without a genomic domain. The host
-resolves descriptors and owns the load signal. The
+selection. Tabix TSV keeps each region's inferred types in a separate block.
+Blocks from the same file share its identity. GFF3 and VCF keep one block
+per file. Sequence and URL loads use the same acceptance step without a
+genomic domain. The host resolves descriptors and owns the load signal. The
 [worker](../../src/data/worker/readerRunner.js) imports the built-in formats.
 A format used with worker execution must be registered there as well as on
 the host. Explicit worker URLs have independent source bindings.

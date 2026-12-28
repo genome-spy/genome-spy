@@ -1,4 +1,3 @@
-import { materializeRows } from "../../columnar/block.js";
 import { readDelimitedColumns } from "../../formats/delimitedRead.js";
 
 /**
@@ -60,24 +59,19 @@ export function extractTabixTsvColumnsFromFirstLine(text) {
 }
 
 /**
- * Parse tabix TSV records into plain objects.
+ * Decode one Tabix region, inferring types independently of neighboring regions.
  *
  * @param {string[]} lines
  * @param {string[]} columns
  * @param {import("../../../spec/data.js").Parse | null | undefined} [parse]
  */
 export function parseTabixTsvLines(lines, columns, parse) {
-    if (lines.length == 0) {
-        return [];
-    }
-
     // The first field is the literal reference name in the Tabix index.
-    const block = readDelimitedColumns(
+    return readDelimitedColumns(
         lines.join("\n"),
         { type: "tsv", columns, parse: parse ?? "auto" },
         undefined,
         undefined,
         columns[0]
     );
-    return Array.from(materializeRows([block]));
 }
