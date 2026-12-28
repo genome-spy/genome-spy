@@ -175,11 +175,9 @@ export function selectionFilterOptions(spec, selection) {
     // The typed shortcut indexes columns by literal name.
     const positionalInterval =
         isIntervalSelection(selection) &&
-        Object.values(fields).every((field) => {
-            if (field == null) return true;
-            const path = splitAccessPath(field);
-            return path.length === 1 && path[0] === field;
-        }) &&
+        Object.values(fields).every(
+            (field) => field == null || splitAccessPath(field)[0] === field
+        ) &&
         Object.keys(selection.intervals).every(
             (axis) => (axis === "x" || axis === "y") && fields[axis] != null
         );
@@ -220,7 +218,7 @@ function makeSelectionTestExpression(params, selection) {
         const access = (/** @type {string} */ field) =>
             "datum" +
             splitAccessPath(field)
-                .map((part) => "[" + JSON.stringify(part) + "]")
+                .map((part) => `[${JSON.stringify(part)}]`)
                 .join("");
         if (channelsInSelection.some(isGradientSelectionChannel)) {
             const component = channelsInSelection[0];
