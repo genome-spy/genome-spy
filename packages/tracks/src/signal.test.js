@@ -4,7 +4,9 @@ import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js"
 import "@genome-spy/core/data/sources/lazy/registerCoreLazySources.js";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
-import { tracksTheme } from "./theme.js";
+import AxisView from "@genome-spy/core/view/axisView.js";
+import { tracksTheme, gridTracksTheme } from "./theme.js";
+import { translation } from "./sequence.js";
 import { signal } from "./signal.js";
 
 /**
@@ -124,6 +126,47 @@ test("signal styles override bar color and title size while keeping the theme's 
         expect(label.textContent).toBe("Coverage");
         expect(label.closest("[fill]").getAttribute("fill")).toBe("#fff");
         expect(label.parentElement.getAttribute("font-size")).toBe("17");
+    } finally {
+        view.disposeSubtree();
+    }
+});
+
+test("the grid theme labels only the score limits and leaves reading frames intact", async () => {
+    const coverage = signal({ url: "example.bw", domain: [0, 100] });
+    coverage.data = {
+        values: [{ chrom: "chr1", start: 5, end: 25, score: 50 }],
+    };
+    const { view } = await createHeadlessEngine(
+        {
+            assembly: "hg38",
+            data: { values: [{ chrom: "chr1", start: 0, sequence: "ATGCCC" }] },
+            scales: { x: { type: "locus", domain: [0, 100] } },
+            resolve: { scale: { x: "shared" }, axis: { x: "shared" } },
+            vconcat: [coverage, translation()],
+        },
+        {
+            contextOptions: {
+                baseConfig: resolveCoreBaseConfig([
+                    tracksTheme,
+                    gridTracksTheme,
+                ]),
+            },
+        }
+    );
+    try {
+        const axes = view
+            .getDescendants()
+            .filter(
+                (child) =>
+                    child instanceof AxisView &&
+                    child.axisProps.orient === "left"
+            );
+        expect(axes).toHaveLength(2);
+        expect(axes[0].axisProps).toMatchObject({
+            tickEndpoints: "only",
+            grid: false,
+        });
+        expect(axes[1].axisProps.labelFlush).toBeFalsy();
     } finally {
         view.disposeSubtree();
     }

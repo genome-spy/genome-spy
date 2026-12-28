@@ -62,7 +62,7 @@ export function signal({ url, title, height, color, negativeColor, domain }) {
                 scale: domain
                     ? { domain, nice: false }
                     : { domain: { source: "viewport" }, zero: true },
-                axis: { title: null, grid: true, tickCount: 3 },
+                axis: { title: null, style: "signal-axis" },
             },
             y2: { datum: 0 },
 

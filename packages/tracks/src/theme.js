@@ -8,6 +8,7 @@ export const tracksTheme = {
         // Keep tracks responsive even when a chart theme sets a fixed width.
         track: { width: "container" },
         "signal-track": { height: 76 },
+        "signal-axis": { grid: true, tickCount: 3 },
         "dense-track": { height: 16 },
         "sequence-track": { height: 20 },
         // Six 17 px lanes collapse to a single hint when zoomed out.
@@ -20,5 +21,23 @@ export const tracksTheme = {
         "translation-codon": { stroke: "#C0C0C0" },
         "track-label": { size: 12 },
         "zoom-hint": { opacity: 0.7 },
+    },
+};
+
+const stroke = { expr: "defaultThemeColors.stroke || 'gray'" };
+
+/**
+ * Stack after tracksTheme for adjoining plots with matching borders and dividers.
+ * @type {import("@genome-spy/core/spec/config.js").GenomeSpyConfig}
+ */
+export const gridTracksTheme = {
+    view: { stroke, strokeWidth: 1 },
+    concat: { spacing: 0, separator: { zindex: 1 } },
+    // Score axes are quantitative. The locus and reading frames are not.
+    axisQuantitative: { style: "igv-axis" },
+    style: {
+        separator: { color: stroke, strokeDash: null },
+        // The explicit signal style takes precedence over axis defaults.
+        "signal-axis": { grid: false },
     },
 };

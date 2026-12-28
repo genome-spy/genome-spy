@@ -6,6 +6,7 @@ import { formatCoordinates } from "@genome-spy/core/coordinates";
 import {
     bedIntervals,
     genes,
+    gridTracksTheme,
     sequence,
     signal,
     tracksTheme,
@@ -89,12 +90,25 @@ const browser = {
     scales: signalExample.scales,
     resolve: signalExample.resolve,
 };
+// Themes are applied at embed time. Switching reloads the example.
+const theme = document.querySelector("select");
+theme.value =
+    new URLSearchParams(location.search).get("theme") === "tracks"
+        ? "tracks"
+        : "grid";
+theme.onchange = () => {
+    location.search = "?theme=" + theme.value;
+};
+const themes =
+    theme.value === "tracks"
+        ? { tracks: tracksTheme }
+        : { tracks: tracksTheme, grid: gridTracksTheme };
 const api = await embed(
     document.getElementById("chart"),
     {
         ...browser,
         name: "tracks",
-        theme: "tracks",
+        theme: Object.keys(themes),
         data: referenceExample.data,
         params: [
             { name: "geneColors", value: initialColors },
@@ -107,7 +121,7 @@ const api = await embed(
         ),
         vconcat: [],
     },
-    { themes: { tracks: tracksTheme } }
+    { themes }
 );
 const stack = api.views.get({ scope: [], view: "tracks" });
 const genome = api.getScaleResolutionByName("genome");
@@ -591,8 +605,8 @@ function showSpec() {
     );
     const spec = {
         ...browser,
-        // Inline the theme so the exported spec also works in Playground.
-        theme: tracksTheme,
+        // Inline the selected themes so the exported spec also works in Playground.
+        theme: Object.values(themes),
         ...(needsReference && { data: referenceExample.data }),
         config: trackConfig(labelSize.getValue(), model, utr),
         scales: {

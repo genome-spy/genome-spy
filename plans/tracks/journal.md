@@ -314,3 +314,19 @@ export triggered a DataView RangeError in GMOD's chromosome tree reader.
 A plain unthemed concat with the same four signal files triggered the error
 when GC content appeared twice and opened concurrently. The four unique files
 loaded cleanly. Investigate duplicate URL reads separately.
+
+### Compact grid layout
+
+Applying `igv-axis` through `axisY` failed when the editor added the ordinal
+reading frames. Label flushing requires a continuous axis. The theme uses
+`axisQuantitative`, which also affects quantitative x axes if a host mixes
+other plots into the genome browser. The genomic x axis uses `locus`.
+Moving the signal grid into `signal-axis` lets the compact theme turn off
+grid lines while preserving the original defaults in `tracksTheme`.
+
+Core reads `config.concat` for spacing and separators. The built-in
+`separator` style supplies the rule defaults so named styles can override
+them. The grid theme draws foreground dividers in the same color as plot
+borders. Switching themes reloads the editor. Verified the three-signal example
+and the mixed editor in Chrome, including dark mode, inserting another
+translation track and reopening the exported JSON without named themes.

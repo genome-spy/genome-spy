@@ -9,7 +9,14 @@
     <body>
         <header>
             <a href="../">← Embedding examples</a>
-            <label><input id="theme" type="checkbox" /> Dark mode</label>
+            <div class="toolbar">
+                <label for="track-theme">Theme</label>
+                <select id="track-theme">
+                    <option value="tracks">Tracks</option>
+                    <option value="grid" selected>Tracks + Grid</option>
+                </select>
+                <label><input id="theme" type="checkbox" /> Dark mode</label>
+            </div>
         </header>
         <main>
             <h1>Genome browser</h1>

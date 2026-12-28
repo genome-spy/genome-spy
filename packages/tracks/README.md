@@ -51,6 +51,9 @@ Set `theme: tracksTheme` once for the stack to give tracks their default heights
 and label sizes. To combine these defaults with a dark background and axes, use
 `theme: [tracksTheme, "dark"]`. Override individual styles in `config.style`.
 
+For adjoining tracks with solid dividers and labels at the signal limits,
+import `gridTracksTheme` and use `theme: [tracksTheme, gridTracksTheme]`.
+
 The generators run synchronously. GenomeSpy fetches data as you navigate. In the
 [GENCODE file hosted by UCSC](https://hgdownload.soe.ucsc.edu/gbdb/hg38/gencode/),
 `geneName` holds the gene symbol and `chromStarts` holds the relative exon

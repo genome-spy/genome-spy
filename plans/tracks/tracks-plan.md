@@ -580,3 +580,18 @@ config cascade. Core must remain usable without the tracks package.
    label packing, signal resizing, and adding tracks after embedding.
 
 Generator registration and URL-based theme loading are outside this prototype.
+
+### Compact grid layout
+
+Stack `gridTracksTheme` over `tracksTheme` to remove gaps, draw solid dividers
+and reuse Core's `igv-axis` for signal limits. Move signal grid defaults to
+a named axis style so the theme can hide grids without changing the domain.
+Keep the locus axis and translation frames readable. Verify the signal
+example and dynamically inserted tracks in the editor.
+
+Follow Vega-Lite's `config.concat.spacing` convention. Core's `GridView`
+already owns spacing and separator geometry. Read scoped concat defaults
+there, preserve explicit properties including `separator: false`, and leave
+surround layout alone. Test zero spacing and separator overrides with SVG.
+Document the config and add the theme to the tracks guide. The shared
+configuration has no dependency on the track generators.

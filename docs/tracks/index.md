@@ -307,15 +307,32 @@ that plot. Without `tracksTheme`, plots with no explicit size use Core's
 [view size defaults](../grammar/config.md#view-size-defaults). Packed and
 squished tracks calculate their own height from the visible lanes.
 
-For JSON authoring, the host can register the name once with
-`embed(container, spec, { themes: { tracks: tracksTheme } })`. The spec can
-then select `"theme": ["tracks", "dark"]`. The editor below embeds the theme
-object in exported JSON so that Playground can open it without registration.
+For the compact layout in the signal example, import `gridTracksTheme` from
+`@genome-spy/tracks` and use `theme: [tracksTheme, gridTracksTheme]`. Adjacent
+tracks share a solid divider with no gap. The divider and plot borders use the
+same stroke color. Customize the [divider style](../grammar/composition/concat.md#separators)
+with `config.style.separator`. The built-in
+[`igv-axis` style](../grammar/axis.md#styling) labels only the score limits.
+It applies to quantitative axes, leaving the genomic axis and the six reading
+frames unchanged.
+
+For JSON authoring, register both names with the host.
+
+```js
+await embed(container, spec, {
+    themes: { tracks: tracksTheme, grid: gridTracksTheme },
+});
+```
+
+The spec can then select `"theme": ["tracks", "grid"]`. The editor below
+includes the selected themes in exported JSON so that Playground can open
+it without registration.
 
 | Style | Applies to |
 | --- | --- |
 | `track` | All track plots. The default width fills the container. |
 | `signal-track` | Signal plot height (76 px) |
+| `signal-axis` | Signal grid lines and tick count |
 | `dense-track` | Single-row interval height (16 px) |
 | `sequence-track` | Reference sequence height (20 px) |
 | `translation-track` | Six reading frames (102 px) or their zoom hint (20 px) |
@@ -380,6 +397,8 @@ The [scale bar](../grammar/scale.md#responsive-genomic-scale-bars) and
 They share the same locus scale as the generated tracks, so the bar shows
 the genomic distance at the current zoom level.
 
+- Switch **Theme** between **Tracks** and **Tracks + Grid** to compare layouts.
+  Switching reloads the example and resets the editor.
 - Choose **CTCF peaks** to compare the summit ticks with the K562 signal.
 - Choose **HBB bases** to see how the start codon on the reverse strand
   lines up with the coding region. Hide **Six frames** to keep only the
