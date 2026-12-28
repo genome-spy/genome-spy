@@ -204,9 +204,7 @@ export async function parquetReadObjects(file, batch) {
     const schema = parquetSchema(metadata);
     if (!metadata.num_rows) {
         if (batch) {
-            batch.fieldNames = schema.children.map(
-                ({ element }) => element.name
-            );
+            batch.fieldNames = schema.children.map((node) => node.element.name);
         }
         return [];
     }

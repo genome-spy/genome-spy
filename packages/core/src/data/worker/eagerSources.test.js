@@ -917,42 +917,34 @@ test.each(/** @type {const} */ (["main", "worker"]))(
             return new Response("pos\tvalue\n");
         });
         vi.spyOn(console, "error").mockImplementation(() => {});
-        const labelled = {
-            template: "{patient}.arrow",
-            values: ["A"],
-            field: "patient",
-        };
-        for (const { url, format, retain } of [
-            { url: "signal.tsv", retain: ["pos", "typo"] },
-            { url: "signal.arrow", retain: ["pos", "typo"] },
-            { url: "signal.parquet", retain: ["pos", "typo"] },
-            {
-                url: "signal.parquet",
-                format: { parse: { extra: "number" } },
-                retain: ["extra", "pos", "typo"],
-            },
-            { url: labelled, retain: ["patient", "pos", "typo"] },
-            {
-                url: { ...labelled, template: "{patient}.tsv" },
-                retain: ["patient", "pos", "typo"],
-            },
-            {
-                url: { ...labelled, template: "{patient}.parquet" },
-                retain: ["patient", "pos", "typo"],
-            },
-        ]) {
+
+        /** @param {import("../../spec/data.js").UrlData} data @param {...string} added */
+        async function check(data, ...added) {
+            const fields = ["pos", ...added, "typo"];
             const { view } = await launch({
                 execution,
-                data: { url, format },
+                data,
                 mark: "point",
-                encoding: { retain: retain.map((field) => ({ field })) },
+                encoding: { retain: fields.map((field) => ({ field })) },
             });
             const readout = view.getDataReadout();
             assert(readout instanceof ColumnarReadout);
-            expect(readout.failure?.error).toMatchObject({
+            expect(readout.failure?.error, JSON.stringify(data)).toMatchObject({
                 message: expect.stringMatching(/Invalid field "typo".*pos/),
             });
         }
+
+        for (const type of ["tsv", "arrow", "parquet"]) {
+            await check({ url: "signal." + type });
+            const url = {
+                template: "{patient}." + type,
+                values: ["A"],
+                field: "patient",
+            };
+            await check({ url }, "patient");
+        }
+        const format = { parse: { extra: "number" } };
+        await check({ url: "signal.parquet", format }, "extra");
     }
 );
 
