@@ -42,6 +42,10 @@ Each nonempty region keeps its typed columns in a separate block with a shared
 file identity. Descriptor checks and empty file headers are preserved.
 [Per-region inference](journal.md#tabix-type-inference) can still change filter
 results when panning.
+[PR #1074](https://github.com/genome-spy/genome-spy/pull/1074) documents the
+current behavior.
+[Issue #1073](https://github.com/genome-spy/genome-spy/issues/1073) tracks the
+proposed v2.0 defaults.
 [Each parser attaches its own labels](journal.md#tabix-descriptor-fields). See
 the [measurements](journal.md#tabix-tsv-publication).
 

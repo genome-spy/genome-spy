@@ -2465,3 +2465,12 @@ explaining explicit mappings in the Tabix guide now. For a future default,
 consider deriving just the coordinate types from the index's `columnNumbers` and
 leaving other fields as text. This would change existing numeric tracks that
 rely on inference. No default change decided.
+
+## Tabix parsing guidance
+
+2026-12-28 · [PR #1074](https://github.com/genome-spy/genome-spy/pull/1074)
+shows how to preserve IDs while converting coordinates and scores. Verified the
+example against the reader and inspected the generated schema. The
+[v2.0 issue](https://github.com/genome-spy/genome-spy/issues/1073) leaves the
+treatment of literal dots in numeric fields open. The reader still converts them
+to `NaN` under explicit numeric parsing and empty fields to `null`.
