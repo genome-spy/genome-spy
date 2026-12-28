@@ -2167,3 +2167,54 @@ later `datasets.set()` and cleared again. The empty DuckDB Parquet fixture,
 served via a stubbed fetch with both a URL label and parse directive, completed
 with zero rows. Adding a typo produced a processing error in `dataLoading`
 listing `pos`, `sample` and all five generated fields.
+
+## Retained output columns
+
+2026-12-28 · The
+[inline reader](https://github.com/genome-spy/genome-spy/pull/1061) and
+[Parquet schema fix](https://github.com/genome-spy/genome-spy/pull/1062) merged
+as `6cb006f44` and `220cb9067`. Keep source schemas for the Inspector, parsing
+and schema-dependent transforms. Inferring an empty view's entire output solely
+for `encoding.retain` required a second description of each transform and still
+depended on which blocks happened to survive.
+
+On `codex/retain-output-columns` at `1e04dc102`, check the output when rows
+exist. Malformed paths and the reserved picking ID still fail immediately. A
+typo in an empty fixture can now pass `genomespy check`. Use a populated fixture
+for that check. Sparse rows can still omit a field. Nested checks retain member
+diagnostics. Dictionary hints follow unchanged values through `inputField`.
+
+Independent review reproduced a false match from a filtered-out file. The
+regression failed on the main thread and in the worker until both validation and
+suggestions skipped empty blocks. A header-only sibling cannot supply a missing
+field either. Simplification removed the second expansion helper. All 5,156 Core
+tests passed. Core types, changed code lint, formatting and release checks
+passed. The existing unreleased minor note now covers the contract. Core
+production JS +47 / −93 non-comment lines against `6cb006f44`. No new per-row
+work or decoding.
+
+## Text and layout projection
+
+2026-12-28 · `codex/layout-field-projection` at `87a0599b9` keeps the useful
+projection work from
+[#1063](https://github.com/genome-spy/genome-spy/pull/1063). Leave Stack's
+zero-row path alone. The declaration uses the same collector helper as other
+derived fields. Merge the retention change first because the previous version of
+that helper also reports field origins.
+
+On `6cb006f44`, Flatten copied an unused column through TruncateText,
+MeasureText, Pileup and Stack. With the declarations, Flatten drops the column
+and the view still returns the expected lanes and cumulative counts. Review
+prompted distinct roots for each read. The fixture covers the preference,
+grouping, sort, base and overwritten value. Simplification reuses the shared
+Stack test fixtures. All 105 focused tests passed with Core types, changed code
+lint, formatting and release checks. Updated the pending expansion improvement
+note. Core production JS +17 / −6 non-comment lines. No change to row kernels.
+The extra setup is confined to field planning.
+
+Both branches applied cleanly together. All 585 focused tests passed on the
+combined tree. The public headless API returned the expected text and stack
+coordinates for inline BED and VCF. An initially empty named dataset accepted a
+row and cleared again. The empty Parquet fixture completed with a URL label and
+parse directive, including when a retained name was misspelled. Combined Core
+production JS net −35 lines, excluding tests and declarations.

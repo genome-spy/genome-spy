@@ -12,7 +12,9 @@ correctness. To resume work, start with the
 
 The
 [audit and reproductions](journal.md#final-simplification-and-developer-experience-audit)
-identified three correctness fixes. Track each under
+identified three correctness fixes. The decision to
+[check populated output](journal.md#retained-output-columns) supersedes the
+earlier field-origin work. Track each change under
 [independent audit fixes](#independent-audit-fixes). The shared reader fix
 merged in [PR #1059](https://github.com/genome-spy/genome-spy/pull/1059). Keep
 the [deletion candidates](journal.md#deletion-candidates) separate and measure
@@ -63,9 +65,9 @@ four decisions easier for authors.
 
 Round 1 preserved missing cells in gathers, reduced sparse Bin allocation, kept
 typed Cross inputs and added Inspector storage details. The remaining sort and
-layout decisions need independent migrations. Keep the broader field-origin
-migration separate from reader pruning so empty-table validation can ship
-without changing decoding or replay.
+layout decisions need independent migrations. Keep reader pruning separate from
+validation. A field request controls what readers load. Only populated output
+can establish whether a retained field is available.
 
 ### Optimization rule
 
@@ -103,8 +105,8 @@ Preserve the
 named public fields by default, experimental encoded fields, reserved picking
 IDs, explicit `project` and `copyFields` limits, worker opt-in and custom source
 APIs. No changes to grammar, renderer inputs, App state, bookmarks or
-persistence formats. A diagnosed typo on empty data is a user-visible fix.
-Record such fixes separately from mechanical refactors.
+persistence formats. Check retained field names when the view has rows. Reject
+malformed paths and reserved picking IDs even on empty views.
 
 Out of scope are a transform class hierarchy, a second schema registry, a
 replacement buffer layout, a new scheduler, v2 field visibility
@@ -246,13 +248,10 @@ boundary by itself cannot establish a group.
 | Stateful calculation                | One scope per facet, including the null-key facet. Apply the transform's explicit groups within it. Document migration and reject invalid inputs.               |
 | Reduction or regrouping             | Aggregate can combine files. Collect with grouping creates facets. MergeFacets owns the new key and sample count. Do not assign one file to a mixed result.     |
 
-Keep `Block.file` until
-[retained-field validation](../../packages/core/src/data/columnar/retainedFields.js)
-and
-[Inspector source snapshots](../../packages/core/src/debug/dataflowDebugSnapshot.js)
-can obtain the same facts without it. Preserve descriptor sharing within each
-worker message. Do not introduce a row-level file identifier to implement the
-target.
+Keep `Block.file` for field discovery and
+[Inspector source snapshots](../../packages/core/src/debug/dataflowDebugSnapshot.js).
+Preserve descriptor sharing within each worker message. Do not introduce a
+row-level file identifier to implement the target.
 
 #### Layout and value selection
 
@@ -342,37 +341,34 @@ extent pass, Stack's reorder, and packed expansion loops specialized.
 
 ### Field declarations and two lifetimes
 
-Evolve
-[`derivedFields`](../../packages/core/src/data/columnar/derivedFields.js),
-`closedSchema` and `expansionFields` in place. Start with the existing flat
-operator shape. Authors should declare an effect once, without writing separate
-origin, debug and hint callbacks. A nested `operator.fields` object would touch
-every consumer without itself removing an independent decision.
+Use [`derivedFields`](../../packages/core/src/data/columnar/derivedFields.js)
+and `expansionFields` to describe reads and writes. Keep `closedFields` for
+inspection. Transform authors need no field-origin callback for
+[retained-field validation](../../packages/core/src/data/columnar/retainedFields.js).
 
 | Declaration                                                    | What follows from it                                                                                                                                                                             |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Unchanged fields with known reads                              | Inherit origins and aliases. Add all read roots to finite demand. A shape-only declaration gives no permission to prune.                                                                         |
-| Unconditional additions or replacements on an inherited schema | Declare outputs for validation and inspection. Stop unchanged-value hints at replacements. Subtract written roots, then add all reads, including overwritten inputs.                             |
-| Closed outputs                                                 | Classify all other roots as absent, even with no rows. When reads are known, they can bound a wildcard. Project maps unchanged top-level aliases for hints.                                      |
+| Unchanged fields with known reads                              | Forward unchanged names. Add all read roots to finite demand. A shape-only declaration gives no permission to prune.                                                                             |
+| Unconditional additions or replacements on an inherited schema | Declare outputs for inspection. Stop unchanged-value hints at replacements. Subtract written roots, then add all reads, including overwritten inputs.                                            |
+| Closed outputs                                                 | Report the full list to the Inspector. When reads are known, they can bound a wildcard. Project maps unchanged top-level aliases for hints.                                                      |
 | Dynamic or partial schema                                      | Expose only established facts. Explicit copy lists, sparse scores, root Flatten, inferred Lookup and RegexFold need their own rules. A guaranteed addition alone says nothing about other roots. |
 
 Read sets contain literal roots from located paths or compiler analysis. An
-empty set means no reads. Unknown reads require the entire input. Keep
-`fieldOrigin` separate from `inputField` internally. Project's alias is an
-output for validation and can still point to a source for encoding. Preserve
-last-alias behavior and escaped names. Replacement, absence and unknown lineage
-stop hints. Plain replay preferences win. Hints never require a field, change
-visibility or invalidate cached results.
+empty set means no reads. Unknown reads require the entire input. Use
+`inputField` to trace unchanged values for encoding hints, including Project
+aliases. Preserve last-alias behavior and escaped names. Replacement, absence
+and unknown lineage stop hints. Plain replay preferences win. Hints never
+require a field, change visibility or invalidate cached results.
 
 **Follow-up for transform authors.** Keep the current declarations for now.
 After more operators use them, look for cases where an author must repeat the
 same fact in `inputFields`, `collectorProjection`, `sourceProjection`,
-`preserveFields`, `generatedFields`, `fieldOrigin` or `inputField`. Compare a
-filter, an alias, a replacement and a schema-dependent expansion. Prefer a
-helper that removes repeated decisions from real operators. Check that the
-simplification still distinguishes fixed reads from collector demand, optional
-fields from required ones and field existence from value lineage. Leave the
-contract alone if the change would only regroup the same decisions.
+`preserveFields`, `generatedFields` or `inputField`. Compare a filter, an alias,
+a replacement and a schema-dependent expansion. Prefer a helper that removes
+repeated decisions from real operators. Check that the simplification still
+distinguishes fixed reads from collector demand, optional fields from required
+ones and field existence from value lineage. Leave the contract alone if the
+change would only regroup the same decisions.
 
 **Two decisions govern pruning.**
 
@@ -405,12 +401,12 @@ conservative planning. Collector callbacks specify field demand only.
 
 The [derived field change](journal.md#derived-field-origins) uses
 [`derivedFields(writes, reads)`](https://github.com/genome-spy/genome-spy/blob/1d30e94e4e335d214a1ed41800c29a0bfd53a53c/packages/core/src/data/columnar/derivedFields.js)
-for unconditional outputs on an inherited schema. It exposes origins for
-validation and defaults to active collector demand. RegexExtract opts into fixed
-and reserved reads with `{ fixed: true }`. Keep `derivedProjection` for
-specialized operators that map dependencies without promising full inheritance.
-Keep the existing debug and dictionary hint fallbacks while both fixed and
-collector-only declarations need them.
+for unconditional outputs on an inherited schema. It defaults to active
+collector demand. RegexExtract opts into fixed and reserved reads with
+`{ fixed: true }`. Keep `derivedProjection` for specialized operators that map
+dependencies without promising full inheritance. Keep the existing debug and
+dictionary hint fallbacks while both fixed and collector-only declarations need
+them.
 
 | Existing case                                                                    | Fixed source walk | Reserved graph                                                                                           | Active graph                     |
 | -------------------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------- |
@@ -486,7 +482,7 @@ The ordinary rule remains the default. The optional `sourceProjection` mapping
 covers schema-dependent cases. Static Filter and FilterViewport use
 `passThrough(reads)` to derive ordinary field demand, lineage and safe pattern
 forwarding from the same read set. Verify Collect across reordering and files
-before opting it in. A dynamic filter, `fieldOrigin` alone or a diagnostic
+before opting it in. A dynamic filter, `inputField` alone or a diagnostic
 operator name cannot certify those guarantees. Avoid adding a flag or callback
 to every operator. A transform author with unknown reads can omit the mapping.
 
@@ -792,14 +788,14 @@ the contract alongside its first supported example.
 
    [PR #1047](https://github.com/genome-spy/genome-spy/pull/1047) merged after
    [passing CI](journal.md#expansion-verification). Its
-   [expansion declarations](journal.md#expansion-field-origins) trace retained
-   fields when an operator inherits all other columns. Keep explicit copy lists,
-   sparse scores, root Flatten and RegexFold conservative.
+   [expansion declarations](journal.md#expansion-field-origins) support
+   projection of inherited columns. Keep explicit copy lists, sparse scores,
+   root Flatten and RegexFold conservative.
 
    [PR #1048](https://github.com/genome-spy/genome-spy/pull/1048) merged with
    [passing CI](journal.md#lookup-and-identifier-verification).
    [Lookup and Identifier](journal.md#lookup-and-identifier-field-declarations)
-   now use shared field declarations. Only explicit foreign lookups trace
+   now use shared field declarations. Only explicit foreign lookups project
    inherited primary fields. Keep inferred and self-lookups conservative.
 
 5. **Sources.** [All four PRs merged](journal.md#phase-5-merges) after passing
@@ -848,17 +844,26 @@ the contract alongside its first supported example.
 ### Independent audit fixes
 
 - **Inline reader completion ·
-  [PR #1061](https://github.com/genome-spy/genome-spy/pull/1061) open.**
+  [PR #1061](https://github.com/genome-spy/genome-spy/pull/1061) merged as
+  [`6cb006f44`](https://github.com/genome-spy/genome-spy/commit/6cb006f44a154efff6407de3c8bb0626cfe674fb).**
   [The inline loader](journal.md#inline-reader-completion) awaits asynchronous
   rows and publishes immediate results synchronously.
 - **Empty Parquet rows ·
-  [PR #1062](https://github.com/genome-spy/genome-spy/pull/1062) open.**
+  [PR #1062](https://github.com/genome-spy/genome-spy/pull/1062) merged as
+  [`220cb9067`](https://github.com/genome-spy/genome-spy/commit/220cb9067e09260ffc94f8231a4148586fd49f27).**
   [The row reader](journal.md#empty-parquet-rows) preserves the footer schema
   through parsing and URL labels.
 - **Text and layout outputs ·
-  [PR #1063](https://github.com/genome-spy/genome-spy/pull/1063) open.**
-  [The four operators](journal.md#text-and-layout-outputs) trace inherited and
-  written fields and keep file schemas when Stack emits no rows.
+  [PR #1063](https://github.com/genome-spy/genome-spy/pull/1063) superseded,
+  still open.** [The earlier approach](journal.md#text-and-layout-outputs) would
+  carry otherwise unnecessary empty blocks through Stack. Keep the collector
+  declarations separately.
+- **Retained output columns · ready for review.**
+  [Decision and verification](journal.md#retained-output-columns). Check
+  populated output blocks and remove backward origin tracking. Merge this first.
+- **Text and layout projection · ready for review.**
+  [Verification](journal.md#text-and-layout-projection). Pass collector demand
+  through the four transforms with the shared helper.
 - **Scored label overlaps ·
   [PR #1057](https://github.com/genome-spy/genome-spy/pull/1057) closed without
   merging.** [Tests and measurements](journal.md#scored-label-overlaps). Only
@@ -946,7 +951,7 @@ be removed to deliver projection.
 | Files A = [1, 3], B = [2], sort, remove 2, sort again, row number                | Window result [1, 2] for ordinary, Float64 and Uint32 keys with or without a facet key. Preserve stable ties, explicit grouping and repeated visits.                                                                                                 |
 | Two 256-row interleaved files → Bin                                              | 512 logical rows. The sum of the physical lengths of `bin0` and `bin1` across all runs is at most 1,024 on this narrow fixture. Same edge values, explicit sample labels and order. Check block identities separately while callers still need them. |
 | Gather → Fold or Flatten                                                         | Compare property presence, nulls, padding, duplicates and nested order across sparse, typed, indexed, dictionary with validity and packed inputs. Preserve deferred decoding.                                                                        |
-| Empty Project → Window, RegexExtract or Bin                                      | Reject the same typo at the authored retain field. Accept generated and inherited roots. Defer unknown schemas.                                                                                                                                      |
+| Empty Project → Window, RegexExtract or Bin                                      | Defer existence checks until rows appear. Check the actual output and report typos at the authored retain field.                                                                                                                                     |
 | Shared expansion → Lookup and late reader                                        | Collision still fails. Optional-to-required upgrade replays. A covered request and unrelated attach leave valid snapshots alone.                                                                                                                     |
 | Named fields, FlattenSequence → Formula(`random()` as r) → Project r             | Attach a sibling Project spare at the expansion without updating inputs. The first branch keeps its original snapshot and revision.                                                                                                                  |
 | BAM / VCF / Parquet                                                              | Keep the [BAM decoder cases](../../packages/core/src/data/sources/lazy/bamSource.test.js), genotype skipping and [URL sharing tests](../../packages/core/src/data/sources/parquetProjection.test.js). No child-only narrowing.                       |
