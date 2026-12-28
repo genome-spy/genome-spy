@@ -241,12 +241,12 @@ describe("sampleOperations", () => {
         ]);
     });
 
-    it("filters out undefined and null values", () => {
-        const samples = [1, null, 2, undefined, 3];
+    it("removes missing measurements and keeps zero", () => {
+        const samples = [1, null, 0, undefined, NaN, 3];
 
         const filtered = filterUndefined(samples, (x) => x);
 
-        expect(filtered).toEqual([1, 2, 3]);
+        expect(filtered).toEqual([1, 0, 3]);
     });
 
     it("returns matched values across non-empty groups", () => {
