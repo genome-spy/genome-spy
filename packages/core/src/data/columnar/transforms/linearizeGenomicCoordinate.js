@@ -144,8 +144,7 @@ export function createLinearizeGenomicCoordinate(
                     }
                 } else {
                     const readChromosome = bindField(block, chromPath);
-                    // An unknown label can belong only to filtered-out rows.
-                    // Defer the error until a selected row actually uses it.
+                    // Only report unknown chromosomes when a selected row uses them.
                     const byCode =
                         encoded &&
                         !encoded.validity &&
@@ -162,7 +161,7 @@ export function createLinearizeGenomicCoordinate(
                         const row = physicalIndex(block, i);
                         const offset =
                             singleOffset ??
-                            (byCode ? byCode[encoded.codes[row]] : undefined) ??
+                            byCode?.[encoded.codes[row]] ??
                             getOffset(readChromosome(row));
                         for (let j = 0; j < reads.length; j++) {
                             const coordinate =
