@@ -23,7 +23,7 @@ export function passThrough(reads) {
  * @param {Roots | undefined} inputs
  * @param {{fixed?: boolean}} [options]
  */
-export default function derivedFields(outputs, inputs, { fixed = false } = {}) {
+export default function derivedFields(outputs, inputs, { fixed } = {}) {
     return inheritedFields(derivedProjection(outputs, inputs), fixed);
 }
 

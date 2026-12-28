@@ -213,21 +213,19 @@ export function createLookup(
         };
     }
 
+    function fieldRules() {
+        if (self || !values) return;
+        const roots = primaryPaths.map((path) => path[0]);
+        const rule = derivedProjection(as ?? values, roots);
+        // Keep potential collisions for the row-level check in extend().
+        return inheritedFields({ ...rule, preserveFields: rule.addedFields });
+    }
+
     /** @type {WeakMap<Table, ReturnType<typeof prepare>>} */
     const indices = new WeakMap();
-    // Inferred outputs and self-lookups can depend on the complete input.
-    const rule =
-        !self &&
-        values &&
-        derivedProjection(
-            as ?? values,
-            primaryPaths.map((path) => path[0])
-        );
     return {
         name: "lookup",
-        // Keep potential collisions for the row-level check in extend().
-        ...(rule &&
-            inheritedFields({ ...rule, preserveFields: rule.addedFields })),
+        ...fieldRules(),
         run(table, _parameters, sides) {
             if (self) {
                 return table.map((facet) => {
