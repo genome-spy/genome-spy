@@ -33,6 +33,10 @@ import {
 import { buildViewSettingsPayload } from "./viewSettingsUtils.js";
 import ViewVisibilitySettings from "./viewVisibilitySettings.js";
 import { subscribeTo } from "./state/subscribeTo.js";
+import {
+    getRemoteBookmarkBaseUrl,
+    resolveRemoteBookmarkUrl,
+} from "./bookmark/remoteBookmarkUrl.js";
 import SimpleBookmarkDatabase from "./bookmark/simpleBookmarkDatabase.js";
 import { isSampleSpec } from "./sampleView/specGuards.js";
 import IntentExecutor from "./state/intentExecutor.js";
@@ -52,7 +56,6 @@ import ParamProvenanceBridge from "./state/paramProvenanceBridge.js";
 import { getParamActionInfo } from "./state/paramActionInfo.js";
 import { validateSelectorConstraints } from "./viewSelectorConstraints.js";
 import { resetProvenanceHistory } from "./state/provenanceBaseline.js";
-import { concatUrl, getDirectory } from "@genome-spy/core/utils/url.js";
 import { paramProvenanceSlice } from "./state/paramProvenanceSlice.js";
 import { setupSelectionExpansionContextMenu } from "./state/selectionExpansionContextMenu.js";
 import {
@@ -61,6 +64,8 @@ import {
 } from "./appKeyboardShortcuts.js";
 import AppUiRegistry from "./appUiRegistry.js";
 import { createAgentApi } from "./agentApi/index.js";
+
+/** @typedef {{url: string, entries: import("./bookmark/databaseSchema.js").BookmarkEntry[]}} RemoteBookmarkFile */
 
 /**
  * A wrapper for the GenomeSpy core. Provides SampleView, provenance, a toolbar, etc.
@@ -548,29 +553,17 @@ export default class App {
         this.#setupBookmarkDatabases();
     }
 
-    /** @returns {Promise<import("./bookmark/databaseSchema.js").BookmarkEntry[]>} */
+    /** @returns {Promise<RemoteBookmarkFile | undefined>} */
     async #loadRemoteBookmarks() {
         const remote = this.#persistenceConfig.bookmarks?.remote;
-        if (this.isEmbedded() || !remote) return [];
-        // Bookmark bases are directories even when either side supplies the slash.
-        const base = this.bookmarkBaseUrl;
-        let url = remote.url;
-        if (base && !URL.canParse(url) && !url.startsWith("//")) {
-            url =
-                base +
-                (base.endsWith("/") || url.startsWith("/") ? "" : "/") +
-                url;
-        }
-        if (url.startsWith("//")) url = "http:" + url;
-        const { protocol } = new URL(url, document.baseURI);
-        if (!["http:", "https:", "data:"].includes(protocol)) {
-            throw new Error("Unsupported bookmark URL scheme: " + protocol);
-        }
+        if (this.isEmbedded() || !remote) return;
 
+        const url = resolveRemoteBookmarkUrl(this.bookmarkBaseUrl, remote.url);
         try {
-            return /** @type {import("./bookmark/databaseSchema.js").BookmarkEntry[]} */ (
+            const entries = /** @type {RemoteBookmarkFile["entries"]} */ (
                 await fetchJson(url)
             );
+            return { url, entries };
         } catch (cause) {
             const reason =
                 cause.kind === "http"
@@ -694,10 +687,6 @@ export default class App {
 
     /** @returns {Promise<boolean>} */
     async launch() {
-        /**
-         * Initiate async fetching of the remote bookmark entries.
-         * @type {Promise<import("./bookmark/databaseSchema.js").BookmarkEntry[]>}
-         */
         const remoteBookmarkPromise = this.#loadRemoteBookmarks();
 
         const startupBookmark = this.isEmbedded()
@@ -849,7 +838,7 @@ export default class App {
     }
 
     /**
-     * @param {Promise<import("./bookmark/databaseSchema.js").BookmarkEntry[]>} remoteBookmarkPromise
+     * @param {Promise<RemoteBookmarkFile | undefined>} remoteBookmarkPromise
      */
     async #getStartupUrlBookmark(remoteBookmarkPromise) {
         const hash = window.location.hash;
@@ -984,7 +973,7 @@ export default class App {
      * Resolve a bookmark entry from the URL hash without applying it.
      *
      * @param {string} hash
-     * @param {Promise<import("./bookmark/databaseSchema.js").BookmarkEntry[]>} [remoteBookmarkPromise]
+     * @param {Promise<RemoteBookmarkFile | undefined>} [remoteBookmarkPromise]
      * @returns {Promise<import("./bookmark/databaseSchema.js").BookmarkEntry | undefined>}
      */
     async #resolveBookmarkFromHash(hash, remoteBookmarkPromise) {
@@ -1062,22 +1051,19 @@ export default class App {
     }
 
     /**
-     * @param {Promise<import("./bookmark/databaseSchema.js").BookmarkEntry[]>} remoteBookmarkPromise
+     * @param {Promise<RemoteBookmarkFile | undefined>} remoteBookmarkPromise
      * @returns {Promise<import("./bookmark/bookmarkDatabase.js").default | undefined>}
      */
     async #ensureRemoteBookmarks(remoteBookmarkPromise) {
-        const remoteBookmarks = await remoteBookmarkPromise;
-        if (!remoteBookmarks.length) {
-            return;
-        }
-        if (!this.globalBookmarkDatabase) {
-            this.globalBookmarkDatabase = new SimpleBookmarkDatabase(
-                remoteBookmarks,
-                {
-                    baseUrl: getRemoteBookmarkBaseUrl(this.#persistenceConfig),
-                }
-            );
-        }
+        const file = await remoteBookmarkPromise;
+        if (!file?.entries.length) return;
+
+        this.globalBookmarkDatabase ??= new SimpleBookmarkDatabase(
+            file.entries,
+            {
+                baseUrl: getRemoteBookmarkBaseUrl(file.url),
+            }
+        );
         return this.globalBookmarkDatabase;
     }
 
@@ -1098,18 +1084,6 @@ export default class App {
 
         return sampleView;
     }
-}
-
-/**
- * @param {Pick<import("./spec/appSpec.js").AppRootSpec, "baseUrl" | "bookmarks">} rootSpec
- */
-export function getRemoteBookmarkBaseUrl(rootSpec) {
-    const remoteConf = rootSpec.bookmarks?.remote;
-    if (!remoteConf) {
-        return undefined;
-    }
-
-    return getDirectory(concatUrl(rootSpec.baseUrl, remoteConf.url));
 }
 
 /**

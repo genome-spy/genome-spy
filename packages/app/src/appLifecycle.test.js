@@ -1170,7 +1170,8 @@ test("switches source bookmark contexts and clears old hash actions while preser
     ).rejects.toThrow("baseUrl");
     await app.setPersistenceContext({
         specId: "dataset-a",
-        baseUrl: "https://example.org/a/",
+        // The base is a directory even without a trailing slash.
+        baseUrl: "https://example.org/a",
         remoteBookmarks: { url: "notes/list.json" },
     });
     const firstDatabase = app.localBookmarkDatabase;
@@ -1237,7 +1238,7 @@ test("switches source bookmark contexts and clears old hash actions while preser
     expect(app.globalBookmarkDatabase).toBeUndefined();
 });
 
-test("resolves remote bookmark URLs and reports invalid requests", async () => {
+test("reports remote bookmark request failures and rejects unsupported schemes", async () => {
     const fetchBookmarks = vi.fn(async (/** @type {string} */ url) =>
         url.endsWith("missing.json")
             ? new Response(null, { status: 404, statusText: "Not Found" })
@@ -1250,9 +1251,6 @@ test("resolves remote bookmark URLs and reports invalid requests", async () => {
             baseUrl: "https://example.org/a",
             remoteBookmarks: { url },
         });
-    await load("/notes.json");
-    await load("//cdn.test/list.json");
-    await load("https://cdn.test/list.json");
     await expect(load("missing.json")).rejects.toThrow("404");
     await expect(load("invalid.json")).rejects.toThrow(
         "Cannot fetch bookmarks: Invalid JSON"
@@ -1261,9 +1259,6 @@ test("resolves remote bookmark URLs and reports invalid requests", async () => {
         "Unsupported bookmark URL scheme"
     );
     expect(fetchBookmarks.mock.calls.map(([url]) => url)).toEqual([
-        "https://example.org/a/notes.json",
-        "http://cdn.test/list.json",
-        "https://cdn.test/list.json",
         "https://example.org/a/missing.json",
         "https://example.org/a/invalid.json",
     ]);
