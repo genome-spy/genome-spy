@@ -25,6 +25,13 @@ export function createFilterScoredLabels(
     const lane = spec.lane
         ? bindBlockRowField(locate(spec.lane, "lane"))
         : () => 0;
+    const select = createScoredLabelSelector(spec, {
+        start,
+        end,
+        score,
+        width,
+        lane,
+    });
     const as = spec.asMidpoint;
     // The published blocks determine the sort order independently of the viewport.
     /** @type {WeakMap<readonly Block[], {order: BlockRow[], maxEnds?: Float64Array}>} */
@@ -38,17 +45,9 @@ export function createFilterScoredLabels(
                 /** @type {import("../kernels/scalePosition.js").AxisGeometry} */ (
                     values[geometryInput]
                 );
-            const select = createScoredLabelSelector(
-                spec,
-                {
-                    getScale: () => geometry.scale,
-                    getAxisLength: () => geometry.axisLength,
-                },
-                { start, end, score, width, lane }
-            );
             return table.map((facet) => {
-                let index = orders.get(facet.blocks);
-                if (!index) {
+                let sorted = orders.get(facet.blocks);
+                if (!sorted) {
                     const order = Array.from(
                         blockRows(facet.blocks.map(separateRepeatedRows))
                     );
@@ -60,19 +59,20 @@ export function createFilterScoredLabels(
                         maxEnds = new Float64Array(order.length);
                         let max = -Infinity;
                         for (let i = 0; i < order.length; i++) {
-                            max = Math.max(max, end(order[i]));
+                            const value = end(order[i]);
+                            if (value > max) max = value;
                             maxEnds[i] = max;
                         }
                     }
-                    index = { order, maxEnds };
-                    orders.set(facet.blocks, index);
+                    sorted = { order, maxEnds };
+                    orders.set(facet.blocks, sorted);
                 }
 
                 /** @type {BlockRow[]} */
                 const selected = [];
                 /** @type {Map<Block, {block: Block, column: number[]}> | undefined} */
                 const midpoints = as ? new Map() : undefined;
-                select(index, (row, midpoint) => {
+                select(sorted, geometry, (row, midpoint) => {
                     selected.push(row);
                     if (midpoints) {
                         const { block, index } = row;

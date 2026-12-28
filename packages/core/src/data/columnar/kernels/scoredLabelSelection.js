@@ -19,7 +19,6 @@ export function getScoredLabelChannel(spec) {
  * axis length, in stable score order.
  * @template Row
  * @param {import("../../../spec/transform.js").FilterScoredLabelsParams} spec
- * @param {{getScale: () => import("./scalePosition.js").LayoutScale, getAxisLength: () => number}} resolution
  * @param {{
  *     start: (row: Row) => number,
  *     end: (row: Row) => number,
@@ -27,26 +26,22 @@ export function getScoredLabelChannel(spec) {
  *     width: (row: Row) => number,
  *     lane: (row: Row) => unknown,
  * }} access
- * @returns {(index: {order: Row[], maxEnds?: Float64Array}, emit: (row: Row, midpoint?: number) => void) => boolean}
+ * @returns {(index: {order: Row[], maxEnds?: Float64Array}, geometry: import("./scalePosition.js").AxisGeometry, emit: (row: Row, midpoint?: number) => void) => void}
  */
-export function createScoredLabelSelector(spec, resolution, access) {
+export function createScoredLabelSelector(spec, access) {
     const startBisector = bisector(access.start);
     const padding = spec.padding ?? 0;
     /** @type {ReservationMap[]} */
     const reservations = [];
 
-    return ({ order, maxEnds }, emit) => {
-        const scale = resolution.getScale();
-        const rangeSpan = resolution.getAxisLength();
-        if (!rangeSpan) return false;
+    return ({ order, maxEnds }, { scale, axisLength: rangeSpan }, emit) => {
+        if (!rangeSpan) return;
 
         const positionAdjustment = getScalePositionAdjustment(scale);
         const gapMapping =
             spec.pos2 != null &&
             "gapMapping" in scale &&
-            /** @type {import("./scalePosition.js").LayoutScale} */ (
-                scale
-            ).gapMapping(rangeSpan);
+            scale.gapMapping(rangeSpan);
         const domain = scale.domain();
 
         const hi = startBisector.right(order, domain[1]);
@@ -112,6 +107,5 @@ export function createScoredLabelSelector(spec, resolution, access) {
                 );
             }
         }
-        return true;
     };
 }
