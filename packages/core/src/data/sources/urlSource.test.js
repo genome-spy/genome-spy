@@ -5,6 +5,7 @@ import {
     captureSource,
     readSourceRows,
 } from "../columnar/tests/sourceFixtures.js";
+import { readDataSourceRows } from "../flowInit.js";
 import { makeParamRuntimeProvider } from "../flowTestUtils.js";
 import "../formats/arrow.js";
 import "../formats/bed.js";
@@ -303,6 +304,26 @@ test.each([
         ]);
     }
 );
+
+test("eager row consumers receive labeled Parquet records in file order", async () => {
+    global.fetch = vi.fn(async () => new Response(parquetFixture));
+    const source = new UrlSource(
+        {
+            url: {
+                template: "{patient}.parquet",
+                values: ["B", "A"],
+                field: "patient",
+            },
+        },
+        createViewStub()
+    );
+    expect(await readDataSourceRows(source)).toEqual([
+        { patient: "B", sample: "S1", value: 10 },
+        { patient: "B", sample: "S2", value: 20 },
+        { patient: "A", sample: "S1", value: 10 },
+        { patient: "A", sample: "S2", value: 20 },
+    ]);
+});
 
 test("UrlSource reads gzip-compressed TSV content transparently", async () => {
     const compressed = await gzip("chrom\tstart\nchr1\t10\n");

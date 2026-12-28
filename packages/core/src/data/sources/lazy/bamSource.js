@@ -87,7 +87,6 @@ export default class BamSource extends IntervalUrlSource {
                 regions,
                 tagFields: this.tagFields,
                 fields: this.requestedFields,
-                columnar: !!this.acceptColumnBlock,
                 metadata: this.params.metadataParam !== undefined,
             },
             { signal, ...progress }
