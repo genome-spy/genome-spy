@@ -1595,3 +1595,27 @@ checks. No integration commit was pushed. Net production Core JavaScript versus
 master 0a448458c is +54 (+21, −7, +30, +10). Excluded eight non-comment lines in
 parquet.test.fixture.js that the production counter classified as source. The
 stacked branch requires a master-targeted CI run after #1051 merges.
+
+## Phase 5 review status
+
+2026-12-28
+
+GitHub reported the following PRs mergeable against master at `0a448458c`.
+
+- [#1049](https://github.com/genome-spy/genome-spy/pull/1049) passed
+  [Node.js CI](https://github.com/genome-spy/genome-spy/actions/runs/52252765127)
+  and
+  [site preview](https://github.com/genome-spy/genome-spy/actions/runs/52252765102).
+- [#1050](https://github.com/genome-spy/genome-spy/pull/1050) passed
+  [Node.js CI](https://github.com/genome-spy/genome-spy/actions/runs/52253283910)
+  and
+  [site preview](https://github.com/genome-spy/genome-spy/actions/runs/52253283877).
+- [#1051](https://github.com/genome-spy/genome-spy/pull/1051) passed
+  [Node.js CI](https://github.com/genome-spy/genome-spy/actions/runs/52253979232)
+  and
+  [site preview](https://github.com/genome-spy/genome-spy/actions/runs/52253979244).
+
+[#1052](https://github.com/genome-spy/genome-spy/pull/1052) was mergeable
+against #1051 at `7cf014455`. The pull request workflows do not run against
+feature branches. Retarget and check the final diff after #1051 merges. Local
+results are under [named and Tabix schemas](#named-and-tabix-schemas).
