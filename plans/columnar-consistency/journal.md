@@ -2624,3 +2624,28 @@ per scan, alternating baseline and branch, forcing GC before each timed batch.
   ordinary arrays and 3.53 → 3.26 for the viewport scan. Checked missing values,
   numeric strings, reversed intervals and summaries. 185 tests passed. Both
   branches passed Core types and release checks.
+
+## Native source publication
+
+2026-12-28 · `a0ae53ea3` against `8afd80fbd`. The eager sample identity loader
+was the sole production caller of the internal `acceptColumns: false` option.
+Removed that option and the receiver flag in URL and BAM readers. The eager
+`readDataSourceRows` consumer materializes blocks and accepts existing row
+chunks. The App's separate metadata adapter still uses the row reader. Sol
+identified two entry points in 1.4. Keep `acceptColumnBlock` installed for
+connected custom sources and implement `createBamReadDatum` through the same BAM
+packer. Deep imports connecting a receiver directly must now handle both
+publication shapes. Runtime JS decreased by 36 lines and the branch removed 135
+lines overall.
+
+- Verified Arrow replacement dictionaries and labeled Parquet records in file
+  order. The 399 focused tests, Core and App type checks, lint, formatting and
+  release checks passed. The combined Core snapshot with the two domain fixes
+  and #1080 passed 684 tests after including the Tabix and 2bit fixtures.
+- Node 26.8.1. Used in-memory responses for 3,000 sample identities with patient
+  and value. Compared complete records through `readDataSourceRows` with
+  identical results. Six warmups and 16 alternating trials of six loads, GC
+  before each batch. Median milliseconds for Arrow 0.60 → 0.96, Parquet 0.59 →
+  1.00, TSV 0.98 → 0.98. Replacing array flattening with nested loops did not
+  help. Accept the cost of generic record conversion for small identity tables.
+  Normal visualization data remains in columns throughout publication.
