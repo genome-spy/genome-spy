@@ -36,10 +36,10 @@ summary and retirement are pending.
 
 ## Tabix TSV publication
 
-Ready for review. Keep each nonempty region's typed columns in a separate block
-with a shared file identity. Preserve per-region inference, descriptor checks
-and empty file headers. See the
-[measurements](journal.md#tabix-tsv-publication).
+**[PR #1072](https://github.com/genome-spy/genome-spy/pull/1072) open.** Keep
+each nonempty region's typed columns in a separate block with a shared file
+identity. Preserve per-region inference, descriptor checks and empty file
+headers. See the [measurements](journal.md#tabix-tsv-publication).
 
 ## Binary URL ingestion
 
