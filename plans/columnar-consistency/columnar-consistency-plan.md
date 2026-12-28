@@ -36,10 +36,12 @@ summary and retirement are pending.
 
 ## Tabix TSV publication
 
-**[PR #1072](https://github.com/genome-spy/genome-spy/pull/1072) open.** Keep
-each nonempty region's typed columns in a separate block with a shared file
-identity. Preserve per-region inference, descriptor checks and empty file
-headers.
+**[PR #1072](https://github.com/genome-spy/genome-spy/pull/1072) merged as
+[`8afd80fbd`](https://github.com/genome-spy/genome-spy/commit/8afd80fbd52419e10e6a0fe8108e870d7469e81e).**
+Each nonempty region keeps its typed columns in a separate block with a shared
+file identity. Descriptor checks and empty file headers are preserved.
+[Per-region inference](journal.md#tabix-type-inference) can still change filter
+results when panning.
 [Each parser attaches its own labels](journal.md#tabix-descriptor-fields). See
 the [measurements](journal.md#tabix-tsv-publication).
 

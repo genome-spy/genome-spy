@@ -2442,3 +2442,26 @@ labels. One repeat of the [benchmark](#tabix-tsv-publication) on the final
 branch gave 34.52 → 17.19 ms across four regions, 34.26 → 17.30 ms across four
 labeled files and 37.75 → 13.60 ms on the wide table. Reading and sorting 72
 rows across 24 regions took 0.188 → 0.201 ms.
+
+## Tabix type inference
+
+2026-12-28 · Reproduced before and after the
+[#1072 merge](https://github.com/genome-spy/genome-spy/commit/8afd80fbd52419e10e6a0fe8108e870d7469e81e).
+Used a synthetic BGZF file and TBI index, the window resolver, Tabix reader,
+source publication and columnar Filter in Node. The two intervals on contig `01`
+were [100, 110) with ID `001` and score `12`, and [200, 210) with ID `ABC` and
+score `.`.
+
+With a window size of 100, panning from [100, 199) to [105, 204) expanded the
+fetch from [100, 200) to [100, 300). The first ID changed from number `1` to
+string `"001"` and its score from number `12` to string `"12"`. The filter
+`datum.id === '001'` went from zero matches to one. Returning to the initial
+domain reused the wider fetch. An explicit numeric mapping for start, end and
+score kept one match throughout and converted `.` to `NaN`.
+
+Tabix treats an omitted or null parse option as automatic. Eager TSV uses null
+for raw fields. An empty mapping preserves raw fields in both readers. Recommend
+explaining explicit mappings in the Tabix guide now. For a future default,
+consider deriving just the coordinate types from the index's `columnNumbers` and
+leaving other fields as text. This would change existing numeric tracks that
+rely on inference. No default change decided.
