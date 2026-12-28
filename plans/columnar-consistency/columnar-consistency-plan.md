@@ -18,8 +18,8 @@ led to the
 [retention and projection merges](journal.md#retention-and-projection-merges)
 complete the correctness work. Check retained fields against populated output.
 
-Four independent [authoring cleanups](journal.md#authoring-cleanups) are open
-against `master`.
+The four independent [authoring cleanups](journal.md#authoring-cleanups)
+[merged](journal.md#authoring-and-binary-merges) into `master`.
 
 - [#1068](https://github.com/genome-spy/genome-spy/pull/1068) · Developer guide
   and URL list default
@@ -34,9 +34,17 @@ The [Parquet row reader decision](journal.md#parquet-row-reader-decision)
 supersedes the earlier recommendation to keep the custom decoder. The project
 summary and retirement are pending.
 
+## Tabix TSV publication
+
+Ready for review. Keep each nonempty region's typed columns in a separate block
+with a shared file identity. Preserve per-region inference, descriptor checks
+and empty file headers. See the
+[measurements](journal.md#tabix-tsv-publication).
+
 ## Binary URL ingestion
 
-**[PR #1066](https://github.com/genome-spy/genome-spy/pull/1066) open.**
+**[PR #1066](https://github.com/genome-spy/genome-spy/pull/1066) merged as
+[`570e81eb8`](https://github.com/genome-spy/genome-spy/commit/570e81eb89fc843f83cbf1716357702c8cc71f01).**
 [Tests and benchmarks](journal.md#binary-url-ingestion).
 
 In 1.x accept and ignore `format.parse` for Arrow and Parquet. Use the types

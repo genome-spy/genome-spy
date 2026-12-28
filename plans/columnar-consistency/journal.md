@@ -2374,3 +2374,55 @@ Core and benchmark types and release checks passed. The changes remove 57 lines
 overall, including tests and documentation. No timing runs were needed. The text
 and window computations stay the same and legend publication removes a redundant
 copy.
+
+## Authoring and binary merges
+
+2026-12-28 · Squash merges on master include
+[#1066](https://github.com/genome-spy/genome-spy/pull/1066) as
+[`570e81eb8`](https://github.com/genome-spy/genome-spy/commit/570e81eb89fc843f83cbf1716357702c8cc71f01),
+[#1068](https://github.com/genome-spy/genome-spy/pull/1068) as
+[`42c044c27`](https://github.com/genome-spy/genome-spy/commit/42c044c27bbf9239465cc7bf6d13663219115ee8),
+[#1069](https://github.com/genome-spy/genome-spy/pull/1069) as
+[`5f634e5e3`](https://github.com/genome-spy/genome-spy/commit/5f634e5e3fef6770b2a25615c0c04ec2ff1e1d83),
+[#1070](https://github.com/genome-spy/genome-spy/pull/1070) as
+[`85d78cca4`](https://github.com/genome-spy/genome-spy/commit/85d78cca48fac06580fd9d260b2751594f61df41),
+[#1071](https://github.com/genome-spy/genome-spy/pull/1071) as
+[`2e12d93a8`](https://github.com/genome-spy/genome-spy/commit/2e12d93a832c52fcef2f7d8452bf55924a2b398d).
+
+## Tabix TSV publication
+
+2026-12-28 ·
+[Branch](https://github.com/genome-spy/genome-spy/commit/d581418cb1d62a5187b66ff7c1ae33e458131a6b)
+against `570e81eb8`. Tabix TSV used to build records from the delimited reader's
+columns and immediately repack them. This discarded typed storage. Publish each
+region's columns with the file's existing identity. Combining lines before
+parsing could turn a number on one chromosome into text when another chromosome
+has a string in that field. VCF and GFF3 keep row chunks.
+
+Generated indexed BGZF fixtures with bgzip and tabix. Node 26.8.1 served byte
+ranges from memory using real Tabix queries, warm handles, no decompression
+pool, a patient label per file, and a dictionary hint for the label column.
+Measured through `toSourceUpdate` and separately through a descending Collect on
+start. No network, rendering or worker transfer in the timings. Compared every
+emitted record and file count. Four files use independent handles on the same
+input with distinct labels. Medians in milliseconds across three runs of nine
+timed batches after three warmups. Alternated order and forced GC between
+batches. Sparse batches used 20 reads for 24 regions and 200 for one region.
+Other batches used one read.
+
+|   Rows | Input                        | Read and publish, base → PR | Including sort, base → PR |
+| -----: | ---------------------------- | --------------------------: | ------------------------: |
+| 12,000 | One region                   |                10.21 → 5.43 |              10.44 → 6.05 |
+| 48,000 | Four regions                 |               35.26 → 17.35 |             35.86 → 24.42 |
+| 48,000 | Four labeled files           |               34.95 → 17.49 |             41.48 → 27.77 |
+|  5,000 | 68 fields across two regions |               37.90 → 13.39 |             39.31 → 14.88 |
+|     72 | 24 regions                   |             0.1815 → 0.1590 |           0.1908 → 0.1994 |
+|      3 | One region                   |             0.0091 → 0.0077 |           0.0105 → 0.0092 |
+
+Sorting 24 tiny blocks added 3–9 microseconds overall in each run. Keep the
+simpler design without a separate coalescing rule for small inputs. Direct
+checks with matching and conflicting chromosome labels agreed with master. The
+77 focused tests include real BGZF and worker reads, typed storage, mixed
+inference and empty replacements. Core types, changed code lint and formatting,
+and release checks passed. Independent review found no blockers. Core production
+JavaScript +27 / −22 non-comment lines excluding tests and declarations.
