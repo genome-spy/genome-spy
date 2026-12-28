@@ -305,6 +305,12 @@ test("information stacks retain a compact selection when most positions are gaps
     expect(result.blocks[0].selection.buffer.byteLength).toBe(
         Uint32Array.BYTES_PER_ELEMENT
     );
+
+    const file = { fieldNames: Object.keys(rows[0]) };
+    const gaps = packRows(rows.slice(0, 7), file);
+    const [empty] = stack.run([{ key: null, blocks: [gaps] }], {}, {});
+    expect(Array.from(materializeRows(empty.blocks))).toEqual([]);
+    expect(empty.blocks[0].file).toBe(file);
 });
 
 test("No field", () => {
