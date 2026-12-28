@@ -1806,3 +1806,24 @@ ms were 0.014–0.016 vs 0.014 for the Arrow projection, 0.026–0.031 vs
 0.78–0.90 for all 100 fields. These are synthetic dataflow tests. The 101
 focused tests, Core type check, changed JS lint and formatting, and release
 checks passed.
+
+## Phase 6 merges
+
+2026-12-28
+
+[PR #1055](https://github.com/genome-spy/genome-spy/pull/1055) passed
+[CI](https://github.com/genome-spy/genome-spy/actions/runs/52287103354) and
+[site preview](https://github.com/genome-spy/genome-spy/actions/runs/52287103379)
+and squash-merged as
+[eb571bee9](https://github.com/genome-spy/genome-spy/commit/eb571bee9b8c8a6aeeddc6ef62518d19dc916923).
+The tree on `master` matches the tested head `912025253`. Both Phase 6 worker
+changes are now on `master`. See [measurements](#worker-packing-simplification).
+
+Rechecked two [separate findings](#separate-findings-to-track) against that
+tree. With a linear domain of [70, 100] and a 600-pixel axis, the scored label
+selector emitted [0, 100] alone but emitted nothing after adding [1, 10]. The
+Tabix TSV parser returned the same chromosome name "1" for "01" and "1" under
+automatic parsing. Both merit independent fixes. Measure the impact of overlap
+checks on zooming. Before retiring the plan, recheck the remaining Phase 2
+sparse cases against the per-file tabular contract and reconcile #1033 with the
+merged field planning work.

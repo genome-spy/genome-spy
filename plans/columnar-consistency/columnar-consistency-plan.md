@@ -1,6 +1,7 @@
 # Columnar consistency
 
-**Round 1 · four merged, two on hold, one closed.** Design baseline
+**[Phase 6 merged](journal.md#phase-6-merges).** Round 1 finished with five
+merged and two closed without merging. Design baseline
 [`9f2450400`](https://github.com/genome-spy/genome-spy/commit/9f245040001716d9dd76abd9693f3c4ad27d71eb).
 The [journal](journal.md) records the audit evidence, competing designs and
 counterexamples. Implementation PRs target `master` unless one needs another for
@@ -816,13 +817,13 @@ the contract alongside its first supported example.
      no intervening generated step. Each changed export sends physical row
      indices. See [worker execution](../../docs/api/worker-execution.md).
    - **Typed views ·
-     [PR #1055](https://github.com/genome-spy/genome-spy/pull/1055) open.**
+     [PR #1055](https://github.com/genome-spy/genome-spy/pull/1055) merged.**
      [Measurements and review](journal.md#compact-worker-views) and
      [simplification](journal.md#worker-packing-simplification). The table
      packer records typed views as it prepares outgoing blocks and replaces
      references after all exports are known. Shared and fragmented groups retain
-     one backing when copying would cost more. The revised branch adds 72
-     production JS lines. Cached inputs remain reusable.
+     one backing when copying would cost more. The change adds 72 production JS
+     lines. Cached inputs remain reusable.
 
 Reader pruning depends on the composable field rules in step 1. Steps 3–4 must
 preserve their fallbacks. Source freshness and empty schemas can proceed
