@@ -2959,3 +2959,53 @@ Opened six mergeable PRs against the reviewed master revision. See
 [the PR list](columnar-consistency-plan.md#review-follow-ups). All six link to
 the
 [measurement snapshot](https://github.com/genome-spy/genome-spy/blob/a703b5ab5b7143b8c4657ae8b769d267adc5a744/plans/columnar-consistency/journal.md#six-review-follow-ups).
+
+## Source and restoration follow-ups
+
+2026-12-29. Confirmed squash merges of #1091–#1096 and the Tabix documentation
+in #1074. Four branches target `7a48fdec4`. BigBed builds on the lazy
+publication branch at `ace693b96`. Each has an implementation commit, Sol
+review, a review revision and a simplification commit.
+
+| Change                    |          Focused tests | Production JS added / removed | Net |
+| ------------------------- | ---------------------: | ----------------------------: | --: |
+| BigBed file schemas       |                     30 |                       49 / 69 | −20 |
+| JSON parsing              |                     82 |                        6 / 12 |  −6 |
+| Lazy publication          |                     48 |                       13 / 12 |  +1 |
+| Filter author guide       | Format and diff checks |                         0 / 0 |   0 |
+| App selection restoration |                     34 |                       39 / 41 |  −2 |
+
+Production counts compare each branch with its own base and exclude tests,
+declarations, blank lines and comment-only lines. Runtime branches passed
+package type checks, changed JS lint, dependency and release checks. BigBed,
+JSON and App have patch fragments. Existing release status remains minor.
+
+- The base publisher accepts intact file results or worker tickets. Tabix now
+  shares it. A bare single block still receives the source's file label.
+- BigBed keeps descriptor identity across regions in request order. Each run has
+  one parser, eliminating cross-file layout keys and mixed-schema writes. The
+  local and worker test now folds different fields in two regions.
+- JSON uses text transport and one parser. A malformed response fails during
+  parsing even when a missing URL would be skipped.
+- The guide separates filtering from reordering and explains the physical
+  requirements for selection-only worker replies.
+- For [#881](https://github.com/genome-spy/genome-spy/issues/881), flush
+  synchronous filter changes before resolving record keys. Keep the existing
+  pending-publication subscription. Sol confirmed that a debounced replay can
+  still expose the previous table as ready, and a record selection filtering
+  another record selection has a dependency within the second pass. These need
+  distinct readiness and dependency investigations. Avoid polling or replaying
+  the entire state until it stabilizes. Neither case is addressed by this PR.
+
+### Parsing measurements
+
+Local Node 26.8.1, synthetic inputs with output parity checked against the
+unchanged parser code at the base. BigBed used 40,000 features, two processes,
+20 warmups and 51 alternating measurements per version. Median milliseconds in
+the two processes were 0.804 → 0.813 and 0.804 → 0.801 for mixed scalar fields,
+0.676 → 0.679 and 0.683 → 0.663 for numeric fields, 3.014 → 1.678 and 3.042 →
+1.783 for a row-parser stub, and 0.830 → 0.794 and 0.832 → 0.801 for eight
+compatible files. The stub measures packing, excluding BED parsing. Two plain
+JSON responses with 20,000 rows each took 2.23 → 2.22 ms, median of 21
+alternating measurements after six warmups. No network or drawing time was
+included.

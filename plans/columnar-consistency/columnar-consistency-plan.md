@@ -16,8 +16,8 @@ Arrow results. See [measurements and scope](journal.md#cumulative-results).
 
 ## Review follow-ups
 
-Six independent PRs are open for review against `23440be6d`. Each targets
-`master` directly. See the
+All six PRs below and
+[#1074](https://github.com/genome-spy/genome-spy/pull/1074) have merged. See the
 [review results and measurements](journal.md#six-review-follow-ups). The
 original implementation phases remain complete.
 
@@ -34,6 +34,17 @@ original implementation phases remain complete.
 6. [#1096](https://github.com/genome-spy/genome-spy/pull/1096) Sparse worker
    labels
 
+## Source and restoration follow-ups
+
+Five changes are ready for review. Merge lazy publication before BigBed. See
+[results and scope](journal.md#source-and-restoration-follow-ups).
+
+1. BigBed file schemas (based on lazy publication)
+2. JSON parsing after download
+3. Lazy result publication
+4. Filter author guide
+5. App selection restoration after synchronous filtering
+
 ## Follow-up priorities
 
 1. [Correctness](journal.md#correctness-findings). Investigate
@@ -42,13 +53,10 @@ original implementation phases remain complete.
 2. [Storage and transfer](journal.md#storage-and-transfer). The worker fix
    targets sparse label columns. Sparsity visible only through a parent list or
    indexed column remains a separate question.
-3. [Source contracts](journal.md#source-contracts). Preserve distinct BigBed
-   schemas through RegexFold and classify JSON parse failures consistently.
-   [Tabix documentation PR #1074](https://github.com/genome-spy/genome-spy/pull/1074)
-   remains open.
-4. [Author experience](journal.md#authoring-exercises). Clarify the guide's
-   subsequence example and simplify worker result staging. Revisit binary
-   decoder registration when another format needs it.
+3. [App restoration](journal.md#source-and-restoration-follow-ups). Investigate
+   debounced publication readiness and dependent record selections separately.
+4. [Author experience](journal.md#authoring-exercises). Revisit binary decoder
+   registration when another format needs it.
 
 Keep these records on the planning branch until the separate
 [retirement step](#cross-pr-workflow). The
