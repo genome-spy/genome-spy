@@ -39,7 +39,9 @@ summary and retirement are pending.
 **[PR #1072](https://github.com/genome-spy/genome-spy/pull/1072) open.** Keep
 each nonempty region's typed columns in a separate block with a shared file
 identity. Preserve per-region inference, descriptor checks and empty file
-headers. See the [measurements](journal.md#tabix-tsv-publication).
+headers.
+[Each parser attaches its own labels](journal.md#tabix-descriptor-fields). See
+the [measurements](journal.md#tabix-tsv-publication).
 
 ## Binary URL ingestion
 

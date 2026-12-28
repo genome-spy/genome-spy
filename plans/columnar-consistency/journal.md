@@ -2426,3 +2426,19 @@ checks with matching and conflicting chromosome labels agreed with master. The
 inference and empty replacements. Core types, changed code lint and formatting,
 and release checks passed. Independent review found no blockers. Core production
 JavaScript +27 / −22 non-comment lines excluding tests and declarations.
+
+## Tabix descriptor fields
+
+2026-12-28 · The
+[follow-up](https://github.com/genome-spy/genome-spy/commit/abbf2aef62d299abdfa527937f14430cdbb9f482)
+moves label attachment into the format parsers. TSV attaches columns, VCF checks
+variant fields including projected-out samples, and GFF3 labels feature records
+so the labels survive Flatten. Shared region assembly only handles rows and
+blocks. The full PR now adds four net production JS lines against `570e81eb8`.
+
+Independent review found no issues. All 77 focused tests passed, as did Core
+types, lint, formatting and direct checks of matching and conflicting TSV
+labels. One repeat of the [benchmark](#tabix-tsv-publication) on the final
+branch gave 34.52 → 17.19 ms across four regions, 34.26 → 17.30 ms across four
+labeled files and 37.75 → 13.60 ms on the wide table. Reading and sorting 72
+rows across 24 regions took 0.188 → 0.201 ms.
