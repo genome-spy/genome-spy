@@ -72,6 +72,7 @@ test("worker extrema respect selections and leave missing-field diagnostics to t
         fieldDomain("quantitative", missing),
         request,
         fieldDomain("index", score),
+        { ...request, finite: false },
     ];
     const cases = [
         { rows: [0, 1, 2, 3, 4, 6, 7], expected: [3, 8] },
@@ -100,6 +101,9 @@ test("worker extrema respect selections and leave missing-field diagnostics to t
         extent().extend(99);
         expect(Array.from(extent())).toEqual(expected);
         if (revision === 0) {
+            expect(summaries).not.toContainEqual(
+                expect.objectContaining(fields[3])
+            );
             expect(summaries).toContainEqual({ ...fields[2], values: [3, 12] });
             expect(Array.from(readout.getDomain("index", score))).toEqual([
                 3, 12,
