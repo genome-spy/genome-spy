@@ -4,5 +4,5 @@
 
 <!-- category: fix -->
 
-Restore keyed point selections against the filtered rows when undoing changes or
-loading saved state.
+Restore keyed point selections after synchronous filters update their rows
+during undo and saved-state restoration.

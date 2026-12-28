@@ -1015,6 +1015,7 @@ describe("ParamProvenanceBridge", () => {
                     })
                 );
             const chosen = () => root.paramRuntime.getValue("chosen").datum?.id;
+            // Restore both entries in the same apply pass, as for a bookmark.
             cutoff(2);
             store.dispatch(
                 paramProvenanceSlice.actions.paramChange({

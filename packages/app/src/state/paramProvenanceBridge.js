@@ -84,9 +84,6 @@ export default class ParamProvenanceBridge {
     /** @type {import("./intentExecutor.js").default<any>} */
     #intentExecutor;
 
-    /** @type {BookmarkableParamEntry[]} */
-    #entries = [];
-
     /** @type {Map<string, BookmarkableParamEntry>} */
     #entriesByKey = new Map();
 
@@ -132,7 +129,6 @@ export default class ParamProvenanceBridge {
         this.#store = store;
         this.#intentExecutor = intentExecutor;
 
-        this.#initEntries();
         this.#registerParamListeners();
         this.#subscribeToProvenance();
 
@@ -158,26 +154,13 @@ export default class ParamProvenanceBridge {
             dispatcher.flush();
     }
 
-    /**
-     * Captures bookmarkable params and precomputes selector keys for lookups.
-     */
-    #initEntries() {
-        this.#entries = getBookmarkableParams(this.#root);
-        this.#entriesByKey.clear();
-        this.#unpersistableKeys.clear();
-
-        for (const entry of this.#entries) {
+    /** Index bookmarkable parameters and capture their changes. */
+    #registerParamListeners() {
+        for (const entry of getBookmarkableParams(this.#root)) {
             const key = makeParamSelectorKey(entry.selector);
             this.#entriesByKey.set(key, entry);
             this.#markUnpersistable(entry, key);
-        }
-    }
 
-    /**
-     * Subscribes to param runtime changes and forwards them into provenance.
-     */
-    #registerParamListeners() {
-        for (const entry of this.#entries) {
             const paramName = entry.selector.param;
             const runtime = entry.view.paramRuntime;
             const capture = () => this.#handleParamChange(entry);
@@ -608,7 +591,7 @@ export default class ParamProvenanceBridge {
         this.#suppressCapture = true;
         try {
             const runtime = this.#root.paramRuntime;
-            /** @type {BookmarkableParamEntry[]} */
+            /** @type {string[]} */
             const records = [];
             runtime.runInTransaction(() => {
                 for (const [key, entry] of this.#entriesByKey) {
@@ -619,7 +602,7 @@ export default class ParamProvenanceBridge {
                         (saved?.type === "point" &&
                             saved.membership !== "categories")
                     ) {
-                        records.push(entry);
+                        records.push(key);
                     } else this.#applyEntry(entry, entries[key]);
                 }
                 for (const [key, { selector }] of Object.entries(entries)) {
@@ -630,14 +613,15 @@ export default class ParamProvenanceBridge {
                         );
                 }
             });
-            // Keep capture suppressed while restored filters publish their rows.
+            // Flush synchronous filters before resolving saved keys. Pending
+            // worker publications still use the readout outcome subscription.
             runtime.flushNow();
             if (records.length) {
                 runtime.runInTransaction(() => {
-                    for (const entry of records)
+                    for (const key of records)
                         this.#applyEntry(
-                            entry,
-                            entries[makeParamSelectorKey(entry.selector)]
+                            this.#entriesByKey.get(key),
+                            entries[key]
                         );
                 });
                 runtime.flushNow();
