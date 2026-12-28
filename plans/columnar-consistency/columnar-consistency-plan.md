@@ -51,6 +51,25 @@ source values and checking validity in numeric operations.
 [Each parser attaches its own labels](journal.md#tabix-descriptor-fields). See
 the [measurements](journal.md#tabix-tsv-publication).
 
+## Missing numeric values
+
+Preserve source values and handle missing measurements at the operation that
+uses them. Keep missing loci searchable, and skip their marks when preparing
+geometry. The
+[checks and measurements](journal.md#handling-missing-measurements) cover six
+independent PRs against `master`.
+
+- [#1077](https://github.com/genome-spy/genome-spy/pull/1077) · Stack
+- [#1080](https://github.com/genome-spy/genome-spy/pull/1080) · Genomic
+  positions, coordinate lookup and drawing
+- [#1079](https://github.com/genome-spy/genome-spy/pull/1079) · Interval
+  selection
+- [#1075](https://github.com/genome-spy/genome-spy/pull/1075) · App sample
+  filtering
+- [#1078](https://github.com/genome-spy/genome-spy/pull/1078) · Genomic examples
+- [#1076](https://github.com/genome-spy/genome-spy/pull/1076) · Columnar
+  developer guide
+
 ## Binary URL ingestion
 
 **[PR #1066](https://github.com/genome-spy/genome-spy/pull/1066) merged as

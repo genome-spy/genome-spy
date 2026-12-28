@@ -2540,3 +2540,63 @@ repeated BAF column alone, a prebuilt NaN column sped up Aggregate sum (3.27 to
 2.17 ms), but mean went from 2.75 to 3.05 ms. Single-column clone timings varied
 substantially between harnesses. Profile real browser traffic before considering
 any transport change. No prototype code added to the repository.
+
+## Handling missing measurements
+
+2026-12-28 · Six independent PRs based on `8afd80fbd`, each reviewed by Sol and
+simplified. Preserve Arrow nulls, numeric NaN and field absence on input. No
+changes to parser inference, storage formats or worker transport.
+
+- [#1077](https://github.com/genome-spy/genome-spy/pull/1077) gives missing or
+  non-finite measurements NaN stack endpoints without changing the next segment.
+  Preserved the existing information layout's one gap per aggregated gap row.
+  Whether the gap should carry the full aggregate weight is a separate question.
+  Covered all layouts and the sequence logo case.
+- [#1080](https://github.com/genome-spy/genome-spy/pull/1080) keeps missing
+  positions distinct from zero and leaves valid uint32 columns compact.
+  Filtering during generated linearization removed searchable records. Moved
+  filtering to the rendering input for direct index and locus fields. All
+  backends share the selected rows. Verified SVG, GPU packing and search with
+  invalid positions. Conditional and expression encodings are unchanged.
+- [#1079](https://github.com/genome-spy/genome-spy/pull/1079) checks interval
+  endpoints before comparisons and extends the typed numeric fast path to
+  ranges. Tested filtering and host predicates.
+- [#1075](https://github.com/genome-spy/genome-spy/pull/1075) removes numeric
+  NaN along with null and undefined. Keeps zero and the string "NaN". Refreshed
+  the generated action catalog.
+- [#1078](https://github.com/genome-spy/genome-spy/pull/1078) uses `isValid` in
+  ASCAT, BAM and BEDPE examples. Checked 13 expressions with missing values,
+  zero and a positive value. Ran BEDPE offline. No live downloads or browser
+  checks for the remote examples.
+- [#1076](https://github.com/genome-spy/genome-spy/pull/1076) describes the
+  missing value contract in the developer guide, including when numeric
+  conversion loses information.
+
+### Local timing checks
+
+Node 26.8.1. Median milliseconds per run on valid inputs, baseline then PR.
+Alternated implementations and compared outputs. These are CPU measurements and
+exclude drawing.
+
+| Operation                                | Baseline |    PR |
+| ---------------------------------------- | -------: | ----: |
+| Stack zero                               |     3.15 |  3.16 |
+| Stack normalize                          |     3.77 |  3.75 |
+| Stack diverging                          |     3.35 |  3.41 |
+| Stack information                        |     4.83 |  4.45 |
+| Brush typed point                        |     0.35 |  0.37 |
+| Brush typed range                        |     0.84 |  0.46 |
+| Brush ordinary point                     |     0.76 |  0.88 |
+| Brush ordinary range                     |     0.85 |  0.99 |
+| Linearize uint32                         |    0.302 | 0.350 |
+| Linearize selected uint32                |    0.211 | 0.228 |
+| Linearize ordinary                       |    2.244 | 2.375 |
+| Linearize with per-row chromosome lookup |    3.573 | 3.775 |
+
+Stack used 60,000 positive measurements in groups of 16. Brush and linearization
+used 250,000 rows. The selected linearization visited half of them. Checking
+presence costs most on ordinary brush arrays. Preparing a fresh rendering input
+with one position field took 0.001 ms for uint32, 0.41 ms for Float64, 1.75 ms
+for an ordinary array and 2.01 ms with every tenth position null. Only missing
+positions require a new selection. The result is reused across draws for a
+publication and its encoders.
