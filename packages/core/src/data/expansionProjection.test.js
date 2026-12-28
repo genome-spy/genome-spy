@@ -48,7 +48,7 @@ test("generic expansions keep their inputs while dropping unused parent fields",
 });
 
 test("layout transforms keep their inputs while flatten skips unused columns", async () => {
-    // Give each transform a distinct read so a missing input cannot hide behind another.
+    // Distinct reads expose missing dependencies even when an output overwrites its input.
     const shared = {
         label: "Gene",
         caption: "Title",
@@ -69,7 +69,6 @@ test("layout transforms keep their inputs while flatten skips unused columns", a
                 {
                     type: "truncateText",
                     field: "label",
-                    as: "short",
                     fontSize: 10,
                     limit: 100,
                 },
