@@ -201,15 +201,20 @@ async function asyncGroupToRowsObject(
  */
 export async function parquetReadObjects(file, batch) {
     const metadata = await parquetMetadataAsync(file);
+    const schema = parquetSchema(metadata);
+    if (!metadata.num_rows) {
+        if (batch) {
+            batch.fieldNames = schema.children.map(
+                ({ element }) => element.name
+            );
+        }
+        return [];
+    }
+
     /** @type {import("hyparquet").ParquetReadOptions} */
     const options = { file, metadata };
     const plan = parquetPlan(options);
     options.file = prefetchAsyncBuffer(file, plan);
-    const schema = parquetSchema(metadata);
-    if (!metadata.num_rows && batch) {
-        batch.fieldNames = schema.children.map(({ element }) => element.name);
-    }
-
     const groups = plan.groups.map((group) =>
         assembleAsync(readRowGroup(options, group), schema)
     );
