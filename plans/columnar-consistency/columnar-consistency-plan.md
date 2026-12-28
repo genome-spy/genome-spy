@@ -33,7 +33,9 @@ Keep Arrow and Parquet typed throughout URL ingestion in the graph. The
 registered reader checks `format.parse` after format inference, before URL
 dispatch, and for standalone callers. Accept omission and null. Document
 migration to stored types or a formula. The schema can check explicit types. The
-runtime must also check URLs whose extension supplies the type.
+runtime must also check URLs whose extension supplies the type. The
+[1.4 replay](journal.md#binary-parse-compatibility) distinguishes accepted
+syntax from working conversions.
 
 [URL loading](../../packages/core/src/data/sources/urlFiles.js) owns attaching
 labels to all blocks through

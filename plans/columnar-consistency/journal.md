@@ -2294,3 +2294,22 @@ builder after column assembly took 7.98 ms on the wide file versus 5.50 ms for
 the current reader in the same run. Retain the specialized Parquet decoder for
 App sample identity and metadata loads. Revisit when the public library or the
 consumers change.
+
+## Binary parse compatibility
+
+2026-12-28 · The
+[1.4 URL source](https://github.com/genome-spy/genome-spy/blob/0084576f3476be5a0300a1190b14e578066b6db5/packages/core/src/data/sources/urlSource.js#L169-L186)
+accepted parse mappings. In 1.4 a mapping forced the row path, but conversion
+itself was ineffective. Replayed the tagged URL source and both format modules
+with the locked vega-loader 5.1.3, hyparquet 1.31.2 and Flechette 2.5.0. With
+numeric values 10 and 20 in both files, a string mapping, a number mapping and
+null all produced numbers. The loader checked the length of the pending promise
+before the rows resolved, skipping conversion. A synchronous JSON control
+returned strings.
+
+A spec moved from TSV to Parquet could still load in 1.4 with a leftover numeric
+mapping. In [#1066](https://github.com/genome-spy/genome-spy/pull/1066) the
+author must remove that mapping or set it to null. The unreleased reader on
+`831e1966d` does apply the conversion. A headless lookup against a string key
+matched with the mapping on the pre-PR reader. Using the formula
+`'' + datum.value` instead matched that key on both branches with both formats.
