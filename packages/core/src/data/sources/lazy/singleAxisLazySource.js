@@ -186,7 +186,7 @@ export default class SingleAxisLazySource extends DataSource {
         /** @type {import("../../../types/flowBatch.js").FileBatch} */
         const file = { type: "file", ...(fieldNames && { fieldNames }) };
         const result = Array.isArray(data)
-            ? { file, chunks: data }
+            ? { files: [{ file, chunks: data }] }
             : { file, block: data };
         this.complete(
             this.stageResult(result, {

@@ -9,9 +9,9 @@ import { getColumn } from "../columnar/fields.js";
 /** @typedef {import("../../types/flowBatch.js").FileBatch} FileBatch */
 /** @typedef {import("../dataReadout.js").Datum} Datum */
 /** @typedef {import("../columnar/table.js").Block} Block */
-/** @template [T=Block] @typedef {{file: FileBatch, chunks: readonly (readonly Datum[])[]} | {file: FileBatch, block: T}} SourceFile */
+/** @typedef {{file: FileBatch, chunks: readonly (readonly Datum[])[]} | {file: FileBatch, block: Block}} SourceFile */
 /** @typedef {{length:number, accept:(file?:FileBatch,domain?:readonly number[])=>number}} ResidentBlock */
-/** @typedef {{files: readonly SourceFile[]} | SourceFile<Block | ResidentBlock> | {block: ResidentBlock, file?: never}} ReaderResult */
+/** @typedef {{files: readonly SourceFile[]} | {file: FileBatch, block: Block | ResidentBlock} | {block: ResidentBlock, file?: never}} ReaderResult */
 /** @typedef {import("../columnar/graph.js").Resident} Resident */
 /** @typedef {{status: "ready", files: readonly SourceFile[], loadedDomain?: readonly number[], encodeCategories?: boolean}} Ready */
 /** @typedef {{status: "failed", error: unknown}} Failed */

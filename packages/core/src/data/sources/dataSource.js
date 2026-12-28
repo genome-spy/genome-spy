@@ -152,16 +152,17 @@ export default class DataSource {
      * @returns {SourceCompletion}
      */
     stageResult(result, options = {}) {
-        const batches = "files" in result ? result.files : [result];
-        for (const batch of batches) {
-            if ("chunks" in batch)
-                this.publishFileRows(batch.file, batch.chunks);
-            else if ("accept" in batch.block) {
-                const id = batch.block.accept(batch.file, options.loadedDomain);
-                return { status: "resident", id, ...options };
-            } else this.publishBlock(batch.file, batch.block);
-        }
-        return { status: "ready", ...options };
+        if ("files" in result) {
+            for (const batch of result.files) {
+                if ("chunks" in batch)
+                    this.publishFileRows(batch.file, batch.chunks);
+                else this.publishBlock(batch.file, batch.block);
+            }
+        } else if ("accept" in result.block) {
+            const id = result.block.accept(result.file, options.loadedDomain);
+            return { ...options, status: "resident", id };
+        } else this.publishBlock(result.file, result.block);
+        return { ...options, status: "ready" };
     }
 
     /** @returns {readonly number[] | null | undefined} Null denotes a lazy source awaiting coverage. */
