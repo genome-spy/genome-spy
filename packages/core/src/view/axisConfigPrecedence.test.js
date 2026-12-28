@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import AxisView from "./axisView.js";
+import UnitView from "./unitView.js";
 import View from "./view.js";
 import { create } from "./testUtils.js";
 
@@ -79,6 +80,34 @@ describe("axis config precedence", () => {
 
         expect(findAxisView(root, "bottom").axisProps.title).toBe("Time");
         expect(findAxisView(root, "left").axisProps.title).toBe("Score");
+    });
+
+    test("axis domain and ticks ignore configured rule opacity", async () => {
+        const root = await createRoot({
+            data: { values: [{ score: 2 }, { score: 5 }] },
+            config: { rule: { opacity: 0.15 } },
+            mark: "rule",
+            encoding: {
+                x: { value: 0 },
+                x2: { value: 1 },
+                y: { field: "score", type: "quantitative" },
+            },
+        });
+
+        const axis = findAxisView(root, "left");
+        /** @type {unknown[]} */
+        const guideOpacities = [];
+        axis.visit((view) => {
+            if (
+                view instanceof UnitView &&
+                (view.name === "domain" || view.name === "ticks")
+            ) {
+                guideOpacities.push(view.mark.properties.opacity);
+            }
+        });
+
+        expect(guideOpacities).toHaveLength(2);
+        expect(guideOpacities).toEqual([1, 1]);
     });
 
     test("axis config buckets are applied", async () => {

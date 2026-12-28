@@ -845,6 +845,7 @@ function createAxis(
                 strokeDash: ap.domainDash,
                 strokeCap: ap.domainCap,
                 color: ap.domainColor,
+                opacity: 1,
                 [secondary]: anchor,
                 size: ap.domainWidth,
             },
@@ -872,6 +873,7 @@ function createAxis(
                     strokeDash: ap.tickDash,
                     strokeCap: ap.tickCap,
                     color: ap.tickColor,
+                    opacity: 1,
                     size: ap.tickWidth,
                 },
                 encoding: {
@@ -1069,6 +1071,7 @@ export function createGenomeAxis(
                         }`,
                     },
                     color: axisProps.chromTickColor,
+                    opacity: 1,
                     size: ap.chromTickWidth,
                 },
             });
