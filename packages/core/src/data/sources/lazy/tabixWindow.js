@@ -73,7 +73,7 @@ export function createTabixReader(type, usePool = true) {
                     Object.keys(fields ?? {})
                 );
             return {
-                file: { index, names, batch, parser, fields },
+                file: { index, names, batch, parser },
                 header: { sampleCount: parser.sampleCount },
             };
         },
@@ -107,7 +107,7 @@ export function createTabixReader(type, usePool = true) {
 
             /** @param {typeof handles[number]} handle */
             async function readFile(handle) {
-                const { batch: file, fields } = handle;
+                const file = handle.batch;
                 const regions = await Promise.all(
                     request.regions.map((region) => readRegion(handle, region))
                 );
@@ -121,14 +121,8 @@ export function createTabixReader(type, usePool = true) {
                 for (const data of regions) {
                     if (!data) continue;
                     rowCount += data.length;
-                    if (Array.isArray(data)) {
-                        if (type !== "gff3")
-                            attachDescriptorFieldsToData(data, fields);
-                        chunks.push(data);
-                    } else {
-                        const block = attachDescriptorColumns(data, fields);
-                        batches.push({ file, block });
-                    }
+                    if (Array.isArray(data)) chunks.push(data);
+                    else batches.push({ file, block: data });
                 }
                 return batches.length ? batches : [{ file, chunks }];
             }
@@ -147,19 +141,23 @@ export function createTabixReader(type, usePool = true) {
  * @returns {Promise<{sampleCount?:number,fieldNames?:readonly string[],parse:(lines:string[], request:Request)=>Rows | Block}>}
  */
 async function createParser(type, header, index, descriptor) {
+    const { fields } = descriptor;
     switch (type) {
         case "vcf": {
             const parser = await createVcfParser(header);
-            const collision =
-                descriptor.fields &&
-                Object.hasOwn(descriptor.fields, "SAMPLES");
+            const collision = fields && Object.hasOwn(fields, "SAMPLES");
             return {
                 fieldNames: vcfFieldNames,
                 sampleCount: parser.samples.length,
-                parse: (lines, { samples }) =>
-                    samples || collision
-                        ? parseVcfLines(lines, parser)
-                        : lines.map((line) => parser.parseLine(line).toJSON()),
+                parse(lines, { samples }) {
+                    const rows =
+                        samples || collision
+                            ? parseVcfLines(lines, parser)
+                            : lines.map((line) =>
+                                  parser.parseLine(line).toJSON()
+                              );
+                    return attachDescriptorFieldsToData(rows, fields);
+                },
             };
         }
         case "gff3": {
@@ -178,12 +176,9 @@ async function createParser(type, header, index, descriptor) {
                     }
                     const groups = gff.parseRecords(records);
                     // Flatten emits feature lines and drops properties on the group array.
-                    if (descriptor.fields) {
+                    if (fields) {
                         for (const group of groups)
-                            attachDescriptorFieldsToData(
-                                group,
-                                descriptor.fields
-                            );
+                            attachDescriptorFieldsToData(group, fields);
                     }
                     return groups;
                 },
@@ -209,7 +204,11 @@ async function createParser(type, header, index, descriptor) {
             const { parse } = descriptor;
             return {
                 fieldNames: extendFieldNames(columns, parseFields(parse)),
-                parse: (lines) => parseTabixTsvLines(lines, columns, parse),
+                parse: (lines) =>
+                    attachDescriptorColumns(
+                        parseTabixTsvLines(lines, columns, parse),
+                        fields
+                    ),
             };
         }
         default:
