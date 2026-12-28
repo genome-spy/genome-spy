@@ -227,10 +227,7 @@ export function createLookup(
         name: "lookup",
         // Keep potential collisions for the row-level check in extend().
         ...(rule &&
-            inheritedFields(
-                { ...rule, preserveFields: rule.addedFields },
-                false
-            )),
+            inheritedFields({ ...rule, preserveFields: rule.addedFields })),
         run(table, _parameters, sides) {
             if (self) {
                 return table.map((facet) => {
