@@ -1,21 +1,76 @@
-import { allocateTypedColumn } from "../columnar/nestedColumns.js";
+import { materializeStringBacking } from "../columnar/lazyStringColumn.js";
+import {
+    allocateTypedColumn,
+    bindCellReader,
+} from "../columnar/nestedColumns.js";
 
 /** @typedef {import("../columnar/table.js").TypedColumn} TypedColumn */
 /** @typedef {Record<string, unknown>} Storage */
-/** @typedef {Map<TypedColumn, [Storage, string][]>} Views */
+/** @typedef {[Storage, string]} Slot */
+/** @typedef {Map<TypedColumn, Slot[]>} Views */
+/** @typedef {import("../columnar/table.js").DictionaryColumn | import("../columnar/table.js").LazyStringColumn} Labels */
 
 /**
  * Structured clone copies a backing buffer once per message. Remember the
  * slots in outgoing records that refer to each view, then decide once all
  * exports have been packed. Never patch a retained column or block.
  * @param {ArrayBuffer[]} transfer
+ * @param {number} minRows
  */
-export function createViewPacker(transfer) {
+export function createViewPacker(transfer, minRows) {
     /** @type {Map<ArrayBuffer, Views | null>} */
     const groups = new Map();
 
     /** @type {Map<object, object>} */
     const descriptors = new Map();
+
+    /** @type {Map<{length:number}, Map<Labels, Slot[]>>} */
+    const labels = new Map();
+
+    /** @param {Storage} target @param {string} key @param {Labels} column */
+    function trackLabels(target, key, column) {
+        const backing =
+            column.kind === "dictionary" ? column.dictionary : column.backing;
+        if (!labels.has(backing)) labels.set(backing, new Map());
+        const columns = labels.get(backing);
+        if (!columns.has(column)) columns.set(column, []);
+        columns.get(column).push([target, key]);
+    }
+
+    // Decide across all exports. A dense sibling or many small runs can
+    // justify sharing the backing, even if a single selection is tiny.
+    function finishLabels() {
+        for (const [backing, columns] of labels) {
+            let count = 0;
+            for (const column of columns.keys()) count += column.length;
+            const sparse =
+                backing.length >= minRows && count * 4 < backing.length;
+            for (const [column, slots] of columns) {
+                let output;
+                if (sparse) {
+                    const read = bindCellReader(column);
+                    output = Array.from({ length: column.length }, (_, i) =>
+                        read(i)
+                    );
+                } else {
+                    if (column.kind === "lazyString")
+                        materializeStringBacking(column);
+                    output = storage(column);
+                    if (
+                        column.kind === "lazyString" &&
+                        column.selection &&
+                        column.length >= minRows
+                    ) {
+                        // Preserve negative padding and unsigned source indices.
+                        const selection = new Float64Array(column.selection);
+                        transfer.push(selection.buffer);
+                        output = { ...output, selection };
+                    }
+                }
+                for (const [target, key] of slots) target[key] = output;
+            }
+        }
+    }
 
     /** @param {Storage} target @param {string} key @param {ArrayBufferView} value */
     function track(target, key, value) {
@@ -60,13 +115,20 @@ export function createViewPacker(transfer) {
                 ("kind" in value ||
                     (result.kind === "struct" && key === "fields") ||
                     (result.kind === "indexed" && key === "sources"))
-            )
-                result[key] = storage(value);
+            ) {
+                if (
+                    "kind" in value &&
+                    (value.kind === "lazyString" || value.kind === "dictionary")
+                )
+                    trackLabels(result, key, /** @type {Labels} */ (value));
+                else result[key] = storage(value);
+            }
         }
         return /** @type {T} */ (result);
     }
 
     function finish() {
+        finishLabels();
         for (const [buffer, views] of groups) {
             if (!views) continue;
             let bytes = 0;

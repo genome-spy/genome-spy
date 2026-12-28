@@ -111,7 +111,10 @@ export type StringDecoder = {
 };
 
 /** Readers share this cache. Replace the decoder only after a successful decode. */
-export type StringBacking = { data: StringDecoder | StringValues };
+export type StringBacking = {
+    readonly length: number;
+    data: StringDecoder | StringValues;
+};
 
 export type LazyStringColumn = Readonly<{
     kind: "lazyString";

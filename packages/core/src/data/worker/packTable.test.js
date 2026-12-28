@@ -335,3 +335,58 @@ test("sorting interleaved files shares packed columns across runs", () => {
         }))
     );
 });
+
+test("sparse worker replies read only selected labels and preserve aliases", () => {
+    const length = 4096;
+    const values = Array.from({ length }, (_, i) => "feature-" + i);
+    const label = lazyStringColumn(length, {
+        read: (i) => values[i],
+        decodeAll: () => {
+            throw Error("unexpected full decode");
+        },
+    });
+    const dictionary = dictionaryColumn(
+        Uint16Array.from(values, (_, i) => i),
+        values
+    );
+    const selection = Uint32Array.of(42, 1, 42);
+    const source = {
+        length,
+        columns: { label, alias: label, dictionary },
+        selection,
+    };
+    const small = {
+        length: 2,
+        columns: { label: gatherLazyStrings(label, [3, -1]) },
+    };
+    const { pack, finish, transfer } = createTablePacker();
+    const table = pack([{ key: null, blocks: [source, small] }]);
+    finish();
+    const [first, second] = structuredClone(table, { transfer })[0].blocks;
+    expect(first.columns.alias).toBe(first.columns.label);
+    expect(first.columns.label).toEqual([
+        "feature-42",
+        "feature-1",
+        "feature-42",
+    ]);
+    expect(first.columns.dictionary).toEqual(first.columns.label);
+    expect(second.columns.label).toEqual(["feature-3", null]);
+    expect(label.backing.data).toHaveProperty("read");
+});
+
+test("a dense export keeps its shared string backing in the same reply", () => {
+    const length = 2048;
+    const label = lazyStringColumn(length, new Array(length).fill("value"));
+    const { pack, finish, transfer } = createTablePacker();
+    const tables = [Uint32Array.of(42), undefined].map((selection) =>
+        pack([
+            { key: null, blocks: [{ length, columns: { label }, selection }] },
+        ])
+    );
+    finish();
+    const [small, full] = structuredClone(tables, { transfer }).map(
+        ([facet]) => facet.blocks[0].columns.label
+    );
+    assert(small.kind === "lazyString" && full.kind === "lazyString");
+    expect(small.backing).toBe(full.backing);
+});
