@@ -2600,3 +2600,27 @@ with one position field took 0.001 ms for uint32, 0.41 ms for Float64, 1.75 ms
 for an ordinary array and 2.01 ms with every tenth position null. Only missing
 positions require a new selection. The result is reused across draws for a
 publication and its encoders.
+
+## Domain reads and position validity
+
+2026-12-28 · Both branches start at `8afd80fbd`. Sol reviewed each. The readout
+now uses the viewport scan with no constraints for nested paths and expressions.
+Only accessors that need records materialize them. Keep direct field summaries.
+The position change uses the same coordinate conversion helper as
+[#1080](https://github.com/genome-spy/genome-spy/pull/1080). A merge preview
+with each of the other branches was clean. Keep the existing worker fallback for
+raw quantitative fields because re-extending NaN extrema erases them.
+
+Compared complete outputs for valid inputs on Node 26.8.1. Median milliseconds
+per scan, alternating baseline and branch, forcing GC before each timed batch.
+
+- `e015c8586` · 30,000 rows with one nested score and eleven other columns. Six
+  warmups and 16 trials. Full nested scan 17.63 → 1.51, equivalent expression
+  17.35 → 16.26, unchanged constrained scan 1.61 → 1.67. Checked selected rows
+  in a packed struct with a lazy sibling. 121 tests passed.
+- `4683364f4` · 250,000 valid positions. Ten warmups, 20 trials of 14 scans. A
+  separate position subclass slowed the typed scan from 0.85 to 1.12. Keeping
+  finite numbers on the common path gave 0.86 → 0.85 for uint32, 1.93 → 1.90 for
+  ordinary arrays and 3.53 → 3.26 for the viewport scan. Checked missing values,
+  numeric strings, reversed intervals and summaries. 185 tests passed. Both
+  branches passed Core types and release checks.
