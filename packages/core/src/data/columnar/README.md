@@ -95,11 +95,13 @@ numeric zero also have distinct meanings.
 Check the input before arithmetic or a typed array write. JavaScript converts
 `null` and `""` to zero, and integer arrays store `NaN` as zero. For finite
 measurements use `Number.isFinite(value)`. If numeric strings are allowed,
-handle missing tokens before conversion. In specs, `isValid(datum.score)`
-rejects `null`, `undefined` and `NaN` while keeping zero.
+handle missing tokens before conversion. In specs, [`isValid(datum.score)`](../../../../../docs/grammar/expressions.md)
+rejects `null`, `undefined` and `NaN` while keeping zero. The field must exist.
+Strings and infinities pass this check.
 
 Decide what a missing measurement means for the operation. For example,
-[Window aggregates](kernels/windowAggregateOps.js) skip it. A floating-point
+[Window](kernels/windowAggregateOps.js) skips missing inputs for `sum` and
+counts every row for `count`. A floating-point
 result can use `NaN` for a missing coordinate. Test a missing value between two
 valid measurements so that it cannot silently corrupt subsequent results.
 
