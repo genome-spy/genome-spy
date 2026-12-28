@@ -29,13 +29,12 @@ project summary and retirement are pending.
 **[PR #1066](https://github.com/genome-spy/genome-spy/pull/1066) open.**
 [Tests and benchmarks](journal.md#binary-url-ingestion).
 
-Keep Arrow and Parquet typed throughout URL ingestion in the graph. The
-registered reader checks `format.parse` after format inference, before URL
-dispatch, and for standalone callers. Accept omission and null. Document
-migration to stored types or a formula. The schema can check explicit types. The
-runtime must also check URLs whose extension supplies the type. The
-[1.4 replay](journal.md#binary-parse-compatibility) distinguishes accepted
-syntax from working conversions.
+In 1.x accept and ignore `format.parse` for Arrow and Parquet. Use the types
+stored in the file. Preserve column pruning and document formula conversions.
+See the [1.4 replay](journal.md#binary-parse-compatibility) and
+[final compatibility checks](journal.md#binary-parse-decision).
+[Issue #1067](https://github.com/genome-spy/genome-spy/issues/1067) tracks
+removing the option in v2.0.
 
 [URL loading](../../packages/core/src/data/sources/urlFiles.js) owns attaching
 labels to all blocks through

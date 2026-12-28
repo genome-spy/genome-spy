@@ -2313,3 +2313,22 @@ author must remove that mapping or set it to null. The unreleased reader on
 `831e1966d` does apply the conversion. A headless lookup against a string key
 matched with the mapping on the pre-PR reader. Using the formula
 `'' + datum.value` instead matched that key on both branches with both formats.
+
+## Binary parse decision
+
+2026-12-28 · The
+[compatibility revision](https://github.com/genome-spy/genome-spy/commit/9dcdc67789d199fbd75b48be8a2788baa973ad46)
+supersedes the proposed rejection above. Keep 1.4 specs loading. Both Arrow and
+Parquet ignore parse mappings in 1.x.
+[#1067](https://github.com/genome-spy/genome-spy/issues/1067) tracks removal in
+v2.0.
+
+Core and App schemas accepted explicit Arrow and Parquet types with an omitted,
+null or mapped parse option. Both URL loaders kept numeric keys numeric despite
+string mappings. A formula produced the requested string lookup match. Direct
+checks covered the worker request, row consumers, multi-batch Arrow file
+identity and in-memory input. The projection regression still dropped unrelated
+columns with a legacy mapping. Re-review found no new issue. The updated branch
+passed 5,160 Core tests, 60 App tests, Core type checks, schema builds, lint,
+formatting and release checks. Core production JS against `831e1966d` is +47 /
+−54 non-comment lines excluding tests and declarations.
