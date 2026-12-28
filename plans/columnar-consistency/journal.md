@@ -1747,3 +1747,62 @@ comments, tests and declarations. Core patch improvement. The 99 focused tests,
 Core types, changed JS lint and formatting and release checks passed. The
 branches merged cleanly in a detached worktree. The combined tree passed all
 5,160 Core tests and Core type checking.
+
+## Worker packing simplification
+
+2026-12-28
+
+[PR #1054](https://github.com/genome-spy/genome-spy/pull/1054) passed
+[CI](https://github.com/genome-spy/genome-spy/actions/runs/52283001332) and
+squash-merged as
+[fe49e2f6c](https://github.com/genome-spy/genome-spy/commit/fe49e2f6c044e159f6885ab7a2351e04d08ab7fc).
+Integrated master in
+[PR #1055](https://github.com/genome-spy/genome-spy/pull/1055) before trimming.
+Compared with that master, `912025253` adds 75 and removes 3 non-comment
+production JS lines in Core, net +72, down from +102. The two Phase 6 changes
+together add 74 lines.
+
+The packer records references in its private outgoing descriptors while packing
+each block. It decides which buffers to copy only after seeing every changed
+output. This removes the runner's list of facets, the implicit mode switch based
+on whether any copies exist and the second pass over every block. The cost is
+shallow copies of the outgoing descriptors and tracking the reference locations.
+No input cells are copied during discovery. The original thresholds and Core
+patch changeset remain. Independent review confirmed that aliases in selections,
+indexed sources and root lists survive cloning without detaching the original
+buffer.
+
+Repeated the [reply benchmark](#compact-worker-views) on Node 26.8.1 against
+`fe49e2f6c`, with four alternating trials per version. All buffer counts matched
+the earlier comparison. Per-run replay medians in milliseconds were
+
+| Case                          | Master      | Simplified  |
+| ----------------------------- | ----------- | ----------- |
+| Tiny view and computed column | 1.314–1.447 | 0.014–0.015 |
+| Shared exports                | 0.657–0.968 | 0.019–0.029 |
+| Dense                         | 0.209–0.422 | 0.237–0.327 |
+| Full sibling                  | 0.679–0.791 | 0.865–1.270 |
+| Formula on 4,096 short runs   | 5.61–5.94   | 5.80–6.32   |
+| Partial selections            | 1.92–1.94   | 1.68–1.78   |
+
+First tiny settlement took 5.06–6.95 vs 2.05–2.08 ms. With the full sibling
+first in fresh processes (48 warmups, 64 measurements), medians overlapped at
+0.659–0.703 vs 0.661–0.701 ms. Dense replays in those trials took 0.180–0.189 vs
+0.177–0.188 ms. Extra overhead remains possible for replies that cannot shrink.
+
+Generated Arrow IPC with Flechette from 100 Uint32 fields of 10,000 rows where
+field j contains i+j. Ran readArrowColumns, Project on the first and last
+fields, packing and structured cloning. All 20,000 values matched. The unique
+backing bytes fell from 4,008,584 to 80,000. A separate nested root list with
+struct and indexed children preserved aliases and the original 1 MiB input, with
+eight bytes backing its two returned positions.
+
+Also compared the pre-trim implementation on current master (`e7855b6d2`)
+directly with the simplified branch. Used createTableProcessor and structured
+clone, four alternating trials with 16 warmups and 64 replays. Median ranges in
+ms were 0.014–0.016 vs 0.014 for the Arrow projection, 0.026–0.031 vs
+0.026–0.030 with both columns in a list of structs sharing one top-level field,
+5.31–6.55 vs 5.21–6.50 for a Formula on 4,096 one-row blocks, and 0.79–1.17 vs
+0.78–0.90 for all 100 fields. These are synthetic dataflow tests. The 101
+focused tests, Core type check, changed JS lint and formatting, and release
+checks passed.

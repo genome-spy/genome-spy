@@ -810,17 +810,19 @@ the contract alongside its first supported example.
 6. **Measured follow-ups.**
 
    - **Viewport selections ·
-     [PR #1054](https://github.com/genome-spy/genome-spy/pull/1054) open.**
+     [PR #1054](https://github.com/genome-spy/genome-spy/pull/1054) merged.**
      [Measurements and review](journal.md#viewport-selections). Placement keeps
      generated work on the host only for filter-only regions over host data with
      no intervening generated step. Each changed export sends physical row
      indices. See [worker execution](../../docs/api/worker-execution.md).
    - **Typed views ·
      [PR #1055](https://github.com/genome-spy/genome-spy/pull/1055) open.**
-     [Measurements and review](journal.md#compact-worker-views). Account for all
-     changed exports after projection. Copy small views once and keep large or
-     fragmented groups shared. Replay preserves the worker's cached input. The
-     combined branches passed 5,160 Core tests and type checking.
+     [Measurements and review](journal.md#compact-worker-views) and
+     [simplification](journal.md#worker-packing-simplification). The table
+     packer records typed views as it prepares outgoing blocks and replaces
+     references after all exports are known. Shared and fragmented groups retain
+     one backing when copying would cost more. The revised branch adds 72
+     production JS lines. Cached inputs remain reusable.
 
 Reader pruning depends on the composable field rules in step 1. Steps 3–4 must
 preserve their fallbacks. Source freshness and empty schemas can proceed
