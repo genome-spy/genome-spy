@@ -89,11 +89,7 @@ export function createBamReader(usePool = true) {
             await beginProcessing?.();
             signal.throwIfAborted();
             return {
-                block: packBamReads(
-                    chunks,
-                    tagFields,
-                    (field) => fields?.includes(field) ?? true
-                ),
+                block: packBamReads(chunks, tagFields, fields),
                 stats: metadata ? bamMetadata(chunks) : undefined,
             };
         },
@@ -249,10 +245,10 @@ function isOptionalString(value) {
 /**
  * @param {ReadChunk[]} chunks
  * @param {[string, string][]} tagFields
- * @param {(field: string) => boolean} [shouldLoadField]
+ * @param {readonly string[]} [fields]
  * @returns {import("../../columnar/table.js").Block}
  */
-function packBamReads(chunks, tagFields, shouldLoadField = () => true) {
+function packBamReads(chunks, tagFields, fields) {
     const length = chunks.reduce(
         (total, { records }) => total + records.length,
         0
@@ -272,7 +268,8 @@ function packBamReads(chunks, tagFields, shouldLoadField = () => true) {
     /** @type {Record<string, unknown[]>} */
     const columns = {};
     for (const field of recordFields) {
-        if (prunableBamFields.has(field) && !shouldLoadField(field)) continue;
+        if (fields && prunableBamFields.has(field) && !fields.includes(field))
+            continue;
         if (field === "name" || field === "seq") {
             output[field] = packBamStrings(chunks, length, field);
         } else {
@@ -282,7 +279,7 @@ function packBamReads(chunks, tagFields, shouldLoadField = () => true) {
     /** @type {[unknown[], string][]} */
     const tags = [];
     for (const [field, tag] of tagFields) {
-        if (!shouldLoadField(field)) continue;
+        if (fields && !fields.includes(field)) continue;
         if (tag === "MD") {
             // Either spelling may be projected out independently.
             columns.md ??= new Array(length);

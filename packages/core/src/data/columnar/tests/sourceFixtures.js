@@ -23,9 +23,7 @@ export function readSourceRows(publications) {
     return readRows(update.table);
 }
 
-/**
- * @param {import("../../sources/dataSource.js").default} source
- */
+/** @param {import("../../sources/dataSource.js").default} source */
 export function readoutForSource(source) {
     const graph = new Graph();
     const input = graph.source(source.label);
