@@ -1,3 +1,5 @@
+import { toCoordinate } from "../utils/coordinate.js";
+
 /**
  * @typedef {object} ViewportConstraint
  * @property {"x" | "y"} channel
@@ -36,39 +38,13 @@ export function matchesViewport(datum, constraint) {
  * @param {Pick<ViewportConstraint, "domain" | "mode">} constraint
  */
 export function matchesViewportValues(value, value2, constraint) {
-    const interval = readInterval(value, value2);
-    if (!interval) {
-        return false;
-    }
+    const a = toCoordinate(value);
+    const b = toCoordinate(value2);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
 
     const [lo, hi] = constraint.domain;
-    if (constraint.mode === "contain") {
-        return interval.start >= lo && interval.end <= hi;
-    }
-
-    return interval.start === interval.end
-        ? interval.start >= lo && interval.start <= hi
-        : interval.start < hi && interval.end > lo;
-}
-
-/**
- * @param {import("../spec/channel.js").Scalar} value
- * @param {import("../spec/channel.js").Scalar} value2
- * @returns {{ start: number, end: number } | undefined}
- */
-function readInterval(value, value2) {
-    if (value == null || value2 == null) {
-        return undefined;
-    }
-
-    const numericValue = +value;
-    const numericValue2 = +value2;
-    if (Number.isNaN(numericValue) || Number.isNaN(numericValue2)) {
-        return undefined;
-    }
-
-    return {
-        start: Math.min(numericValue, numericValue2),
-        end: Math.max(numericValue, numericValue2),
-    };
+    const start = Math.min(a, b);
+    const end = Math.max(a, b);
+    if (constraint.mode === "contain") return start >= lo && end <= hi;
+    return start === end ? start >= lo && start <= hi : start < hi && end > lo;
 }

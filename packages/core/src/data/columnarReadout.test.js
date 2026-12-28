@@ -59,7 +59,7 @@ test("preserves distinct facets even when JSON representations match", () => {
 
 test("worker extrema respect selections and leave missing-field diagnostics to the accessor", () => {
     const readout = new ColumnarReadout();
-    const columns = { score: ["bad", 3, Infinity, NaN, 8, 11] };
+    const columns = { score: [".", 3, Infinity, NaN, 8, 11, "", "12"] };
     const runtime = {
         createExpression: vi.fn(),
         getSpecLocation: () => ({ origin: "test", path: ["field"] }),
@@ -68,13 +68,11 @@ test("worker extrema respect selections and leave missing-field diagnostics to t
     const score = createAccessor("y2", { field: "score" }, runtime);
     const missing = createAccessor("y", { field: "missing" }, runtime);
     const request = fieldDomain("quantitative", score);
-    const fields = [
-        fieldDomain("quantitative", missing),
-        request,
-        fieldDomain("index", score),
-    ];
+    const index = fieldDomain("index", score);
+    const raw = { ...request, finite: false };
+    const fields = [fieldDomain("quantitative", missing), request, index, raw];
     const cases = [
-        { rows: [0, 1, 2, 3, 4], expected: [3, 8] },
+        { rows: [0, 1, 2, 3, 4, 6, 7], expected: [3, 8] },
         { rows: [5, 5], expected: [11, 11] },
         { rows: [], expected: [] },
     ];
@@ -100,9 +98,14 @@ test("worker extrema respect selections and leave missing-field diagnostics to t
         extent().extend(99);
         expect(Array.from(extent())).toEqual(expected);
         if (revision === 0) {
-            // The first value cannot be coerced to an index.
-            const raw = readout.getDomain("index", score);
-            expect(Array.from(raw)).toEqual([NaN, NaN]);
+            expect(summaries).not.toContainEqual(expect.objectContaining(raw));
+            expect(summaries).toContainEqual({ ...index, values: [3, 12] });
+            expect(Array.from(readout.getDomain("index", score))).toEqual([
+                3, 12,
+            ]);
+            expect(Array.from(readout.getDomain("locus", score))).toEqual([
+                3, 12,
+            ]);
             expect(() => readout.getDomain("quantitative", missing)).toThrow(
                 expect.objectContaining({
                     specLocation: runtime.getSpecLocation(),
@@ -403,6 +406,8 @@ test.each([
             { x: 3, x2: 3, y: 30 },
             { x: 3, x2: 2, y: 25 },
             { x: 4, x2: 5, y: 40 },
+            { x: "", x2: 3, y: 50 },
+            { x: 2, x2: Infinity, y: 60 },
         ]);
         const domain = readout.getViewportDomain(
             "quantitative",
