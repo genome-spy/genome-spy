@@ -226,15 +226,11 @@ export async function loadResponse(url, type, signal, activity, response) {
         hasGzipContentEncoding(response.headers.get("content-encoding"));
 
     const bodyType = gzipHint ? "arrayBuffer" : type;
+    const read = (/** @type {Response} */ body) =>
+        readResponseUsingType(body, bodyType);
     const content = activity
-        ? await readDownload(
-              response,
-              startedAt,
-              signal,
-              activity.report,
-              (body) => readResponseUsingType(body, bodyType)
-          )
-        : await readResponseUsingType(response, bodyType);
+        ? await readDownload(response, startedAt, signal, activity.report, read)
+        : await read(response);
 
     if (activity) await activity.beginProcessing();
 
