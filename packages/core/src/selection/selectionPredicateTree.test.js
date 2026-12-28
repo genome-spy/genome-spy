@@ -328,6 +328,14 @@ describe("logical selection predicates", () => {
         expect(matches("encloses")({ source: 11, target: 6 })).toBe(true);
         expect(matches("endpoints")({ source: 11, target: 13 })).toBe(false);
         expect(matches("endpoints")({ source: 10, target: 11 })).toBe(true);
+
+        values.brush.intervals.x = [0, 2];
+        expect(matches("intersects")({ source: null, target: 1 })).toBe(false);
+        expect(matches("intersects")({ source: 0, target: undefined })).toBe(
+            false
+        );
+        expect(matches("endpoints")({ source: "", target: 4 })).toBe(false);
+        expect(matches("endpoints")({ source: null, target: 0 })).toBe(true);
     });
 
     test("normalizes nested nodes and rejects mixed or empty operators", () => {
