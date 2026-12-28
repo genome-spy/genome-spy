@@ -147,6 +147,7 @@ test("a worker sort failure points to the inherited encoding field", async () =>
 test.each(/** @type {const} */ (["main", "worker"]))(
     "only files with visible rows supply retained fields on %s",
     async (execution) => {
+        /** @type {Record<string, string>} */
         const files = {
             "empty.tsv": "id\tlabel\n",
             "filtered.tsv": "id\tlabel\n0\told",
@@ -909,6 +910,19 @@ test.each(/** @type {const} */ (["main", "worker"]))(
     }
 );
 
+/** @param {import("../../view/view.js").default} view */
+function sourceFields(view) {
+    let id = 0;
+    const { nodes, sourceIds } = createDataflowDebugSnapshot(
+        view.context.dataFlow,
+        {
+            rootView: view,
+            getDebugId: () => String(++id),
+        }
+    );
+    return nodes.find((node) => node.id === sourceIds[0]).fields;
+}
+
 test.each(/** @type {const} */ (["main", "worker"]))(
     "empty Parquet metadata stays visible to the Inspector without validating retain on %s",
     async (execution) => {
@@ -931,17 +945,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
         });
         expect(reportError).not.toHaveBeenCalled();
         expect(view.getDataReadout().isPublicationReady()).toBe(true);
-        let id = 0;
-        const { nodes, sourceIds } = createDataflowDebugSnapshot(
-            view.context.dataFlow,
-            {
-                rootView: view,
-                getDebugId: () => String(++id),
-            }
-        );
-        expect(
-            nodes.find((node) => node.id === sourceIds[0]).fields
-        ).toMatchObject({
+        expect(sourceFields(view)).toMatchObject({
             complete: true,
             available: ["pos", "extra", "patient"],
         });
@@ -955,20 +959,10 @@ test("keeps the Parquet schema and original URL in worker source snapshots", asy
         data: { url: "values.parquet" },
         mark: "point",
     });
-    let id = 0;
-    const { nodes, sourceIds } = createDataflowDebugSnapshot(
-        view.context.dataFlow,
-        {
-            rootView: view,
-            getDebugId: () => String(++id),
-        }
-    );
-    expect(nodes.find((node) => node.id === sourceIds[0]).fields).toMatchObject(
-        {
-            complete: true,
-            files: [{ url: "values.parquet", declared: ["sample", "value"] }],
-        }
-    );
+    expect(sourceFields(view)).toMatchObject({
+        complete: true,
+        files: [{ url: "values.parquet", declared: ["sample", "value"] }],
+    });
 });
 
 test("reports invalid worker sequences without waiting for a table", async () => {

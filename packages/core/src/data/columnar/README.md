@@ -281,8 +281,8 @@ located input paths. This lets the expansion omit unused inherited columns. The
 default mapping also applies to fixed reads. Use `{ fixed: false }` for
 collector-only projection as in
 [FlattenSequence](transforms/flattenSequence.js). Pass `copyFields` when the
-spec limits copied columns. Use `expansionProjection` alone when a field may be
-generated or inherited, as with mismatch quality scores.
+spec limits copied columns. List only guaranteed outputs. A mismatch quality
+score, for example, can also come from the parent row.
 
 ### Sources
 
