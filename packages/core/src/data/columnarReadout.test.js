@@ -68,12 +68,9 @@ test("worker extrema respect selections and leave missing-field diagnostics to t
     const score = createAccessor("y2", { field: "score" }, runtime);
     const missing = createAccessor("y", { field: "missing" }, runtime);
     const request = fieldDomain("quantitative", score);
-    const fields = [
-        fieldDomain("quantitative", missing),
-        request,
-        fieldDomain("index", score),
-        { ...request, finite: false },
-    ];
+    const index = fieldDomain("index", score);
+    const raw = { ...request, finite: false };
+    const fields = [fieldDomain("quantitative", missing), request, index, raw];
     const cases = [
         { rows: [0, 1, 2, 3, 4, 6, 7], expected: [3, 8] },
         { rows: [5, 5], expected: [11, 11] },
@@ -101,10 +98,8 @@ test("worker extrema respect selections and leave missing-field diagnostics to t
         extent().extend(99);
         expect(Array.from(extent())).toEqual(expected);
         if (revision === 0) {
-            expect(summaries).not.toContainEqual(
-                expect.objectContaining(fields[3])
-            );
-            expect(summaries).toContainEqual({ ...fields[2], values: [3, 12] });
+            expect(summaries).not.toContainEqual(expect.objectContaining(raw));
+            expect(summaries).toContainEqual({ ...index, values: [3, 12] });
             expect(Array.from(readout.getDomain("index", score))).toEqual([
                 3, 12,
             ]);
