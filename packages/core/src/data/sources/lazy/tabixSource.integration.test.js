@@ -1,7 +1,15 @@
-import ColumnarReadout from "../../columnarReadout.js";
 import { formats } from "vega-loader";
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import {
+    afterEach,
+    assert,
+    beforeEach,
+    expect,
+    it,
+    onTestFinished,
+    vi,
+} from "vitest";
+import ColumnarReadout from "../../columnarReadout.js";
 import { createDataflowDebugSnapshot } from "../../../debug/dataflowDebugSnapshot.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import {
@@ -756,6 +764,10 @@ it.each(/** @type {const} */ (["main", "worker"]))(
     "validates empty Tabix TSV windows on %s",
     async (execution) => {
         vi.spyOn(console, "error").mockImplementation(() => {});
+        const domain = [900, 910];
+        const retain = ["part", "value", "extra", "typo"].map((field) => ({
+            field,
+        }));
         const { view } = await createHeadlessEngine(
             {
                 assembly: "hg38",
@@ -776,14 +788,8 @@ it.each(/** @type {const} */ (["main", "worker"]))(
                 },
                 mark: "point",
                 encoding: {
-                    x: {
-                        field: "start",
-                        type: "locus",
-                        scale: { domain: [900, 910] },
-                    },
-                    retain: ["part", "value", "extra", "typo"].map((field) => ({
-                        field,
-                    })),
+                    x: { field: "start", type: "locus", scale: { domain } },
+                    retain,
                 },
             },
             {
@@ -795,8 +801,9 @@ it.each(/** @type {const} */ (["main", "worker"]))(
         );
         onTestFinished(() => view.disposeSubtree());
         const source = /** @type {TabixTsvSource} */ (view.getDataSource());
-        await source.requestWindow([900, 910]);
-        const readout = /** @type {ColumnarReadout} */ (view.getDataReadout());
+        await source.requestWindow(domain);
+        const readout = view.getDataReadout();
+        assert(readout instanceof ColumnarReadout);
         await vi.waitFor(() =>
             expect(readout.failure?.error).toMatchObject({
                 message: expect.stringMatching(/Invalid field "typo".*value/),

@@ -1,6 +1,6 @@
 import { attachDescriptorFieldsToData } from "../urlDescriptor.js";
 import {
-    delimitedFields,
+    extendFieldNames,
     isBuiltInReader,
 } from "../../formats/builtInReader.js";
 import { createVcfParser, parseVcfLines } from "../../formats/vcfParser.js";
@@ -67,10 +67,7 @@ export function createTabixReader(type, usePool = true) {
             /** @type {import("../../../types/flowBatch.js").FileBatch} */
             const batch = { type: "file", url: sourceUrl };
             if (parser.fieldNames)
-                batch.fieldNames = [
-                    ...parser.fieldNames,
-                    ...Object.keys(fields ?? {}),
-                ];
+                batch.fieldNames = extendFieldNames(parser.fieldNames, fields);
             return {
                 file: { index, names, batch, parser, fields },
                 header: { sampleCount: parser.sampleCount },
@@ -189,12 +186,12 @@ async function createParser(type, header, index, descriptor) {
                 throw Error(
                     "No columns available for Tabix TSV source. Provide data.lazy.columns or a tabix header line such as #chrom\tstart\tend, or a plain first row such as chrom\tstart\tend."
                 );
+            const { parse } = descriptor;
             return {
                 fieldNames: isBuiltInReader("tsv")
-                    ? delimitedFields(columns, descriptor.parse)
+                    ? extendFieldNames(columns, parse)
                     : undefined,
-                parse: (lines) =>
-                    parseTabixTsvLines(lines, columns, descriptor.parse),
+                parse: (lines) => parseTabixTsvLines(lines, columns, parse),
             };
         }
         default:

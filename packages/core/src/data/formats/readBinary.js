@@ -22,10 +22,9 @@ export async function readBinaryData(data, format) {
 
     const bytes = toUint8Array(data);
     if (reader.readColumns) {
-        // Decoded columns can reference the input buffer. Copy only the bytes
-        // addressed by the caller so the published dataset owns its storage.
         /** @type {import("../../types/flowBatch.js").FileBatch} */
         const file = { type: "file" };
+        // Columns may borrow storage, so own just the addressed bytes.
         const buffer = bytes.slice().buffer;
         const blocks = await (isBuiltInReader(type)
             ? reader.readColumns(buffer, file)

@@ -425,9 +425,20 @@ describe("ViewMutationApi", () => {
         );
     });
 
-    test.each(/** @type {const} */ (["arrow", "parquet"]))(
-        "validates the schema of an empty named %s replacement",
-        async (type) => {
+    test.each(
+        /** @type {const} */ ([
+            {
+                type: "arrow",
+                bytes: tableToIPC(
+                    tableFromArrays({ pos: [] }, { types: { pos: int32() } }),
+                    { format: "stream" }
+                ),
+            },
+            { type: "parquet", bytes: emptyParquetFixture },
+        ])
+    )(
+        "validates the schema of an empty named $type replacement",
+        async ({ type, bytes }) => {
             const { view } = await createHeadlessEngine({
                 datasets: { results: [] },
                 data: { name: "results" },
@@ -436,16 +447,6 @@ describe("ViewMutationApi", () => {
             });
             onTestFinished(() => view.disposeSubtree());
             const datasets = createTopLevelDatasetApi({ viewRoot: view });
-            const bytes =
-                type === "parquet"
-                    ? emptyParquetFixture
-                    : tableToIPC(
-                          tableFromArrays(
-                              { pos: [] },
-                              { types: { pos: int32() } }
-                          ),
-                          { format: "stream" }
-                      );
             await expect(
                 datasets.load("results", bytes, { type })
             ).rejects.toThrow(/Invalid field "id".*pos/);
