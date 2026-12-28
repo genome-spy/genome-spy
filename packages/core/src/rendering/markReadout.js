@@ -8,7 +8,7 @@ import {
 import { snapshot } from "../data/columnar/collector.js";
 import {
     bindField,
-    fieldPath,
+    locatedFieldPath,
     getDenseFlatColumn,
 } from "../data/columnar/fields.js";
 import { positionalChannels } from "../encoder/channels.js";
@@ -43,7 +43,9 @@ export function getMarkReadout(mark) {
         )
             return [];
         const binding = encoder.branches[0].accessor.fieldBinding;
-        return binding ? [fieldPath(binding.field)] : [];
+        return binding
+            ? [locatedFieldPath(binding.field, binding.diagnostic)]
+            : [];
     });
     let readout = source;
     if (paths.length) {
@@ -65,7 +67,7 @@ export function getMarkReadout(mark) {
     return readout;
 }
 
-/** @param {import("../data/columnar/table.js").Block} block @param {string[]} path */
+/** @param {import("../data/columnar/table.js").Block} block @param {import("../data/columnar/fields.js").FieldPath} path */
 function withPositions(block, path) {
     const count = rowCount(block);
     if (!count) return block;

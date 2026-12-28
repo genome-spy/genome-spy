@@ -267,6 +267,31 @@ test("reports uninitialized searchable views without loading their records", asy
     });
 });
 
+test("a missing locus remains searchable without a target at the chromosome start", async () => {
+    const { views } = await createTestEmbed({
+        ...genes("genes"),
+        data: {
+            values: [
+                {
+                    chrom: "chrB",
+                    start: null,
+                    end: 5,
+                    other: 1,
+                    symbol: "TP53",
+                    alias: null,
+                },
+            ],
+        },
+    });
+    const [match] = createDatumSearch(views).findDatums("TP53", {
+        limit: 1,
+    }).matches;
+    expect(match.targetIssues).toContainEqual({
+        channel: "x",
+        reason: "invalid-position",
+    });
+});
+
 test("keeps matches with unsupported or missing positions without fabricating targets", async () => {
     const { views } = await createTestEmbed({
         data: { values: [{ symbol: "TP53", start: null, end: 10 }] },
