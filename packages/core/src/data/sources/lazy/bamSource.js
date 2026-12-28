@@ -4,8 +4,6 @@ import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import { windowReaderHandles } from "./windowReader.js";
 import IntervalUrlSource from "./intervalUrlSource.js";
 
-export { createBamReadDatum } from "./bamWindow.js";
-
 /** @typedef {import("./bamWindow.js").BamHeader & {id:number}} BamHandle */
 /** @typedef {import("./bamWindow.js").WindowResult} BamPublication */
 
@@ -87,7 +85,6 @@ export default class BamSource extends IntervalUrlSource {
                 regions,
                 tagFields: this.tagFields,
                 fields: this.requestedFields,
-                columnar: !!this.acceptColumnBlock,
                 metadata: this.params.metadataParam !== undefined,
             },
             { signal, ...progress }

@@ -25,9 +25,8 @@ export function readSourceRows(publications) {
 
 /**
  * @param {import("../../sources/dataSource.js").default} source
- * @param {{acceptColumns?: boolean}} [options]
  */
-export function readoutForSource(source, options) {
+export function readoutForSource(source) {
     const graph = new Graph();
     const input = graph.source(source.label);
     const endpoint = graph.collect(input, "source readout");
@@ -41,7 +40,7 @@ export function readoutForSource(source, options) {
             readout.install(collectors.get(endpoint));
             readout.notify();
         }
-    }, options);
+    });
     return readout;
 }
 

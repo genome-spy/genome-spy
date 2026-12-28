@@ -1,3 +1,4 @@
+import { materializeRows } from "./columnar/block.js";
 import { bindNavigation } from "../scales/mappedNavigation.js";
 import { getEncoderAccessors } from "../encoder/encoder.js";
 import { isScaleAccessor } from "../encoder/accessor.js";
@@ -36,8 +37,7 @@ export async function readDataSourceRows(source) {
     /** @type {import("./sources/sourcePublication.js").SourcePublication | undefined} */
     let publication;
     const disconnect = source.connectPublication(
-        (next) => (publication = next),
-        { acceptColumns: false }
+        (next) => (publication = next)
     );
     try {
         source.initializeOnce();
@@ -50,11 +50,11 @@ export async function readDataSourceRows(source) {
         if (publication?.status === "failed") throw publication.error;
         if (publication?.status !== "ready")
             throw new Error("The source did not publish data.");
-        return publication.files.flatMap((file) => {
-            if (!("chunks" in file))
-                throw new Error("Expected rows from the eager source.");
-            return file.chunks.flat();
-        });
+        return publication.files.flatMap((file) =>
+            "chunks" in file
+                ? file.chunks.flat()
+                : Array.from(materializeRows([file.block]))
+        );
     } finally {
         disconnect();
     }

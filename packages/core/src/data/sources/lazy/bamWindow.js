@@ -1,4 +1,3 @@
-import { materializeRow } from "../../columnar/block.js";
 import {
     allocateDictionaryCodes,
     dictionaryColumn,
@@ -33,7 +32,7 @@ export const recordFields = [
 const prunableBamFields = new Set(["name", "cigar", "seq", "qual", "md"]);
 
 /** @typedef {{hasChrPrefix:boolean}} BamHeader */
-/** @typedef {{regions:{chrom:string,refName:string,startPos:number,endPos:number}[], tagFields:[string,string][], fields?:readonly string[], columnar:boolean, metadata:boolean}} WindowRequest */
+/** @typedef {{regions:{chrom:string,refName:string,startPos:number,endPos:number}[], tagFields:[string,string][], fields?:readonly string[], metadata:boolean}} WindowRequest */
 /** @typedef {{block:import("./singleAxisLazySource.js").WindowBlock, stats?:ReturnType<typeof bamMetadata>}} WindowResult */
 
 /**
@@ -67,7 +66,7 @@ export function createBamReader(usePool = true) {
         },
         async read(
             [bam],
-            { regions, tagFields, fields, columnar, metadata },
+            { regions, tagFields, fields, metadata },
             { signal, onProgress, beginProcessing }
         ) {
             // Query each whole interval so reads spanning its left edge are included.
@@ -92,26 +91,12 @@ export function createBamReader(usePool = true) {
                 block: packBamReads(
                     chunks,
                     tagFields,
-                    columnar,
                     (field) => fields?.includes(field) ?? true
                 ),
                 stats: metadata ? bamMetadata(chunks) : undefined,
             };
         },
     });
-}
-
-/**
- * @param {string} chrom
- * @param {BamRecord} record
- * @param {[string, string][]} [tagFields] `[fieldName, tag]` pairs from
- *   `createTagFields`, copied onto the datum
- */
-export function createBamReadDatum(chrom, record, tagFields = []) {
-    return materializeRow(
-        packBamReads([{ chrom, records: [record] }], tagFields),
-        0
-    );
 }
 
 // Write bytes in sequence order so the 16-bit lookup works on either endian.
@@ -250,16 +235,10 @@ function isOptionalString(value) {
 /**
  * @param {ReadChunk[]} chunks
  * @param {[string, string][]} tagFields
- * @param {boolean} [columnar]
- * @param {(field: string) => boolean} [shouldLoadField]
+ * @param {(field: string) => boolean} shouldLoadField
  * @returns {import("../../columnar/table.js").Block}
  */
-function packBamReads(
-    chunks,
-    tagFields,
-    columnar = false,
-    shouldLoadField = () => true
-) {
+function packBamReads(chunks, tagFields, shouldLoadField) {
     const length = chunks.reduce(
         (total, { records }) => total + records.length,
         0
@@ -280,7 +259,7 @@ function packBamReads(
     const columns = {};
     for (const field of recordFields) {
         if (prunableBamFields.has(field) && !shouldLoadField(field)) continue;
-        if (columnar && (field === "name" || field === "seq")) {
+        if (field === "name" || field === "seq") {
             output[field] = packBamStrings(chunks, length, field);
         } else {
             output[field] = columns[field] = new Array(length);
@@ -300,7 +279,7 @@ function packBamReads(
             tags.push([values, tag]);
         }
     }
-    const { name, cigar, seq, qual: qualities, md } = columns;
+    const { cigar, qual: qualities, md } = columns;
 
     let lastMatchLength = -1;
     let lastMatch = "";
@@ -330,17 +309,10 @@ function packBamReads(
         for (const record of records) {
             columns.start[row] = record.start;
             columns.end[row] = record.end;
-            if (name) name[row] = record.name;
             if (cigar) cigar[row] = readCigar(record);
             columns.mapq[row] = record.mq;
             columns.strand[row] = record.strand === 1 ? "+" : "-";
-            if (seq) seq[row] = record.seq;
-            if (qualities) {
-                const quality = record.qual ?? undefined;
-                qualities[row] = columnar
-                    ? quality
-                    : copyReadQualities(quality);
-            }
+            if (qualities) qualities[row] = record.qual ?? undefined;
             if (md) md[row] = record.getTag("MD");
             columns.flags[row] = record.flags;
             columns.isPaired[row] = record.isPaired();
@@ -355,21 +327,21 @@ function packBamReads(
     }
 
     // Expanded rows must share the original strings across worker replies.
-    if (columnar && cigar) {
+    if (cigar) {
         output.cigar = lazyStringColumn(
             length,
             /** @type {string[]} */ (cigar)
         );
     }
     // MD is an auxiliary tag, so preserve unexpected non-string values as-is.
-    if (columnar && md?.every(isOptionalString)) {
+    if (md?.every(isOptionalString)) {
         const strings = lazyStringColumn(length, md);
         if (output.md) output.md = strings;
         if (output.tag_MD) output.tag_MD = strings;
     }
 
     // The reader exposes borrowed views. Copy them before publishing the block.
-    if (columnar && qualities) {
+    if (qualities) {
         output.qual = packReadQualities(
             /** @type {(Uint8Array | undefined)[]} */ (qualities)
         );

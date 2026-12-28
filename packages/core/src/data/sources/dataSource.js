@@ -1,4 +1,3 @@
-import { materializeRows } from "../columnar/block.js";
 import { metadataSnapshot } from "./sourceMetadata.js";
 
 /** @typedef {import("../dataReadout.js").Datum} Datum */
@@ -7,12 +6,6 @@ import { metadataSnapshot } from "./sourceMetadata.js";
 /** @typedef {import("./sourcePublication.js").SourceCompletion} SourceCompletion */
 
 export default class DataSource {
-    /**
-     * Installed by Core when the source can hand immutable blocks to the graph.
-     * @type {((file: import("../../types/flowBatch.js").FileBatch, block: import("../columnar/table.js").Block) => void) | undefined}
-     */
-    acceptColumnBlock;
-
     /**
      * Optional top-level fields to decode. Undefined requests all fields.
      * Readers may ignore this hint. Always preserve row counts and metadata.
@@ -59,15 +52,11 @@ export default class DataSource {
     /**
      * Attach the sole receiver of this source's publications.
      * @param {(publication: SourcePublication) => void} submit
-     * @param {{acceptColumns?: boolean}} [options]
      */
-    connectPublication(submit, { acceptColumns = true } = {}) {
+    connectPublication(submit) {
         if (this.#submit || this.disposed)
             throw new Error("Expected an unbound data source.");
         this.#submit = submit;
-        this.acceptColumnBlock = acceptColumns
-            ? (file, block) => this.#files.push({ file, block })
-            : undefined;
         return () => {
             if (this.#submit === submit) this.#disconnectPublication();
         };
@@ -75,7 +64,6 @@ export default class DataSource {
 
     #disconnectPublication() {
         this.#submit = undefined;
-        this.acceptColumnBlock = undefined;
         this.#files.length = 0;
         this.#rows = undefined;
     }
@@ -131,15 +119,12 @@ export default class DataSource {
     }
 
     /**
-     * Keep columns intact unless the receiver requires rows.
      * @param {FileBatch} file
      * @param {import("../columnar/table.js").Block} block
      * @protected
      */
     publishBlock(file, block) {
-        if (this.acceptColumnBlock) this.acceptColumnBlock(file, block);
-        else if (this.#submit)
-            this.publishFileRows(file, [Array.from(materializeRows([block]))]);
+        if (this.#submit) this.#files.push({ file, block });
     }
 
     /**

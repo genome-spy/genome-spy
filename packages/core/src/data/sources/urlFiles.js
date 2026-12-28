@@ -22,7 +22,7 @@ import {
 
 const textDecoder = new TextDecoder();
 
-/** @typedef {{type:"url",descriptors:(import("./urlDescriptor.js").UrlDescriptor & {sourceUrl?:string})[],format:import("../../spec/data.js").DataFormat,projection?:readonly string[],headerProjection?:import("../columnar/operator.js").HeaderProjection,columnar:boolean}} UrlRequest */
+/** @typedef {{type:"url",descriptors:(import("./urlDescriptor.js").UrlDescriptor & {sourceUrl?:string})[],format:import("../../spec/data.js").DataFormat,projection?:readonly string[],headerProjection?:import("../columnar/operator.js").HeaderProjection}} UrlRequest */
 
 /**
  * @param {UrlRequest} request
@@ -31,7 +31,7 @@ const textDecoder = new TextDecoder();
  * @returns {Promise<SourceFile[]>}
  */
 export async function readUrlFiles(
-    { descriptors, format, projection, headerProjection, columnar },
+    { descriptors, format, projection, headerProjection },
     signal,
     progress
 ) {
@@ -42,7 +42,7 @@ export async function readUrlFiles(
     const type = responseType(format.type);
 
     const reader = getReader(format.type);
-    const readColumns = columnar && reader.readColumns;
+    const { readColumns } = reader;
 
     // Only explicit requests use ranges. A probe per small cohort file can
     // double the number of requests without saving any transfer.
