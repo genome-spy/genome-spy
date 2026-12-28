@@ -1423,3 +1423,11 @@ delimited and exon expansion, sequence expansion, Fold and CIGAR and mismatch
 expansion with omitted, empty and nonempty copy lists. All 218 focused tests,
 Core type checking, lint, formatting and release checks passed. No row loops or
 column representations changed. The changeset requests a Core patch.
+
+## Expansion verification
+
+[PR #1047](https://github.com/genome-spy/genome-spy/pull/1047) passed
+[Node.js CI](https://github.com/genome-spy/genome-spy/actions/runs/52245148556)
+and the
+[site preview](https://github.com/genome-spy/genome-spy/actions/runs/52245148428).
+GitHub reported the branch mergeable against master at `d3af4dd38`.
