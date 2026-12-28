@@ -30,13 +30,15 @@ test("reads single-key matches across side blocks in selected order", () => {
         values: ["length"],
         default: -1,
     });
+    // The unselected key matches a foreign row with no length field.
     const input = {
         length: 4,
         columns: {
-            id: dictionaryColumn(Uint8Array.of(1, 0, 2, 0), [
+            id: dictionaryColumn(Uint8Array.of(1, 0, 2, 3), [
                 "b",
                 "a",
                 "missing",
+                "unmatched",
             ]),
         },
         selection: Uint32Array.of(1, 0, 2, 1),
