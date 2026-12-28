@@ -55,7 +55,7 @@
   "transform": [
     {
       "type": "filter",
-      "expr": "datum.mapq == null || datum.mapq >= minMapq"
+      "expr": "!isValid(datum.mapq) || datum.mapq >= minMapq"
     }
   ],
 
@@ -150,7 +150,7 @@
             { "type": "alignmentMismatches" },
             {
               "type": "filter",
-              "expr": "datum.baseQuality == null || datum.baseQuality >= minBaseQuality"
+              "expr": "!isValid(datum.baseQuality) || datum.baseQuality >= minBaseQuality"
             },
             {
               "type": "aggregate",
@@ -220,7 +220,7 @@
           "transform": [
             {
               "type": "formula",
-              "expr": "datum.mapq == null ? 0 : datum.mapq",
+              "expr": "isValid(datum.mapq) ? datum.mapq : 0",
               "as": "_mapqOrZero"
             },
             { "type": "pileup", "start": "start", "end": "end", "as": "_lane" }
@@ -500,12 +500,12 @@
                 },
                 {
                   "type": "formula",
-                  "expr": "datum.baseQuality == null ? 20 : datum.baseQuality",
+                  "expr": "isValid(datum.baseQuality) ? datum.baseQuality : 20",
                   "as": "_baseQualityForOpacity"
                 },
                 {
                   "type": "filter",
-                  "expr": "datum.baseQuality == null || datum.baseQuality >= minBaseQuality"
+                  "expr": "!isValid(datum.baseQuality) || datum.baseQuality >= minBaseQuality"
                 }
               ],
               "encoding": {
