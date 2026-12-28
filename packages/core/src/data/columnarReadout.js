@@ -330,10 +330,7 @@ export default class ColumnarReadout {
 
                 for (let i = 0; i < length; i++) {
                     const row = physicalIndex(block, i);
-                    if (
-                        !included.length ||
-                        included.every((includes) => includes(row))
-                    )
+                    if (included.every((includes) => includes(row)))
                         domain.extend(target(row));
                 }
             }
