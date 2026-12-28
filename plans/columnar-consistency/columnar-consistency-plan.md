@@ -70,19 +70,27 @@ independent PRs against `master`.
 - [#1076](https://github.com/genome-spy/genome-spy/pull/1076) · Columnar
   developer guide
 
+Merged [#1075](https://github.com/genome-spy/genome-spy/pull/1075),
+[#1076](https://github.com/genome-spy/genome-spy/pull/1076) and
+[#1077](https://github.com/genome-spy/genome-spy/pull/1077). See the
+[integration notes](journal.md#domain-and-source-integration).
+
 ## Domain reads and source publication
 
-- Reuse the readout's bound accessor scan for nested fields. Keep direct field
-  summaries and expression behavior. Verify logical selection and avoid decoding
-  unrelated columns.
-- Skip invalid index and locus positions when deriving domains and matching
-  viewport constraints. Keep numeric strings and zero. Check worker summaries
-  against local scans and the rendering rules in
+- [#1081](https://github.com/genome-spy/genome-spy/pull/1081) · Reuse the
+  readout's bound accessor scan for nested fields. Keep direct field summaries
+  and expression behavior. Verify logical selection and avoid decoding unrelated
+  columns.
+- [#1082](https://github.com/genome-spy/genome-spy/pull/1082) · Skip invalid
+  index and locus positions when deriving domains and matching viewport
+  constraints. Keep numeric strings and zero. Check worker summaries against
+  local scans and the rendering rules in
   [#1080](https://github.com/genome-spy/genome-spy/pull/1080).
-- Accept native blocks for every connected source. Materialize records only at
-  the eager sample identity boundary when needed. Preserve original record
-  inputs, worker ownership, BAM field values, URL labels and sample order. Check
-  lazy and eager readers and the App together.
+- [#1083](https://github.com/genome-spy/genome-spy/pull/1083) · Accept native
+  blocks for every connected source. Materialize records only at the eager
+  sample identity boundary when needed. Preserve original record inputs, worker
+  ownership, BAM field values, URL labels and sample order. Check lazy and eager
+  readers and the App together.
 
 ## Binary URL ingestion
 

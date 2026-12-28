@@ -2649,3 +2649,21 @@ lines overall.
   1.00, TSV 0.98 → 0.98. Replacing array flattening with nested loops did not
   help. Accept the cost of generic record conversion for small identity tables.
   Normal visualization data remains in columns throughout publication.
+
+## Domain and source integration
+
+2026-12-28 · Confirmed
+[#1075](https://github.com/genome-spy/genome-spy/pull/1075) at `ee6e50c94`,
+[#1076](https://github.com/genome-spy/genome-spy/pull/1076) at `f7372f48d` and
+[#1077](https://github.com/genome-spy/genome-spy/pull/1077) at `591c96663` on
+master.
+
+[Domain results](#domain-reads-and-position-validity) cover
+[#1081](https://github.com/genome-spy/genome-spy/pull/1081) and
+[#1082](https://github.com/genome-spy/genome-spy/pull/1082).
+[Source results](#native-source-publication) cover
+[#1083](https://github.com/genome-spy/genome-spy/pull/1083).
+[#1080](https://github.com/genome-spy/genome-spy/pull/1080) CI caught an
+unclassified import. `b118fd1b0` includes the shared coordinate utility in the
+same dependency rules as the other host-independent utilities. Verified the
+dependency checks on that branch and the combined source snapshot.
