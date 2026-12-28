@@ -27,9 +27,7 @@ function bindByColumnSet(bind) {
     return (/** @type {Block} */ block) => {
         let read = readers.get(block.columns);
         if (read === undefined) {
-            // A presence check on one selection cannot prove that a nested
-            // property exists on every row sharing these columns.
-            read = bind({ length: block.length, columns: block.columns });
+            read = bind(block);
             readers.set(block.columns, read);
         }
         return read;
