@@ -269,9 +269,10 @@ export function filterNominal(samples, accessor, action, values) {
  * @template T
  */
 export function filterUndefined(samples, accessor) {
-    /** @type {function(any):boolean} */
-    const isValid = (x) => x !== undefined && x !== null;
-    return samples.filter((sample) => isValid(accessor(sample)));
+    return samples.filter((sample) => {
+        const value = accessor(sample);
+        return value != null && !Number.isNaN(value);
+    });
 }
 
 /**
