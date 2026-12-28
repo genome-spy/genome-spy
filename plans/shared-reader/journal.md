@@ -14,8 +14,13 @@ The built-in-only experiment removed 16 net ingestion lines across the affected
 runtime files, counting production JS without tests, comments or declarations.
 Core UMD shrank by 2,853 gzip bytes. Removing TopoJSON alone saved 1,406 bytes.
 No tracked consumer of TopoJSON surfaced. An independent App bookmark change
-added 13 lines, saved 613 App gzip bytes and narrowed accepted URL schemes. Keep
-that experiment separate.
+added 13 lines, saved 613 App gzip bytes and narrowed accepted URL schemes.
+
+The removal target now includes bookmarks and tests. The baseline lockfile
+resolves `vega-loader` 5.1.3 for Core and 4.5.4 for Playground. App imports the
+hoisted package without declaring it. No third-party dependency requires either
+version. Migrate bookmarks first, then remove both versions once the shared
+decoder and standalone test expectations are in place.
 
 The built-in prototype passed 25 differential fixtures and 530 focused tests.
 Header-only CSV, TSV and DSV took one D3 pass. Empty named arrays retained

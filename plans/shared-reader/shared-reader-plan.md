@@ -1,13 +1,14 @@
-# Share built-in file readers in GenomeSpy 1.x
+# Remove Vega Loader and share built-in file readers in GenomeSpy 1.x
 
 [Issue #783](https://github.com/genome-spy/genome-spy/issues/783) ·
 [Evaluation and benchmark correction](journal.md) · Baseline `20cc873f9`
 
-**Proposal for the next 1.x minor.** Let Core decode built-in files for both
-execution contexts, App metadata and Playground. Parse delimited text into
+**Proposal for the next 1.x minor.** Remove `vega-loader` from the entire
+workspace, including tests and the lockfile. Let Core decode built-in files for
+both execution contexts, App metadata and Playground. Parse delimited text into
 columns once. Keep the existing row interfaces where callers use records. The
 prototype established feasibility. The direct inline and attached-field paths
-below still need implementation and measurement.
+still need implementation and measurement.
 
 ## Release boundary
 
@@ -58,14 +59,41 @@ major release. Avoid publishing a new reader extension API as a workaround.
   with the
   [existing owners](../../packages/core/docs/architecture/views-and-dataflow.md).
   No graph, renderer, expression or public data API redesign is needed.
-- Keep bookmark retrieval separate. App uses Vega Loader for remote bookmarks
-  and needs an explicit dependency while that call remains. Any later fetch
-  change must address URL resolution, allowed schemes, errors and cancellation
-  independently. Leave broader Tabix window and metadata storage changes out.
+- App owns remote bookmark retrieval and restoration. Reuse Core's
+  [fetchJson](../../packages/core/src/utils/fetchUtils.js) for HTTP and JSON
+  handling. Keep bookmark URL rules out of the table reader.
+- Retain `vega-util` and `vega-format` where used. Leave broader Tabix window
+  and metadata storage changes out.
 
 ## Implementation milestones
 
-### 1. Replace Vega's built-in dispatch and share conversion
+### 1. Fetch remote bookmarks without Vega Loader
+
+[App](../../packages/app/src/app.js) imports the loader without declaring it.
+Migrate `#loadRemoteBookmarks` before removing Core's dependency. Use
+`fetchJson` and keep the existing promise shared by startup and hash
+restoration. Keep embedded mode and missing remote configuration free of
+requests. Preserve persistence context switching and the base URL for links
+within bookmarks. The current caller supplies no abort signal. Keep cancellation
+and stale-load handling with the existing lifecycle owners.
+
+Check relative paths, including a leading slash under a configured base,
+absolute URLs, protocol-relative URLs and data URLs against the current browser
+behavior. Validate the resolved URL before fetching. The prototype restricted
+schemes to HTTP, HTTPS and data. Confirm compatibility before adopting that
+restriction and document any user-visible change. Keep request and JSON errors
+visible to the caller with useful URL and status context.
+
+Remove the loader mock from
+[App lifecycle tests](../../packages/app/src/appLifecycle.test.js). Stub fetch
+at the request boundary. Exercise startup restoration, a change of persistence
+context, embedded mode, invalid schemes, a 404 and malformed JSON. Preserve the
+documented bookmark workflow and record any compatibility impact in the App
+release note.
+
+Tentative commit `refactor(app): load remote bookmarks with fetchJson`
+
+### 2. Replace Vega's built-in dispatch and remove the dependency
 
 Use the existing Core reader map as the single lookup for response types,
 extension inference and decoding. Keep optional binary column and range reads.
@@ -120,20 +148,28 @@ relative to the manifest. With an explicit format for the target file, verify
 that a one-column CSV or TSV containing `url\n0012` and a JSON array `["0012"]`
 both request the path `0012`, including for worker-backed loads.
 
-Verify with differential fixtures and focused Vitest suites for formats, URL
-loading, named binary data, Tabix, worker placement, metadata and uploads.
-Compare actual values, order, dates, nulls and file metadata on host and worker.
-Count tokenizer calls for header-only CSV, TSV and DSV during the experiment.
-Keep permanent tests for field diagnostics, empty Tabix windows and delayed
-validation of named `[]`
+Run differential comparisons against the baseline in a separate checkout.
+Replace calls to Vega in
+[delimited parser tests](../../packages/core/src/data/formats/delimitedRead.test.js)
+with explicit expected values, including dates, missing cells and numeric
+boundaries. Keep these tests runnable without installing the old loader. Run
+focused Vitest suites for formats, URL loading, named binary data, Tabix, worker
+placement, metadata and uploads. Compare actual values, order, dates, nulls and
+file metadata on host and worker. Count tokenizer calls for header-only CSV, TSV
+and DSV during the experiment. Keep permanent tests for field diagnostics, empty
+Tabix windows and delayed validation of named `[]`
 ([#1051](https://github.com/genome-spy/genome-spy/pull/1051),
 [#1052](https://github.com/genome-spy/genome-spy/pull/1052)). Replace
 override-specific mocks while retaining coverage for aborts, ordering, reactive
 format changes and failed loads.
 
-Update package manifests, lockfile, typings and test dependencies. Declare
-direct imports, including `vega-format` if used. Verify the distributed
-licenses. For adapted logic retain the BSD-3-Clause notice and cite the
+Remove `vega-loader` from [Core](../../packages/core/package.json) and
+[Playground](../../packages/playground/package.json) in the same commit as the
+last imports. Remove the ambient declarations in `external-typings`, App and
+Playground. Declare direct imports such as `vega-format` where used and
+regenerate the root lockfile. Remove both loader versions and any dependencies
+that become unused. Preserve source attributions and distributed licenses. For
+adapted logic retain the BSD-3-Clause notice and cite the
 [versioned Vega Loader 5.1.3 source](https://registry.npmjs.org/vega-loader/-/vega-loader-5.1.3.tgz)
 near the code. Update the [worker guide](../../docs/api/worker-execution.md),
 [view specification](../../packages/core/src/spec/view.d.ts),
@@ -143,7 +179,7 @@ compatibility decision and migration in the implementation changeset.
 
 Tentative commit `refactor(core): share built-in file decoding across GenomeSpy`
 
-### 2. Keep delimited inputs columnar through publication
+### 3. Keep delimited inputs columnar through publication
 
 Have [InlineSource](../../packages/core/src/data/sources/inlineSource.js)
 publish blocks for delimited strings through `publishBlock`. Keep synchronous
@@ -172,6 +208,15 @@ Tentative commit
 
 ## Integration and acceptance
 
+- In a clean checkout run `npm ci`. Verify that `npm ls vega-loader --all`
+  reports an empty tree and the lockfile contains no loader entries. Check all
+  workspaces for imports, mocks, ambient declarations and dependency entries,
+  including development dependencies. Keep license and provenance references.
+  Build Core, App and Playground and run the affected tests from this clean
+  install so a hoisted or stale copy cannot mask a dependency.
+- Start the standalone App with a remote bookmark selected by URL hash. Verify
+  restoration and switch persistence contexts. Check failure reporting with an
+  unavailable bookmark list.
 - Verify the default, full, minimal and worker entries. In the minimal build
   check that a missing optional reader fails on both host and worker, then
   import it and verify identical output. Check Parquet projection and inspector
@@ -199,5 +244,6 @@ Tentative commit
   with matched inputs. Keep the short-row optimization question separate.
 - Accept only if the duplicate parsing, schema recovery and override branches
   disappear, documented behavior holds and ownership is simpler. If the
-  replacement recreates Vega beside a second column parser, stop and retain only
-  the useful shared decoding work. Bundle savings alone are insufficient.
+  replacement recreates Vega beside a second column parser, simplify the design
+  before shipping. Complete removal of `vega-loader` and simpler ingestion are
+  both required. Bundle savings alone are insufficient.
