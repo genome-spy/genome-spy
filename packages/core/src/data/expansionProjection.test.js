@@ -48,7 +48,15 @@ test("generic expansions keep their inputs while dropping unused parent fields",
 });
 
 test("layout transforms keep their inputs while flatten skips unused columns", async () => {
-    const shared = { sample: "B", base: "A", group: 1, spare: 42 };
+    // Give each transform a distinct read so a missing input cannot hide behind another.
+    const shared = {
+        label: "Gene",
+        caption: "Title",
+        sample: "B",
+        base: "A",
+        group: 1,
+        spare: 42,
+    };
     const values = [
         { ...shared, pos: [1], end: 1, rank: 2, count: 2 },
         { ...shared, pos: [2], end: 2, rank: 1, count: 1 },
@@ -60,14 +68,14 @@ test("layout transforms keep their inputs while flatten skips unused columns", a
                 { type: "flatten", fields: ["pos"] },
                 {
                     type: "truncateText",
-                    field: "sample",
+                    field: "label",
                     as: "short",
                     fontSize: 10,
                     limit: 100,
                 },
                 {
                     type: "measureText",
-                    field: "short",
+                    field: "caption",
                     as: "width",
                     fontSize: 10,
                 },
@@ -75,7 +83,7 @@ test("layout transforms keep their inputs while flatten skips unused columns", a
                     type: "pileup",
                     start: "pos",
                     end: "end",
-                    preference: "short",
+                    preference: "sample",
                     preferredOrder: ["A", "B"],
                 },
                 {
