@@ -815,7 +815,8 @@ the contract alongside its first supported example.
      generated work on the host only for filter-only regions over host data with
      no intervening generated step. Each changed export sends physical row
      indices. See [worker execution](../../docs/api/worker-execution.md).
-   - **Typed views · ready for review.**
+   - **Typed views ·
+     [PR #1055](https://github.com/genome-spy/genome-spy/pull/1055) open.**
      [Measurements and review](journal.md#compact-worker-views). Account for all
      changed exports after projection. Copy small views once and keep large or
      fragmented groups shared. Replay preserves the worker's cached input. The
