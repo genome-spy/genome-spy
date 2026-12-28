@@ -10,9 +10,9 @@ correctness. To resume work, start with the
 
 ## Decision after the file experiment
 
-**[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) is on hold.**
-The [measurements](journal.md#delimited-source-projection) support pruning
-unrelated columns at the reader. The PR's pipeline detector violates the
+**[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) closed as
+superseded.** The [measurements](journal.md#delimited-source-projection) support
+pruning unrelated columns at the reader. The PR's pipeline detector violates the
 [optimization rule](#optimization-rule) below. The replacement under
 [#815](https://github.com/genome-spy/genome-spy/issues/815) is now on `master`.
 See [merge results](journal.md#field-planning-merges) and the
@@ -739,6 +739,10 @@ the contract alongside its first supported example.
    in the helper guide and
    [table types](../../packages/core/src/data/columnar/table.d.ts).
 
+   - **Shared field readers · ready for review.**
+     [Regression and timings](journal.md#shared-field-readers). Shared readers
+     check inheritance on the requested physical row. Borrowing a column for a
+     specific selection still uses that selection’s proof.
    - **Sparse storage and presence.** The
      [closeout review](journal.md#phase-2-recheck) reproduced a
      selection-dependent grouping error on sparse nested keys and excessive axis

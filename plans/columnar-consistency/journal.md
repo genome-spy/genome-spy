@@ -1930,3 +1930,45 @@ in top-level data modules. The other packages and remaining Core modules account
 for +45. This is a whole-tree comparison and includes concurrent work such as
 #1056. The final performance summary and decision on retiring the plan remain
 open.
+
+## Shared field readers
+
+2026-12-28
+
+Closed [PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) without
+merging. The field mapping and readers in #1034–#1036 supersede its pipeline
+detector.
+
+The [Phase 2 reproduction](#phase-2-recheck) failed on `8a2c3f690`. A shared
+reader used the first selection to infer that a child named `toString` was
+always present. The first fix bound readers against the entire column set.
+Review exposed unnecessary sibling decoding, and a sparse selection of four rows
+in a 262,144-row column with a hole at the end took 2.15 ms instead of 0.005 ms
+because it scanned every slot.
+
+In `c0038af99`, binding a packed child with a prototype name checks presence on
+each requested row. A hole inherits the property and an own undefined shadows
+it. Ordinary child fields use the bound cell reader. Selection-specific column
+borrowing still checks the selected rows. No cache changes. The example uses an
+internal packed struct, with no known built-in producer of that sparse shape.
+Review checked direct and indexed structs, different selection orders and four
+inherited names without decoding a lazy sibling.
+
+Measured Collect grouping with a fresh operator in Node 26.8.1. Two processes,
+five alternating warmups and eleven timed batches per version, ten runs per
+batch (five for the sparse case), explicit GC before each batch. Used 32,768
+rows, eight groups, checked ordered keys and group sizes against master on
+equivalent inputs. Ranges of medians in ms per call follow.
+
+| Input                                       |        Master |       Revised |
+| ------------------------------------------- | ------------: | ------------: |
+| One dense Uint32 block                      |         0.252 |   0.250–0.255 |
+| 4,096 selections sharing one column set     |   1.050–1.072 |   0.996–1.054 |
+| 4,096 separate blocks                       |   5.202–5.259 |   5.168–5.186 |
+| Shared selections on a packed numeric child |   1.237–1.274 |   1.091–1.138 |
+| Four selected rows with an unselected hole  | 0.0039–0.0043 | 0.0044–0.0048 |
+
+The last comparison measures only the selected, present values. The cross-run
+failure is covered separately by the regression test. The 131 focused tests,
+Core types, changed JS lint, formatting and release checks passed. Core JS +15 /
+−4 non-comment production lines. The changeset requests a patch.
