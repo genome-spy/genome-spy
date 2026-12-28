@@ -188,12 +188,8 @@ export default class SingleAxisLazySource extends DataSource {
         const result = Array.isArray(data)
             ? { files: [{ file, chunks: data }] }
             : { file, block: data };
-        this.complete(
-            this.stageResult(result, {
-                loadedDomain: this._lastLoadedDomain,
-                metadata,
-            })
-        );
+        const options = { loadedDomain: this._lastLoadedDomain, metadata };
+        this.complete(this.stageResult(result, options));
     }
 
     /**

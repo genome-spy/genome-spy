@@ -219,15 +219,10 @@ export default class UrlSource extends DataSource {
                         },
                     });
                     if (!isCurrent()) return;
-                    outcome = this.stageResult(
-                        { files },
-                        {
-                            encodeCategories:
-                                builtIn &&
-                                (isCsvDataFormat(format) ||
-                                    format.type === "json"),
-                        }
-                    );
+                    const encodeCategories =
+                        builtIn &&
+                        (isCsvDataFormat(format) || format.type === "json");
+                    outcome = this.stageResult({ files }, { encodeCategories });
                 }
             }
         } catch (cause) {
