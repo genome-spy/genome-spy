@@ -25,7 +25,16 @@ export function passThrough(reads) {
  * @returns {Projection & Pick<Operator, "fieldOrigin" | "collectorProjection">}
  */
 export default function derivedFields(outputs, inputs, { fixed = false } = {}) {
-    const rule = derivedProjection(outputs, inputs);
+    return inheritedFields(derivedProjection(outputs, inputs), fixed);
+}
+
+/**
+ * Every field outside the declared outputs comes from the input.
+ * @param {Projection & {addedFields: ReadonlySet<string>}} rule
+ * @param {boolean} fixed
+ * @returns {Projection & Pick<Operator, "fieldOrigin" | "collectorProjection">}
+ */
+export function inheritedFields(rule, fixed) {
     return {
         fieldOrigin: (field) =>
             rule.addedFields.has(field) ? "output" : "input",
@@ -34,7 +43,7 @@ export default function derivedFields(outputs, inputs, { fixed = false } = {}) {
 }
 
 /**
- * Map reads without asserting that all other fields survive (e.g. expansions).
+ * Map reads without asserting that all other fields survive (e.g. sparse outputs).
  * A read still counts when the transform overwrites that field.
  * @param {Roots} outputs
  * @param {Roots | undefined} inputs

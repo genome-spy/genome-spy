@@ -1,4 +1,4 @@
-import derivedFields, { derivedProjection } from "../derivedFields.js";
+import { derivedProjection, inheritedFields } from "../derivedFields.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
 import {
@@ -87,14 +87,10 @@ export function expansionFields(
     paths,
     { copyFields, fixed = true, preserveFields } = {}
 ) {
-    if (copyFields) return { addedFields: generatedFields };
-    const { fieldOrigin, ...mapping } = derivedFields(
-        generatedFields,
-        paths.map((path) => path[0]),
-        { fixed: true }
-    );
-    const rule = { ...mapping, generatedFields, preserveFields };
-    return { fieldOrigin, ...(fixed ? rule : { collectorProjection: rule }) };
+    const rule = expansionProjection(generatedFields, paths, copyFields);
+    return copyFields
+        ? rule
+        : inheritedFields({ ...rule, preserveFields }, fixed);
 }
 
 /**
@@ -102,7 +98,6 @@ export function expansionFields(
  * @param {ReadonlySet<string>} generatedFields
  * @param {import("../fields.js").FieldPath[]} paths
  * @param {string[]} [copyFields]
- * @returns {import("../operator.js").Projection}
  */
 export function expansionProjection(generatedFields, paths, copyFields) {
     if (copyFields) return { addedFields: generatedFields };

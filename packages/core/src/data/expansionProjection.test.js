@@ -220,23 +220,33 @@ test.each([true, false])(
     "mismatch scores preserve optional inherited quality (present: %s)",
     async (inherit) => {
         const input = { start: 1, cigar: "1M", seq: ["T"], md: "0A0" };
-        const { context, views } = await createTestEmbed({
-            data: {
-                values: [
+        const { context, views } = await createTestEmbed(
+            {
+                data: {
+                    values: [
+                        {
+                            ...input,
+                            ...(inherit ? { baseQuality: 17 } : { qual: [17] }),
+                        },
+                        { ...input, qual: [0] },
+                    ],
+                },
+                transform: [
+                    // A score can be generated even if the input schema excludes it.
                     {
-                        ...input,
-                        ...(inherit ? { baseQuality: 17 } : { qual: [17] }),
+                        type: "project",
+                        exclude: inherit ? [] : ["baseQuality"],
                     },
-                    { ...input, qual: [0] },
+                    { type: "flatten", fields: ["seq"] },
+                    { type: "alignmentMismatches" },
                 ],
+                mark: "point",
+                encoding: {
+                    retain: [{ field: "base" }, { field: "baseQuality" }],
+                },
             },
-            transform: [
-                { type: "flatten", fields: ["seq"] },
-                { type: "alignmentMismatches" },
-                { type: "project", fields: ["base", "baseQuality"] },
-            ],
-            mark: "point",
-        });
+            { contextOptions: encodedContext("main") }
+        );
         expect(views.root().data.read(all).rows).toEqual([
             { base: "T", baseQuality: 17 },
             { base: "T", baseQuality: 0 },
