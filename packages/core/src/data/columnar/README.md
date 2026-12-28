@@ -142,10 +142,10 @@ function createRunningTotal({ field, as }, locate = fieldPath) {
 [`derivedFields`](derivedFields.js) keeps the running total's input available
 when active collectors [request fewer fields](#optional-field-projection).
 
-`numeric(path)` coerces values to numbers in a fresh `Float64Array` in logical
-order. Missing values (`null`, `undefined` and empty strings) become `NaN`. The
-callback can update that copy in place. Return one value per logical row for
-each named output. The helper maps those values back to blocks.
+`numeric(path, convert)` returns a fresh `Float64Array` in logical order. The
+converter defaults to `Number`. Use `toCoordinate` when missing values should
+become `NaN`. The callback can update that copy in place. Return one value per
+logical row for each named output. The helper maps those values back to blocks.
 
 | Facet | File | Physical values | Selection   | Values visited | Running totals |
 | ----- | ---- | --------------- | ----------- | -------------- | -------------- |

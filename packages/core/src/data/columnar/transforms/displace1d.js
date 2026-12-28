@@ -1,3 +1,4 @@
+import { toCoordinate } from "../../../utils/coordinate.js";
 import { mapFacetColumns } from "../facetColumns.js";
 import { fieldPath } from "../fields.js";
 import { bindScalar } from "../expressions/scalar.js";
@@ -39,8 +40,11 @@ export function createDisplace1D(
             const scaledExtent = scalePlacementExtent(extent, multiplier);
             return mapFacetColumns(table, (count, numeric) => ({
                 [as]: solveDisplacement(
-                    numeric(position, multiplier),
-                    lengthField ? numeric(lengthField) : size,
+                    numeric(
+                        position,
+                        (value) => toCoordinate(value) * multiplier
+                    ),
+                    lengthField ? numeric(lengthField, toCoordinate) : size,
                     scaledExtent,
                     new Float64Array(count)
                 ),
