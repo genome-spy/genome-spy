@@ -832,7 +832,8 @@ the contract alongside its first supported example.
   [Tests and measurements](journal.md#scored-label-overlaps). Only interval
   labels with `pos2` need an overlap index. Both example specs use point
   positions. We have no report from a deployed track.
-- **Tabix TSV names · ready for review.**
+- **Tabix TSV names ·
+  [PR #1058](https://github.com/genome-spy/genome-spy/pull/1058) open.**
   [Parsing and lookup checks](journal.md#tabix-tsv-reference-names). Preserve
   the indexed name independently of lookup prefixes and parse mappings.
 
