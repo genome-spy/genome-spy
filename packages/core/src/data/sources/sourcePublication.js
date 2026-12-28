@@ -11,14 +11,17 @@ import { getColumn } from "../columnar/fields.js";
 /** @typedef {import("../columnar/table.js").Block} Block */
 /** @typedef {{file: FileBatch, chunks: readonly (readonly Datum[])[]} | {file: FileBatch, block: Block}} SourceFile */
 /** @typedef {{length:number, accept:(file?:FileBatch,domain?:readonly number[])=>number}} ResidentBlock */
+/** @typedef {{files: readonly SourceFile[]} | {file: FileBatch, block: Block | ResidentBlock} | {block: ResidentBlock, file?: never}} ReaderResult */
 /** @typedef {import("../columnar/graph.js").Resident} Resident */
-/** @typedef {{status: "ready", files: readonly SourceFile[], loadedDomain?: readonly number[], encodeCategories?: boolean}} Ready */
+/** @typedef {{loadedDomain?: readonly number[], encodeCategories?: boolean}} FileOptions */
+/** @typedef {{status: "ready", files: readonly SourceFile[]} & FileOptions} Ready */
 /** @typedef {{status: "failed", error: unknown}} Failed */
 /** @typedef {Resident | Ready | {status: "pending"} | Failed} SourcePublication */
 
 /**
  * Core supplies staged files and updates source metadata in the same transaction.
- * @typedef {Failed | ((Resident | Omit<Ready, "files">) & {loadedDomain?: readonly number[], metadata?: import("./sourceMetadata.js").SourceMetadata})} SourceCompletion
+ * @typedef {FileOptions & {metadata?: import("./sourceMetadata.js").SourceMetadata}} PublicationOptions
+ * @typedef {Failed | ((Resident | {status:"ready"}) & PublicationOptions)} SourceCompletion
  */
 
 /**

@@ -56,8 +56,7 @@ export default class SequenceSource extends DataSource {
     loadSynchronously() {
         const block = sequenceBlock(this.#bounds());
         this.reset();
-        this.publishBlock(block.file, block);
-        this.complete();
+        this.complete(this.stageResult({ file: block.file, block }));
     }
 
     async load() {
@@ -78,6 +77,6 @@ export default class SequenceSource extends DataSource {
             return;
         }
         if (signal.aborted) return;
-        this.complete({ status: "resident", id: result.block.accept() });
+        this.complete(this.stageResult(result));
     }
 }
