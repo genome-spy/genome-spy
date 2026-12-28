@@ -303,7 +303,7 @@ describe("TabixSource", () => {
         // Preserve inference per chromosome, even with a mixed value column.
         linesByUrl.set("variants/ovarian.vcf.gz", [
             "chr1\t1\t2\t42",
-            "chr2\t3\t4\tB",
+            "chr2\t3\t4\tA",
         ]);
         const genome = view.getScaleResolution().getScale().genome();
         genome.continuousToDiscreteChromosomeIntervals = () => [
@@ -322,7 +322,7 @@ describe("TabixSource", () => {
         await source.requestWindow([0, 100]);
         expect(readSourceRows(publications).map((row) => row.value)).toEqual([
             42,
-            "B",
+            "A",
             "B",
         ]);
         expect(publications.map(({ status }) => status)).toEqual([
@@ -348,7 +348,10 @@ describe("TabixSource", () => {
             "pending",
             "ready",
         ]);
-        expect(publications.at(-1)).toMatchObject({ loadedDomain: [100, 200] });
+        expect(publications.at(-1)).toMatchObject({
+            loadedDomain: [100, 200],
+            files: [{ file: first.file }, { file: third.file }],
+        });
         source.dispose();
     });
 

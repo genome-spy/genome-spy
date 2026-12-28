@@ -129,8 +129,7 @@ export function createTabixReader(type, usePool = true) {
                     if (Array.isArray(data)) chunks.push(data);
                     else batches.push({ file, block: data });
                 }
-                if (!batches.length) batches.push({ file, chunks });
-                return batches;
+                return batches.length ? batches : [{ file, chunks }];
             }
 
             const files = (await Promise.all(handles.map(readFile))).flat();
