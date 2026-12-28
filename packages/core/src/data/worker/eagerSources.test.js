@@ -875,12 +875,21 @@ test.each(/** @type {const} */ (["main", "worker"]))(
                 )
         );
         vi.spyOn(console, "error").mockImplementation(() => {});
-        for (const url of ["signal.tsv", "signal.arrow"]) {
+        const labelled = {
+            template: "{patient}.arrow",
+            values: ["A"],
+            field: "patient",
+        };
+        for (const url of ["signal.tsv", "signal.arrow", labelled]) {
+            const retain =
+                typeof url === "string"
+                    ? ["pos", "typo"]
+                    : ["patient", "pos", "typo"];
             const { view } = await launch({
                 execution,
                 data: { url },
                 mark: "point",
-                encoding: { retain: [{ field: "pos" }, { field: "typo" }] },
+                encoding: { retain: retain.map((field) => ({ field })) },
             });
             const readout = view.getDataReadout();
             assert(readout instanceof ColumnarReadout);

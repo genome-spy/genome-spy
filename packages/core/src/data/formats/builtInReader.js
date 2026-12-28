@@ -1,10 +1,11 @@
 import { formats, read } from "vega-loader";
+import { isAutoParseFormat } from "../sources/dataUtils.js";
 
 /**
  * Vega strips DSV column names after parsing. Recover them only for an
  * empty built-in read, when there is no first row to describe the fields.
  * @param {unknown} content
- * @param {{type?: string,header?:string[]}} format
+ * @param {{type?: string, parse?:import("../../spec/data.js").Parse|"auto"|null}} format
  * @param {import("../../types/flowBatch.js").FileBatch} [file]
  */
 export function readFileRows(content, format, file) {
@@ -14,13 +15,15 @@ export function readFileRows(content, format, file) {
         content,
         builtin && formats(type).readColumns ? { ...format, file } : format
     );
-    if (
-        builtin &&
-        rows.length === 0 &&
-        (type === "csv" || type === "tsv" || type === "dsv")
-    ) {
+    if (builtin && rows.length === 0 && isAutoParseFormat(type)) {
         const { columns } = formats(type)(content, format);
-        if (columns.length) file.fieldNames = columns;
+        // Explicit parse directives can add fields absent from the header.
+        const extra =
+            format.parse && format.parse !== "auto"
+                ? Object.keys(format.parse)
+                : [];
+        if (columns.length)
+            file.fieldNames = Array.from(new Set([...columns, ...extra]));
     }
     return rows;
 }

@@ -124,7 +124,7 @@ test("folds aliases in measure order after a dynamic filter", async () => {
 });
 
 test("distinguishes an empty file from an empty table with declared columns", async () => {
-    const encoding = { retain: { field: "typo" } };
+    const encoding = { retain: [{ field: "parsed" }, { field: "typo" }] };
     const mark = /** @type {const} */ ("point");
     const format = { type: /** @type {const} */ ("csv") };
     const { view } = await createHeadlessEngine({
@@ -136,11 +136,18 @@ test("distinguishes an empty file from an empty table with declared columns", as
     expect(view.getDataReadout().getItemCount()).toBe(0);
     await expect(
         createHeadlessEngine({
-            data: { values: "", format: { ...format, columns: ["pos"] } },
+            data: {
+                values: "",
+                format: {
+                    ...format,
+                    columns: ["pos"],
+                    parse: { parsed: "number" },
+                },
+            },
             mark,
             encoding,
         })
-    ).rejects.toThrow(/Invalid field "typo".*pos/);
+    ).rejects.toThrow(/Invalid field "typo".*pos, parsed/);
 });
 
 test("preserves attached fields and empty files when folding CSV", async () => {
