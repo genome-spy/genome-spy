@@ -18,11 +18,11 @@ led to the
 [retention and projection merges](journal.md#retention-and-projection-merges)
 complete the correctness work. Check retained fields against populated output.
 
-Suggested follow-up work includes
-[author guidance](journal.md#make-the-supported-path-easier-to-follow) and the
-small [deletion candidates](journal.md#deletion-candidates). Keep the Parquet
-row reader for the [measured workloads](journal.md#binary-url-ingestion). The
-project summary and retirement are pending.
+The [authoring cleanups](journal.md#authoring-cleanups) are ready for review as
+four independent changes. The
+[Parquet row reader decision](journal.md#parquet-row-reader-decision) supersedes
+the earlier recommendation to keep the custom decoder. The project summary and
+retirement are pending.
 
 ## Binary URL ingestion
 

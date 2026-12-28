@@ -2350,3 +2350,27 @@ the labeled URL test exercises the column reader. The 290 focused tests, Core
 type checks, lint, formatting and release checks passed. The full PR changes
 Core production JS by +58 / −199 non-comment lines against `831e1966d`,
 excluding tests and declarations.
+
+## Authoring cleanups
+
+2026-12-28 · Four independent branches start from `831e1966d`. Each received
+independent review and a simplification pass. No changes to the public grammar
+or runtime contracts. No release fragments needed.
+
+- `7079e5dc8` shows `derivedFields` and worker ticket acceptance in the guide.
+  Corrected URL list documentation to TSV and dropped the claim that a host-only
+  reader automatically works in workers. Both guide examples ran. Verified the
+  generated Core schema, local guide links and 37 source tests.
+- `6386893e3` removes the test-only `perOccurrence` option. Both text transforms
+  keep sparse compaction. Writers such as Window still use `prepareRowOutputs`.
+  The 29 focused tests cover repeated visits and sparse selections.
+- `bcf7527c0` sends tagged JoinAggregate specs straight to Window in analysis
+  and benchmarks. Checked import casing and the actual ChromHMM recipe tag. All
+  55 focused tests passed, including the unchanged benchmark snapshots.
+- `9de0fe296` publishes the fresh legend array directly. All 106 focused tests
+  passed, including domain and size updates.
+
+Core and benchmark types and release checks passed. The changes remove 57 lines
+overall, including tests and documentation. No timing runs were needed. The text
+and window computations stay the same and legend publication removes a redundant
+copy.
