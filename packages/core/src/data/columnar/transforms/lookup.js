@@ -1,4 +1,4 @@
-import { derivedProjection } from "../derivedFields.js";
+import { derivedProjection, inheritedFields } from "../derivedFields.js";
 import { hasCell } from "../nestedColumns.js";
 import { preserveOrdering } from "../ordering.js";
 import {
@@ -215,20 +215,22 @@ export function createLookup(
 
     /** @type {WeakMap<Table, ReturnType<typeof prepare>>} */
     const indices = new WeakMap();
-    // Only explicit foreign outputs have a fixed shape. Preserve any
-    // conflicting primary values for the row-level check in extend().
-    const outputs = !self && values && new Set(as ?? values);
+    // Inferred outputs and self-lookups can depend on the complete input.
+    const rule =
+        !self &&
+        values &&
+        derivedProjection(
+            as ?? values,
+            primaryPaths.map((path) => path[0])
+        );
     return {
         name: "lookup",
-        collectorProjection: outputs
-            ? {
-                  preserveFields: outputs,
-                  ...derivedProjection(
-                      outputs,
-                      primaryPaths.map((path) => path[0])
-                  ),
-              }
-            : undefined,
+        // Keep potential collisions for the row-level check in extend().
+        ...(rule &&
+            inheritedFields(
+                { ...rule, preserveFields: rule.addedFields },
+                false
+            )),
         run(table, _parameters, sides) {
             if (self) {
                 return table.map((facet) => {
