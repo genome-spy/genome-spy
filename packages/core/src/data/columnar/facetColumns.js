@@ -7,8 +7,9 @@ import { bindField } from "./fields.js";
  * Compute numeric columns in logical row order, once per facet.
  * @param {import("./table.js").Table} table
  * @param {(count: number, numeric: NumericReader, facetIndex: number) => Record<string, Float64Array>} compute
+ * @param {(value: unknown) => number} [convert]
  */
-export function mapFacetColumns(table, compute) {
+export function mapFacetColumns(table, compute, convert = Number) {
     return table.map((facet, facetIndex) => {
         const count = facet.blocks.reduce((n, block) => n + rowCount(block), 0);
 
@@ -19,7 +20,8 @@ export function mapFacetColumns(table, compute) {
             for (const block of facet.blocks) {
                 const read = bindField(block, path);
                 for (let i = 0, n = rowCount(block); i < n; i++) {
-                    values[offset++] = read(physicalIndex(block, i)) * factor;
+                    values[offset++] =
+                        convert(read(physicalIndex(block, i))) * factor;
                 }
             }
             return values;
