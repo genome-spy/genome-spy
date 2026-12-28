@@ -33,22 +33,10 @@ test("waits for the target window before publishing clipped primary rows", () =>
             },
         ],
     });
+    const blocks = [packRows([null, 0, 1, 3].map((pos) => ({ pos })))];
     graph.settle({
         sources: new Map([
-            [
-                primary,
-                {
-                    status: "ready",
-                    table: [
-                        {
-                            key: null,
-                            blocks: [
-                                packRows([{ pos: 0 }, { pos: 1 }, { pos: 3 }]),
-                            ],
-                        },
-                    ],
-                },
-            ],
+            [primary, { status: "ready", table: [{ key: null, blocks }] }],
             [foreign, side([0, 1])],
         ]),
     });
@@ -62,6 +50,24 @@ test("waits for the target window before publishing clipped primary rows", () =>
         { pos: 0, score: 0.2 },
         { pos: 1, score: null },
     ]);
+});
+
+test("lookup skips missing positions at a chromosome boundary", () => {
+    const lookup = createCoordinateLookup({
+        key: ["chrom", "pos"],
+        values: ["score"],
+    });
+    const rows = [null, 0].map((pos) => ({ chrom: "chr2", pos }));
+    const output = lookup.run(
+        [{ key: null, blocks: [packRows(rows)] }],
+        { loadedDomain: [10, 11], chromosomeOffsets: new Map([["chr2", 10]]) },
+        {
+            lookup: [
+                { key: null, blocks: [packRows([{ ...rows[1], score: 42 }])] },
+            ],
+        }
+    );
+    expect(readRows(output)).toEqual([{ chrom: "chr2", pos: 0, score: 42 }]);
 });
 
 test("reports the authored field when a primary coordinate is missing", () => {

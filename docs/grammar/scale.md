@@ -90,7 +90,11 @@ GenomeSpy provides two color schemes for Hi-C contact maps alongside the
 ## GenomeSpy-specific scales
 
 GenomeSpy provides two additional scales that are designed for molecular
-sequence data.
+sequence data. When you supply an index or an already linearized locus through
+`field`, the scale assumes the positions are valid.
+[Filter](transform/filter.md) out missing or non-finite positions before
+encoding them. These fields bypass
+[genomic linearization](genomic-coordinates.md#encoding-genomic-coordinates).
 
 ### Index scale
 

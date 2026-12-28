@@ -1,6 +1,8 @@
+import { toCoordinate } from "../../../utils/coordinate.js";
 import derivedFields from "../derivedFields.js";
 import {
     compactSparseBlock,
+    finishFilter,
     mapBlocks,
     physicalIndex,
     rowCount,
@@ -13,38 +15,32 @@ import {
     getDictionaryColumn,
 } from "../fields.js";
 
-/**
- * Preserve fractional and out-of-range positions without widening other columns.
- * @param {Uint32Array | Float64Array} column
- * @param {number} coordinate
- */
-function needsWidening(column, coordinate) {
-    return coordinate !== coordinate >>> 0 && column instanceof Uint32Array;
-}
+/** @typedef {Uint32Array<ArrayBuffer> | Float64Array<ArrayBuffer>} Positions */
 
 /**
  * Keep the contiguous scan free of selection checks. A selection can reorder
  * or repeat rows, but results still belong at their physical indices.
  * @param {import("../table.js").FlatColumn} input
- * @param {Uint32Array<ArrayBuffer> | Float64Array<ArrayBuffer>} column
+ * @param {Positions} column
+ * @param {number} origin
  * @param {number} offset
- * @param {number} adjustment
  * @param {Uint32Array | undefined} selection
+ * @param {(column: Positions, coordinate: number, row: number) => Positions} nonUint32
  */
-function linearizeDense(input, column, offset, adjustment, selection) {
+function linearizeDense(input, column, origin, offset, selection, nonUint32) {
     if (selection) {
         for (let i = 0; i < selection.length; i++) {
             const row = selection[i];
-            const coordinate = offset + +input[row] - adjustment;
-            if (needsWidening(column, coordinate))
-                column = new Float64Array(column);
+            const coordinate = origin + toCoordinate(input[row]) - offset;
+            if (coordinate !== coordinate >>> 0)
+                column = nonUint32(column, coordinate, row);
             column[row] = coordinate;
         }
     } else {
         for (let row = 0, count = input.length; row < count; row++) {
-            const coordinate = offset + +input[row] - adjustment;
-            if (needsWidening(column, coordinate))
-                column = new Float64Array(column);
+            const coordinate = origin + toCoordinate(input[row]) - offset;
+            if (coordinate !== coordinate >>> 0)
+                column = nonUint32(column, coordinate, row);
             column[row] = coordinate;
         }
     }
@@ -116,7 +112,7 @@ export function createLinearizeGenomicCoordinate(
                 const encoded =
                     chromPath.length === 1 &&
                     getDictionaryColumn(block, chromPath[0]);
-                const singleOffset =
+                const singleOrigin =
                     count &&
                     encoded &&
                     !encoded.validity &&
@@ -125,9 +121,29 @@ export function createLinearizeGenomicCoordinate(
                         : undefined;
                 const output = names.map(() => new Storage(block.length));
 
+                /** @type {Uint8Array | undefined} */
+                let invalid;
+
+                /**
+                 * Check finiteness only outside the uint32 range. Share the mask
+                 * so either missing endpoint drops the entire interval.
+                 * @param {Positions} column
+                 * @param {number} coordinate
+                 * @param {number} row
+                 */
+                function nonUint32(column, coordinate, row) {
+                    if (!Number.isFinite(coordinate)) {
+                        (invalid ??= new Uint8Array(block.length))[row] = 1;
+                        return column;
+                    }
+                    return column instanceof Uint32Array
+                        ? new Float64Array(column)
+                        : column;
+                }
+
                 // With a fixed origin, dense positions can be read one column at a time.
                 const inputs =
-                    singleOffset !== undefined &&
+                    singleOrigin !== undefined &&
                     positions.map((path) =>
                         path.length === 1
                             ? getDenseFlatColumn(block, path[0])
@@ -138,9 +154,10 @@ export function createLinearizeGenomicCoordinate(
                         output[j] = linearizeDense(
                             inputs[j],
                             output[j],
-                            singleOffset,
+                            singleOrigin,
                             adjustments[j],
-                            block.selection
+                            block.selection,
+                            nonUint32
                         );
                     }
                 } else {
@@ -156,21 +173,26 @@ export function createLinearizeGenomicCoordinate(
                     for (let i = 0; i < count; i++) {
                         const row = physicalIndex(block, i);
                         // Only report unknown chromosomes when a selected row uses them.
-                        const offset =
-                            singleOffset ??
+                        const origin =
+                            singleOrigin ??
                             byCode?.(row) ??
                             getOffset(readChromosome(row));
                         for (let j = 0; j < reads.length; j++) {
                             const coordinate =
-                                offset + +reads[j](row) - adjustments[j];
+                                origin +
+                                toCoordinate(reads[j](row)) -
+                                adjustments[j];
                             let column = output[j];
-                            if (needsWidening(column, coordinate))
-                                column = output[j] = new Float64Array(column);
+                            if (coordinate !== coordinate >>> 0) {
+                                column = nonUint32(column, coordinate, row);
+                                output[j] = column;
+                            }
                             column[row] = coordinate;
                         }
                     }
                 }
-                return {
+
+                const result = {
                     ...block,
                     columns: {
                         ...block.columns,
@@ -179,6 +201,15 @@ export function createLinearizeGenomicCoordinate(
                         ),
                     },
                 };
+                if (!invalid) return result;
+
+                const rows = new Uint32Array(count);
+                let size = 0;
+                for (let i = 0; i < count; i++) {
+                    const row = physicalIndex(block, i);
+                    if (!invalid[row]) rows[size++] = row;
+                }
+                return finishFilter(result, rows, size);
             });
         },
     };

@@ -112,7 +112,26 @@ test("widens a dense column only when the overflowing row is selected", () => {
     ]);
 });
 
-test.each([3.5, -1, 2 ** 32, NaN])(
+test("filters missing dense positions in selection order, including repeated rows", () => {
+    const block = {
+        length: 3,
+        columns: {
+            chrom: allocateDictionaryColumn(3, ["chr2"]),
+            pos: Float64Array.of(0, NaN, 2),
+        },
+    };
+    const selection = Uint32Array.of(2, 1, 0, 1, 2);
+    expect(positions([{ ...block, selection }])).toEqual([12, 10, 12]);
+    expect(positions([{ ...block, selection: Uint32Array.of(1) }])).toEqual([]);
+});
+
+test("filters missing positions even after widening a coordinate column", () => {
+    const values = [1.5, null, undefined, "", "invalid", Infinity, "2"];
+    const block = packRows(values.map((pos) => ({ chrom: "chr1", pos })));
+    expect(positions([block])).toEqual([1.5, 2]);
+});
+
+test.each([3.5, -1, 2 ** 32])(
     "preserves %s by widening only the affected coordinate column",
     (end) => {
         const linearize = createLinearizeGenomicCoordinate({
