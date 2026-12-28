@@ -17,7 +17,7 @@ import {
     readoutForSource,
     workerFixture,
 } from "../../columnar/tests/sourceFixtures.js";
-import BamSource, { createTagFields } from "./bamSource.js";
+import BamSource, { createBamReadDatum, createTagFields } from "./bamSource.js";
 
 /** @type {{ chrom: string, start: number, end: number }[]} */
 const requestedIntervals = [];
@@ -446,10 +446,12 @@ describe("BamSource", () => {
         if (!isList(qual)) throw new Error("Expected packed quality scores.");
         expect(qual.values).toEqual(Uint8Array.of(30, 31, 32, 255));
 
+        const single = createBamReadDatum("chr1", records[0], source.tagFields);
         // The reader can release its buffers before any tooltip reads a row.
         strings.byteArray.fill(0);
         qualities[0] = 0;
         const [first, missing, empty] = readout.getData();
+        expect(single).toStrictEqual(first);
         expect(first).toStrictEqual({
             chrom: "chr1",
             start: 100,
@@ -472,6 +474,7 @@ describe("BamSource", () => {
             tag_CB: "AACGT",
             tag_XX: undefined,
         });
+        expect(Object.hasOwn(missing, "qual")).toBe(true);
         expect(missing).toMatchObject({
             strand: "-",
             mapq: undefined,
@@ -910,7 +913,7 @@ describe("BamSource", () => {
                     lazy: {
                         ...metadataSource,
                         indexUrl: "indexes/reads.bai",
-                        tags: ["HP", "CB", "XX"],
+                        tags: ["HP", "XX"],
                     },
                 },
                 params: [{ name: "minimum", value: 0 }],

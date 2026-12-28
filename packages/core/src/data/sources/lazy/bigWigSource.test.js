@@ -303,7 +303,7 @@ describe("BigWigSource", () => {
         );
         useWorker(source);
         const rows = captureRows(source);
-        const publish = vi.spyOn(source, "publishBlock");
+        const publish = vi.spyOn(source, "acceptColumnBlock");
 
         expect(source.isDataReadyForDomain({ x: [0, 100] })).toBe(false);
 

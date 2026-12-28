@@ -179,7 +179,7 @@ function createFixture() {
         if (setMetadata) view.setSourceMetadata.mockImplementation(setMetadata);
         const source = new FigWigSource(lazy, /** @type {any} */ (view));
         source.connectPublication(() => {});
-        const publish = vi.spyOn(source, "publishBlock");
+        const publish = vi.spyOn(source, "acceptColumnBlock");
         return {
             source,
             publish,

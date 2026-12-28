@@ -1,3 +1,4 @@
+import { materializeRow } from "../../columnar/block.js";
 import {
     allocateDictionaryCodes,
     dictionaryColumn,
@@ -97,6 +98,19 @@ export function createBamReader(usePool = true) {
             };
         },
     });
+}
+
+/**
+ * @param {string} chrom
+ * @param {BamRecord} record
+ * @param {[string, string][]} [tagFields] `[fieldName, tag]` pairs from
+ *   `createTagFields`, copied onto the datum
+ */
+export function createBamReadDatum(chrom, record, tagFields = []) {
+    return materializeRow(
+        packBamReads([{ chrom, records: [record] }], tagFields),
+        0
+    );
 }
 
 // Write bytes in sequence order so the 16-bit lookup works on either endian.
@@ -235,10 +249,10 @@ function isOptionalString(value) {
 /**
  * @param {ReadChunk[]} chunks
  * @param {[string, string][]} tagFields
- * @param {(field: string) => boolean} shouldLoadField
+ * @param {(field: string) => boolean} [shouldLoadField]
  * @returns {import("../../columnar/table.js").Block}
  */
-function packBamReads(chunks, tagFields, shouldLoadField) {
+function packBamReads(chunks, tagFields, shouldLoadField = () => true) {
     const length = chunks.reduce(
         (total, { records }) => total + records.length,
         0

@@ -451,7 +451,7 @@ describe("BigBedSource", () => {
                 (source) => source instanceof BigBedSource
             )
         );
-        const publish = vi.spyOn(source, "publishBlock");
+        const publish = vi.spyOn(source, "acceptColumnBlock");
         const readout = view.getDataReadout();
 
         await source.requestWindow([90, 110]);
