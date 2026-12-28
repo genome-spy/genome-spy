@@ -1,5 +1,5 @@
 import { mapBlocks } from "../block.js";
-import { closedSchema, fieldPath, requireColumn } from "../fields.js";
+import { fieldPath, requireColumn } from "../fields.js";
 
 /**
  * @param {{fields?: readonly string[], as?: readonly string[], exclude?: readonly string[]}} spec
@@ -21,8 +21,8 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
         const excludedColumns = new Set(exclude);
         return {
             name: "project",
-            fieldOrigin: (field) =>
-                excludedColumns.has(field) ? "absent" : "input",
+            inputField: (field) =>
+                excludedColumns.has(field) ? undefined : field,
             run: (input) =>
                 mapBlocks(input, (block) => {
                     const columns = { ...block.columns };
@@ -43,7 +43,7 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
     return {
         name: "project",
         inputFields: () => new Set(paths.map((p) => p[0])),
-        ...closedSchema(names),
+        closedFields: names,
         inputField(field) {
             const path = paths[names.lastIndexOf(field)];
             return path?.length === 1 ? path[0] : undefined;

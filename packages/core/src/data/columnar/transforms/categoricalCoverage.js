@@ -1,7 +1,7 @@
 import FlatQueue from "flatqueue";
 import { physicalIndex, rowCount } from "../block.js";
 import { bindSharedFields } from "../blockRows.js";
-import { closedSchema, fieldPath, markDenseColumn } from "../fields.js";
+import { fieldPath, markDenseColumn } from "../fields.js";
 import { UNIQUE_ID_KEY } from "../kernels/identifierAllocator.js";
 import { withOrdering } from "../ordering.js";
 
@@ -56,7 +56,7 @@ export function createCategoricalCoverage(
             : [...(chrom ? [[asChrom]] : []), [asStart], [asEnd]];
     return {
         name: "categoricalCoverage",
-        ...closedSchema(names),
+        closedFields: names,
         run(table) {
             return table.map((facet) => {
                 /** @type {unknown[][]} */

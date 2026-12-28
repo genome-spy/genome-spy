@@ -22,18 +22,6 @@ export { markDenseColumn };
 /** @typedef {readonly string[] & {diagnostic?: ErrorContext}} FieldPath */
 /** @typedef {(field: string, property: string, index?: number, declaration?: string) => FieldPath} LocateField */
 
-/**
- * A transform with a complete output schema replaces all input fields.
- * @param {readonly string[]} names
- * @returns {Pick<import("./operator.js").Operator, "closedFields" | "fieldOrigin">}
- */
-export function closedSchema(names) {
-    return {
-        closedFields: names,
-        fieldOrigin: (field) => (names.includes(field) ? "output" : "absent"),
-    };
-}
-
 const ordinaryRecord = Object.freeze({});
 
 // Each run of the given width holds one primitive value in physical row order.

@@ -5,11 +5,11 @@
 /**
  * Retained rows keep their fields, order and cell presence.
  * @param {ReadonlySet<string> | undefined} reads
- * @returns {Pick<Operator, "inputFields" | "fieldOrigin" | "sourceProjection">}
+ * @returns {Pick<Operator, "inputFields" | "inputField" | "sourceProjection">}
  */
 export function passThrough(reads) {
     return {
-        fieldOrigin: () => "input",
+        inputField: (field) => field,
         sourceProjection: "preserve",
         inputFields: (demand) =>
             !reads || demand === "*" ? "*" : demand.union(reads),
@@ -24,21 +24,8 @@ export function passThrough(reads) {
  * @param {{fixed?: boolean}} [options]
  */
 export default function derivedFields(outputs, inputs, { fixed } = {}) {
-    return inheritedFields(derivedProjection(outputs, inputs), fixed);
-}
-
-/**
- * Every field outside the declared outputs comes from the input.
- * @param {Projection & {addedFields: ReadonlySet<string>}} rule
- * @param {boolean} [fixed]
- * @returns {Projection & Pick<Operator, "fieldOrigin" | "collectorProjection">}
- */
-export function inheritedFields(rule, fixed = false) {
-    return {
-        fieldOrigin: (field) =>
-            rule.addedFields.has(field) ? "output" : "input",
-        ...(fixed ? rule : { collectorProjection: rule }),
-    };
+    const rule = derivedProjection(outputs, inputs);
+    return fixed ? rule : { collectorProjection: rule };
 }
 
 /**

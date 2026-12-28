@@ -13,6 +13,6 @@ selections, search, custom tooltips or view data APIs depend on `_batch`, add
 `"retain": "*"` to keep all transformed fields. The internal picking ID is
 available on mark hits as `hit.uniqueId` and is excluded from public records.
 
-GenomeSpy validates retained paths, including on empty datasets with known
-fields. Explicit tooltip rows remain visible when they repeat a genomic
-coordinate.
+GenomeSpy checks retained paths against the transformed columns once the view
+has rows. A field declared only in an empty file cannot satisfy that check.
+Explicit tooltip rows remain visible when they repeat a genomic coordinate.

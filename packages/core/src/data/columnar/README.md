@@ -240,13 +240,10 @@ operators.
 
 Keep field information on the operator. Three independent questions matter.
 
-- **Which fields exist?** For a row filter or sort, use
-  `fieldOrigin: () => "input"`. For a fixed output schema, use
-  [`...closedSchema(names)`](fields.js) to declare every field and check
-  `encoding.retain` even on empty tables. When adding or replacing fields and
-  inheriting the rest, spread [`derivedFields`](derivedFields.js) on the operator.
-  It declares the outputs for diagnostics and inspection. For partial schemas,
-  list only guaranteed additions in `addedFields`.
+- **Which fields can the Inspector show?** Use `closedFields` for a complete
+  output schema, including on empty tables. For a partial schema, list only
+  guaranteed additions in `addedFields`. The binding checks `encoding.retain`
+  against output columns when rows are available.
 - **Which fields must be read?** For a transform that writes `score` from
   `calls[0].depth`, use `...derivedFields(["score"], ["calls"])`. Pass top-level
   names from located paths (`path[0]`). Include every read, even an input
@@ -257,8 +254,8 @@ Keep field information on the operator. Three independent questions matter.
 - **Which input supplies an output unchanged?** For aliases, use `inputField` to
   map one output back to its input. Returning `undefined` stops dictionary
   preferences at a replacement or unknown mapping. `derivedFields` already does
-  this for the names it writes. Without a mapper, preferences follow only fields
-  that `fieldOrigin` identifies as inherited.
+  this for the names it writes. Use `inputField: (field) => field` when all
+  fields pass through unchanged. Omitting the mapper stops propagation.
 
 [Graph](graph.js) uses the same field mapping for two purposes.
 
@@ -275,17 +272,17 @@ Keep field information on the operator. Three independent questions matter.
   reads ignore these overrides.
 
 Use `preserveFields` to keep optional inputs. For example,
-[Lookup](transforms/lookup.js) keeps primary columns that share a name with
-an output so it can detect collisions even when no reader requests that field.
+[Lookup](transforms/lookup.js) keeps primary columns that share a name with an
+output so it can detect collisions even when no reader requests that field.
 
 For expansions that inherit the other columns, use
 [`expansionFields`](transforms/expandBlock.js) with the generated names and
-located input paths. This declares field origins and allows the expansion to
-omit unused inherited columns. The default mapping also applies to fixed
-reads. Use `{ fixed: false }` for collector-only projection as in
+located input paths. This lets the expansion omit unused inherited columns. The
+default mapping also applies to fixed reads. Use `{ fixed: false }` for
+collector-only projection as in
 [FlattenSequence](transforms/flattenSequence.js). Pass `copyFields` when the
-spec limits copied columns. Use `expansionProjection` alone when a field may
-be generated or inherited, as with mismatch quality scores.
+spec limits copied columns. Use `expansionProjection` alone when a field may be
+generated or inherited, as with mismatch quality scores.
 
 ### Sources
 

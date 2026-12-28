@@ -1,4 +1,4 @@
-import { derivedProjection, inheritedFields } from "../derivedFields.js";
+import { derivedProjection } from "../derivedFields.js";
 import { hasCell } from "../nestedColumns.js";
 import { preserveOrdering } from "../ordering.js";
 import {
@@ -218,7 +218,9 @@ export function createLookup(
         const roots = primaryPaths.map((path) => path[0]);
         const rule = derivedProjection(as ?? values, roots);
         // Keep potential collisions for the row-level check in extend().
-        return inheritedFields({ ...rule, preserveFields: rule.addedFields });
+        return {
+            collectorProjection: { ...rule, preserveFields: rule.addedFields },
+        };
     }
 
     /** @type {WeakMap<Table, ReturnType<typeof prepare>>} */

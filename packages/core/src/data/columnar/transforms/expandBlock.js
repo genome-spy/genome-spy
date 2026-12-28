@@ -1,4 +1,4 @@
-import { derivedProjection, inheritedFields } from "../derivedFields.js";
+import { derivedProjection } from "../derivedFields.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
 import {
@@ -90,7 +90,8 @@ export function expansionFields(
     const rule = expansionProjection(outputs, paths, copyFields);
     // Explicit copy lists only declare additions. Other fields may be absent.
     if (!("generatedFields" in rule)) return rule;
-    return inheritedFields({ ...rule, preserveFields }, fixed);
+    const fields = { ...rule, preserveFields };
+    return fixed ? fields : { collectorProjection: fields };
 }
 
 /**

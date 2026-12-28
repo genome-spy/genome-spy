@@ -137,9 +137,12 @@ on the unit view with [`encoding.retain`](mark/index.md#non-visual-channels).
 { "encoding": { "retain": { "field": "_batch" } } }
 ```
 
-GenomeSpy checks that `_batch` is available. To keep all transformed fields
-for application code, set `"retain": "*"`. Neither option adds rows to the
-default tooltip or restores fields dropped by an earlier transform.
+GenomeSpy checks retained fields against the transformed columns when the view
+has rows. An empty file's header alone cannot supply a missing column.
+
+To keep all transformed fields for application code, set `"retain": "*"`.
+Neither option adds rows to the default tooltip or restores fields dropped
+by an earlier transform.
 GenomeSpy's internal picking ID stays separate from the record. Use
 `hit.uniqueId` on a mark hit or encode a stable `key` for selections.
 

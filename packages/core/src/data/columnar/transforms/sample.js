@@ -13,7 +13,7 @@ export function createSample({ size = 500 } = {}, compile, random) {
     const sampleSize = bindScalar(size, compile);
     return {
         name: "sample",
-        fieldOrigin: () => "input",
+        inputField: (field) => field,
         parameters: sampleSize.parameters,
         run(table, values) {
             const limit = sampleSize.read(values);

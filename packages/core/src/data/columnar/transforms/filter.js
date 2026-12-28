@@ -157,7 +157,7 @@ export function createCategoryFilter(param, field, empty) {
     const dictionaryKey = field.length === 1 ? field[0] : undefined;
     return {
         name: "filter",
-        fieldOrigin: () => "input",
+        inputField: (field) => field,
         parameters: [param],
         dictionaryKey,
         run(input, values) {
