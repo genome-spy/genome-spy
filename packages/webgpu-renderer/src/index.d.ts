@@ -1133,6 +1133,9 @@ export type ArrowMarkOptions = {
     startNotch?: boolean;
     minStemLength?: number;
     headSpacing?: number | null;
+
+    /** Align repeated head centers to the local viewport origin or start at the tip. */
+    headAnchor?: "endpoint" | "viewport";
     stem?: boolean;
     headShape?: "triangle" | "open";
     headPlacement?: "inside" | "outside";

@@ -10,6 +10,7 @@ test("visits one head when repeated-head spacing collapses to zero", () => {
         /** @type {any} */ ({
             bidirectional: false,
             stemContainsHead: false,
+            firstHeadOffset: 0,
             repeatSpacing: 0,
             headRepeatFootprint: 0,
             strokeWidth: 0,
@@ -36,6 +37,7 @@ test("visits bidirectional heads with endpoint-specific orientations", () => {
         /** @type {any} */ ({
             bidirectional: true,
             stemContainsHead: false,
+            firstHeadOffset: 0,
             repeatSpacing: Infinity,
             headRepeatFootprint: 10,
             strokeWidth: 0,

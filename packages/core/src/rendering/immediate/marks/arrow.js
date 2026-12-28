@@ -29,6 +29,7 @@ import {
  * @prop {number} rHeadSlope
  * @prop {number} rHeadNotchSlope
  * @prop {number} strokeWidth
+ * @prop {number} firstHeadOffset
  * @prop {number} repeatSpacing
  * @prop {number} headRepeatFootprint
  * @prop {number} geometryLength
@@ -65,6 +66,7 @@ export function resolveArrowProperties(mark) {
         startNotch: resolveMarkProperty(mark, props.startNotch),
         minStemLength: resolveMarkProperty(mark, props.minStemLength),
         headSpacing,
+        headAnchor: resolveMarkProperty(mark, props.headAnchor),
         repeatHeads: headSpacing != null && headSpacing >= 0,
         headPlacement: resolveMarkProperty(mark, props.headPlacement),
     };
@@ -211,6 +213,7 @@ export function visitArrowSkeletonInstances(
         rHeadSlope: 0,
         rHeadNotchSlope: 0,
         strokeWidth: 0,
+        firstHeadOffset: 0,
         repeatSpacing: Infinity,
         headRepeatFootprint: 0,
         geometryLength: 0,
@@ -325,10 +328,6 @@ export function visitArrowSkeletonInstances(
             continue;
         }
 
-        instanceCount++;
-        if (countOnly) {
-            continue;
-        }
         const renderedHeadShape =
             properties.headShape == "triangle" || properties.headShape == "open"
                 ? properties.headShape
@@ -342,7 +341,34 @@ export function visitArrowSkeletonInstances(
                   headRepeatFootprint
               );
 
+        // Project onto the directed axis in plot-local pixels. Align the
+        // footprint centers, including when the tip lies outside the plot.
+        let firstHeadOffset = 0;
+        if (
+            headRepeat &&
+            properties.headAnchor === "viewport" &&
+            repeatSpacing > 0
+        ) {
+            const center =
+                (tipX - coords.x) * tangentX +
+                (tipY - coords.y) * tangentY -
+                headRepeatFootprint / 2;
+            firstHeadOffset =
+                center - Math.floor(center / repeatSpacing) * repeatSpacing;
+            if (
+                firstHeadOffset + headRepeatFootprint >
+                segmentLength + outsideHeadOffset
+            ) {
+                if (!properties.stem) continue;
+                firstHeadOffset = Infinity;
+            }
+        }
+
+        instanceCount++;
+        if (countOnly) continue;
+
         instance.datum = datum;
+        instance.firstHeadOffset = firstHeadOffset;
         setPoint(instance.tail, tailX, tailY);
         setPoint(instance.tip, tipX, tipY);
         setPoint(instance.tangent, tangentX, tangentY);
@@ -411,7 +437,7 @@ export function visitArrowHeadPositions(instance, visitor) {
     }
 
     for (
-        let distance = 0;
+        let distance = instance.firstHeadOffset;
         !instance.stemContainsHead;
         distance += instance.repeatSpacing
     ) {

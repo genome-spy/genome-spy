@@ -505,6 +505,15 @@ export interface ArrowProps
     headSpacing?: number | null | ExprRef;
 
     /**
+     * Where to anchor repeated heads. "endpoint" starts at the arrow tip.
+     * "viewport" aligns head centers to a fixed pixel grid along the arrow
+     * relative to the plot's top-left corner. Only complete heads are drawn.
+     *
+     * __Default value:__ "endpoint"
+     */
+    headAnchor?: "endpoint" | "viewport" | ExprRef;
+
+    /**
      * Placement of the arrowhead relative to the encoded segment.
      * `"inside"` keeps the whole arrowhead within the encoded segment.
      * `"outside"` places the arrowhead beyond the encoded segment so that the

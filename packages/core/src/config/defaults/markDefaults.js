@@ -53,6 +53,7 @@ export const ARROW_MARK_DEFAULTS = {
     startNotch: false,
     minStemLength: 0,
     headSpacing: null,
+    headAnchor: "endpoint",
     headPlacement: "inside",
 };
 

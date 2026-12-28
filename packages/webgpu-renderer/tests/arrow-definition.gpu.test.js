@@ -39,6 +39,7 @@ for (const dpr of [1, 2]) {
                 direction,
                 stem = true,
                 headPlacement = "outside",
+                headAnchor = "endpoint",
                 minStemLength = 0,
             }) =>
                 renderer.createMark(arrowMark, {
@@ -58,6 +59,7 @@ for (const dpr of [1, 2]) {
                     headNotchAngle: 90,
                     headShape: "triangle",
                     headPlacement,
+                    headAnchor,
                     minSize: 1,
                     minStemLength,
                     headWidth: 3,
@@ -99,12 +101,26 @@ for (const dpr of [1, 2]) {
                 minStemLength: 16,
             });
 
+            // The 24 px grid puts a head at x=96. Endpoint repeats would
+            // instead end at x=114 and x=90.
+            const anchored = createArrow({
+                uniqueId: 45,
+                x: 78,
+                x2: 114,
+                y: 108,
+                direction: ARROW_DIRECTIONS.forward,
+                headPlacement: "inside",
+                headAnchor: "viewport",
+                stem: false,
+            });
+
             renderer.render({
                 draws: [
                     { mark: bidirectional },
                     { mark: headsOnly },
                     { mark: reverseOutside },
                     { mark: shortInside },
+                    { mark: anchored },
                 ],
             });
             await renderer.device.queue.onSubmittedWorkDone();
@@ -123,6 +139,8 @@ for (const dpr of [1, 2]) {
                 [56, 108],
                 [64, 108],
                 [72, 108],
+                [96, 108],
+                [110, 108],
             ];
             const ids = [];
             for (const [x, y] of points) {
@@ -148,6 +166,8 @@ for (const dpr of [1, 2]) {
             44,
             44,
             44,
+            45,
+            null,
         ]);
     });
 }

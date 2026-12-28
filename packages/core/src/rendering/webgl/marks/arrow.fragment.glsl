@@ -12,6 +12,7 @@ flat in float vRHeadNotchSlope;
 flat in float vRStartNotchSlope;
 flat in float vHeadRepeatFootprintLength;
 flat in float vHeadSpacing;
+flat in float vFirstHeadOffset;
 flat in float vDirection;
 
 out lowp vec4 fragColor;
@@ -144,9 +145,12 @@ float sdArrow(vec2 arrowPos, float arrowHalfLength, bool bidirectional) {
     float headDistance = INFINITY_SUBSTITUTE;
     if (vHeadSpacing >= 0.0) {
         float spacing = max(vHeadSpacing, vHeadRepeatFootprintLength);
-        float lastHead = floor(max(
-            arrowHalfLength * 2.0 - vHeadRepeatFootprintLength, 0.0
-        ) / spacing);
+        float available = arrowHalfLength * 2.0 - vHeadRepeatFootprintLength - vFirstHeadOffset;
+        if (spacing <= 0.0 || (uHeadAnchor == 1 && available < 0.0)) {
+            return stemDistance;
+        }
+        distanceFromStart -= vFirstHeadOffset;
+        float lastHead = floor(max(available, 0.0) / spacing);
         // Bracket nominal footprint centers, then clamp to admitted endpoint
         // heads so their borders remain visible outside the repeat interval.
         float index = clamp(floor(

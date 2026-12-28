@@ -9,6 +9,7 @@ layout(std140) uniform Mark {
     uniform bool uStartNotch;
     uniform float uMinStemLength;
     uniform float uHeadSpacing;
+    uniform int uHeadAnchor;
     uniform bool uStem;
 
     uniform int uHeadPlacement;

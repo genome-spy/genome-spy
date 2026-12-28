@@ -29,6 +29,12 @@ the start notch. A mark with `direction: "none"` and `stem: false` is invisible.
 You can mix `"none"`, `"forward"`, and `"reverse"` in one encoded layer to
 place a head on just the terminal segment of a multi-part shape.
 
+With `headSpacing`, heads repeat from the arrow tip by default. Set
+`headAnchor: "viewport"` to keep the pattern stationary while panning and
+zooming. Head centers align with multiples of the spacing along the arrow,
+measured from the plot's top-left corner. Opposite strands share the same
+positions. Short segments may show only the stem when no complete head fits.
+
 For a bidirectional arrow, `headSpacing` and `startNotch` are suppressed because
 neither a repeated direction nor a unique start is meaningful. Other head
 properties apply symmetrically. In particular, `headPlacement: "inside"` keeps
