@@ -303,6 +303,17 @@ test("information stacks count a finite gap once and ignore missing counts", () 
     expect(rows[0].z1).toBeCloseTo(1.125);
 });
 
+test("a discarded gap needs no measurement for a zero stack", () => {
+    const rows = transform(
+        { ...baseParams, baseField: "base", sort: undefined },
+        [
+            { group: "a", base: null },
+            { group: "a", base: "A", value: 2 },
+        ]
+    );
+    expect(rows.map((row) => row.z1)).toEqual([2]);
+});
+
 test("No field", () => {
     const conf = Object.assign({}, baseParams, {
         field: undefined,

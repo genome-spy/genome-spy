@@ -97,7 +97,11 @@ export function createStack(
                         included = [];
                         for (const row of group) {
                             if (readBase(row) !== null) included.push(row);
-                            else if (Number.isFinite(read(row))) gaps++;
+                            else if (
+                                offset === "information" &&
+                                Number.isFinite(read(row))
+                            )
+                                gaps++;
                         }
                     }
                     const total =
