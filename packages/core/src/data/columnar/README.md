@@ -83,8 +83,13 @@ back to the bound reader when it returns `undefined`.
 Reuse untouched columns and retain the file identity. For corresponding facets
 whose row order stays the same, [`preserveOrdering`](ordering.js) can transfer
 ordering guarantees. Pass all overwritten roots in `writtenFields` so downstream
-sorts cannot rely on stale keys. For a filter that keeps a subsequence, pass
-`filtered: true`.
+sorts cannot rely on stale keys.
+
+A filter can drop rows without changing the order of the survivors. For example,
+keeping the first and last visits in `[2, 0, 2]` yields `[2, 2]`. Write physical
+indices in visit order and use [`finishFilter`](block.js) to keep the original
+columns. Pass `filtered: true` to `preserveOrdering`. Sorting or reversing the
+rows can invalidate the input order even if every field is unchanged.
 
 ### Missing numeric values
 
@@ -189,6 +194,11 @@ facet index, to publish previously computed positions.
    [Placement](../worker/placement.js) checks branches and selection filters
    before loading. Keep steps that need host services on the host unless the
    recipe supplies those inputs.
+
+   A worker can return just the selected indices when the host already owns the
+   blocks and the worker only filters them. Preserving fields with
+   [`passThrough`](derivedFields.js) describes field demand. It does not
+   guarantee that output indices still address the host's input blocks.
 
 ## Adding a data source
 
