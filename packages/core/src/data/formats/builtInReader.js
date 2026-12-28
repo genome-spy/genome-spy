@@ -9,19 +9,16 @@ import { isAutoParseFormat } from "../sources/dataUtils.js";
  * @param {import("../../types/flowBatch.js").FileBatch} [file]
  */
 export function readFileRows(content, format, file) {
-    const { type } = format;
-    const builtin = file && isBuiltInReader(type);
-    const rows = read(
-        content,
-        builtin && formats(type).readColumns ? { ...format, file } : format
-    );
-    if (builtin && rows.length === 0 && isAutoParseFormat(type)) {
-        const { columns } = formats(type)(content, format);
+    const { type, parse } = format;
+    if (!file || !isBuiltInReader(type)) return read(content, format);
+    const reader = formats(type);
+    if (reader.readColumns) return read(content, { ...format, file });
+
+    const rows = read(content, format);
+    if (rows.length === 0 && isAutoParseFormat(type)) {
+        const { columns } = reader(content, format);
         // Explicit parse directives can add fields absent from the header.
-        const extra =
-            format.parse && format.parse !== "auto"
-                ? Object.keys(format.parse)
-                : [];
+        const extra = parse && parse !== "auto" ? Object.keys(parse) : [];
         if (columns.length)
             file.fieldNames = Array.from(new Set([...columns, ...extra]));
     }

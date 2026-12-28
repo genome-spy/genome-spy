@@ -1,5 +1,4 @@
 import { int32, tableFromArrays, tableToIPC } from "@uwdata/flechette";
-import ColumnarReadout from "../columnarReadout.js";
 import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
 import { startPerformanceProfiler } from "../../debug/performanceProfiler.js";
 import CanvasXIndexManager from "../../rendering/canvas2d/canvasXIndexManager.js";
@@ -11,6 +10,7 @@ import { getRequiredScaleResolution } from "../../scales/scaleResolutionTestUtil
 import { formats } from "vega-loader";
 import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
+import ColumnarReadout from "../columnarReadout.js";
 import { workerFixture } from "../columnar/tests/sourceFixtures.js";
 import * as parquet from "../formats/parquetColumns.js";
 import * as delimited from "../formats/delimitedRead.js";
@@ -880,11 +880,11 @@ test.each(/** @type {const} */ (["main", "worker"]))(
             values: ["A"],
             field: "patient",
         };
-        for (const url of ["signal.tsv", "signal.arrow", labelled]) {
-            const retain =
-                typeof url === "string"
-                    ? ["pos", "typo"]
-                    : ["patient", "pos", "typo"];
+        for (const { url, retain } of [
+            { url: "signal.tsv", retain: ["pos", "typo"] },
+            { url: "signal.arrow", retain: ["pos", "typo"] },
+            { url: labelled, retain: ["patient", "pos", "typo"] },
+        ]) {
             const { view } = await launch({
                 execution,
                 data: { url },

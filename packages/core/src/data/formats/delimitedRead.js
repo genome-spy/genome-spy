@@ -1,9 +1,9 @@
 import { dsvFormat } from "d3-dsv";
-import { readFileRows } from "./builtInReader.js";
 import { typeParsers } from "vega-loader";
 import { stringValue } from "vega-util";
 import { markDenseColumn } from "../columnar/fields.js";
 import { packRows } from "../columnar/fromRows.js";
+import { readFileRows } from "./builtInReader.js";
 import projectHeader from "./projectHeader.js";
 
 /** @typedef {import("../../spec/data.js").Parse} Parse */

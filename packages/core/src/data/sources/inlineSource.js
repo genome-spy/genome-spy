@@ -79,12 +79,8 @@ export default class InlineSource extends DataSource {
         } else if (typeof values == "object") {
             data = [values];
         } else if (typeof values == "string") {
-            // It's a string that needs to be parsed
-            data = readFileRows(
-                values,
-                toVegaLoaderFormat(getFormat(this.params)),
-                file
-            );
+            const format = toVegaLoaderFormat(getFormat(this.params));
+            data = readFileRows(values, format, file);
         } else {
             throw new Error(
                 '"values" in data configuration is not an array, object, or a string!'

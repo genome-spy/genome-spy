@@ -77,7 +77,7 @@ export async function readUrlFiles(
     const loadFile = async (descriptor) => {
         /** @type {FileBatch & {url:string}} */
         const file = {
-            type: /** @type {const} */ ("file"),
+            type: "file",
             url: descriptor.url,
         };
         // Readers add fieldNames during decoding. Relabel only after the read.
@@ -122,12 +122,8 @@ export async function readUrlFiles(
                 return blocks.map((block) => ({ file: batch, block }));
             }
 
-            /** @type {any[]} */
-            const data = await readFileRows(
-                content,
-                toVegaLoaderFormat(format),
-                file
-            );
+            const options = toVegaLoaderFormat(format);
+            const data = await readFileRows(content, options, file);
             if (signal.aborted) return [];
             if (file.fieldNames && descriptor.fields)
                 file.fieldNames = [
