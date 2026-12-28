@@ -89,8 +89,13 @@ export function createStack(
 
                 for (const group of groups) {
                     if (compareRows) group.sort(compareRows);
+                    let gaps = 0;
                     const included = readBase
-                        ? group.filter((row) => readBase(row) !== null)
+                        ? group.filter((row) => {
+                              if (readBase(row) !== null) return true;
+                              if (Number.isFinite(readValue(row))) gaps++;
+                              return false;
+                          })
                         : group;
                     const total =
                         offset === "zero" || offset === "diverging"
@@ -98,14 +103,12 @@ export function createStack(
                             : sum(group, readValue);
                     let denominator = total;
                     if (offset === "information") {
-                        const nonGaps =
-                            included.length === group.length
-                                ? total
-                                : sum(included, readValue);
+                        // A gap counts once, even when its row holds an aggregate.
+                        const nonGaps = total - gaps;
                         let entropy = 0;
                         for (const row of included) {
                             const probability = readValue(row) / nonGaps;
-                            if (probability > 0)
+                            if (probability)
                                 entropy -= probability * Math.log2(probability);
                         }
                         denominator =

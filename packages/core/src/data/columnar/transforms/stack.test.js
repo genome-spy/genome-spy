@@ -289,6 +289,19 @@ test("information stacks retain a compact selection when most positions are gaps
     );
 });
 
+test("information stacks count a finite gap once and ignore missing counts", () => {
+    const rows = transform(
+        { ...baseParams, offset: "information", baseField: "base" },
+        [
+            { group: "a", base: "A", value: 1 },
+            { group: "a", base: null, value: 9 },
+            { group: "a", base: null, value: NaN },
+        ]
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].z1).toBeCloseTo(0.203, 3);
+});
+
 test("No field", () => {
     const conf = Object.assign({}, baseParams, {
         field: undefined,
