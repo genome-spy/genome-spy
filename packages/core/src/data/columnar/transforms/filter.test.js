@@ -36,6 +36,34 @@ test("keeps the edges of a rectangular brush and excludes NaN coordinates", () =
     expect(result.blocks[0].selection).toEqual(Uint32Array.of(0, 2, 5));
 });
 
+test("a positional brush distinguishes nested paths from escaped dots", () => {
+    const brush = intervalSelection({ x: [5, 10] });
+    const block = {
+        length: 2,
+        columns: {
+            region: [{ start: 3 }, { start: 7 }],
+            "region.start": Uint32Array.of(7, 3),
+        },
+    };
+    function selected(/** @type {string} */ x) {
+        const filter = createFilter(
+            selectionFilterOptions(
+                { type: "filter", param: "brush", fields: { x } },
+                brush
+            ),
+            compileExpression
+        );
+        const [result] = filter.run(
+            [{ key: null, blocks: [block] }],
+            { brush },
+            {}
+        );
+        return result.blocks[0].selection;
+    }
+    expect(selected("region.start")).toEqual(Uint32Array.of(1));
+    expect(selected("region\\.start")).toEqual(Uint32Array.of(0));
+});
+
 test("a brush across zero excludes missing points and incomplete intervals", () => {
     const rows = [
         { start: null, end: 1 },

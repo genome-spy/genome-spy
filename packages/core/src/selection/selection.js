@@ -172,8 +172,13 @@ export function updateMultiPointSelection(selection, { add, remove, toggle }) {
  */
 export function selectionFilterOptions(spec, selection) {
     const { param, empty = true, fields = {} } = spec;
+    // The typed shortcut indexes columns by literal name.
     const positionalInterval =
         isIntervalSelection(selection) &&
+        Object.values(fields).every((field) => {
+            const path = splitAccessPath(field);
+            return path.length === 1 && path[0] === field;
+        }) &&
         Object.keys(selection.intervals).every(
             (axis) => (axis === "x" || axis === "y") && fields[axis] != null
         );
@@ -211,17 +216,18 @@ function makeSelectionTestExpression(params, selection) {
             /** @type {import("../spec/channel.js").PrimaryPositionalChannel[]} */ (
                 Object.keys(selection.intervals)
             );
+        const access = (/** @type {string} */ field) =>
+            "datum" +
+            splitAccessPath(field)
+                .map((part) => "[" + JSON.stringify(part) + "]")
+                .join("");
         if (channelsInSelection.some(isGradientSelectionChannel)) {
             const component = channelsInSelection[0];
             if (Object.keys(fields).length !== 1 || !fields[component])
                 throw new Error(
                     `Numeric filter fields must map "${component}".`
                 );
-            const input =
-                "datum" +
-                splitAccessPath(fields[component])
-                    .map((part) => `[${JSON.stringify(part)}]`)
-                    .join("");
+            const input = access(fields[component]);
             const bounds = `${paramName}.intervals.${component}`;
             return `${bounds} ? (isNumber(${input}) && isFinite(${input}) && ${bounds}[0] < ${bounds}[1] && ${bounds}[0] <= ${input} && ${input} < ${bounds}[1]) : ${empty}`;
         }
@@ -252,9 +258,6 @@ function makeSelectionTestExpression(params, selection) {
                 `Selection channels (${channelsInSelection.join(", ")}) do not match the fields: ${JSON.stringify(params)}!`
             );
         }
-
-        const access = (/** @type {string} */ f) =>
-            `datum[${JSON.stringify(f)}]`;
 
         const conditions = channelsInSelection
             .map((channel) => {
