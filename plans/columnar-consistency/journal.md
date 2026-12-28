@@ -1545,3 +1545,25 @@ case now compares worker coverage with accepted metadata. All 321 source and
 eager worker tests, Core type checking, lint, formatting and release checks
 passed. No changeset or benchmark for this internal change. Row processing,
 storage and transfer are unchanged.
+
+## Empty file schemas
+
+2026-12-28
+
+[Implementation](https://github.com/genome-spy/genome-spy/commit/7cf01445521b7a76008f291e037021efe1197095).
+Header-only TSV accepted a retained typo on both execution paths at the master
+baseline. The built-in delimited and Arrow readers now preserve field names on
+an empty publication. The usual columnar path uses the header already in memory.
+Vega discards the original column list in its row API. Only when a built-in
+delimited row read has no rows do we ask its parser for that header again. A
+missing header still defers validation. Custom readers run once. Attached fields
+remain visible.
+
+Independent review found an explicit parse directive can add a field to a
+populated row. Confirmed it with a missing numeric field and included those
+names for known empty headers. Simplified the row fallback and tested empty
+inline CSV with and without declared columns, TSV, Arrow and an attached patient
+field on both main and worker URL reads. All 139 focused tests, Core type
+checking, lint, formatting and release checks passed. Net +30 production
+JavaScript lines. The change requests a Core patch. No additional work per
+populated row or change to column storage.

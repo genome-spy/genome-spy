@@ -786,16 +786,19 @@ the contract alongside its first supported example.
    Obsolete BigWig and FigWig reads are canceled before debounce, preserving the
    previous publication and ongoing worker processing.
 
-   The [shared publication change](journal.md#shared-reader-publication) is
-   ready for review. Carry known schemas through empty delimited, Arrow, named
-   binary and Tabix reads. An empty named row array has unknown fields. Verify
-   initialization, set, clear, refill and reset through the embed API. Verify
-   file identity, cancellation, and retained diagnostics in both execution
-   modes. Test with and without a metadata parameter. Observers should see
-   counts for the accepted window only, including after a resolution change
-   during debounce. Preserve each reader's typed columns through publication and
-   check the BigWig case below. Update
-   [lazy source guidance](../../packages/core/src/data/sources/lazy/README.md).
+   [PR #1050](https://github.com/genome-spy/genome-spy/pull/1050) shares
+   [local and worker publication](journal.md#shared-reader-publication) and
+   updates the lazy reader guide.
+
+   [Empty delimited and Arrow inputs](journal.md#empty-file-schemas) are ready
+   for review. The named binary and Tabix change will build on the Arrow reader.
+   An empty named row array has unknown fields. Verify initialization, set,
+   clear, refill and reset through the embed API. Verify file identity,
+   cancellation, and retained diagnostics in both execution modes. Test with and
+   without a metadata parameter. Observers should see counts for the accepted
+   window only, including after a resolution change during debounce. Preserve
+   each reader's typed columns through publication and check the BigWig case
+   below.
 
 6. **Measured follow-ups.** After the compatibility decisions, evaluate
    selection-only FilterViewport replies and proportional copying of small typed
