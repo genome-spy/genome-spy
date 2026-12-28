@@ -905,9 +905,12 @@ export interface TabixTsvData extends TabixData {
     columns?: string[];
 
     /**
-     * Map field names to types for parsing TSV values. Omit this option or
-     * set it to `null` for automatic type inference. The first column holds
-     * the chromosome name and is always returned as a string.
+     * Map field names to types. Unlisted fields remain strings. The first
+     * column (chromosome name) always stays a string. Set `parse` to `{}`
+     * to keep all fields as strings.
+     *
+     * Omitting `parse` or setting it to `null` enables automatic type
+     * inference for each fetched region.
      */
     parse?: Parse | null;
 }
