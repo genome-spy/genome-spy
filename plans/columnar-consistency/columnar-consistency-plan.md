@@ -809,7 +809,8 @@ the contract alongside its first supported example.
 
 6. **Measured follow-ups.**
 
-   - **Viewport selections · ready for review.**
+   - **Viewport selections ·
+     [PR #1054](https://github.com/genome-spy/genome-spy/pull/1054) open.**
      [Measurements and review](journal.md#viewport-selections). Placement keeps
      generated work on the host only for filter-only regions over host data with
      no intervening generated step. Each changed export sends physical row
