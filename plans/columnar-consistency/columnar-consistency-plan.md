@@ -858,10 +858,12 @@ the contract alongside its first supported example.
   still open.** [The earlier approach](journal.md#text-and-layout-outputs) would
   carry otherwise unnecessary empty blocks through Stack. Keep the collector
   declarations separately.
-- **Retained output columns · ready for review.**
+- **Retained output columns ·
+  [PR #1064](https://github.com/genome-spy/genome-spy/pull/1064) open.**
   [Decision and verification](journal.md#retained-output-columns). Check
   populated output blocks and remove backward origin tracking. Merge this first.
-- **Text and layout projection · ready for review.**
+- **Text and layout projection ·
+  [PR #1065](https://github.com/genome-spy/genome-spy/pull/1065) open.**
   [Verification](journal.md#text-and-layout-projection). Pass collector demand
   through the four transforms with the shared helper.
 - **Scored label overlaps ·
