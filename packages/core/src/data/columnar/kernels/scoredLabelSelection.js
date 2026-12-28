@@ -1,4 +1,4 @@
-import { bisector } from "d3-array";
+import { bisectLeft, bisector } from "d3-array";
 import { getScalePositionAdjustment } from "./scalePosition.js";
 import ReservationMap from "./reservationMap.js";
 import { topK } from "./topK.js";
@@ -25,16 +25,15 @@ export function getScoredLabelChannel(spec) {
  *     width: (row: Row) => number,
  *     lane: (row: Row) => unknown,
  * }} access
- * @returns {(order: ArrayLike<Row>, emit: (row: Row, midpoint?: number) => void) => boolean}
+ * @returns {(index: {order: Row[], maxEnds?: Float64Array}, emit: (row: Row, midpoint?: number) => void) => boolean}
  */
 export function createScoredLabelSelector(spec, resolution, access) {
     const startBisector = bisector(access.start);
-    const endBisector = bisector(access.end);
     const padding = spec.padding ?? 0;
     /** @type {ReservationMap[]} */
     const reservations = [];
 
-    return (order, emit) => {
+    return ({ order, maxEnds }, emit) => {
         const scale = resolution.getScale();
         const rangeSpan = resolution.getAxisLength();
         if (!rangeSpan) return false;
@@ -48,13 +47,30 @@ export function createScoredLabelSelector(spec, resolution, access) {
             ).gapMapping(rangeSpan);
         const domain = scale.domain();
 
-        const candidates = topK(
-            order,
-            70,
-            access.score,
-            endBisector.left(order, domain[0]),
-            startBisector.right(order, domain[1])
-        );
+        const hi = startBisector.right(order, domain[1]);
+        const lo = maxEnds
+            ? bisectLeft(maxEnds, domain[0], 0, hi)
+            : startBisector.left(order, domain[0], 0, hi);
+
+        // Only intervals starting before the viewport can have expired.
+        // Exclude them before ranking so they cannot displace visible labels.
+        let i = lo;
+        while (
+            i < hi &&
+            access.start(order[i]) < domain[0] &&
+            access.end(order[i]) >= domain[0]
+        )
+            i++;
+        let candidates;
+        if (i < hi && access.start(order[i]) < domain[0]) {
+            const visible = order.slice(lo, i);
+            for (i++; i < hi; i++) {
+                if (access.end(order[i]) >= domain[0]) visible.push(order[i]);
+            }
+            candidates = topK(visible, 70, access.score);
+        } else {
+            candidates = topK(order, 70, access.score, lo, hi);
+        }
         /** @type {Map<unknown, ReservationMap>} */
         const lanes = new Map();
         for (const row of candidates) {

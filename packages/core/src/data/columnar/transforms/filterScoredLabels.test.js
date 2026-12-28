@@ -46,6 +46,23 @@ test("recomputes midpoints for each viewport and reads replacement blocks", () =
     expect(before.readRow(0).midpoint).toBeCloseTo(27);
     expect(after.readRow(0).midpoint).toBeCloseTo(73);
 
+    // More than the candidate limit of higher-scoring labels fit inside the
+    // wide interval but fall entirely outside the second viewport.
+    const nested = packRows(
+        Array.from({ length: 71 }, (_, i) => ({
+            start: 1,
+            end: 10,
+            score: i + 2,
+            width: 10,
+        }))
+    );
+    const visible = run(
+        [{ key: null, blocks: [...input[0].blocks, nested] }],
+        70
+    );
+    expect(visible.rowCount).toBe(1);
+    expect(visible.readRow(0).midpoint).toBeCloseTo(73);
+
     /** @type {Table} */
     const replacement = [
         {

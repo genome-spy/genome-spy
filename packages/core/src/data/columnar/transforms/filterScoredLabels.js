@@ -27,7 +27,7 @@ export function createFilterScoredLabels(
         : () => 0;
     const as = spec.asMidpoint;
     // The published blocks determine the sort order independently of the viewport.
-    /** @type {WeakMap<readonly Block[], BlockRow[]>} */
+    /** @type {WeakMap<readonly Block[], {order: BlockRow[], maxEnds?: Float64Array}>} */
     const orders = new WeakMap();
 
     return {
@@ -47,20 +47,30 @@ export function createFilterScoredLabels(
                 { start, end, score, width, lane }
             );
             return table.map((facet) => {
-                let order = orders.get(facet.blocks);
-                if (!order) {
-                    order = Array.from(
+                let index = orders.get(facet.blocks);
+                if (!index) {
+                    const order = Array.from(
                         blockRows(facet.blocks.map(separateRepeatedRows))
                     );
                     order.sort((left, right) => start(left) - start(right));
-                    orders.set(facet.blocks, order);
+                    // Nested intervals can end before earlier rows. Only the
+                    // running maximum is safe to bisect in start order.
+                    let max = -Infinity;
+                    const maxEnds = spec.pos2
+                        ? Float64Array.from(
+                              order,
+                              (row) => (max = Math.max(max, end(row)))
+                          )
+                        : undefined;
+                    index = { order, maxEnds };
+                    orders.set(facet.blocks, index);
                 }
 
                 /** @type {BlockRow[]} */
                 const selected = [];
                 /** @type {Map<Block, {block: Block, column: number[]}> | undefined} */
                 const midpoints = as ? new Map() : undefined;
-                select(order, (row, midpoint) => {
+                select(index, (row, midpoint) => {
                     selected.push(row);
                     if (midpoints) {
                         const { block, index } = row;
