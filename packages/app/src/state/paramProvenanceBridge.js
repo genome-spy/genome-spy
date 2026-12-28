@@ -608,71 +608,55 @@ export default class ParamProvenanceBridge {
         this.#suppressCapture = true;
         try {
             const runtime = this.#root.paramRuntime;
-            /** @type {(() => void)[]} */
+            /** @type {BookmarkableParamEntry[]} */
             const records = [];
             runtime.runInTransaction(() => {
-                const knownKeys = new Set(this.#entriesByKey.keys());
-                const unusedKeys = new Set(Object.keys(entries));
-
-                for (const entry of this.#entries) {
-                    const selectorKey = makeParamSelectorKey(entry.selector);
-                    unusedKeys.delete(selectorKey);
-                    if (this.#unpersistableKeys.has(selectorKey)) {
-                        continue;
-                    }
-
-                    const storedEntry = entries[selectorKey];
-                    const apply = () => {
-                        const value = storedEntry
-                            ? this.#resolveStoredValue(entry, storedEntry)
-                            : this.#getDefaultValue(entry);
-
-                        if (this.#isLiveVariableTarget(entry, value)) {
-                            return;
-                        }
-
-                        entry.view.paramRuntime.setValue(
-                            entry.selector.param,
-                            value,
-                            {
-                                animate: false,
-                            }
-                        );
-                    };
-                    const saved = storedEntry?.value;
+                for (const [key, entry] of this.#entriesByKey) {
+                    if (this.#unpersistableKeys.has(key)) continue;
+                    const saved = entries[key]?.value;
                     if (
                         saved?.type === "pointExpand" ||
                         (saved?.type === "point" &&
                             saved.membership !== "categories")
                     ) {
-                        records.push(apply);
-                    } else apply();
+                        records.push(entry);
+                    } else this.#applyEntry(entry, entries[key]);
                 }
-
-                for (const key of unusedKeys) {
-                    if (!knownKeys.has(key)) {
-                        const missing = entries[key];
-                        const selector = missing.selector;
+                for (const [key, { selector }] of Object.entries(entries)) {
+                    if (!this.#entriesByKey.has(key))
                         this.#warnMissingParamInScope(
                             selector.param,
                             selector.scope
                         );
-                    }
                 }
             });
-
-            // Keep suppression active while deferred propagation is flushed.
+            // Keep capture suppressed while restored filters publish their rows.
             runtime.flushNow();
-            // Resolve saved keys against the rows produced by the restored filters.
             if (records.length) {
-                runtime.runInTransaction(() =>
-                    records.forEach((apply) => apply())
-                );
+                runtime.runInTransaction(() => {
+                    for (const entry of records)
+                        this.#applyEntry(
+                            entry,
+                            entries[makeParamSelectorKey(entry.selector)]
+                        );
+                });
                 runtime.flushNow();
             }
             this.#lastApplyPromise = runtime.whenPropagated();
         } finally {
             this.#suppressCapture = false;
+        }
+    }
+
+    /** @param {BookmarkableParamEntry} entry @param {ParamProvenanceEntry | undefined} stored */
+    #applyEntry(entry, stored) {
+        const value = stored
+            ? this.#resolveStoredValue(entry, stored)
+            : this.#getDefaultValue(entry);
+        if (!this.#isLiveVariableTarget(entry, value)) {
+            entry.view.paramRuntime.setValue(entry.selector.param, value, {
+                animate: false,
+            });
         }
     }
 
