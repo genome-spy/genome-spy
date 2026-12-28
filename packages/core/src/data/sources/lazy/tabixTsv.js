@@ -1,4 +1,5 @@
-import { readFileRows } from "../../formats/builtInReader.js";
+import { materializeRows } from "../../columnar/block.js";
+import { readDelimitedColumns } from "../../formats/delimitedRead.js";
 
 /**
  * Extract a TSV header from a tabix file header.
@@ -70,26 +71,13 @@ export function parseTabixTsvLines(lines, columns, parse) {
         return [];
     }
 
-    /** @type {Record<string, any>[]} */
-    const data = readFileRows(lines.join("\n"), {
-        type: "tsv",
-        columns,
-        parse: parse ?? "auto",
-    });
-
-    const chromField = columns[0];
-    /** @type {unknown} */
-    let prev = null;
-    let stringChrom = "";
-
-    for (const datum of data) {
-        const value = datum[chromField];
-        if (value != prev) {
-            prev = value;
-            stringChrom = String(value);
-        }
-        datum[chromField] = stringChrom;
-    }
-
-    return data;
+    // The first field is the literal reference name in the Tabix index.
+    const block = readDelimitedColumns(
+        lines.join("\n"),
+        { type: "tsv", columns, parse: parse ?? "auto" },
+        undefined,
+        undefined,
+        columns[0]
+    );
+    return Array.from(materializeRows([block]));
 }

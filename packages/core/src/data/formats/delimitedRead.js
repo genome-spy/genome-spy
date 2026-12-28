@@ -27,9 +27,10 @@ export function parseFields(parse) {
  * @param {DelimitedFormat} format
  * @param {import("../columnar/operator.js").HeaderProjection} [projection]
  * @param {import("../../types/flowBatch.js").FileBatch} [file]
+ * @param {string} [rawField] Keep this identifier verbatim even during type inference.
  * @returns {Block}
  */
-export function readDelimitedColumns(text, format, projection, file) {
+export function readDelimitedColumns(text, format, projection, file, rawField) {
     const { type, parse } = format;
     const delimiter =
         type === "tsv" ? "\t" : type === "dsv" ? format.delimiter : ",";
@@ -87,7 +88,10 @@ export function readDelimitedColumns(text, format, projection, file) {
         let kind = null;
         if (parse === "auto") kind = name ? undefined : "string";
         else if (parse && Object.hasOwn(parse, name)) kind = parse[name];
-        const column = convertValues(tokens[i], name, kind, i < indices.length);
+        const column =
+            name === rawField
+                ? tokens[i]
+                : convertValues(tokens[i], name, kind, i < indices.length);
         markDenseColumn(column);
         columns[name] = column;
     }

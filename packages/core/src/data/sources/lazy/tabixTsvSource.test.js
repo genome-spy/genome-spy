@@ -70,12 +70,13 @@ test("parseTabixTsvLines preserves the first column as a string", () => {
 
 test("parseTabixTsvLines honors explicit parse mappings", () => {
     expect(
-        parseTabixTsvLines(["chr1\t10\t3.5"], ["chrom", "start", "score"], {
+        parseTabixTsvLines(["01\t10\t3.5"], ["chrom", "start", "score"], {
+            chrom: "number",
             score: "number",
         })
     ).toEqual([
         {
-            chrom: "chr1",
+            chrom: "01",
             start: "10",
             score: 3.5,
         },

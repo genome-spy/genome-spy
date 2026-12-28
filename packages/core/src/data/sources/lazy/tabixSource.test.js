@@ -235,6 +235,32 @@ describe("TabixSource", () => {
         });
     });
 
+    it.each([false, true])(
+        "keeps the original Tabix name with addChrPrefix=%s",
+        async (addChrPrefix) => {
+            const view = createViewStub();
+            const genome = view.getScaleResolution().getScale().genome();
+            genome.continuousToDiscreteChromosomeIntervals = () => [
+                {
+                    chrom: addChrPrefix ? "chr01" : "01",
+                    startPos: 0,
+                    endPos: 100,
+                },
+            ];
+            linesByUrl.set("track.tsv.gz", ["01\t1\t2\t3.5"]);
+            const source = new TabixTsvSource(
+                { type: "tabix", url: "track.tsv.gz", addChrPrefix },
+                /** @type {any} */ (view)
+            );
+            const publications = captureSource(source);
+            await source.requestWindow([0, 100]);
+            expect(readSourceRows(publications)).toEqual([
+                { chrom: "01", start: 1, end: 2, value: 3.5 },
+            ]);
+            source.dispose();
+        }
+    );
+
     it("loads multiple URL/index descriptors and tags parsed rows", async () => {
         const source = new TabixTsvSource(
             /** @type {any} */ ({
