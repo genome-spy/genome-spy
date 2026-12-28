@@ -546,6 +546,35 @@ describe("Window transform", () => {
         ]);
     });
 
+    test.each(["NA", Infinity, -Infinity])(
+        "recovers after %s leaves a moving frame",
+        (bad) => {
+            const rows = transform(
+                {
+                    type: "window",
+                    frame: [-1, 0],
+                    ops: ["valid", "sum", "mean", "variance", "min", "max"],
+                    fields: Array(6).fill("value"),
+                },
+                [1, bad, 3, 5].map((value) => ({ value }))
+            );
+            expect(rows[1]).toMatchObject({
+                valid_value: 2,
+                sum_value: +bad,
+                mean_value: +bad,
+                variance_value: NaN,
+            });
+            expect(rows[2].mean_value).toBeNaN();
+            expect(rows[3]).toMatchObject({
+                sum_value: 8,
+                mean_value: 4,
+                variance_value: 2,
+                min_value: 3,
+                max_value: 5,
+            });
+        }
+    );
+
     test("orders coerced NaNs last and reverses signed-zero ties", () => {
         const rows = transform(
             {
