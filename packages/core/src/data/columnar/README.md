@@ -86,6 +86,22 @@ ordering guarantees. Pass all overwritten roots in `writtenFields` so downstream
 sorts cannot rely on stale keys. For a filter that keeps a subsequence, pass
 `filtered: true`.
 
+### Missing numeric values
+
+Preserve source values when copying, grouping and looking up fields. Arrow can
+store both `null` and `NaN` in one column. Check for missing inputs before
+arithmetic or typed array writes. Numeric coercion turns `null` and `""` into
+zero. Integer arrays also turn `NaN` into zero.
+
+- Use `Number.isFinite(value)` for finite measurements. If numeric strings are
+  allowed, handle missing tokens before conversion.
+- In specs, [`isValid(datum.score)`](../../../../../docs/grammar/expressions.md)
+  rejects `null`, `undefined` and `NaN`. The field must exist. Zero, strings and
+  infinities pass.
+- Test a missing input between valid rows. For example,
+  [Window](kernels/windowAggregateOps.js) skips it for `sum` and counts the row
+  for `count`.
+
 ## Adding a transform
 
 A full-width [operator](operator.d.ts) needs a name and a `run` function. Keep
@@ -126,9 +142,10 @@ function createRunningTotal({ field, as }, locate = fieldPath) {
 [`derivedFields`](derivedFields.js) keeps the running total's input available
 when active collectors [request fewer fields](#optional-field-projection).
 
-`numeric(path)` returns a fresh `Float64Array` in logical order. The callback
-can update that copy in place. Return one value per logical row for each named
-output. The helper maps those values back to blocks.
+`numeric(path)` coerces values to numbers in a fresh `Float64Array` in logical
+order. If you need to distinguish `null` from zero, use `bindField` before
+conversion. The callback can update that copy in place. Return one value per
+logical row for each named output. The helper maps those values back to blocks.
 
 | Facet | File | Physical values | Selection   | Values visited | Running totals |
 | ----- | ---- | --------------- | ----------- | -------------- | -------------- |
