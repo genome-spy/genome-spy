@@ -1,4 +1,4 @@
-import { genes, signal } from "@genome-spy/tracks";
+import { genes, signal, tracksTheme } from "@genome-spy/tracks";
 
 // GENCODE stores the Ensembl transcript ID in name and the symbol in geneName.
 /** @satisfies {import("@genome-spy/tracks").GenesOptions} */
@@ -13,13 +13,12 @@ export const gencode = {
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
+    theme: tracksTheme,
     // Color the whole model, then lighten the untranslated segments.
     config: {
         style: {
-            "track-label": { size: 12 },
             "gene-feature": { color: "#8165b2" },
             "gene-utr": { color: "#b198d4" },
-            "zoom-hint": { opacity: 0.7 },
         },
     },
     scales: {

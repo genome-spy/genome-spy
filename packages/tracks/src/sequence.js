@@ -20,7 +20,7 @@ import { checkUrl, formula, trackTitle, zoomHint } from "./shared.js";
 export function sequence(options) {
     return referenceTrack(options, "bases", {
         description: "Reference bases with lowercase letters for soft masking.",
-        height: 20,
+        view: { style: ["track", "sequence-track"] },
         encoding: { x: { chrom: "chrom", pos: "pos", type: "locus" } },
         layer: [
             {
@@ -69,8 +69,7 @@ export function translation(options) {
     return referenceTrack(options, "translation", {
         description:
             "All six reading frames of the reference sequence using the standard genetic code.",
-        // Six 17 px lanes collapse to a single hint when zoomed out.
-        height: { expr: "unitsPerPixel('x') < 1 ? 102 : 20" },
+        view: { style: ["track", "translation-track"] },
         transform: [
             // Never join chromosomes or bridge gaps between inherited chunks.
             {
@@ -125,8 +124,6 @@ export function translation(options) {
                 },
             },
         },
-        // Named styles on the host can override the default outline.
-        config: { arrow: { stroke: "#C0C0C0" } },
         layer: [
             {
                 mark: {
@@ -175,7 +172,7 @@ export function translation(options) {
  * @param {LayerSpec} detail
  * @returns {MultiscaleSpec}
  */
-function referenceTrack(options, name, { description, height, ...detail }) {
+function referenceTrack(options, name, { description, view, ...detail }) {
     if (options !== undefined) {
         const { url, format = "indexedFasta", indexUrl } = options;
         checkUrl(url, "reference sequence");
@@ -197,7 +194,7 @@ function referenceTrack(options, name, { description, height, ...detail }) {
     return {
         description,
         ...trackTitle(options?.title),
-        height,
+        view,
         // A short spatial fade keeps the detail and hint from overlapping
         // through a long stretch of the zoom range.
         stops: { channel: "x", values: [1], fade: 0.02 },

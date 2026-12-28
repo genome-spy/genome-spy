@@ -1,4 +1,4 @@
-import { bedIntervals } from "@genome-spy/tracks";
+import { bedIntervals, tracksTheme } from "@genome-spy/tracks";
 import { ccres } from "./bedIntervals.js";
 import { gencode } from "./genes.js";
 import { ctcfPeaks } from "./peaks.js";
@@ -8,6 +8,7 @@ import { ctcfPeaks } from "./peaks.js";
 const example = {
     description: "Compare three BigBed files at the alpha-globin locus",
     assembly: "hg38",
+    theme: tracksTheme,
     params: [
         {
             name: "labelMode",

@@ -1,3 +1,4 @@
+export { tracksTheme } from "./theme.js";
 export * from "./signal.js";
 export * from "./genes.js";
 export { bedIntervals } from "./bedIntervals.js";

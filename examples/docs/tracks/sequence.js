@@ -1,8 +1,9 @@
-import { sequence, translation } from "@genome-spy/tracks";
+import { sequence, translation, tracksTheme } from "@genome-spy/tracks";
 
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
+    theme: [tracksTheme, "dark"],
     // Shorten the arrowheads without changing the start and stop colors.
     config: { style: { "translation-codon": { headAngle: 65 } } },
     params: [

@@ -1,4 +1,4 @@
-import { bedIntervals, signal } from "@genome-spy/tracks";
+import { bedIntervals, signal, tracksTheme } from "@genome-spy/tracks";
 
 // Fix the class order and colors so the legend stays the same as you pan.
 /** @type {import("@genome-spy/tracks").BedIntervalsOptions} */
@@ -26,6 +26,7 @@ export const ccres = {
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
+    theme: tracksTheme,
     scales: {
         x: {
             type: "locus",

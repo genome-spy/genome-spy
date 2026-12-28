@@ -16,10 +16,11 @@ following in a JavaScript module with the workspace packages available.
 
 ```js
 import { embed } from "@genome-spy/core";
-import { genes, signal } from "@genome-spy/tracks";
+import { genes, signal, tracksTheme } from "@genome-spy/tracks";
 
 await embed("#browser", {
   assembly: "hg38",
+  theme: tracksTheme,
   scales: {
     x: {
       type: "locus",
@@ -45,6 +46,10 @@ await embed("#browser", {
   ],
 });
 ```
+
+Set `theme: tracksTheme` once for the stack to give tracks their default heights
+and label sizes. To combine these defaults with a dark background and axes, use
+`theme: [tracksTheme, "dark"]`. Override individual styles in `config.style`.
 
 The generators run synchronously. GenomeSpy fetches data as you navigate. In the
 [GENCODE file hosted by UCSC](https://hgdownload.soe.ucsc.edu/gbdb/hg38/gencode/),

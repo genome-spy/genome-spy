@@ -4,6 +4,7 @@ import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js"
 import "@genome-spy/core/data/sources/lazy/registerCoreLazySources.js";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
+import { tracksTheme } from "./theme.js";
 import { signal } from "./signal.js";
 
 /**
@@ -101,7 +102,11 @@ test("signal styles override bar color and title size while keeping the theme's 
                 },
             ],
         },
-        { contextOptions: { baseConfig: resolveCoreBaseConfig("dark") } }
+        {
+            contextOptions: {
+                baseConfig: resolveCoreBaseConfig([tracksTheme, "dark"]),
+            },
+        }
     );
     try {
         const { svg } = createSvg({
@@ -109,6 +114,10 @@ test("signal styles override bar color and title size while keeping the theme's 
             logicalWidth: 320,
             logicalHeight: 120,
         });
+        // The dark chart theme normally allocates a fixed 300 × 300 plot.
+        const plot = view.getDescendants().find((v) => v.name === "coverage");
+        expect(plot.getSize().height.px).toBe(76);
+        expect(plot.getSize().width.grow).toBe(1);
         const bar = svg.querySelector('[data-name="coverage"] rect');
         expect(bar.closest("[fill]").getAttribute("fill")).toBe("#135a63");
         const label = svg.querySelector('[data-name="title"] text');

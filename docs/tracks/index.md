@@ -9,10 +9,14 @@ the views. GenomeSpy fetches data as you pan and zoom.
 
 ```js
 import { embed } from "@genome-spy/core";
-import { signal } from "@genome-spy/tracks";
+import { signal, tracksTheme } from "@genome-spy/tracks";
 
 const url = "https://data.genomespy.app/genomes/hg38/hg38.gc5Base.bw";
-await embed(container, { assembly: "hg38", ...signal({ url }) });
+await embed(container, {
+    assembly: "hg38",
+    theme: tracksTheme,
+    ...signal({ url }),
+});
 ```
 
 ## Inspect gene annotations
@@ -279,12 +283,42 @@ can use the same parameter names.
 
 ## Style a stack of tracks
 
-Set [named styles](../grammar/config.md#named-styles-and-resets) in the root
-`config.style` to customize all tracks, including tracks added later. The
-generators work with any built-in theme.
+Apply `tracksTheme` once at the root. It supplies track dimensions and label
+styles, including for tracks inserted later. Combine it with a built-in theme
+and override individual [named styles](../grammar/config.md#named-styles-and-resets)
+in `config.style`. For example, give every signal a 60 px plot and use teal
+for bars that inherit their color.
+
+```js
+await embed(container, {
+    ...example,
+    theme: [tracksTheme, "dark"],
+    config: {
+        style: {
+            "signal-track": { height: 60 },
+            "track-signal": { color: "#38afa2" },
+        },
+    },
+});
+```
+
+An explicit `signal({ url, height: 90 })` overrides the styled height for
+that plot. Without `tracksTheme`, plots with no explicit size use Core's
+[view size defaults](../grammar/config.md#view-size-defaults). Packed and
+squished tracks calculate their own height from the visible lanes.
+
+For JSON authoring, the host can register the name once with
+`embed(container, spec, { themes: { tracks: tracksTheme } })`. The spec can
+then select `"theme": ["tracks", "dark"]`. The editor below embeds the theme
+object in exported JSON so that Playground can open it without registration.
 
 | Style | Applies to |
 | --- | --- |
+| `track` | All track plots. The default width fills the container. |
+| `signal-track` | Signal plot height (76 px) |
+| `dense-track` | Single-row interval height (16 px) |
+| `sequence-track` | Reference sequence height (20 px) |
+| `translation-track` | Six reading frames (102 px) or their zoom hint (20 px) |
 | `track-title` | Track titles |
 | `track-label` | Labels beside packed genes and intervals |
 | `zoom-hint` | Messages shown when zoomed out |

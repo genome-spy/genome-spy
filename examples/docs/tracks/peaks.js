@@ -1,4 +1,4 @@
-import { bedIntervals, genes, signal } from "@genome-spy/tracks";
+import { bedIntervals, genes, signal, tracksTheme } from "@genome-spy/tracks";
 import { gencode } from "./genes.js";
 
 // Pooled K562 CTCF ChIP-seq from ENCODE experiment ENCSR000EGM.
@@ -41,6 +41,7 @@ export const ctcfPeaks = {
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
+    theme: tracksTheme,
     config: {
         style: {
             "gene-feature": { color: "#75849c" },

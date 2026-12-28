@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "@genome-spy/core/data/sources/lazy/registerCoreLazySources.js";
+import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { expect, test } from "vitest";
 import example from "../../../examples/docs/tracks/sequence.js";
@@ -17,9 +18,14 @@ test("shared chunks preserve case and translate complete codons in chromosome-lo
             { chrom: "chr2", start: 10, sequence: "AC" },
         ],
     };
-    const { view } = await createHeadlessEngine(spec);
+    const { view } = await createHeadlessEngine(spec, {
+        contextOptions: { baseConfig: resolveCoreBaseConfig(spec.theme) },
+    });
     try {
         const units = view.getDescendants();
+        expect(
+            units.find((unit) => unit.name === "bases").getSize().height.px
+        ).toBe(20);
         const bases = units.find((unit) => unit.name === "baseLabels");
         expect(
             Array.from(

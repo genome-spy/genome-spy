@@ -12,7 +12,7 @@ import { checkUrl, formula, trackTitle, zoomHint } from "./shared.js";
  * @param {"transcripts" | "intervals"} content.name
  * @param {string} content.description
  * @param {UnitSpec | LayerSpec} content.detail
- * @param {Pick<LayerSpec, "height" | "viewportHeight" | "params">} content.size
+ * @param {Pick<LayerSpec, "view" | "height" | "viewportHeight" | "params">} content.size
  * @returns {LayerSpec}
  */
 export function bigBedTrack(
@@ -126,6 +126,7 @@ export function packedBigBed(options, preset, layer) {
         description,
         detail,
         size: {
+            view: { style: "track" },
             params: [
                 // Collapse the scroll range when the hint replaces the features.
                 // Otherwise the hint can be centered far outside the viewport.

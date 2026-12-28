@@ -6,7 +6,7 @@ import { checkUrl, trackTitle } from "./shared.js";
  * @typedef {object} SignalOptions
  * @property {string} url BigWig file for the host assembly.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
- * @property {number | ExprRef} [height=76] Plot height in pixels (default 76).
+ * @property {number | ExprRef} [height] Override the `signal-track` plot height in pixels.
  * @property {string | ExprRef} [color] Bar color. Defaults to the theme unless `negativeColor` is set, in which case the positive color defaults to `#287da1`.
  * @property {string | ExprRef} [negativeColor] Color for scores below zero. Defaults to the bar color.
  * @property {[number, number]} [domain] Fixed score limits including zero.
@@ -20,14 +20,7 @@ import { checkUrl, trackTitle } from "./shared.js";
  * @param {SignalOptions} options
  * @returns {import("@genome-spy/core/spec/view.js").UnitSpec}
  */
-export function signal({
-    url,
-    title,
-    height = 76,
-    color,
-    negativeColor,
-    domain,
-}) {
+export function signal({ url, title, height, color, negativeColor, domain }) {
     checkUrl(url, "BigWig");
     if (
         domain &&
@@ -47,7 +40,8 @@ export function signal({
         description:
             "Bars extend from zero to the BigWig score. At broad zoom levels the score can be a mean over bases with data.",
         ...trackTitle(title),
-        height,
+        view: { style: ["track", "signal-track"] },
+        ...(height !== undefined && { height }),
         data: { lazy: { type: "bigwig", url } },
         mark: { type: "rect", style: "track-signal", clip: true },
         encoding: {

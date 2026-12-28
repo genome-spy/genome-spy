@@ -8,6 +8,7 @@ import {
     genes,
     sequence,
     signal,
+    tracksTheme,
     translation,
 } from "@genome-spy/tracks";
 import { html, render } from "lit";
@@ -88,21 +89,26 @@ const browser = {
     scales: signalExample.scales,
     resolve: signalExample.resolve,
 };
-const api = await embed(document.getElementById("chart"), {
-    ...browser,
-    name: "tracks",
-    data: referenceExample.data,
-    params: [
-        { name: "geneColors", value: initialColors },
-        { name: "labelSize", value: styles["track-label"].size },
-    ],
-    config: trackConfig(
-        { expr: "labelSize" },
-        { expr: "geneColors.model" },
-        { expr: "geneColors.utr" }
-    ),
-    vconcat: [],
-});
+const api = await embed(
+    document.getElementById("chart"),
+    {
+        ...browser,
+        name: "tracks",
+        theme: "tracks",
+        data: referenceExample.data,
+        params: [
+            { name: "geneColors", value: initialColors },
+            { name: "labelSize", value: tracksTheme.style["track-label"].size },
+        ],
+        config: trackConfig(
+            { expr: "labelSize" },
+            { expr: "geneColors.model" },
+            { expr: "geneColors.utr" }
+        ),
+        vconcat: [],
+    },
+    { themes: { tracks: tracksTheme } }
+);
 const stack = api.views.get({ scope: [], view: "tracks" });
 const genome = api.getScaleResolutionByName("genome");
 /** @type {import("@genome-spy/core/types/embedApi.js").ParamApi<typeof initialColors>} */
@@ -120,7 +126,7 @@ function defaults(preset) {
         kind: "signal",
         visible: true,
         color: signalExample.config.style["track-signal"].color,
-        height: 76,
+        height: tracksTheme.style["signal-track"].height,
         ...preset,
     };
 }
@@ -585,6 +591,8 @@ function showSpec() {
     );
     const spec = {
         ...browser,
+        // Inline the theme so the exported spec also works in Playground.
+        theme: tracksTheme,
         ...(needsReference && { data: referenceExample.data }),
         config: trackConfig(labelSize.getValue(), model, utr),
         scales: {

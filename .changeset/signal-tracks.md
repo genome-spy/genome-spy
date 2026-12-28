@@ -11,8 +11,8 @@ summits with signal, adjust gene and interval layouts, and toggle six-frame
 translation independently of the reference sequence. Search a UCSC hub by name
 or metadata and copy a track lookup. The editor checks BigBed fields and warns
 about unsupported filter defaults before adding a track. Inspect BED12 blocks,
-thick ranges and item colors. Export the current locus and track stack as JSON
-to edit in Playground.
+thick ranges and item colors. The editor uses a shared tracks theme and includes
+it in the exported JSON so the stack keeps its sizing and labels in Playground.
 
 The BigBed comparison shows regulatory elements, CTCF peak summits and connected
 transcript blocks together at the α-globin locus. Switch between gene symbols,

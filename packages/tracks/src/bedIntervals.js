@@ -103,7 +103,7 @@ export function buildBedIntervals(options, preset) {
         name: preset.name,
         description: "BigBed intervals in a single row.",
         detail,
-        size: { height: 16 },
+        size: { view: { style: ["track", "dense-track"] } },
     });
 }
 

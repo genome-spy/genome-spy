@@ -291,3 +291,26 @@ unknown strands without dropping zero scores.
 In Chrome, switching among symbols, transcript IDs and both at the
 α-globin locus issued no additional BigBed requests. The SVG test checks
 that adding a transcript ID moves a neighbor to another lane.
+
+### Theme composition
+
+Plan review identified two paths outside normal config merging. Canvas color
+fallback must consider only built-in themes so a custom layer preserves CSS
+appearance. The editor must export the inline tracks config so JSON can travel
+without the embedding host's theme names. Exercise both in verification.
+
+The seven examples now embed `tracksTheme`. The sequence example layers
+`"dark"` on top. In Chrome that theme initially limited the plot to 300 px
+and left pale text on light base and codon fills. The shared `track` style
+now fills the container. Sequence and translation labels use dark text over
+their fixed light backgrounds. Signal, dense, sequence and translation heights
+come from view styles. Unthemed specs use normal Core sizing. Packed heights
+still depend on the visible lanes, hint state and scroll cap.
+
+Verified JSON export in a fresh browser page without host registration after
+changing signal height, resizing labels, zooming and inserting another
+translation track. Separately, opening a second copy of the GC BigWig in an
+export triggered a DataView RangeError in GMOD's chromosome tree reader.
+A plain unthemed concat with the same four signal files triggered the error
+when GC content appeared twice and opened concurrently. The four unique files
+loaded cleanly. Investigate duplicate URL reads separately.

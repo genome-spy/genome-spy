@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "@genome-spy/core/data/sources/lazy/registerCoreLazySources.js";
 import BigBedSource from "@genome-spy/core/data/sources/lazy/bigBedSource.js";
+import { tracksTheme } from "./theme.js";
 import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js";
 import { expect, test, vi } from "vitest";
 import { readFile } from "node:fs/promises";
@@ -77,7 +78,7 @@ async function renderTrack(track, values, span = 100, labelSize) {
             resolve: { scale: { x: "shared" } },
             vconcat: [spec],
         },
-        { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
+        { contextOptions: { baseConfig: resolveCoreBaseConfig(tracksTheme) } }
     );
     try {
         const { svg, warnings } = createSvg({

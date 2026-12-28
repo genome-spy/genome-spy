@@ -1,4 +1,4 @@
-import { signal } from "@genome-spy/tracks";
+import { signal, tracksTheme } from "@genome-spy/tracks";
 
 const ucsc = "https://hgdownload.soe.ucsc.edu";
 
@@ -26,6 +26,7 @@ export const signals = [
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
+    theme: tracksTheme,
     // GC content inherits this color. The other signals set their own.
     config: { style: { "track-signal": { color: "#287da1" } } },
     scales: {
