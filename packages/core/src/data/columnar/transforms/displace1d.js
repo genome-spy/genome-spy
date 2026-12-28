@@ -38,17 +38,18 @@ export function createDisplace1D(
             const extent = bounds.read(values);
             validatePlacementParameters(size, multiplier, extent);
             const scaledExtent = scalePlacementExtent(extent, multiplier);
-            return mapFacetColumns(table, (count, numeric) => ({
-                [as]: solveDisplacement(
-                    numeric(
-                        position,
-                        (value) => toCoordinate(value) * multiplier
+            return mapFacetColumns(
+                table,
+                (count, numeric) => ({
+                    [as]: solveDisplacement(
+                        numeric(position, multiplier),
+                        lengthField ? numeric(lengthField) : size,
+                        scaledExtent,
+                        new Float64Array(count)
                     ),
-                    lengthField ? numeric(lengthField, toCoordinate) : size,
-                    scaledExtent,
-                    new Float64Array(count)
-                ),
-            }));
+                }),
+                toCoordinate
+            );
         },
     };
 }
