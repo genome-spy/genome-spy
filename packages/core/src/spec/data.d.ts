@@ -122,10 +122,15 @@ export interface VcfDataFormat extends DataFormatBase {
     type: "vcf";
 }
 
-/**
- * Other data format, such as `"fasta"`
- */
+/** Arrow and Parquet store field types in the file. */
+export interface BinaryDataFormat {
+    type: "arrow" | "parquet";
+    parse?: null;
+}
+
+/** Other data format, such as `"fasta"`. */
 export interface OtherDataFormat extends DataFormatBase {
+    /** @pattern ^(?!(arrow|parquet)$) */
     type: string;
 }
 
@@ -137,6 +142,7 @@ export type DataFormat =
     | BedpeDataFormat
     | WigDataFormat
     | VcfDataFormat
+    | BinaryDataFormat
     | OtherDataFormat;
 
 export type DataFormatType = "json" | "csv" | "tsv" | "dsv" | string;

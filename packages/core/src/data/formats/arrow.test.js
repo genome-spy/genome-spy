@@ -2,7 +2,6 @@ import {
     Column,
     dictionary,
     int8,
-    int32,
     tableFromArrays,
     tableFromColumns,
     tableToIPC,
@@ -204,24 +203,11 @@ test("requests binary response data", () => {
     expect(arrow.responseType).toBe("arrayBuffer");
 });
 
-test.each([0, 1])(
-    "explicit conversions extend an Arrow schema with %i rows",
-    async (length) => {
-        const ipc = tableToIPC(
-            tableFromArrays(
-                { ref: new Int32Array(length) },
-                { types: { ref: int32() } }
-            ),
-            { format: "file" }
-        );
-        /** @type {import("../../types/flowBatch.js").FileBatch} */
-        const file = { type: "file" };
-        const rows = await readFileRows(
-            ipc,
-            { type: "arrow", parse: { missing: "number", ignored: null } },
-            file
-        );
-        if (length) expect(rows).toStrictEqual([{ ref: 0, missing: null }]);
-        else expect(file.fieldNames).toEqual(["ref", "missing"]);
-    }
-);
+test("row readers reject binary conversions before decoding", () => {
+    expect(() =>
+        readFileRows(new ArrayBuffer(0), {
+            type: "arrow",
+            parse: { value: "number" },
+        })
+    ).toThrow(/format\.parse.*arrow/);
+});

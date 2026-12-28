@@ -24,6 +24,19 @@ describe("generated core schema", () => {
         }).compile(schema);
     }, 30000);
 
+    test.each(["arrow", "parquet"])(
+        "%s takes its field types from the file",
+        (type) => {
+            const url = "data.bin";
+            const mark = "point";
+            expect(
+                validate({ mark, data: { url, format: { type, parse: null } } })
+            ).toBe(true);
+            const format = { type, parse: { value: "number" } };
+            expect(validate({ mark, data: { url, format } })).toBe(false);
+        }
+    );
+
     test("retain accepts only field definitions, a wildcard or cancellation", () => {
         const field = { field: "_id" };
         for (const retain of [field, [field, { field: "name" }], "*", null]) {

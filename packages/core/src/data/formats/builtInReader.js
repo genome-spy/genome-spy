@@ -14,7 +14,7 @@ import {
 
 /**
  * Table readers apply the requested conversions while building a dense block.
- * Binary readers can supply raw columns only when no conversions are requested.
+ * Binary readers take their types from the file schema.
  * @typedef {(content: any, format: ReadFormat, projection: HeaderProjection | undefined, file: FileBatch) => Block | Promise<Block>} TableReader
  * @typedef {import("../dataReadout.js").Datum[]} Rows
  * @typedef {(content: any, format: any) => Rows | Promise<Rows>} RowReader
@@ -36,9 +36,18 @@ export function registerReader(type, reader) {
     readers.set(type, reader);
 }
 
-/** @param {string} type */
-export function getReader(type) {
-    return readers.get(type);
+/**
+ * @param {string} type
+ * @param {ReadFormat["parse"]} [parse]
+ */
+export function getReader(type, parse) {
+    const reader = readers.get(type);
+    if (reader?.readColumns && parse != null) {
+        throw new Error(
+            `format.parse is not supported for ${type}. Remove it or use a formula transform to convert values.`
+        );
+    }
+    return reader;
 }
 
 /** @param {any} content @param {{property?:string}} format */
@@ -65,7 +74,7 @@ export function isDelimitedFormat(type) {
  */
 export function readFileRows(content, format, file) {
     const { type = "json", parse } = format;
-    const reader = getReader(type);
+    const reader = getReader(type, parse);
     if (reader?.readTable) {
         const block = reader.readTable(
             content,

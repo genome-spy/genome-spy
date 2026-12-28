@@ -4,6 +4,10 @@ Both formats store tables by column. Use the column names as fields in
 transforms and encodings. For a wide table where you need only a few
 columns, Parquet can also reduce the amount of data downloaded.
 
+Arrow and Parquet store field types in the file. Omit `format.parse` or set it
+to `null`. To convert values after loading, use a
+[`formula` transform](../../transform/formula.md).
+
 ## Arrow
 
 GenomeSpy reads [Apache Arrow](https://arrow.apache.org/) IPC files and

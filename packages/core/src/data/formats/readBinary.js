@@ -6,7 +6,7 @@ import { getReader } from "./builtInReader.js";
  * All blocks share the file identity and any schema supplied by the reader.
  *
  * @param {ArrayBuffer | ArrayBufferView} data
- * @param {{ type: "arrow" | "parquet" }} format
+ * @param {import("../../spec/data.js").BinaryDataFormat} format
  * @returns {Promise<import("../sources/sourcePublication.js").FileResult>}
  */
 export async function readBinaryData(data, format) {
@@ -16,7 +16,7 @@ export async function readBinaryData(data, format) {
         throw new Error("Unsupported binary data format: " + String(type));
     }
 
-    const reader = getReader(type);
+    const reader = getReader(type, format.parse);
     if (!reader) {
         throw new Error("Data format is not registered: " + type);
     }

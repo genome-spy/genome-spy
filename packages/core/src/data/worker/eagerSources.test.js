@@ -10,6 +10,7 @@ import { createDataflowDebugSnapshot } from "../../debug/dataflowDebugSnapshot.j
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import ColumnarReadout from "../columnarReadout.js";
 import { workerFixture } from "../columnar/tests/sourceFixtures.js";
+import { makeReplacementDictionaryStream } from "../formats/arrow.test.fixture.js";
 import * as parquet from "../formats/parquetColumns.js";
 import { getReader } from "../formats/builtInReader.js";
 import {
@@ -851,6 +852,116 @@ test.each(/** @type {const} */ (["main", "worker"]))(
     }
 );
 
+test.each(["parquet", "arrow"])(
+    "rejects format.parse on inferred %s URLs before download",
+    async (type) => {
+        const fetch = vi.fn();
+        vi.stubGlobal("fetch", fetch);
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { view } = await launch({
+            execution: "worker",
+            data: {
+                url: "data." + type,
+                format: { parse: { value: "number" } },
+            },
+            mark: "point",
+        });
+        expect(
+            view.context.dataFlow.loadingStatusRegistry.getSource(
+                view.getDataSource()
+            )
+        ).toMatchObject({
+            status: "error",
+            message: expect.stringContaining("format.parse"),
+        });
+        expect(fetch).not.toHaveBeenCalled();
+    }
+);
+
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "attaches patients to Parquet columns before projection on %s",
+    async (execution) => {
+        vi.stubGlobal(
+            "fetch",
+            async () => new Response(parquetFixture.slice())
+        );
+        const read = vi.spyOn(parquet, "readParquetColumns");
+        onTestFinished(() => read.mockRestore());
+        const { rows } = await launch({
+            execution,
+            data: {
+                url: {
+                    template: "{patient}.parquet",
+                    values: ["A", "B"],
+                    field: "patient",
+                },
+            },
+            transform: [{ type: "project", fields: ["patient", "value"] }],
+            mark: "point",
+        });
+        expect(rows()).toMatchObject([
+            { patient: "A", value: 10 },
+            { patient: "A", value: 20 },
+            { patient: "B", value: 10 },
+            { patient: "B", value: 20 },
+        ]);
+        expect(read).toHaveBeenCalledTimes(2);
+    }
+);
+
+test("a project cannot hide a conflicting Parquet label", async () => {
+    vi.stubGlobal("fetch", async () => new Response(parquetFixture.slice()));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { view } = await launch({
+        execution: "worker",
+        data: {
+            url: {
+                template: "{sample}.parquet",
+                values: ["S1"],
+                field: "sample",
+            },
+        },
+        transform: [{ type: "project", fields: ["value"] }],
+        mark: "point",
+    });
+    expect(
+        view.context.dataFlow.loadingStatusRegistry.getSource(
+            view.getDataSource()
+        )
+    ).toMatchObject({
+        status: "error",
+        message: expect.stringContaining('Descriptor field "sample" conflicts'),
+    });
+});
+
+test("attaches the file label to every Arrow dictionary batch", async () => {
+    vi.stubGlobal(
+        "fetch",
+        async () => new Response(makeReplacementDictionaryStream())
+    );
+    const { rows, view } = await launch({
+        execution: "worker",
+        data: {
+            url: {
+                template: "{patient}.arrow",
+                values: ["A"],
+                field: "patient",
+            },
+        },
+        mark: "point",
+    });
+    const readout = view.getDataReadout();
+    assert(readout instanceof ColumnarReadout);
+    expect(readout.snapshot.facets[0].blocks).toHaveLength(2);
+    expect(rows().map(({ label, patient }) => [label, patient])).toEqual([
+        ["b", "A"],
+        [null, "A"],
+        ["a", "A"],
+        ["a", "A"],
+        ["c", "A"],
+    ]);
+});
+
 test("projects Parquet and resolves relative range requests on the host", async () => {
     const fetch = vi.fn(async () => new Response(parquetFixture.slice()));
     vi.stubGlobal("fetch", fetch);
@@ -938,7 +1049,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
                     values: ["A"],
                     field: "patient",
                 },
-                format: { parse: { extra: "number" } },
+                format: { parse: null },
             },
             mark: "point",
             encoding: { retain: { field: "typo" } },
@@ -947,7 +1058,7 @@ test.each(/** @type {const} */ (["main", "worker"]))(
         expect(view.getDataReadout().isPublicationReady()).toBe(true);
         expect(sourceFields(view)).toMatchObject({
             complete: true,
-            available: ["pos", "extra", "patient"],
+            available: ["pos", "patient"],
         });
     }
 );

@@ -42,11 +42,10 @@ export async function readUrlFiles(
     const type = responseType(format.type);
 
     const reader = getReader(format.type);
-    const readColumns = columnar && !format.parse && reader.readColumns;
+    const readColumns = columnar && reader.readColumns;
 
     // Only explicit requests use ranges. A probe per small cohort file can
     // double the number of requests without saving any transfer.
-    const fields = projection ?? headerProjection;
     const readProjectedUrl = projection && reader.readProjectedUrl;
 
     const activity =
@@ -77,7 +76,7 @@ export async function readUrlFiles(
         }
 
         const readRanges =
-            descriptor.onLoadError !== "skip" && readProjectedUrl;
+            !attached && descriptor.onLoadError !== "skip" && readProjectedUrl;
         /** @param {Response} [response] */
         const download = async (response) => {
             const content = await loadResponse(
@@ -120,12 +119,21 @@ export async function readUrlFiles(
                           signal,
                           download,
                       })
-                    : await readColumns(content, file, fields);
+                    : await readColumns(
+                          content,
+                          file,
+                          attached
+                              ? undefined
+                              : (projection ?? headerProjection)
+                      );
                 // Sparse range reads have no meaningful download percentage.
                 if (readRanges) await beginProcessing();
                 const blocks = Array.isArray(data) ? data : [data];
                 const batch = label();
-                return blocks.map((block) => ({ file: batch, block }));
+                return blocks.map((block) => ({
+                    file: batch,
+                    block: attachDescriptorColumns(block, attached),
+                }));
             }
 
             const data = await readFileRows(content, format, file);

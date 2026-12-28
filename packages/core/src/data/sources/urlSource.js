@@ -82,9 +82,7 @@ export default class UrlSource extends DataSource {
             params: this.params,
             baseUrl: this.baseUrl,
             columns:
-                !this.params.format?.parse &&
-                type &&
-                getReader(type)?.readProjectedUrl
+                type && getReader(type)?.readProjectedUrl
                     ? this.#projectedColumns
                     : undefined,
         });
@@ -160,16 +158,14 @@ export default class UrlSource extends DataSource {
             const firstUrl = descriptors[0]?.url;
             if (firstUrl) {
                 const format = getFormat(this.params, firstUrl);
-                const reader = getReader(format.type);
+                const reader = getReader(format.type, format.parse);
                 if (!reader)
                     throw new Error(
                         "Data format is not registered: " + format.type
                     );
-                const columnar =
-                    !!this.acceptColumnBlock &&
-                    descriptors.every((entry) => !entry.fields);
+                const columnar = !!this.acceptColumnBlock;
                 this.requestedFields =
-                    columnar && !format.parse && reader.readProjectedUrl
+                    columnar && reader.readProjectedUrl
                         ? this.#projectedColumns
                         : undefined;
 
