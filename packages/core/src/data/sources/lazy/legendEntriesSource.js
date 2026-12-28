@@ -115,12 +115,7 @@ export default class LegendEntriesSource extends DataSource {
         if (!this.#domain || !shallowArrayEquals(domain, this.#domain)) {
             this.#domain = domain.slice();
             this.reset();
-            this.beginBatch({ type: "file" });
-
-            for (const datum of this.#createEntries()) {
-                this.appendRow(datum);
-            }
-
+            this.publishFileRows({ type: "file" }, [this.#createEntries()]);
             this.complete();
         }
     }
