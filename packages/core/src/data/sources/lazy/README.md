@@ -111,10 +111,11 @@ Keep viewport planning on the source. Put file opening and parsing in a
   reader before files open. Keep live file objects inside the reader and pass
   handle IDs and cloneable query options to `read`.
 - Add the type to `ReaderType` and the dynamic import to
-  [loadReader](../../worker/readerRunner.js). Pass the reader result to
-  `publishData` after the freshness check. It accepts a local block, ordered
-  `files`, or a worker ticket wrapped in `{ block }`. Leave the ticket wrapped
-  when it represents multiple files so the worker retains their identities.
+  [loadReader](../../worker/readerRunner.js). After the freshness check, call
+  `publishData(data.block, interval, metadata)` for a single block that needs a
+  file label from the source. For readers that supply their own files, pass
+  `data` intact. The local result contains ordered `files` and the worker result
+  wraps one ticket in `{ block }` for all those files.
 - Test a real spec with and without `execution: "worker"`. Check the published
   values after changing the domain, including an empty replacement. Use the
   [worker fixture](../../columnar/tests/sourceFixtures.js) for structured
