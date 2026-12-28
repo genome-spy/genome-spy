@@ -86,10 +86,14 @@ registration in
 so the default runtime and worker both install it. An asynchronous reader can
 request an ArrayBuffer, decode it to text, then call the same delimited block
 reader with the original file batch and parse directives. The outer format
-controls default inference. Let the decoder apply explicit conversions once
-after awaiting the text. Do not rely on a synchronous conversion loop skipping a
-promise. Keep this composition inside the reader module without adding a public
-registry or format-specific branches to URL loading.
+controls default inference. Once text is available, pass it directly to the
+native delimited parser with the same projection and conversion settings. Choose
+the block path by the reader's ability to apply the requested conversions. An
+ArrayBuffer response, explicit parse mapping or attached sample field alone must
+not force a round trip through rows. Apply conversions once after awaiting the
+text. Preserve the existing restrictions for binary readers that cannot apply
+those conversions. Keep this composition inside the reader module without adding
+a public registry or format-specific branches to URL loading.
 
 Use `format.columns` directly for headerless files. Retain field names on the
 file batch during tokenization, including declared and parse-added fields. Keep
@@ -179,6 +183,11 @@ Tentative commit
   strings such as `0012`, explicit number conversion, disabled parsing, attached
   fields and header-only input on the host and in a real worker. Compare the
   block and row results and preserve the original file metadata.
+- Measure from decoded text to returned block against native TSV with identical
+  input and parse settings. Include typed, annotated and projected tables.
+  Verify equivalent values, storage types and retained columns before timing.
+  Require one tokenization, no intermediate row objects and comparable parsing
+  time. Report decoding and decompression costs separately if measured.
 - In the browser, select and clear categories in the
   [legend example](../../examples/core/interaction/legend-categories.json),
   compare host and worker readback, and load a TSV identity table in the
