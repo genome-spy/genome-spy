@@ -112,7 +112,7 @@ test("widens a dense column only when the overflowing row is selected", () => {
     ]);
 });
 
-test("validates only selected positions in a dense column", () => {
+test("filters missing dense positions in selection order, including repeated rows", () => {
     const block = {
         length: 3,
         columns: {
@@ -120,24 +120,16 @@ test("validates only selected positions in a dense column", () => {
             pos: Float64Array.of(0, NaN, 2),
         },
     };
-    const selection = Uint32Array.of(2, 0, 2);
+    const selection = Uint32Array.of(2, 1, 0, 1, 2);
     expect(positions([{ ...block, selection }])).toEqual([12, 10, 12]);
-    expect(() => positions([block])).toThrow(/pos.*chr2.*NaN/);
-    expect(() =>
-        positions([{ ...block, selection: Uint32Array.of(1) }])
-    ).toThrow(/NaN/);
+    expect(positions([{ ...block, selection: Uint32Array.of(1) }])).toEqual([]);
 });
 
-test.each([null, undefined, "", "invalid", Infinity])(
-    "rejects %s even after widening a coordinate column",
-    (pos) => {
-        const block = packRows([
-            { chrom: "chr1", pos: 1.5 },
-            { chrom: "chr2", pos },
-        ]);
-        expect(() => positions([block])).toThrow(/finite.*pos.*chr2/);
-    }
-);
+test("filters missing positions even after widening a coordinate column", () => {
+    const values = [1.5, null, undefined, "", "invalid", Infinity, "2"];
+    const block = packRows(values.map((pos) => ({ chrom: "chr1", pos })));
+    expect(positions([block])).toEqual([1.5, 2]);
+});
 
 test.each([3.5, -1, 2 ** 32])(
     "preserves %s by widening only the affected coordinate column",

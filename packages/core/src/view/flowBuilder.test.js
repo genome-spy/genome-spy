@@ -68,26 +68,55 @@ test("Collector sorting uses normalized inherited locus encoding", async () => {
     expect(Array.from(collector.getData(), (row) => row.pos)).toEqual([1, 2]);
 });
 
-test("a filter can remove missing positions before implicit locus linearization", async () => {
-    /** @type {import("../spec/root.js").RootSpec} */
-    const spec = {
+test("implicit linearization filters only the positions each layer uses", async () => {
+    const { view } = await createHeadlessEngine({
         genomes: { test: { contigs: [{ name: "chr1", size: 10 }] } },
         data: {
-            values: [null, 0, "2"].map((start) => ({ chrom: "chr1", start })),
+            values: [
+                { chrom: "chr1", start: 0, end: 3 },
+                { chrom: "chr1", start: null, end: 4 },
+                { chrom: "chr1", start: 2, end: null },
+            ],
         },
-        mark,
-        encoding: { x: { chrom: "chrom", pos: "start", type: "locus" } },
-    };
-    await expect(createHeadlessEngine(spec)).rejects.toThrow(
-        /start.*chr1.*null/
-    );
+        encoding: {
+            x: { type: "locus", chrom: "chrom", pos: "start", axis: null },
+        },
+        layer: [
+            { mark, encoding: { x2: { chrom: "chrom", pos: "end" } } },
+            { mark: "point" },
+        ],
+    });
+    const layers = view
+        .getDescendants()
+        .filter((child) => child instanceof UnitView);
+    expect(
+        layers.map((layer) =>
+            Array.from(layer.getDataReadout().getData(), (row) => row.start)
+        )
+    ).toEqual([[0], [0, 2]]);
+});
+
+test("an aggregate after explicit linearization counts only retained rows", async () => {
     const { view } = await createHeadlessEngine({
-        ...spec,
-        transform: [{ type: "filter", expr: "isValid(datum.start)" }],
+        genomes: { test: { contigs: [{ name: "chr1", size: 10 }] } },
+        data: {
+            values: [null, 0, "0"].map((pos) => ({ chrom: "chr1", pos })),
+        },
+        transform: [
+            {
+                type: "linearizeGenomicCoordinate",
+                chrom: "chrom",
+                pos: "pos",
+                as: "x",
+            },
+            { type: "aggregate", groupby: ["x"] },
+        ],
+        mark,
+        encoding: { x: { field: "x", type: "locus", axis: null } },
     });
     expect(
-        Array.from(view.getDataReadout().getData(), (row) => row.start)
-    ).toEqual([0, "2"]);
+        Array.from(view.getDataReadout().getData(), (row) => row.count)
+    ).toEqual([2]);
 });
 
 test("a unit receives transformed rows", async () => {

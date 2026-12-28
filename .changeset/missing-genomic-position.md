@@ -6,7 +6,7 @@
 
 Prevent missing genomic positions from being mistaken for chromosome starts.
 
-GenomeSpy now reports an error for missing, empty or non-finite positions in
-`chrom`/`pos` encodings and `linearizeGenomicCoordinate`. Filter incomplete
-records before linearization. Coordinate lookups skip missing positions when
-selecting rows in a window.
+Both `chrom`/`pos` encodings and `linearizeGenomicCoordinate` skip rows with
+missing, empty or non-finite positions. To count all records, compute the count
+before explicit linearization. Coordinate lookups also skip missing positions
+when selecting rows in a window.

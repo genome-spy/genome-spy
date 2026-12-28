@@ -223,11 +223,14 @@ the view's transforms. It adds a field containing the linearized position and
 uses that field for the channel. You can also run the transform explicitly if
 you need the result earlier in the data flow.
 
-Linearization requires a finite position. It accepts zero and numeric strings,
-but reports an error for missing, empty or non-finite values. If the input can
-contain incomplete records, [filter](transform/filter.md) them out before
-linearization. For example, `isValid(datum.Pos)` excludes `null`, `undefined`
-and `NaN`.
+Linearization skips a row if any requested position is missing, empty or
+non-finite. For example, an interval needs both endpoints, but a point layer
+that uses only the start can still show a row with a missing end. Zero and
+numeric strings are valid. An unknown chromosome still causes an error.
+
+If you run the transform explicitly, later transforms see only the retained
+rows. To count all records, including those with missing positions, compute
+the count before linearization.
 
 ## Coordinate counting
 

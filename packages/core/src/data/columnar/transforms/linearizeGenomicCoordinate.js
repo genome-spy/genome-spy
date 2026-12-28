@@ -1,8 +1,8 @@
-import { annotateSpecError } from "../../../utils/specError.js";
 import { toCoordinate } from "../../../utils/coordinate.js";
 import derivedFields from "../derivedFields.js";
 import {
     compactSparseBlock,
+    finishFilter,
     mapBlocks,
     physicalIndex,
     rowCount,
@@ -25,23 +25,22 @@ import {
  * @param {number} origin
  * @param {number} offset
  * @param {Uint32Array | undefined} selection
- * @param {number} j Position field index for diagnostics.
- * @param {(column: Positions, coordinate: number, j: number, row: number) => Float64Array<ArrayBuffer>} widen
+ * @param {(column: Positions, coordinate: number, row: number) => Positions} nonUint32
  */
-function linearizeDense(input, column, origin, offset, selection, j, widen) {
+function linearizeDense(input, column, origin, offset, selection, nonUint32) {
     if (selection) {
         for (let i = 0; i < selection.length; i++) {
             const row = selection[i];
             const coordinate = origin + toCoordinate(input[row]) - offset;
             if (coordinate !== coordinate >>> 0)
-                column = widen(column, coordinate, j, row);
+                column = nonUint32(column, coordinate, row);
             column[row] = coordinate;
         }
     } else {
         for (let row = 0, count = input.length; row < count; row++) {
             const coordinate = origin + toCoordinate(input[row]) - offset;
             if (coordinate !== coordinate >>> 0)
-                column = widen(column, coordinate, j, row);
+                column = nonUint32(column, coordinate, row);
             column[row] = coordinate;
         }
     }
@@ -122,25 +121,20 @@ export function createLinearizeGenomicCoordinate(
                         : undefined;
                 const output = names.map(() => new Storage(block.length));
 
+                /** @type {Uint8Array | undefined} */
+                let invalid;
+
                 /**
-                 * Only values outside uint32 need a finiteness check. Even
-                 * columns that already use Float64 must reject invalid positions.
+                 * Check finiteness only outside the uint32 range. Share the mask
+                 * so either missing endpoint drops the entire interval.
                  * @param {Positions} column
                  * @param {number} coordinate
-                 * @param {number} j
                  * @param {number} row
                  */
-                function widen(column, coordinate, j, row) {
+                function nonUint32(column, coordinate, row) {
                     if (!Number.isFinite(coordinate)) {
-                        const path = positions[j];
-                        const contig = bindField(block, chromPath)(row);
-                        const raw = bindField(block, path)(row);
-                        throw annotateSpecError(
-                            new Error(
-                                `Expected a finite position in field "${path.join(".")}" on contig "${contig}", got "${raw}".`
-                            ),
-                            path.diagnostic
-                        );
+                        (invalid ??= new Uint8Array(block.length))[row] = 1;
+                        return column;
                     }
                     return column instanceof Uint32Array
                         ? new Float64Array(column)
@@ -163,8 +157,7 @@ export function createLinearizeGenomicCoordinate(
                             singleOrigin,
                             adjustments[j],
                             block.selection,
-                            j,
-                            widen
+                            nonUint32
                         );
                     }
                 } else {
@@ -191,14 +184,15 @@ export function createLinearizeGenomicCoordinate(
                                 adjustments[j];
                             let column = output[j];
                             if (coordinate !== coordinate >>> 0) {
-                                column = widen(column, coordinate, j, row);
+                                column = nonUint32(column, coordinate, row);
                                 output[j] = column;
                             }
                             column[row] = coordinate;
                         }
                     }
                 }
-                return {
+
+                const result = {
                     ...block,
                     columns: {
                         ...block.columns,
@@ -207,6 +201,15 @@ export function createLinearizeGenomicCoordinate(
                         ),
                     },
                 };
+                if (!invalid) return result;
+
+                const rows = new Uint32Array(count);
+                let size = 0;
+                for (let i = 0; i < count; i++) {
+                    const row = physicalIndex(block, i);
+                    if (!invalid[row]) rows[size++] = row;
+                }
+                return finishFilter(result, rows, size);
             });
         },
     };
