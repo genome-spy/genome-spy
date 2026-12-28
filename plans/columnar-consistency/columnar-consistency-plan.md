@@ -855,7 +855,8 @@ the contract alongside its first supported example.
   [PR #1062](https://github.com/genome-spy/genome-spy/pull/1062) open.**
   [The row reader](journal.md#empty-parquet-rows) preserves the footer schema
   through parsing and URL labels.
-- **Text and layout outputs · ready for review.**
+- **Text and layout outputs ·
+  [PR #1063](https://github.com/genome-spy/genome-spy/pull/1063) open.**
   [The four operators](journal.md#text-and-layout-outputs) trace inherited and
   written fields and keep file schemas when Stack emits no rows.
 - **Scored label overlaps ·

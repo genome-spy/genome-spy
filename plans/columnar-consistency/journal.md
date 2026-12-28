@@ -2150,3 +2150,20 @@ reused the shared row fixtures. The 167 focused tests passed, with 67 rerun
 after the test cleanup. Core types, lint, formatting and release checks passed.
 Updated the existing derived-field patch note. Core production JS +29 / −13
 non-comment lines. The populated row loops are unchanged.
+
+## Combined audit verification
+
+2026-12-28 · [#1061](https://github.com/genome-spy/genome-spy/pull/1061),
+[#1062](https://github.com/genome-spy/genome-spy/pull/1062) and
+[#1063](https://github.com/genome-spy/genome-spy/pull/1063) combined cleanly in
+a detached worktree. No PR depends on another. Against `2c72920ed` the combined
+change is +54 / −35 non-comment production JS lines in Core, net +19. Tests,
+declarations and release notes are excluded.
+
+The public headless API ran TruncateText, MeasureText, Pileup and Stack on
+single-record inline BED and VCF data. Each returned one row with the expected
+label and upper stack coordinate. A declared empty named dataset accepted a
+later `datasets.set()` and cleared again. The empty DuckDB Parquet fixture,
+served via a stubbed fetch with both a URL label and parse directive, completed
+with zero rows. Adding a typo produced a processing error in `dataLoading`
+listing `pos`, `sample` and all five generated fields.
