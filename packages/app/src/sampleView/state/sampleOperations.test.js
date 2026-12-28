@@ -244,9 +244,7 @@ describe("sampleOperations", () => {
     it("removes missing measurements and keeps zero", () => {
         const samples = [1, null, 0, undefined, NaN, "NaN"];
 
-        const filtered = filterUndefined(samples, (x) => x);
-
-        expect(filtered).toEqual([1, 0, "NaN"]);
+        expect(filterUndefined(samples, (x) => x)).toEqual([1, 0, "NaN"]);
     });
 
     it("returns matched values across non-empty groups", () => {
