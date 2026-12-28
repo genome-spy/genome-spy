@@ -17,7 +17,7 @@ import { markDenseColumn } from "../../columnar/fields.js";
 /** @typedef {import("./intervalUrlSource.js").CoordinateColumn | unknown[]} ColumnBuffer */
 
 /** @typedef {{regions: import("../../../genome/genome.js").DiscreteChromosomeInterval[]}} WindowRequest */
-/** @typedef {{block:import("./singleAxisLazySource.js").WindowBlock}} WindowResult */
+/** @typedef {{rowCount:number} & (import("../sourcePublication.js").FileResult | {block:import("../sourcePublication.js").ResidentBlock})} WindowResult */
 /**
  * @typedef {object} ScalarLayout
  * @prop {string} key Includes field order, conversions and descriptor keys.
@@ -43,6 +43,7 @@ export function createBigBedReader() {
             return {
                 file: {
                     bbi,
+                    batch: { type: /** @type {const} */ ("file") },
                     ...createParser(parser, fields, fieldCount, !!autoSql),
                 },
                 header: {},
@@ -70,7 +71,19 @@ export function createBigBedReader() {
             await beginProcessing?.();
             signal.throwIfAborted();
 
-            return { block: parseWindow(chunks) };
+            // Preserve region-major order and reuse one file identity across
+            // regions so schema-dependent transforms see each descriptor.
+            const batches =
+                files.length === 1
+                    ? [{ file: files[0].batch, block: parseWindow(chunks) }]
+                    : chunks.map((chunk) => ({
+                          file: chunk.file.batch,
+                          block: parseWindow([chunk]),
+                      }));
+            return {
+                files: batches,
+                rowCount: batches.reduce((n, b) => n + b.block.length, 0),
+            };
         },
     });
 }

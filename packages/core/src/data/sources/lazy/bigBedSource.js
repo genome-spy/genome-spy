@@ -73,11 +73,11 @@ export default class BigBedSource extends IntervalUrlSource {
      */
     publishWindow(data, interval, handles) {
         this.publishData(
-            data.block,
+            data,
             interval,
             this.params.metadataParam === undefined
                 ? undefined
-                : { rowCount: data.block.length, fileCount: handles.length }
+                : { rowCount: data.rowCount, fileCount: handles.length }
         );
     }
 }

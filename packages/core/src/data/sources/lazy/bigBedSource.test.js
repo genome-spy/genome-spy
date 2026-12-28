@@ -641,6 +641,63 @@ describe("BigBedSource", () => {
         expect(table[0].blocks[0].columns.name).toBeUndefined();
     });
 
+    it.each(/** @type {const} */ (["main", "worker"]))(
+        "folds each BigBed schema separately on %s",
+        async (execution) => {
+            const urls = [
+                "https://example.org/a.bb",
+                "https://example.org/b.bb",
+            ];
+            for (const [i, url] of urls.entries()) {
+                autoSqlByUrl.set(url, schema("int score_" + (i ? "B" : "A")));
+                featuresByUrl.set(url, [
+                    { start: i, end: i + 1, rest: String(10 * (i + 1)) },
+                ]);
+            }
+            const { factory } = workerFixture();
+            const { view } = await createHeadlessEngine(
+                {
+                    execution,
+                    data: { lazy: { type: "bigbed", url: urls } },
+                    transform: [
+                        {
+                            type: "regexFold",
+                            columnRegex: "^score_(.+)$",
+                            asValue: "value",
+                        },
+                    ],
+                    mark: "point",
+                    encoding: {
+                        x: {
+                            type: "locus",
+                            chrom: "chrom",
+                            pos: "chromStart",
+                            scale: {
+                                assembly: {
+                                    contigs: [{ name: "chr1", size: 100 }],
+                                },
+                            },
+                        },
+                    },
+                },
+                { contextOptions: { dataflowWorkerFactory: factory } }
+            );
+            onTestFinished(() => view.disposeSubtree());
+            const source = /** @type {BigBedSource} */ (view.getDataSource());
+            await source.requestWindow([0, 100]);
+            const readout = view.getDataReadout();
+            await vi.waitFor(() =>
+                expect(readout.isPublicationReady()).toBe(true)
+            );
+            expect(
+                Array.from(readout.getData(), (row) => [row.sample, row.value])
+            ).toEqual([
+                ["A", 10],
+                ["B", 20],
+            ]);
+        }
+    );
+
     it("writes compatible files in region and descriptor order after an empty chunk", async () => {
         const reader = createBigBedReader();
         const files = await Promise.all(
@@ -655,7 +712,7 @@ describe("BigBedSource", () => {
         featuresByUrl.set("A.bb#chr2", [{ start: -1, end: 4, rest: "+12" }]);
         featuresByUrl.set("B.bb#chr2", [{ start: 5, end: 6, rest: "." }]);
 
-        const { block } = await reader.read(
+        const result = await reader.read(
             files.map((file) => file.id),
             {
                 regions: [
@@ -665,9 +722,13 @@ describe("BigBedSource", () => {
             },
             { signal: new AbortController().signal }
         );
-        assert("columns" in block);
-        expect(block.columns.score).toBeInstanceOf(Float64Array);
-        expect(Array.from(materializeRows([block]))).toMatchObject([
+        assert("files" in result);
+        const blocks = result.files.map((batch) => {
+            assert("block" in batch);
+            return batch.block;
+        });
+        expect(blocks[1].columns.score).toBeInstanceOf(Float64Array);
+        expect(Array.from(materializeRows(blocks))).toMatchObject([
             { chrom: "chr1", sample: "B", chromStart: 91, score: 0.5 },
             { chrom: "chr2", sample: "A", chromStart: -1, score: 12 },
             { chrom: "chr2", sample: "B", chromStart: 5, score: NaN },
@@ -699,7 +760,7 @@ describe("BigBedSource", () => {
                 { signal: new AbortController().signal }
             );
         featuresByUrl.set(url, [{ start: 1, end: 3, rest: "same" }]);
-        expect((await read()).block.length).toBe(1);
+        expect((await read()).rowCount).toBe(1);
         featuresByUrl.get(url).push({ start: 4, end: 8, rest: "different" });
         await expect(read()).rejects.toThrow(
             'Descriptor field "name" conflicts'
