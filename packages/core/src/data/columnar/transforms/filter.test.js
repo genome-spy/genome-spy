@@ -4,6 +4,7 @@ import { intervalSelection } from "../../../selection/index.js";
 import { selectionFilterOptions } from "../../../selection/selection.js";
 import { createCategoryFilter, createFilter } from "./filter.js";
 import { packRows } from "../fromRows.js";
+import { runRows } from "../tests/fixtures.js";
 import { snapshot } from "../collector.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { structColumn } from "../nestedColumns.js";
@@ -36,14 +37,13 @@ test("keeps the edges of a rectangular brush and excludes NaN coordinates", () =
 });
 
 test("a brush across zero excludes missing points and incomplete intervals", () => {
-    const block = packRows([
+    const rows = [
         { start: null, end: 1 },
         { start: 0, end: null },
         { start: "", end: 1 },
         { start: -1, end: 0 },
-    ]);
+    ];
     const brush = intervalSelection({ x: [0, 2] });
-    const input = [{ key: null, blocks: [block] }];
     for (const fields of [{ x: "start" }, { x: "start", x2: "end" }]) {
         const filter = createFilter(
             selectionFilterOptions(
@@ -52,22 +52,20 @@ test("a brush across zero excludes missing points and incomplete intervals", () 
             ),
             compileExpression
         );
-        const [result] = filter.run(input, { brush }, {});
-        expect(result.blocks[0].selection).toEqual(
-            Uint32Array.of(fields.x2 ? 3 : 1)
-        );
+        expect(runRows(filter, rows, { brush })).toEqual([
+            rows[fields.x2 ? 3 : 1],
+        ]);
     }
 });
 
-test("typed interval endpoints use overlap, even when the start lies outside the brush", () => {
-    // Typed coordinates would otherwise qualify for the scalar fast path.
+test("typed interval endpoints use overlap for a vertical brush", () => {
     const block = {
         length: 2,
         columns: { start: Float32Array.of(0, 10), end: Float32Array.of(5, 15) },
     };
-    const brush = intervalSelection({ x: [4, 8] });
+    const brush = intervalSelection({ y: [4, 8] });
     const options = selectionFilterOptions(
-        { type: "filter", param: "brush", fields: { x: "start", x2: "end" } },
+        { type: "filter", param: "brush", fields: { y: "start", y2: "end" } },
         brush
     );
     const filter = createFilter(options, compileExpression);

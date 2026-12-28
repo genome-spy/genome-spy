@@ -166,24 +166,20 @@ export function updateMultiPointSelection(selection, { add, remove, toggle }) {
 
 /**
  * Use the initial selection for its shape only. The bounds and active state
- * come from the current parameter value on every evaluation. Ranges need the
- * overlap predicate, so only scalar coordinates can use the numeric fast path.
+ * come from the current parameter value on every evaluation.
  * @param {import("../spec/transform.js").SelectionFilterParams} spec
  * @param {ExpressionSelection} selection
  */
 export function selectionFilterOptions(spec, selection) {
     const { param, empty = true, fields = {} } = spec;
-    const scalarInterval =
+    const positionalInterval =
         isIntervalSelection(selection) &&
         Object.keys(selection.intervals).every(
-            (axis) =>
-                (axis === "x" || axis === "y") &&
-                fields[axis] != null &&
-                fields[`${axis}2`] == null
+            (axis) => (axis === "x" || axis === "y") && fields[axis] != null
         );
     return {
         expr: makeSelectionTestExpression(spec, selection),
-        interval: scalarInterval ? spec : undefined,
+        interval: positionalInterval ? spec : undefined,
         acceptsAllRows: empty
             ? (/** @type {Readonly<Record<string, unknown>>} */ values) =>
                   !isSelectionActive(
@@ -262,9 +258,10 @@ function makeSelectionTestExpression(params, selection) {
 
         const conditions = channelsInSelection
             .map((channel) => {
-                const secondaryChannel = getSecondaryChannel(channel);
                 const start = access(fields[channel]);
-                const end = access(fields[secondaryChannel] ?? fields[channel]);
+                const end = access(
+                    fields[getSecondaryChannel(channel)] ?? fields[channel]
+                );
                 const bounds = `${paramName}.intervals.${channel}`;
                 // Relational comparisons coerce null and empty strings to zero.
                 const valid = (/** @type {string} */ input) =>
@@ -274,7 +271,7 @@ function makeSelectionTestExpression(params, selection) {
                         ? valid(start)
                         : `${valid(start)} && ${valid(end)}`;
                 const overlaps = `${bounds}[0] <= ${end} && ${start} <= ${bounds}[1]`;
-                return `(${bounds} ? (${bounds}[0] < ${bounds}[1] && ${present} && ${overlaps}) : ${empty})`;
+                return `(${bounds} ? (${bounds}[0] < ${bounds}[1] && ${overlaps} && ${present}) : ${empty})`;
             })
             .join(" && ");
         return conditions;
