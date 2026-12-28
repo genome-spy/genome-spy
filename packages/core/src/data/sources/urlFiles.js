@@ -41,7 +41,7 @@ export async function readUrlFiles(
     const beginProcessing = () => (processing ??= progress.beginProcessing());
     const type = responseType(format.type);
 
-    const reader = getReader(format.type);
+    const reader = getReader(format.type, format.parse);
     const readColumns = columnar && reader.readColumns;
 
     // Only explicit requests use ranges. A probe per small cohort file can
@@ -128,6 +128,7 @@ export async function readUrlFiles(
                       );
                 // Sparse range reads have no meaningful download percentage.
                 if (readRanges) await beginProcessing();
+                if (signal.aborted) return [];
                 const blocks = Array.isArray(data) ? data : [data];
                 const batch = label();
                 return blocks.map((block) => ({
