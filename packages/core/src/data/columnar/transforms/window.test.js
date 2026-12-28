@@ -561,8 +561,10 @@ describe("Window transform", () => {
             expect(rows[1]).toMatchObject({
                 valid_value: 2,
                 sum_value: +bad,
+                mean_value: +bad,
                 variance_value: NaN,
             });
+            expect(rows[2].mean_value).toBeNaN();
             expect(rows[3]).toMatchObject({
                 sum_value: 8,
                 mean_value: 4,

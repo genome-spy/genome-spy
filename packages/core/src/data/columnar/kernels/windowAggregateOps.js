@@ -43,8 +43,7 @@ const aggregateReaders = {
     min: (state) => (state.valid ? state.values[0] : undefined),
     max: (state) =>
         state.valid ? state.values[state.values.length - 1] : undefined,
-    mean: (state) =>
-        state.valid ? (state.exceptionalValue() ?? state.mean) : undefined,
+    mean: (state) => (state.valid ? state.frameMean() : undefined),
     q1: (state) => (state.valid ? state.q1() : undefined),
     median: (state) => (state.valid ? state.median() : undefined),
     q3: (state) => (state.valid ? state.q3() : undefined),
@@ -170,6 +169,7 @@ export class WindowAggregateState {
     m2;
 
     nonFinite = 0;
+    lastWasNonFinite = false;
     positive = 0;
     negative = 0;
 
@@ -179,7 +179,7 @@ export class WindowAggregateState {
     values = [];
 
     /** @type {boolean} */
-    deferSorting;
+    wholePartition;
 
     /**
      * @param {(row: Row) => any} accessor
@@ -193,9 +193,9 @@ export class WindowAggregateState {
         this.reset(false);
     }
 
-    /** @param {boolean} deferSorting */
-    reset(deferSorting) {
-        this.deferSorting = deferSorting;
+    /** @param {boolean} wholePartition */
+    reset(wholePartition) {
+        this.wholePartition = wholePartition;
         this.valid = 0;
         this.nonFinite = this.positive = this.negative = 0;
         this.sum = 0;
@@ -211,6 +211,15 @@ export class WindowAggregateState {
         this.nonFinite += change;
         if (value === Infinity) this.positive += change;
         if (value === -Infinity) this.negative += change;
+    }
+
+    frameMean() {
+        if (!this.nonFinite) return this.mean;
+        // Welford yields infinity only when it is the last valid input.
+        // Another update after it makes the mean NaN.
+        return this.nonFinite === 1 && this.lastWasNonFinite
+            ? this.exceptionalValue()
+            : NaN;
     }
 
     exceptionalValue() {
@@ -234,7 +243,7 @@ export class WindowAggregateState {
 
         const numericValue = +value;
         if (this.needsOrderedValues) {
-            if (this.deferSorting) {
+            if (this.wholePartition) {
                 this.values.push(numericValue);
             } else {
                 this.values.splice(
@@ -244,7 +253,8 @@ export class WindowAggregateState {
                 );
             }
         }
-        if (!this.deferSorting && !Number.isFinite(numericValue)) {
+        if (!this.wholePartition && !Number.isFinite(numericValue)) {
+            this.lastWasNonFinite = true;
             this.trackNonFinite(numericValue, 1);
             return;
         }
@@ -252,6 +262,7 @@ export class WindowAggregateState {
             this.sum += numericValue;
         }
         if (this.needsMoments) {
+            this.lastWasNonFinite = false;
             const delta = numericValue - this.mean;
             this.mean += delta / (this.valid - this.nonFinite);
             this.m2 += delta * (numericValue - this.mean);
