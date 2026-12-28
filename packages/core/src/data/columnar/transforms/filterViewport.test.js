@@ -42,16 +42,17 @@ test("filters selected dictionary points as the genomic window moves", () => {
         start: "pos",
         windowSize: 10,
     });
-    const chrom = dictionaryColumn(Uint8Array.of(0, 1, 0, 1, 2, 1, 0), [
-        "chr2",
-        "chr1",
-        "unknown",
-    ]);
+    // The third row has a valid-looking code, but its chromosome is null.
+    const chrom = dictionaryColumn(
+        Uint8Array.of(0, 1, 1, 0, 1),
+        ["chr1", "chr2"],
+        Uint8Array.of(0b11011)
+    );
     const block = {
         length: chrom.length,
-        columns: { chrom, pos: [1, 2, 3, 4, 5, 6, 7] },
+        columns: { chrom, pos: [0, 1, 2, 3, 4] },
     };
-    const selection = Uint32Array.of(6, 2, 1, 0, 5, 2);
+    const selection = Uint32Array.of(4, 0, 3, 1, 4);
     const offsets = new Map([
         ["chr1", 0],
         ["chr2", 10],
@@ -67,9 +68,9 @@ test("filters selected dictionary points as the genomic window moves", () => {
         );
         return readRows(output).map((row) => row.pos);
     }
-    expect(run(0, selection)).toEqual([2, 6]);
-    expect(run(10, selection)).toEqual([7, 3, 1, 3]);
-    expect(() => run(0)).toThrow('Unknown chromosome/contig "unknown".');
+    expect(run(0, selection)).toEqual([0, 3]);
+    expect(run(10, selection)).toEqual([4, 1, 4]);
+    expect(() => run(0)).toThrow('Unknown chromosome/contig "null".');
 });
 
 test("reuses aligned windows until the viewport leaves or the size changes", async () => {
