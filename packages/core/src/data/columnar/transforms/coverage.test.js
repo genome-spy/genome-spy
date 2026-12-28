@@ -38,7 +38,7 @@ describe("Coverage transform", () => {
         expect(() => testCoverage([[start, end]], [])).toThrow("start < end");
     });
 
-    test("rejects a missing weight before it can affect overlapping intervals", () => {
+    test("rejects non-finite weights", () => {
         expect(() =>
             testCoverage(
                 [
