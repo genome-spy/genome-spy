@@ -1,5 +1,5 @@
-import { mapBlocks } from "../block.js";
-import { fieldPath, requireColumn } from "../fields.js";
+import { compactSparseBlock, mapBlocks } from "../block.js";
+import { borrowColumn, fieldPath, requireColumn } from "../fields.js";
 
 /**
  * @param {{fields?: readonly string[], as?: readonly string[], exclude?: readonly string[]}} spec
@@ -50,6 +50,14 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
         },
         run(input) {
             return mapBlocks(input, (block) => {
+                // A short sorted run can reference a whole file. Only a
+                // materialized path needs new slots for its physical rows.
+                if (
+                    block.selection &&
+                    paths.some((path) => !borrowColumn(block, path))
+                ) {
+                    block = compactSparseBlock(block, 1);
+                }
                 const columns = Object.fromEntries(
                     paths.map((path, i) => [
                         names[i],

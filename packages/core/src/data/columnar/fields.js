@@ -271,6 +271,17 @@ export function completeProjection(block, projection) {
         return projection.retained;
 }
 
+/** @param {Block} block @param {FieldPath} path */
+export function borrowColumn(block, path) {
+    const flat = path.length === 1;
+    const column = rawColumnAtPath(block, path);
+    if (column && !(flat && path[0] in ordinaryRecord)) {
+        const row = firstMissingCell(block, column);
+        if (row === undefined) return column;
+        if (flat) throw missingField(block, path[0], row, path.diagnostic);
+    }
+}
+
 /**
  * Borrow a complete column or materialize the selected rows. Missing top-level
  * fields are errors, while nested reads follow member-access semantics.
@@ -279,13 +290,8 @@ export function completeProjection(block, projection) {
  * @returns {import("./table.js").Column}
  */
 export function requireColumn(block, path) {
-    const flat = path.length === 1;
-    const column = rawColumnAtPath(block, path);
-    if (column && !(flat && path[0] in ordinaryRecord)) {
-        const row = firstMissingCell(block, column);
-        if (row === undefined) return column;
-        if (flat) throw missingField(block, path[0], row, path.diagnostic);
-    }
+    const column = borrowColumn(block, path);
+    if (column) return column;
     const read = bindField(block, path);
     const values = new Array(block.length);
     for (let i = 0, count = rowCount(block); i < count; i++) {
