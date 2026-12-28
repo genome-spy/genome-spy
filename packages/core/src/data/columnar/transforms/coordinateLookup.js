@@ -1,3 +1,4 @@
+import { toCoordinate } from "../../../utils/coordinate.js";
 import { finishFilter, mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { coversDomain } from "../domainCoverage.js";
 import { bindField, fieldPath } from "../fields.js";
@@ -85,14 +86,15 @@ export function createCoordinateLookup(
                 for (let i = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
                     const coordinate = first(row);
-                    let position = +coordinate;
-                    if (second) {
+                    let position;
+                    if (!second) position = toCoordinate(coordinate);
+                    else {
                         const offset = offsets.get(coordinate);
                         if (offset === undefined)
                             throw new Error(
                                 `Unknown chromosome/contig: ${coordinate}`
                             );
-                        position = offset + +second(row);
+                        position = offset + toCoordinate(second(row));
                     }
                     if (lo <= position && position <= hi)
                         selected[size++] = row;

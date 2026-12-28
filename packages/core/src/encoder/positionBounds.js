@@ -1,3 +1,5 @@
+import { toCoordinate } from "../utils/coordinate.js";
+
 /**
  * The viewport and search APIs consume a lower/upper pair. For ribbons on
  * one scale take the envelope of both directed intervals. Keep the actual
@@ -21,16 +23,11 @@ export function positionBounds(mark, axis, accessor, accessor2) {
         /** @type {import("../types/encoder.js").Accessor} */ (
             (datum) =>
                 reduce(
-                    coordinate(accessor(datum)),
-                    coordinate(b(datum)),
-                    coordinate(accessor2(datum)),
-                    coordinate(d(datum))
+                    toCoordinate(accessor(datum)),
+                    toCoordinate(b(datum)),
+                    toCoordinate(accessor2(datum)),
+                    toCoordinate(d(datum))
                 )
         );
     return { accessor: bound(Math.min), accessor2: bound(Math.max) };
-}
-
-/** @param {import("../spec/channel.js").Scalar} value */
-function coordinate(value) {
-    return value == null || value === "" ? NaN : +value;
 }

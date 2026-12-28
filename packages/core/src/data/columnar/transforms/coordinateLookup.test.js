@@ -43,7 +43,12 @@ test("waits for the target window before publishing clipped primary rows", () =>
                         {
                             key: null,
                             blocks: [
-                                packRows([{ pos: 0 }, { pos: 1 }, { pos: 3 }]),
+                                packRows([
+                                    { pos: null },
+                                    { pos: 0 },
+                                    { pos: 1 },
+                                    { pos: 3 },
+                                ]),
                             ],
                         },
                     ],

@@ -1,3 +1,4 @@
+import { toCoordinate } from "../../../utils/coordinate.js";
 import derivedFields from "../derivedFields.js";
 import {
     compactSparseBlock,
@@ -34,14 +35,14 @@ function linearizeDense(input, column, offset, adjustment, selection) {
     if (selection) {
         for (let i = 0; i < selection.length; i++) {
             const row = selection[i];
-            const coordinate = offset + +input[row] - adjustment;
+            const coordinate = offset + toCoordinate(input[row]) - adjustment;
             if (needsWidening(column, coordinate))
                 column = new Float64Array(column);
             column[row] = coordinate;
         }
     } else {
         for (let row = 0, count = input.length; row < count; row++) {
-            const coordinate = offset + +input[row] - adjustment;
+            const coordinate = offset + toCoordinate(input[row]) - adjustment;
             if (needsWidening(column, coordinate))
                 column = new Float64Array(column);
             column[row] = coordinate;
@@ -153,7 +154,9 @@ export function createLinearizeGenomicCoordinate(
                             singleOffset ?? getOffset(readChromosome(row));
                         for (let j = 0; j < reads.length; j++) {
                             const coordinate =
-                                offset + +reads[j](row) - adjustments[j];
+                                offset +
+                                toCoordinate(reads[j](row)) -
+                                adjustments[j];
                             let column = output[j];
                             if (needsWidening(column, coordinate))
                                 column = output[j] = new Float64Array(column);

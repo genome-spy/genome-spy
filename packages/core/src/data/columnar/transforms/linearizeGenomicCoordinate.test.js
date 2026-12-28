@@ -92,6 +92,36 @@ test("widens a dense column only when the overflowing row is selected", () => {
     ]);
 });
 
+test("missing positions stay distinct from the chromosome start", () => {
+    const pos = [null, 0, "", "2"];
+    const block = {
+        length: pos.length,
+        columns: { chrom: allocateDictionaryColumn(pos.length, ["chr2"]), pos },
+    };
+    const blocks = [
+        block,
+        { ...block, selection: Uint32Array.of(1, 0) },
+        packRows(pos.map((pos) => ({ chrom: "chr2", pos }))),
+    ];
+    const result = linearizePosition.run(
+        [{ key: null, blocks }],
+        { assembly },
+        {}
+    );
+    expect(readRows(result).map((row) => row.x)).toEqual([
+        NaN,
+        10,
+        NaN,
+        12,
+        10,
+        NaN,
+        NaN,
+        10,
+        NaN,
+        12,
+    ]);
+});
+
 test.each([3.5, -1, 2 ** 32, NaN])(
     "preserves %s by widening only the affected coordinate column",
     (end) => {
