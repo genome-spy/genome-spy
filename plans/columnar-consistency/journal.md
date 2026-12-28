@@ -1431,3 +1431,35 @@ column representations changed. The changeset requests a Core patch.
 and the
 [site preview](https://github.com/genome-spy/genome-spy/actions/runs/52245148428).
 GitHub reported the branch mergeable against master at `d3af4dd38`.
+
+## Lookup and Identifier field declarations
+
+Squash-merged
+[#1047](https://github.com/genome-spy/genome-spy/commit/1fedab169bd5abdfb55fe5f98a3c6c09e168324d).
+At that revision an empty Project followed by a foreign Lookup copying `cost` as
+`price` allowed both names in `encoding.retain`. The new regression case
+reproduced this before the fix.
+
+[Lookup](https://github.com/genome-spy/genome-spy/blob/378780ac93f4de07f3eef18def62d653e1ebc6bd/packages/core/src/data/columnar/transforms/lookup.js)
+now declares explicit aliases and inherited fields with the same helper as
+expansions. It preserves any primary column with an output name for collision
+checks. Self-lookups and inferred outputs still need the full input.
+[Identifier](https://github.com/genome-spy/genome-spy/blob/378780ac93f4de07f3eef18def62d653e1ebc6bd/packages/core/src/data/columnar/transforms/identifier.js)
+declares its ID and conditional read together. The
+[worker](https://github.com/genome-spy/genome-spy/blob/378780ac93f4de07f3eef18def62d653e1ebc6bd/packages/core/src/data/worker/tableRunner.js)
+adds the grant protocol to the host operator, avoiding a second list of
+properties to forward.
+
+Independent review prompted a positive case for inferred foreign fields and a
+shared default for collector-only projection. The simplification grouped
+Lookup's eligibility and collision rules and removed six net production
+JavaScript lines relative to master. The row loops and ID allocator are
+unchanged.
+
+All 217 focused tests passed along with Core type checking, lint, formatting and
+release checks. Compared fixed and collector inputs, optional fields, outputs
+and dictionary hints against `1fedab169` for ten foreign and self Lookup
+configurations and both Identifier modes. All matched. Temporary headless checks
+on the host and in-process worker confirmed that both `cost` and the private ID
+stay unavailable when only `price` is added. The changeset requests a Core
+patch.

@@ -768,13 +768,15 @@ the contract alongside its first supported example.
    [dataflow architecture](https://github.com/genome-spy/genome-spy/blob/5897b0fdb2e9f56f3cfbe9399343d3c79c38cd46/packages/core/docs/architecture/views-and-dataflow.md#dataflow-graph)
    describes the host and worker choices. Fixed source planning stays unchanged.
 
-   [PR #1047](https://github.com/genome-spy/genome-spy/pull/1047) is open with
+   [PR #1047](https://github.com/genome-spy/genome-spy/pull/1047) merged after
    [passing CI](journal.md#expansion-verification). Its
    [expansion declarations](journal.md#expansion-field-origins) trace retained
    fields when an operator inherits all other columns. Keep explicit copy lists,
-   sparse scores, root Flatten and RegexFold conservative. Reassess explicit
-   Lookup and the worker Identifier wrapper separately. Preserve collision
-   checks, publication barriers and parameter replay.
+   sparse scores, root Flatten and RegexFold conservative.
+
+   [Lookup and Identifier](journal.md#lookup-and-identifier-field-declarations)
+   now use shared field declarations. Only explicit foreign lookups trace
+   inherited primary fields. Keep inferred and self-lookups conservative.
 
 5. **Sources.** Guard stale adaptive results independently. Share local and
    resident completion, then carry known schemas through empty delimited, Arrow,
