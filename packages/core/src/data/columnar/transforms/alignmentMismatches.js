@@ -6,7 +6,7 @@ import { parseMdTag } from "../kernels/mdUtils.js";
 import { hasCell, readCell, readListElement } from "../nestedColumns.js";
 import {
     createFieldGatherer,
-    expansionFields,
+    expansionProjection,
     fitsUint32Span,
 } from "./expandBlock.js";
 
@@ -182,7 +182,7 @@ export function createAlignmentMismatches(
 
     return {
         name: "alignmentMismatches",
-        ...expansionFields(generated, [...paths, qualityPath], copyFields),
+        ...expansionProjection(generated, [...paths, qualityPath], copyFields),
         run(table, _values, _sides, projection) {
             const gather = createFieldGatherer(copyFields, projection);
             return mapBlocks(table, (block, facet) => {

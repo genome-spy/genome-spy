@@ -1,4 +1,4 @@
-import { derivedProjection } from "../derivedFields.js";
+import { derivedProjection, inheritedFields } from "../derivedFields.js";
 import { mapBlocks, physicalIndex, rowCount } from "../block.js";
 import { completeProjection, getColumn, markDenseColumn } from "../fields.js";
 import {
@@ -32,7 +32,7 @@ export function fitsUint32Span(start, lastOffset) {
 export function expandBlock(name, names, paths, bind) {
     return {
         name,
-        ...expansionFields(new Set(names), paths),
+        ...expansionFields(names, paths),
         run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
                 const expand = bind(block);
@@ -76,22 +76,34 @@ export function expandBlock(name, names, paths, bind) {
 }
 
 /**
- * Explicit copy lists define their own shape. Otherwise, every input path
- * is read, including lists replaced under the same name.
- * @param {ReadonlySet<string>} generatedFields
+ * Declare guaranteed outputs and the input paths read to generate them.
+ * Fixed mappings also apply to source requests and reserved exports.
+ * @param {readonly string[] | ReadonlySet<string>} outputs
+ * @param {import("../fields.js").FieldPath[]} paths
+ * @param {{copyFields?: string[], fixed?: boolean, preserveFields?: ReadonlySet<string>}} [options]
+ */
+export function expansionFields(
+    outputs,
+    paths,
+    { copyFields, fixed = true, preserveFields } = {}
+) {
+    const rule = expansionProjection(outputs, paths, copyFields);
+    // Explicit copy lists only declare additions. Other fields may be absent.
+    if (!("generatedFields" in rule)) return rule;
+    return inheritedFields({ ...rule, preserveFields }, fixed);
+}
+
+/**
+ * Map the input paths without assuming that every other field is inherited.
+ * @param {readonly string[] | ReadonlySet<string>} outputs
  * @param {import("../fields.js").FieldPath[]} paths
  * @param {string[]} [copyFields]
- * @returns {import("../operator.js").Projection}
  */
-export function expansionFields(generatedFields, paths, copyFields) {
-    if (copyFields) return { addedFields: generatedFields };
-    return {
-        generatedFields,
-        ...derivedProjection(
-            generatedFields,
-            paths.map((path) => path[0])
-        ),
-    };
+export function expansionProjection(outputs, paths, copyFields) {
+    if (copyFields) return { addedFields: outputs };
+    const roots = paths.map((path) => path[0]);
+    const rule = derivedProjection(outputs, roots);
+    return { ...rule, generatedFields: rule.addedFields };
 }
 
 /**

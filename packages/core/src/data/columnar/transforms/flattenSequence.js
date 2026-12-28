@@ -20,7 +20,7 @@ export function createFlattenSequence(
     const inputs = origin ? [path, origin] : [path];
     return {
         name: "flattenSequence",
-        collectorProjection: expansionFields(new Set(as), inputs),
+        ...expansionFields(as, inputs, { fixed: false }),
         run(table, _values, _sides, projection) {
             return mapBlocks(table, (block) => {
                 const read = bindField(block, path);

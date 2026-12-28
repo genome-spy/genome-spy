@@ -220,23 +220,30 @@ test.each([true, false])(
     "mismatch scores preserve optional inherited quality (present: %s)",
     async (inherit) => {
         const input = { start: 1, cigar: "1M", seq: ["T"], md: "0A0" };
-        const { context, views } = await createTestEmbed({
-            data: {
-                values: [
+        const score = inherit ? { baseQuality: 17 } : { qual: [17] };
+        const values = [
+            { ...input, ...score },
+            { ...input, qual: [0] },
+        ];
+        const { context, views } = await createTestEmbed(
+            {
+                data: { values },
+                transform: [
+                    // A score can be generated even if the input schema excludes it.
                     {
-                        ...input,
-                        ...(inherit ? { baseQuality: 17 } : { qual: [17] }),
+                        type: "project",
+                        exclude: inherit ? [] : ["baseQuality"],
                     },
-                    { ...input, qual: [0] },
+                    { type: "flatten", fields: ["seq"] },
+                    { type: "alignmentMismatches" },
                 ],
+                mark: "point",
+                encoding: {
+                    retain: [{ field: "base" }, { field: "baseQuality" }],
+                },
             },
-            transform: [
-                { type: "flatten", fields: ["seq"] },
-                { type: "alignmentMismatches" },
-                { type: "project", fields: ["base", "baseQuality"] },
-            ],
-            mark: "point",
-        });
+            { contextOptions: encodedContext("main") }
+        );
         expect(views.root().data.read(all).rows).toEqual([
             { base: "T", baseQuality: 17 },
             { base: "T", baseQuality: 0 },
@@ -731,20 +738,29 @@ test("encoded fold preserves sparse inputs without widening the preceding expans
     expect(expanded(context, "fold")).not.toHaveProperty("score");
 });
 
-test("fold exposes its aliases and inherited schema even with no rows", async () => {
+test("retain traces inherited fields through empty expansions", async () => {
+    const outputs = ["sample", "i", "seq", "pos", "key", "value"];
     /** @param {string} field */
     const bind = (field) =>
         createTestEmbed({
             data: { values: [] },
             transform: [
-                { type: "project", fields: ["a"] },
-                { type: "fold", fields: ["a"] },
+                { type: "project", fields: ["reads", "sample"] },
+                { type: "flatten", fields: ["reads"], index: "i" },
+                {
+                    type: "flattenDelimited",
+                    field: "reads",
+                    separator: ",",
+                    as: "seq",
+                },
+                { type: "flattenSequence", field: "seq", as: ["pos", "base"] },
+                { type: "fold", fields: ["base"] },
             ],
             mark: "point",
             encoding: {
-                retain: [{ field: "key" }, { field: "value" }, { field }],
+                retain: [...outputs, field].map((field) => ({ field })),
             },
         });
-    await bind("a");
+    await bind("base");
     await expect(bind("typo")).rejects.toThrow(/Invalid field "typo"/);
 });

@@ -32,7 +32,7 @@ export function createFlattenCigar(
     const cigarPath = locate(cigar, "cigar");
     return {
         name: "flattenCigar",
-        ...expansionFields(generated, [startPath, cigarPath], copyFields),
+        ...expansionFields(generated, [startPath, cigarPath], { copyFields }),
         run(table, _values, _sides, projection) {
             const gather = createFieldGatherer(copyFields, projection);
             return mapBlocks(table, (block, facet) => {

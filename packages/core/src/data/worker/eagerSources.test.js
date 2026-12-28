@@ -142,15 +142,17 @@ test("a worker sort failure points to the inherited encoding field", async () =>
 });
 
 test("retain rejects a field excluded by a worker even on an empty input", async () => {
+    const fields = ["index", "cigarOp", "removed"];
     const { reportError } = await launch({
         execution: "worker",
         data: { values: [] },
         transform: [
-            { type: "project", exclude: ["index", "removed"] },
+            { type: "project", exclude: fields },
+            { type: "flattenCigar" },
             { type: "window", ops: ["row_number"], as: ["index"] },
         ],
         mark: "point",
-        encoding: { retain: [{ field: "index" }, { field: "removed" }] },
+        encoding: { retain: fields.map((field) => ({ field })) },
     });
     expect(reportError).toHaveBeenCalledWith(
         expect.objectContaining({
