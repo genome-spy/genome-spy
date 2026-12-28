@@ -1,21 +1,18 @@
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { tableFromArrays, tableToIPC } from "@uwdata/flechette";
-import { formats as vegaFormats } from "vega-loader";
+import * as readers from "../formats/builtInReader.js";
 import {
     captureSource,
     readSourceRows,
 } from "../columnar/tests/sourceFixtures.js";
 import { makeParamRuntimeProvider } from "../flowTestUtils.js";
 import "../formats/arrow.js";
-import bed from "../formats/bed.js";
-import bedpe from "../formats/bedpe.js";
+import "../formats/bed.js";
+import "../formats/bedpe.js";
 import { parquetFixture } from "../formats/parquet.test.fixture.js";
 import "../formats/wig.js";
 import "../formats/vcf.js";
 import UrlSource from "./urlSource.js";
-
-vegaFormats("bed", bed);
-vegaFormats("bedpe", bedpe);
 
 /** @type {typeof global.fetch | undefined} */
 let originalFetch = global.fetch;
@@ -307,23 +304,6 @@ test.each([
     }
 );
 
-test("UrlSource honors a registered CSV reader in a columnar view", async () => {
-    const previous = vegaFormats("csv");
-    vegaFormats("csv", () => [{ value: "custom" }]);
-    onTestFinished(() => vegaFormats("csv", previous));
-    global.fetch = vi.fn(async () => new Response("value\n123"));
-
-    const source = new UrlSource({ url: "example.csv" }, createViewStub());
-    const publications = captureSource(source);
-    await source.load();
-
-    expect(readSourceRows(publications)).toEqual([{ value: "custom" }]);
-    expect(publications.at(-1)).toMatchObject({
-        status: "ready",
-        files: [{ chunks: [[{ value: "custom" }]] }],
-    });
-});
-
 test("UrlSource reads gzip-compressed TSV content transparently", async () => {
     const compressed = await gzip("chrom\tstart\nchr1\t10\n");
 
@@ -473,6 +453,31 @@ test("UrlSource accepts explicit columns for headerless TSV", async () => {
         },
     ]);
 });
+
+test.each(/** @type {const} */ (["json", "tsv"]))(
+    "resolves numeric-looking paths from a %s manifest as strings",
+    async (type) => {
+        global.fetch = vi.fn(async (url) => {
+            if (url === "dir/list")
+                return new Response(type === "json" ? '["0012"]' : "url\n0012");
+            if (url === "dir/0012")
+                return new Response('{"list":[{"value":"5"}]}');
+            throw new Error("Unexpected URL: " + url);
+        });
+        const source = new UrlSource(
+            {
+                url: { urlsFromFile: "dir/list", type },
+                format: {
+                    type: "json",
+                    property: "list",
+                    parse: { value: "number" },
+                },
+            },
+            createViewStub()
+        );
+        expect(await collectSource(source)).toEqual([{ value: 5 }]);
+    }
+);
 
 test("UrlSource reads gzip-compressed URL lists transparently", async () => {
     const list = await gzip("url\npart-1.tsv\npart-2.tsv\n");
@@ -671,6 +676,12 @@ test("UrlSource reports conflicting template fields", async () => {
         view
     );
 
+    // A projected read must still detect a conflict in an unused column.
+    source.headerProjection = {
+        required: new Set(["value"]),
+        retained: new Set(["value"]),
+    };
+    captureSource(source);
     await source.load();
 
     expect(consoleError).toHaveBeenCalledExactlyOnceWith(
@@ -823,14 +834,14 @@ test("a superseded asynchronous format reader cannot emit a file batch", async (
         }
         return [{ value: text }];
     };
-    vegaFormats("url-race-fixture", reader);
+    vi.spyOn(readers, "readFileRows").mockImplementation(reader);
     global.fetch = vi.fn(
         async (url) => new Response(url === "a.data" ? "A" : "B")
     );
     const source = new UrlSource(
         {
             url: "a.data",
-            format: { type: /** @type {any} */ ("url-race-fixture") },
+            format: { type: "bed" },
         },
         createViewStub()
     );
@@ -855,14 +866,14 @@ test("a superseded asynchronous format reader cannot emit a file batch", async (
 test("superseded fetched content never invokes its format reader", async () => {
     const response = Promise.withResolvers();
     const reader = vi.fn((text) => [{ value: text }]);
-    vegaFormats("url-stale-parse-fixture", reader);
+    vi.spyOn(readers, "readFileRows").mockImplementation(reader);
     global.fetch = vi.fn(async (url) =>
         url === "a.data" ? response.promise : new Response("B")
     );
     const source = new UrlSource(
         {
             url: "a.data",
-            format: { type: /** @type {any} */ ("url-stale-parse-fixture") },
+            format: { type: "bed" },
         },
         createViewStub()
     );
@@ -882,11 +893,13 @@ test("superseded fetched content never invokes its format reader", async () => {
 test("publishes files in declaration order after asynchronous readers finish", async () => {
     const first = Promise.withResolvers();
     const secondRead = Promise.withResolvers();
-    vegaFormats("url-ordered-reader-fixture", (/** @type {string} */ text) => {
-        if (text === "first") return first.promise;
-        secondRead.resolve(undefined);
-        return [{ value: text }];
-    });
+    vi.spyOn(readers, "readFileRows").mockImplementation(
+        (/** @type {string} */ text) => {
+            if (text === "first") return first.promise;
+            secondRead.resolve(undefined);
+            return [{ value: text }];
+        }
+    );
     global.fetch = vi.fn(
         async (url) => new Response(url === "a.data" ? "first" : "second")
     );
@@ -894,7 +907,7 @@ test("publishes files in declaration order after asynchronous readers finish", a
     const source = new UrlSource(
         {
             url: ["a.data", "b.data"],
-            format: { type: /** @type {any} */ ("url-ordered-reader-fixture") },
+            format: { type: "bed" },
         },
         createViewStub()
     );

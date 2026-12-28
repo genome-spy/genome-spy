@@ -1,4 +1,3 @@
-import { formats } from "vega-loader";
 import { readFileSync } from "node:fs";
 import {
     afterEach,
@@ -811,47 +810,3 @@ it.each(/** @type {const} */ (["main", "worker"]))(
         );
     }
 );
-
-it("keeps an overridden TSV parser on the host before worker transforms", async () => {
-    const original = formats("tsv");
-    const parser = vi.fn(original);
-    formats("tsv", parser);
-    onTestFinished(() => {
-        formats("tsv", original);
-    });
-    const { factory, sent } = workerFixture();
-    const { view } = await createHeadlessEngine(
-        {
-            assembly: "hg38",
-            execution: "worker",
-            baseUrl: "https://tabix.test/",
-            data: {
-                lazy: {
-                    type: "tabix",
-                    url: "intervals.tsv.gz",
-                    addChrPrefix: true,
-                },
-            },
-            transform: [{ type: "aggregate" }],
-            mark: "point",
-            encoding: {
-                x: {
-                    field: "count",
-                    type: "locus",
-                    scale: { domain: [100, 101] },
-                },
-            },
-        },
-        { contextOptions: { dataflowWorkerFactory: factory } }
-    );
-    onTestFinished(() => view.disposeSubtree());
-    await /** @type {TabixTsvSource} */ (view.getDataSource()).requestWindow([
-        100, 101,
-    ]);
-    await vi.waitFor(() =>
-        expect(view.getDataReadout().isPublicationReady()).toBe(true)
-    );
-    expect(parser).toHaveBeenCalled();
-    expect(sent.some((m) => m.table)).toBe(true);
-    expect(sent.some((m) => m.type === "open")).toBe(false);
-});

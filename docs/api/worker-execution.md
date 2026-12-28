@@ -108,9 +108,6 @@ sources can use a worker even without transforms.
   summaries in the same worker to reduce the data sent back.
 - **URL data** uses a worker for built-in formats, including CSV, TSV, JSON,
   BED, Arrow and Parquet. The main thread resolves URLs and reads URL lists.
-  Register custom formats after importing Core and before creating views. Custom
-  readers, including replacements for built-in formats, load data on the main
-  thread. Supported transforms still run in the worker.
 - **BAM, BigBed, BigWig, FigWig, Tabix TSV, GFF3 and VCF** read genomic windows
   in the worker. The main thread chooses the window. A source with multiple
   files uses one worker. For GFF3, start with `flatten` to access individual

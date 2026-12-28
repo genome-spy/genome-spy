@@ -2,8 +2,9 @@
 
 The [plan](shared-reader-plan.md) follows the exploratory work for
 [#783](https://github.com/genome-spy/genome-spy/issues/783) against
-`20cc873f91891ff4519defa0daa3b5bac33c4419`. These results describe disposable
-prototypes. Repeat the comparisons on the shipping diff.
+`20cc873f91891ff4519defa0daa3b5bac33c4419`. The first three sections cover
+disposable prototypes. See
+[implementation and review](#implementation-and-review) for the branch results.
 
 ## Which implementation to carry forward
 
@@ -66,3 +67,41 @@ after three warmups, median parse times were 25.73 vs 25.28 ms and 150.87 vs
 150.97 ms respectively. Through grouping they were 39.61 vs 38.85 ms and 163.21
 vs 164.11 ms. Repeat with equivalent outputs, header projection and the usual
 production embed builds before drawing performance conclusions.
+
+## Implementation and review
+
+The built-in registry stays internal. Optional modules register on import. A
+table reader can return columns synchronously or after decoding bytes. Delimited
+URL and inline data use the same path, including template fields. The row
+adapter uses the existing materializer. Binary column readers that cannot apply
+requested conversions still use records for those conversions. We kept the
+existing numeric specialization and deferred short-row tuning.
+
+Only documented `columns` supplies synthetic headers. Repeated header names use
+the last value. Explicit conversions also run after asynchronous row reads.
+Review exposed two schema inconsistencies. Converted fields now extend known
+empty schemas, while null directives leave absent fields absent. This also
+prevents spurious descriptor conflicts. Bookmark failures report HTTP status,
+invalid JSON or network failure without including query strings or data URLs.
+
+A clean install resolved neither version of Vega Loader. The 25 differential
+fixtures passed. Counting calls into D3 confirmed one tokenization per
+header-only CSV, TSV and DSV, including explicit parse fields. The full unit
+suite passed before review, then 537 focused tests passed with the fixes. Core,
+App and Playground passed type checks and production builds. Minimal bundle,
+dependency and release checks and both Playground upload tests passed.
+
+In Chromium 156, the minimal build rejected BED before import and returned
+identical rows after import on both execution paths. Both paths agreed on the
+legend example's 18 records after setting and clearing category selections. The
+standalone App restored a remote bookmark from its hash, changed persistence
+contexts and reported a missing list. It loaded TSV sample identities and CSV
+metadata with the expected display names and numeric values.
+
+A disposable binary reader delegated decoded text to TSV. Main and worker reads
+passed five cases each, including disabled inference, attached fields and an
+empty table. Across 40 alternating pairs after six warmups, native and delegated
+medians from decoded text through the returned 50,000-row block were 8.0 and 8.0
+ms with typed columns, 8.0 and 7.9 ms with annotations and 5.3 and 5.2 ms with
+projection. We checked equivalent blocks before timing. These figures exclude
+byte decoding and decompression.

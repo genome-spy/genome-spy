@@ -1,9 +1,8 @@
-import { read } from "vega-loader";
+import { readFileRows as read } from "@genome-spy/core/data/formats/builtInReader.js";
 import {
     getFormat,
     makeWrapper,
     responseType,
-    toVegaLoaderFormat,
 } from "@genome-spy/core/data/sources/dataUtils.js";
 import { concatUrl } from "@genome-spy/core/utils/url.js";
 import { validateMetadata } from "../metadataValidation.js";
@@ -319,7 +318,7 @@ export default class TableMetadataSourceAdapter {
         }
 
         /** @type {Record<string, any>[]} */
-        const parsed = read(content, toVegaLoaderFormat(format));
+        const parsed = read(content, format);
         return parsed;
     }
 
@@ -350,7 +349,7 @@ export default class TableMetadataSourceAdapter {
         } else if (typeof values === "string") {
             rows =
                 /** @type {Record<string, any>[]} */
-                (read(values, toVegaLoaderFormat(getFormat(data))));
+                (read(values, getFormat(data)));
         } else {
             throw new Error(
                 "Inline metadata source values must be an array, object, or a string."

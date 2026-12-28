@@ -15,7 +15,7 @@ import { createTableClient } from "./tableClient.js";
 /** @typedef {import("../columnar/graph.js").Graph} Graph */
 /** @typedef {import("./region.js").Spec} Spec */
 /** @typedef {import("./region.js").OutputRequest} OutputRequest */
-/** @typedef {import("../sources/dataSource.js").default & {windowReader:import("./readerRunner.js").Reader, useLocalReader?:boolean}} DataSourceWithReader */
+/** @typedef {import("../sources/dataSource.js").default & {windowReader:import("./readerRunner.js").Reader}} DataSourceWithReader */
 /** @typedef {DataSourceWithReader | UrlSource | import("../sources/sequenceSource.js").default} ReaderSource */
 
 /** Validate the worker's operator subset before any requests can start.
@@ -131,14 +131,13 @@ function collectRegions(graph, bound, origins) {
             }
         }
 
-        // A custom URL reader or a viewport assembled from tiles can supply
-        // a host table. Keep the zero-step dispatch shortcut in that case.
+        // Preserve the raw URL export for source inspection. Tile caches
+        // can also assemble a complete table on the host.
         if (
             !members.size &&
             (source instanceof UrlSource ||
                 ("windowReader" in source &&
-                    (!(source instanceof IntervalUrlSource) ||
-                        source.useLocalReader)))
+                    !(source instanceof IntervalUrlSource)))
         )
             continue;
 

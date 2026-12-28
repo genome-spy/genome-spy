@@ -1,5 +1,5 @@
 import { createWindowReader } from "./windowReader.js";
-import { checkDescriptorField } from "./descriptorField.js";
+import { checkDescriptorField } from "../descriptorField.js";
 import {
     allocateDictionaryCodes,
     allocateDictionaryColumn,

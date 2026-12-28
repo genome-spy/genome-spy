@@ -2,12 +2,14 @@ import {
     Column,
     dictionary,
     int8,
+    int32,
     tableFromArrays,
     tableFromColumns,
     tableToIPC,
     utf8,
 } from "@uwdata/flechette";
 import { assert, expect, test } from "vitest";
+import { readFileRows } from "./builtInReader.js";
 import arrow from "./arrow.js";
 import { makeReplacementDictionaryStream } from "./arrow.test.fixture.js";
 import { materializeRow, materializeRows } from "../columnar/block.js";
@@ -201,3 +203,25 @@ test("reads only the addressed bytes of an offset view", async () => {
 test("requests binary response data", () => {
     expect(arrow.responseType).toBe("arrayBuffer");
 });
+
+test.each([0, 1])(
+    "explicit conversions extend an Arrow schema with %i rows",
+    async (length) => {
+        const ipc = tableToIPC(
+            tableFromArrays(
+                { ref: new Int32Array(length) },
+                { types: { ref: int32() } }
+            ),
+            { format: "file" }
+        );
+        /** @type {import("../../types/flowBatch.js").FileBatch} */
+        const file = { type: "file" };
+        const rows = await readFileRows(
+            ipc,
+            { type: "arrow", parse: { missing: "number", ignored: null } },
+            file
+        );
+        if (length) expect(rows).toStrictEqual([{ ref: 0, missing: null }]);
+        else expect(file.fieldNames).toEqual(["ref", "missing"]);
+    }
+);

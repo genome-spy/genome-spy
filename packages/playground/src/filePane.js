@@ -2,7 +2,7 @@ import "@genome-spy/ui-components/define/filePicker";
 import { html, LitElement, css, nothing } from "lit";
 import { playgroundComponentStyles } from "./componentStyles.js";
 import { map } from "lit/directives/map.js";
-import { read } from "vega-loader";
+import { readFileRows as read } from "@genome-spy/core/data/formats/builtInReader.js";
 
 /**
  * @typedef {Record<string, any>} Datum

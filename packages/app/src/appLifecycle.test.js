@@ -41,17 +41,6 @@ vi.mock("@genome-spy/figwig", () => ({
 
 // Exercise the real App shell and lifecycle while replacing only GPU startup.
 vi.mock("@genome-spy/core/styles/genome-spy.css.js", () => ({ default: "" }));
-// The browser loader has no filesystem fallback; keep its real HTTP path in Node.
-vi.mock("vega-loader", async (importOriginal) => {
-    const actual = /** @type {typeof import("vega-loader")} */ (
-        await importOriginal()
-    );
-    return {
-        ...actual,
-        loader: (options) => actual.loader({ ...options, mode: "http" }),
-    };
-});
-
 /** @type {App[]} */
 const apps = [];
 
@@ -1246,6 +1235,38 @@ test("switches source bookmark contexts and clears old hash actions while preser
     await app.setPersistenceContext(null);
     expect(app.localBookmarkDatabase).toBeUndefined();
     expect(app.globalBookmarkDatabase).toBeUndefined();
+});
+
+test("resolves remote bookmark URLs and reports invalid requests", async () => {
+    const fetchBookmarks = vi.fn(async (/** @type {string} */ url) =>
+        url.endsWith("missing.json")
+            ? new Response(null, { status: 404, statusText: "Not Found" })
+            : new Response(url.endsWith("invalid.json") ? "{" : "[]")
+    );
+    vi.stubGlobal("fetch", fetchBookmarks);
+    const app = await createApp([], { embedMode: "standalone" });
+    const load = (/** @type {string} */ url) =>
+        app.setPersistenceContext({
+            baseUrl: "https://example.org/a",
+            remoteBookmarks: { url },
+        });
+    await load("/notes.json");
+    await load("//cdn.test/list.json");
+    await load("https://cdn.test/list.json");
+    await expect(load("missing.json")).rejects.toThrow("404");
+    await expect(load("invalid.json")).rejects.toThrow(
+        "Cannot fetch bookmarks: Invalid JSON"
+    );
+    await expect(load("javascript:alert(0)")).rejects.toThrow(
+        "Unsupported bookmark URL scheme"
+    );
+    expect(fetchBookmarks.mock.calls.map(([url]) => url)).toEqual([
+        "https://example.org/a/notes.json",
+        "http://cdn.test/list.json",
+        "https://cdn.test/list.json",
+        "https://example.org/a/missing.json",
+        "https://example.org/a/invalid.json",
+    ]);
 });
 
 test("embedded persistence changes do not own bookmark storage or the page URL", async () => {

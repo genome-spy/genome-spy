@@ -1,15 +1,8 @@
 import { getSpecErrorLocation } from "../../utils/specError.js";
 import { logError } from "../../utils/errorPresentation.js";
-import { formats, read } from "vega-loader";
-import {
-    extractTypeFromUrl,
-    getFormat,
-    isCsvDataFormat,
-    responseType,
-    toVegaLoaderFormat,
-} from "./dataUtils.js";
+import { extractTypeFromUrl, getFormat, responseType } from "./dataUtils.js";
 import DataSource from "./dataSource.js";
-import { isBuiltInReader } from "../formats/builtInReader.js";
+import { getReader, readFileRows } from "../formats/builtInReader.js";
 import { readUrlFiles, loadResponse } from "./urlFiles.js";
 import {
     activateExprRefProps,
@@ -79,9 +72,8 @@ export default class UrlSource extends DataSource {
         const type = this.#formatType;
         // The format of a manifest or reactive URL is known only at load time.
         if (!type) return true;
-        if (!isBuiltInReader(type)) return false;
         if (type === "parquet") return !this.#projectedColumns;
-        return type === "tsv" || type === "csv";
+        return !!getReader(type)?.readTable;
     }
 
     get identifier() {
@@ -92,7 +84,7 @@ export default class UrlSource extends DataSource {
             columns:
                 !this.params.format?.parse &&
                 type &&
-                formats(type)?.readProjectedUrl
+                getReader(type)?.readProjectedUrl
                     ? this.#projectedColumns
                     : undefined,
         });
@@ -124,7 +116,7 @@ export default class UrlSource extends DataSource {
         signal.throwIfAborted();
 
         return /** @type {string[] | {url: string}[]} */ (
-            read(content, toVegaLoaderFormat(format))
+            readFileRows(content, format)
         ).map((entry) => ({
             url: concatUrl(
                 listUrl,
@@ -168,14 +160,16 @@ export default class UrlSource extends DataSource {
             const firstUrl = descriptors[0]?.url;
             if (firstUrl) {
                 const format = getFormat(this.params, firstUrl);
-                const builtIn = isBuiltInReader(format.type);
+                const reader = getReader(format.type);
+                if (!reader)
+                    throw new Error(
+                        "Data format is not registered: " + format.type
+                    );
                 const columnar =
                     !!this.acceptColumnBlock &&
                     descriptors.every((entry) => !entry.fields);
                 this.requestedFields =
-                    columnar &&
-                    !format.parse &&
-                    formats(format.type)?.readProjectedUrl
+                    columnar && !format.parse && reader.readProjectedUrl
                         ? this.#projectedColumns
                         : undefined;
 
@@ -194,7 +188,7 @@ export default class UrlSource extends DataSource {
                     headerProjection: this.headerProjection ?? undefined,
                     columnar,
                 };
-                if (this.workerLoad && builtIn) {
+                if (this.workerLoad) {
                     request.descriptors = descriptors.map((d) => ({
                         ...d,
                         sourceUrl: d.url,
@@ -220,8 +214,7 @@ export default class UrlSource extends DataSource {
                     });
                     if (!isCurrent()) return;
                     const encodeCategories =
-                        builtIn &&
-                        (isCsvDataFormat(format) || format.type === "json");
+                        !!reader.readTable || format.type === "json";
                     outcome = this.stageResult({ files }, { encodeCategories });
                 }
             }

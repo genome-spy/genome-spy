@@ -1,4 +1,4 @@
-import { read } from "vega-loader";
+import { readFileRows as read } from "@genome-spy/core/data/formats/builtInReader.js";
 import {
     faCaretLeft,
     faCaretRight,

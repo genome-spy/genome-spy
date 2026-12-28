@@ -3,12 +3,12 @@
 [Issue #783](https://github.com/genome-spy/genome-spy/issues/783) ·
 [Evaluation and benchmark correction](journal.md) · Baseline `20cc873f9`
 
-**Proposal for the next 1.x minor.** Remove `vega-loader` from the entire
-workspace, including tests and the lockfile. Let Core decode built-in files for
-both execution contexts, App metadata and Playground. Parse delimited text into
-columns once. Keep the existing row interfaces where callers use records. The
-prototype established feasibility. The direct inline and attached-field paths
-still need implementation and measurement.
+**Implemented on the feature branch for the next 1.x minor.** Core owns built-in
+decoding for both execution contexts, App metadata and Playground. The
+implementation combines the three milestones below in one commit so the reader
+switch, removal of both loader versions and compatibility notes travel together.
+The [journal](journal.md#implementation-and-review) records the decisions and
+verification, including where they differ from this plan.
 
 ## Release boundary
 

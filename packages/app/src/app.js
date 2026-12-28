@@ -1,6 +1,6 @@
 import { createViewMutationApi } from "@genome-spy/core/view/viewMutationApi.js";
 import { createDatumSearch } from "@genome-spy/core/search";
-import { loader as vegaLoader } from "vega-loader";
+import { fetchJson } from "@genome-spy/core/utils/fetchUtils.js";
 import GenomeSpy from "@genome-spy/core/genomeSpy.js";
 import "./styles/genome-spy-app.scss";
 import favIcon from "@genome-spy/core/img/genomespy-favicon.svg";
@@ -549,13 +549,37 @@ export default class App {
     }
 
     /** @returns {Promise<import("./bookmark/databaseSchema.js").BookmarkEntry[]>} */
-    #loadRemoteBookmarks() {
+    async #loadRemoteBookmarks() {
         const remote = this.#persistenceConfig.bookmarks?.remote;
-        return this.isEmbedded() || !remote
-            ? Promise.resolve([])
-            : vegaLoader({ baseURL: this.bookmarkBaseUrl })
-                  .load(remote.url)
-                  .then((/** @type {string} */ value) => JSON.parse(value));
+        if (this.isEmbedded() || !remote) return [];
+        // Bookmark bases are directories even when either side supplies the slash.
+        const base = this.bookmarkBaseUrl;
+        let url = remote.url;
+        if (base && !URL.canParse(url) && !url.startsWith("//")) {
+            url =
+                base +
+                (base.endsWith("/") || url.startsWith("/") ? "" : "/") +
+                url;
+        }
+        if (url.startsWith("//")) url = "http:" + url;
+        const { protocol } = new URL(url, document.baseURI);
+        if (!["http:", "https:", "data:"].includes(protocol)) {
+            throw new Error("Unsupported bookmark URL scheme: " + protocol);
+        }
+
+        try {
+            return /** @type {import("./bookmark/databaseSchema.js").BookmarkEntry[]} */ (
+                await fetchJson(url)
+            );
+        } catch (cause) {
+            const reason =
+                cause.kind === "http"
+                    ? cause.message
+                    : cause.kind === "json"
+                      ? "Invalid JSON"
+                      : "Network error";
+            throw new Error("Cannot fetch bookmarks: " + reason, { cause });
+        }
     }
 
     #observeScaleDomains() {

@@ -1,5 +1,6 @@
-import { readFileRows } from "../formats/builtInReader.js";
-import { getFormat, makeWrapper, toVegaLoaderFormat } from "./dataUtils.js";
+import { readDelimitedColumns } from "../formats/delimitedRead.js";
+import { isDelimitedFormat, readFileRows } from "../formats/builtInReader.js";
+import { getFormat, makeWrapper } from "./dataUtils.js";
 import DataSource from "./dataSource.js";
 
 export { isInlineData } from "./dataUtils.js";
@@ -79,7 +80,19 @@ export default class InlineSource extends DataSource {
         } else if (typeof values == "object") {
             data = [values];
         } else if (typeof values == "string") {
-            const format = toVegaLoaderFormat(getFormat(this.params));
+            const format = getFormat(this.params);
+            if (isDelimitedFormat(format.type)) {
+                const block = readDelimitedColumns(
+                    values,
+                    format,
+                    undefined,
+                    file
+                );
+                this.reset();
+                this.publishBlock(file, block);
+                this.complete();
+                return;
+            }
             data = readFileRows(values, format, file);
         } else {
             throw new Error(

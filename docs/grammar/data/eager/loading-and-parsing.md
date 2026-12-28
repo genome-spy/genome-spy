@@ -12,6 +12,9 @@ specify the format.
 See also [genomic formats](genomic-formats.md) and
 [Arrow and Parquet](arrow-and-parquet.md).
 
+For other file formats, decode the file in your application and provide
+[the resulting rows or columns as a named dataset](../../../api/runtime-state.md).
+
 ## Tabular Formats
 
 The first row of a CSV or TSV file supplies the field names. Check the
