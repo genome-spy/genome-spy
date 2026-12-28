@@ -1,6 +1,6 @@
 import { passThrough } from "../derivedFields.js";
 import { finishFilter, mapBlocks, physicalIndex, rowCount } from "../block.js";
-import { bindField, fieldPath } from "../fields.js";
+import { bindDictionaryMatch, bindField, fieldPath } from "../fields.js";
 import { bindChromosomeOffsets } from "./linearizeGenomicCoordinate.js";
 import { preserveOrdering } from "../ordering.js";
 
@@ -30,37 +30,43 @@ export function createFilterViewport(spec, locate = fieldPath) {
         ...passThrough(fields),
         run(input, values) {
             const window = /** @type {number[] | null} */ (values[windowInput]);
-            const getOffset =
-                chrom &&
-                bindChromosomeOffsets(
-                    /** @type {Offsets} */ (values[offsetsInput])
-                );
+            const offsets = /** @type {Offsets} */ (values[offsetsInput]);
+            const getOffset = chrom && bindChromosomeOffsets(offsets);
 
             const output = mapBlocks(input, (block) => {
                 const count = rowCount(block);
                 if (!count) return block;
                 if (!window) return { ...block, selection: empty };
 
+                const [lower, upper] = window;
                 const readStart = bindField(block, start);
                 const readEnd = end && bindField(block, end);
                 const readChrom = chrom && bindField(block, chrom);
+                const byCode = chrom
+                    ? bindDictionaryMatch(block, chrom, offsets)
+                    : undefined;
                 const positions = new Uint32Array(count);
                 let size = 0;
                 for (let i = 0; i < count; i++) {
                     const row = physicalIndex(block, i);
-                    const offset = readChrom ? getOffset(readChrom(row)) : 0;
+                    const offset =
+                        byCode?.(row) ??
+                        (readChrom ? getOffset(readChrom(row)) : 0);
                     const a = readStart(row);
                     const b = readEnd ? readEnd(row) : a;
-                    const finite = Number.isFinite(a) && Number.isFinite(b);
-                    if (!finite || (readEnd && b <= a))
+                    if (
+                        !Number.isFinite(a) ||
+                        (readEnd && (!Number.isFinite(b) || b <= a))
+                    )
                         throw new Error(
                             "filterViewport requires finite positions and nonempty intervals."
                         );
 
-                    const pastLeft = readEnd
-                        ? offset + b > window[0]
-                        : offset + a >= window[0];
-                    if (pastLeft && offset + a < window[1])
+                    const left = offset + a;
+                    if (
+                        left < upper &&
+                        (readEnd ? offset + b > lower : left >= lower)
+                    )
                         positions[size++] = row;
                 }
                 return finishFilter(block, positions, size, { compact: true });

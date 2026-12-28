@@ -4,6 +4,7 @@ import { physicalIndex, rowCount } from "./block.js";
 import {
     dictionaryLevelLimit,
     isDictionaryColumn,
+    isValidCode,
 } from "./dictionaryColumn.js";
 import { decodedStringValues, isLazyStringColumn } from "./lazyStringColumn.js";
 import {
@@ -93,6 +94,29 @@ export function getRepeatedDictionaryColumn(block, name) {
     const count = rowCount(block);
     const limit = levels <= 256 ? count : dictionaryLevelLimit(count);
     if (levels <= limit) return column;
+}
+
+/**
+ * Resolve repeated labels once per block. The returned reader takes a physical
+ * row and has the same miss and null-key semantics as Map.get.
+ * @template T
+ * @param {Block} block
+ * @param {FieldPath} path
+ * @param {Pick<ReadonlyMap<import("./table.js").DictionaryValue, T>, "get">} index
+ * @returns {((row: number) => T | undefined) | undefined}
+ */
+export function bindDictionaryMatch(block, path, index) {
+    const column =
+        path.length === 1 && getRepeatedDictionaryColumn(block, path[0]);
+    // Even small dictionaries need enough reuse to offset the extra table.
+    if (!column || column.dictionary.length * 2 > rowCount(block)) return;
+
+    const { codes, dictionary, validity } = column;
+    const matches = dictionary.map((label) => index.get(label));
+    if (!validity) return (row) => matches[codes[row]];
+    const nullMatch = index.get(null);
+    return (row) =>
+        isValidCode(validity, row) ? matches[codes[row]] : nullMatch;
 }
 
 /** @param {import("./table.js").Column | undefined} column @returns {column is import("./table.js").FlatColumn} */

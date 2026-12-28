@@ -1,9 +1,14 @@
 import { expect, onTestFinished, test } from "vitest";
 import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { getRequiredScaleResolution } from "../../../scales/scaleResolutionTestUtils.js";
+import { dictionaryColumn } from "../dictionaryColumn.js";
 import { packRows } from "../fromRows.js";
 import { readRows } from "../tests/fixtures.js";
-import { createFilterViewport, windowInput } from "./filterViewport.js";
+import {
+    createFilterViewport,
+    offsetsInput,
+    windowInput,
+} from "./filterViewport.js";
 
 test("keeps overlapping intervals in logical order across exact edges", () => {
     const operator = createFilterViewport({
@@ -28,6 +33,43 @@ test("keeps overlapping intervals in logical order across exact edges", () => {
     expect(readRows(output).map((row) => row.a)).toEqual([18, 1, 18]);
     expect(output[0].key).toEqual(["facet"]);
     expect(output[0].blocks[0].file).toBe("file");
+});
+
+test("filters selected dictionary points as the genomic window moves", () => {
+    const operator = createFilterViewport({
+        type: "filterViewport",
+        chrom: "chrom",
+        start: "pos",
+        windowSize: 10,
+    });
+    const chrom = dictionaryColumn(Uint8Array.of(0, 1, 0, 1, 2, 1, 0), [
+        "chr2",
+        "chr1",
+        "unknown",
+    ]);
+    const block = {
+        length: chrom.length,
+        columns: { chrom, pos: [1, 2, 3, 4, 5, 6, 7] },
+    };
+    const selection = Uint32Array.of(6, 2, 1, 0, 5, 2);
+    const offsets = new Map([
+        ["chr1", 0],
+        ["chr2", 10],
+    ]);
+    /** @param {number} start @param {Uint32Array} [selection] */
+    function run(start, selection) {
+        /** @type {import("../table.js").Table} */
+        const input = [{ key: null, blocks: [{ ...block, selection }] }];
+        const output = operator.run(
+            input,
+            { [windowInput]: [start, start + 10], [offsetsInput]: offsets },
+            {}
+        );
+        return readRows(output).map((row) => row.pos);
+    }
+    expect(run(0, selection)).toEqual([2, 6]);
+    expect(run(10, selection)).toEqual([7, 3, 1, 3]);
+    expect(() => run(0)).toThrow('Unknown chromosome/contig "unknown".');
 });
 
 test("reuses aligned windows until the viewport leaves or the size changes", async () => {

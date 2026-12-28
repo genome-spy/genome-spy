@@ -372,8 +372,13 @@ string columns in first nomination order until the scan budget runs out.
 Transforms such as bin and regexFold decide locally whether to encode their own
 outputs.
 
-Ordinary field reads through `bindField` still return logical values. For a
-code-based fast path, use `getDictionaryColumn` from the
+Ordinary field reads through `bindField` still return logical values. When
+matching a field against a `Map`, try `bindDictionaryMatch(block, path, index)`.
+It returns a physical-row reader for repeated dictionary keys or `undefined`
+when the ordinary lookup is cheaper or required. A missing match is also
+`undefined`. Apply defaults or report errors only for selected rows.
+
+For a code-based fast path, use `getDictionaryColumn` from the
 [field helpers](fields.js) and handle validity, repeated selections, and
 multiple codes for the same label where they affect the operation.
 
