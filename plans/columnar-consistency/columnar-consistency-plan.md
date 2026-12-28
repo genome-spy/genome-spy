@@ -41,9 +41,11 @@ labels to all blocks through
 [the existing column helper](../../packages/core/src/data/sources/descriptorField.js).
 Preserve file identity, empty headers, and collision checks even when the
 colliding field would otherwise be pruned. Verify main and worker reads with
-labeled Parquet, Arrow batches, and a projected conflict. Retain the App's
-explicit row consumers. Labeled files download in full. Prune unrelated columns
-during decoding and retain any matching label column for conflict checks.
+labeled Parquet, Arrow batches, and a projected conflict. Use
+[hyparquet's public row reader](journal.md#parquet-row-reader-decision) for the
+App's sample identity and metadata loads. Labeled files download in full. Prune
+unrelated columns during decoding and retain any matching label column for
+conflict checks.
 
 ## Decision after the file experiment
 

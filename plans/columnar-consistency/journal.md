@@ -2332,3 +2332,21 @@ columns with a legacy mapping. Re-review found no new issue. The updated branch
 passed 5,160 Core tests, 60 App tests, Core type checks, schema builds, lint,
 formatting and release checks. Core production JS against `831e1966d` is +47 /
 −54 non-comment lines excluding tests and declarations.
+
+## Parquet row reader decision
+
+2026-12-28 · The
+[row reader change](https://github.com/genome-spy/genome-spy/commit/664964847043eacdca9f324c87fe9980681f44cb)
+supersedes the recommendation to keep the custom decoder in the
+[measurements](#parquet-decoder-measurements). Sample metadata typically has at
+most a few thousand rows. The public `parquetReadObjects` cost an extra 9.37 ms
+on the 6,000-row, 97-column fixture. Accept that one-time cost to remove the
+226-line reader and its imports from hyparquet internals. Graph ingestion still
+decodes columns directly.
+
+All 78,000 rows matched across the three fixtures. Independent review found no
+regression. A direct test now checks the empty file's declared fields because
+the labeled URL test exercises the column reader. The 290 focused tests, Core
+type checks, lint, formatting and release checks passed. The full PR changes
+Core production JS by +58 / −199 non-comment lines against `831e1966d`,
+excluding tests and declarations.
