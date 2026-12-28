@@ -113,12 +113,13 @@ export function separateRepeatedRows(block) {
  * cost fewer slots than the unused cells in the new columns.
  * @param {Block} block
  * @param {number} outputs
+ * @param {number} [inputs] Number of columns that need gathering.
  */
-export function compactSparseBlock(block, outputs) {
+export function compactSparseBlock(block, outputs, inputs) {
     const { selection, columns } = block;
     if (!selection || selection.length >= block.length) return block;
     const holes = (block.length - selection.length) * outputs;
-    return selection.length * Object.keys(columns).length < holes
+    return selection.length * (inputs ?? Object.keys(columns).length) < holes
         ? gatherBlock(block, selection)
         : block;
 }

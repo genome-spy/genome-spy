@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { structColumn } from "../nestedColumns.js";
 import { createCollect } from "./collect.js";
 import { createProject } from "./project.js";
 import { packRows } from "../fromRows.js";
@@ -81,4 +82,19 @@ test("bounds nested output storage across interleaved file runs", () => {
     );
     expect(slots).toBe(32);
     expect(snapshot(result, 1).readRow(13)).toEqual({ x: 13, score: 6 });
+});
+
+test("borrows a packed child even for a sparse selection", () => {
+    const score = new Uint32Array(512);
+    const block = {
+        columns: { info: structColumn(512, { score }) },
+        length: 512,
+        selection: Uint32Array.of(42),
+    };
+    const [facet] = createProject({ fields: ["info.score"] }).run(
+        [{ key: null, blocks: [block] }],
+        {},
+        {}
+    );
+    expect(facet.blocks[0].columns["info.score"]).toBe(score);
 });

@@ -278,7 +278,6 @@ export function borrowColumn(block, path) {
     if (column && !(flat && path[0] in ordinaryRecord)) {
         const row = firstMissingCell(block, column);
         if (row === undefined) return column;
-        if (flat) throw missingField(block, path[0], row, path.diagnostic);
     }
 }
 
@@ -290,15 +289,18 @@ export function borrowColumn(block, path) {
  * @returns {import("./table.js").Column}
  */
 export function requireColumn(block, path) {
-    const column = borrowColumn(block, path);
-    if (column) return column;
+    return borrowColumn(block, path) ?? materializeColumn(block, path);
+}
+
+/** @param {Block} block @param {FieldPath} path @param {Block} [output] */
+export function materializeColumn(block, path, output = block) {
     const read = bindField(block, path);
-    const values = new Array(block.length);
+    const values = new Array(output.length);
     for (let i = 0, count = rowCount(block); i < count; i++) {
         const row = physicalIndex(block, i);
-        values[row] = read(row);
+        values[physicalIndex(output, i)] = read(row);
     }
-    markDenseColumn(values, block.selection);
+    markDenseColumn(values, output.selection);
     return values;
 }
 

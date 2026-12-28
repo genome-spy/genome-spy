@@ -1,5 +1,6 @@
+import { gatherColumn } from "../nestedColumns.js";
 import { compactSparseBlock, mapBlocks } from "../block.js";
-import { borrowColumn, fieldPath, requireColumn } from "../fields.js";
+import { borrowColumn, fieldPath, materializeColumn } from "../fields.js";
 
 /**
  * @param {{fields?: readonly string[], as?: readonly string[], exclude?: readonly string[]}} spec
@@ -50,21 +51,32 @@ export function createProject({ fields, as, exclude }, locate = fieldPath) {
         },
         run(input) {
             return mapBlocks(input, (block) => {
-                // A short sorted run can reference a whole file. Only a
-                // materialized path needs new slots for its physical rows.
-                if (
-                    block.selection &&
-                    paths.some((path) => !borrowColumn(block, path))
-                ) {
-                    block = compactSparseBlock(block, 1);
+                // Budget only columns that survive the projection. Bind
+                // computed fields against the original rows for diagnostics.
+                let missing = 0;
+                const borrowed = paths.map((path) => {
+                    const column = borrowColumn(block, path);
+                    if (!column) missing++;
+                    return column;
+                });
+                const output =
+                    missing && block.selection
+                        ? compactSparseBlock(
+                              { ...block, columns: {} },
+                              missing,
+                              paths.length - missing
+                          )
+                        : block;
+                const columns = Object.create(null);
+                for (let i = 0; i < paths.length; i++) {
+                    const column = borrowed[i];
+                    columns[names[i]] = !column
+                        ? materializeColumn(block, paths[i], output)
+                        : block.selection && !output.selection
+                          ? gatherColumn(column, block.selection)
+                          : column;
                 }
-                const columns = Object.fromEntries(
-                    paths.map((path, i) => [
-                        names[i],
-                        requireColumn(block, path),
-                    ])
-                );
-                return { ...block, columns };
+                return { ...output, columns };
             });
         },
     };
