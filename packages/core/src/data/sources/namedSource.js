@@ -60,14 +60,12 @@ export default class NamedSource extends DataSource {
 
         this.reset();
 
-        if ("blocks" in data) {
-            const file = data.file ?? { type: /** @type {const} */ ("file") };
-            for (const block of data.blocks) this.publishBlock(file, block);
-        } else {
+        if ("rows" in data) {
             this.publishFileRows({ type: "file" }, [inlineRows(data.rows)]);
+            this.complete();
+        } else {
+            this.complete(this.stageResult(data));
         }
-
-        this.complete();
     }
 
     async load() {

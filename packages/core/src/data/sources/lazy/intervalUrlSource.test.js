@@ -2,8 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import IntervalUrlSource from "./intervalUrlSource.js";
 import { annotateSpecError } from "../../../utils/specError.js";
 import { makeParamRuntimeProvider } from "../../flowTestUtils.js";
+import { readoutForSource } from "../../columnar/tests/sourceFixtures.js";
+import "../../formats/arrow.js";
+import { makeReplacementDictionaryStream } from "../../formats/arrow.test.fixture.js";
+import { readBinaryData } from "../../formats/readBinary.js";
 
-/** @extends {IntervalUrlSource<object, import("../../dataReadout.js").Datum[][]>} */
+/** @typedef {import("./singleAxisLazySource.js").WindowData} WindowData */
+/** @extends {IntervalUrlSource<object, WindowData>} */
 class TestSource extends IntervalUrlSource {
     /**
      * @param {"domain" | "window"} debounceMode
@@ -31,7 +36,7 @@ class TestSource extends IntervalUrlSource {
      * @param {number[]} interval
      * @param {object[]} _handles
      * @param {AbortSignal} _signal
-     * @returns {Promise<{interval: number[], data: import("../../dataReadout.js").Datum[][]}>}
+     * @returns {Promise<{interval: number[], data: WindowData}>}
      */
     async loadWindow(interval, _handles, _signal) {
         this.calls.loads(interval);
@@ -85,6 +90,39 @@ afterEach(() => {
 });
 
 describe("IntervalUrlSource", () => {
+    it("publishes an Arrow window after the producer reuses its WASM memory", async () => {
+        const source = new TestSource(
+            "window",
+            createCalls(),
+            createViewStub()
+        );
+        const readout = readoutForSource(source);
+        const ipc = makeReplacementDictionaryStream();
+        const memory = new WebAssembly.Memory({ initial: 1 });
+        const bytes = new Uint8Array(memory.buffer, 13, ipc.length);
+        bytes.set(ipc);
+
+        vi.spyOn(source, "loadWindow").mockImplementation(async (interval) => {
+            const result = readBinaryData(bytes, { type: "arrow" });
+            bytes.fill(0);
+            return { interval, data: await result };
+        });
+        await source.requestWindow([0, 10]);
+
+        const { blocks, metadata } = readout.snapshot.facets[0];
+        expect(metadata.loadedDomain).toEqual([0, 10]);
+        expect(blocks[0].file).toBeDefined();
+        expect(blocks[0].file).toBe(blocks[1].file);
+        expect(Array.from(readout.getData(), (row) => row.label)).toEqual([
+            "b",
+            null,
+            "a",
+            "a",
+            "c",
+        ]);
+        source.dispose();
+    });
+
     it("preserves a downstream declaration location in processing failures", async () => {
         const view = createViewStub();
         const report = vi.spyOn(
