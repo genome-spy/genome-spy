@@ -654,6 +654,12 @@ it.each(/** @type {const} */ (["tabix", "gff3", "vcf"]))(
                 { part: 2, value: "alpha" },
             ]);
             const [{ table }] = replies.find((m) => m.outcome).outcome;
+            expect(stats).toMatchObject({
+                loadedDomain: [100, 120],
+                fileCount: 2,
+                rowCount: 2,
+            });
+            expect(table[0].metadata.loadedDomain).toEqual(stats.loadedDomain);
             expect(table[0].blocks).toMatchObject([
                 { file: { url: "https://tabix.test/intervals.tsv.gz?part=1" } },
                 { file: { url: "https://tabix.test/intervals.tsv.gz?part=2" } },

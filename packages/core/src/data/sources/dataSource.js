@@ -142,6 +142,28 @@ export default class DataSource {
             this.publishFileRows(file, [Array.from(materializeRows([block]))]);
     }
 
+    /**
+     * Stage an accepted result and pass the returned outcome directly to complete.
+     * A resident ticket may cover several files. Only a single-block reader
+     * supplies a file override.
+     * @protected
+     * @param {import("./sourcePublication.js").ReaderResult} result
+     * @param {import("./sourcePublication.js").PublicationOptions} [options]
+     * @returns {SourceCompletion}
+     */
+    stageResult(result, options = {}) {
+        const batches = "files" in result ? result.files : [result];
+        for (const batch of batches) {
+            if ("chunks" in batch)
+                this.publishFileRows(batch.file, batch.chunks);
+            else if ("accept" in batch.block) {
+                const id = batch.block.accept(batch.file, options.loadedDomain);
+                return { status: "resident", id, ...options };
+            } else this.publishBlock(batch.file, batch.block);
+        }
+        return { status: "ready", ...options };
+    }
+
     /** @returns {readonly number[] | null | undefined} Null denotes a lazy source awaiting coverage. */
     get publicationCoverage() {
         return undefined;

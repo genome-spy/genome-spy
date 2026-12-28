@@ -200,13 +200,13 @@ export default class UrlSource extends DataSource {
                         sourceUrl: d.url,
                         url: resolveUrl(undefined, d.url),
                     }));
-                    const { block } = await this.workerLoad(
+                    const result = await this.workerLoad(
                         request,
                         signal,
                         report
                     );
                     if (!isCurrent()) return;
-                    outcome = { status: "resident", id: block.accept() };
+                    outcome = this.stageResult(result);
                 } else {
                     const files = await readUrlFiles(request, signal, {
                         report,
@@ -219,17 +219,15 @@ export default class UrlSource extends DataSource {
                         },
                     });
                     if (!isCurrent()) return;
-                    outcome = {
-                        status: "ready",
-                        encodeCategories:
-                            builtIn &&
-                            (isCsvDataFormat(format) || format.type === "json"),
-                    };
-                    for (const batch of files) {
-                        if ("block" in batch)
-                            this.publishBlock(batch.file, batch.block);
-                        else this.publishFileRows(batch.file, batch.chunks);
-                    }
+                    outcome = this.stageResult(
+                        { files },
+                        {
+                            encodeCategories:
+                                builtIn &&
+                                (isCsvDataFormat(format) ||
+                                    format.type === "json"),
+                        }
+                    );
                 }
             }
         } catch (cause) {

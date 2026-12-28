@@ -63,7 +63,11 @@ Keep viewport planning on the source. Put file opening and parsing in a
 - Add the type to `ReaderType` and the dynamic import to
   [loadReader](../../worker/readerRunner.js). Use `publishData` for one block.
   It accepts local columns or a reference to data retained in the worker. For
-  separate file batches, follow [Tabix](tabixSource.js).
+  separate file batches, follow [Tabix](tabixSource.js). After the freshness
+  check, reset the source and pass the result to
+  `this.complete(this.stageResult(result, { loadedDomain, metadata }))`.
+  Local reads supply ordered `files`. A worker can return one resident ticket
+  for all of them. Only single-block results can override the file label.
 - Test a real spec with and without `execution: "worker"`. Check the published
   values after changing the domain, including an empty replacement. Use the
   [worker fixture](../../columnar/tests/sourceFixtures.js) for structured

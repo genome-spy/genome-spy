@@ -185,17 +185,15 @@ export default class SingleAxisLazySource extends DataSource {
         const fieldNames = this.declaredFieldNames;
         /** @type {import("../../../types/flowBatch.js").FileBatch} */
         const file = { type: "file", ...(fieldNames && { fieldNames }) };
-        if (Array.isArray(data)) {
-            this.publishFileRows(file, data);
-        } else if ("accept" in data) {
-            const id = data.accept(file, this._lastLoadedDomain);
-            this.complete({ status: "resident", id, loadedDomain, metadata });
-            return;
-        } else {
-            this.publishBlock(file, data);
-        }
-
-        this.complete({ status: "ready", loadedDomain, metadata });
+        const result = Array.isArray(data)
+            ? { file, chunks: data }
+            : { file, block: data };
+        this.complete(
+            this.stageResult(result, {
+                loadedDomain: this._lastLoadedDomain,
+                metadata,
+            })
+        );
     }
 
     /**
