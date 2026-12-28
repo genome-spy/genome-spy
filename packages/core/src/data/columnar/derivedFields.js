@@ -23,17 +23,17 @@ export function passThrough(reads) {
  * @param {Roots | undefined} inputs
  * @param {{fixed?: boolean}} [options]
  */
-export default function derivedFields(outputs, inputs, { fixed = false } = {}) {
+export default function derivedFields(outputs, inputs, { fixed } = {}) {
     return inheritedFields(derivedProjection(outputs, inputs), fixed);
 }
 
 /**
  * Every field outside the declared outputs comes from the input.
  * @param {Projection & {addedFields: ReadonlySet<string>}} rule
- * @param {boolean} fixed
+ * @param {boolean} [fixed]
  * @returns {Projection & Pick<Operator, "fieldOrigin" | "collectorProjection">}
  */
-export function inheritedFields(rule, fixed) {
+export function inheritedFields(rule, fixed = false) {
     return {
         fieldOrigin: (field) =>
             rule.addedFields.has(field) ? "output" : "input",

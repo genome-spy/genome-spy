@@ -31,8 +31,7 @@ import { packSelection } from "./selection.js";
 function workerIdentifier(requests, slot, preserveExisting) {
     const operator = createIdentifier(undefined, preserveExisting);
     return {
-        name: operator.name,
-        collectorProjection: operator.collectorProjection,
+        ...operator,
         parameters: ["blocks"],
         ready({ blocks }, sides, input) {
             const count = operator.missingBlocks(input);
@@ -44,7 +43,6 @@ function workerIdentifier(requests, slot, preserveExisting) {
             requests.push({ slot, count, operator });
             return false;
         },
-        run: operator.run,
     };
 }
 

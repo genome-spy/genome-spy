@@ -513,6 +513,32 @@ function prices() {
     };
 }
 
+test("retain accepts a field inferred from a foreign table", async () => {
+    const { from, key, fields } = prices();
+    const { views } = await createTestEmbed({
+        data: { values: [{ product: { id: 1 } }] },
+        transform: [
+            { type: "project", fields: ["product"] },
+            { type: "lookup", from, key, fields },
+        ],
+        mark: "point",
+        encoding: { retain: { field: "cost" } },
+    });
+    expect(views.root().data.read(all).rows).toMatchObject([{ cost: 8 }]);
+});
+
+test("retain checks lookup aliases and inherited fields on an empty primary table", async () => {
+    const retain = ["product", "price", "cost"].map((field) => ({ field }));
+    await expect(
+        createTestEmbed({
+            data: { values: [] },
+            transform: [{ type: "project", fields: ["product"] }, prices()],
+            mark: "point",
+            encoding: { retain },
+        })
+    ).rejects.toThrow(/encoding channel "retain".*Invalid field "cost"/);
+});
+
 test.each(/** @type {const} */ (["main", "worker"]))(
     "window reads and lookup keys survive expansion (%s)",
     async (execution) => {

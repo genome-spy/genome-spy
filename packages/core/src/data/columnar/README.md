@@ -274,8 +274,9 @@ Keep field information on the operator. Three independent questions matter.
 - Use `collectorProjection` for rules that depend on the current viewers. Fixed
   reads ignore these overrides.
 
-Include optional fields in `preserveFields` when their presence matters, for
-example to detect a collision in [Lookup](transforms/lookup.js).
+Use `preserveFields` to keep optional inputs. For example,
+[Lookup](transforms/lookup.js) keeps primary columns that share a name with
+an output so it can detect collisions even when no reader requests that field.
 
 For expansions that inherit the other columns, use
 [`expansionFields`](transforms/expandBlock.js) with the generated names and
