@@ -774,26 +774,24 @@ the contract alongside its first supported example.
    fields when an operator inherits all other columns. Keep explicit copy lists,
    sparse scores, root Flatten and RegexFold conservative.
 
-   [PR #1048](https://github.com/genome-spy/genome-spy/pull/1048) is open with
+   [PR #1048](https://github.com/genome-spy/genome-spy/pull/1048) merged with
    [passing CI](journal.md#lookup-and-identifier-verification).
    [Lookup and Identifier](journal.md#lookup-and-identifier-field-declarations)
    now use shared field declarations. Only explicit foreign lookups trace
    inherited primary fields. Keep inferred and self-lookups conservative.
 
-5. **Sources.** First guard
-   [obsolete adaptive results](journal.md#adaptive-reads-during-debounce).
-   Confirm that the completed read still covers the latest viewport at the
-   requested resolution. Preserve reusable work and the previous accepted
-   publication. Check obsolete failures, metadata and resident acceptance.
-   `fix(core): discard stale adaptive reads during viewport changes`
+5. **Sources.** The [adaptive window fix](journal.md#adaptive-window-freshness)
+   is ready for review. Obsolete BigWig and FigWig reads are canceled before
+   debounce, preserving the previous publication and ongoing worker processing.
 
    Share local and resident completion separately, then carry known schemas
-   through empty delimited, Arrow, named binary and Tabix reads. Verify file
-   identity, cancellation, and retained diagnostics in both execution modes.
-   Test with and without a metadata parameter. Observers should see counts for
-   the accepted window only, including after a resolution change during
-   debounce. Preserve each reader's typed columns through publication and check
-   the BigWig case below. Update
+   through empty delimited, Arrow, named binary and Tabix reads. An empty named
+   row array has unknown fields. Verify initialization, set, clear, refill and
+   reset through the embed API. Verify file identity, cancellation, and retained
+   diagnostics in both execution modes. Test with and without a metadata
+   parameter. Observers should see counts for the accepted window only,
+   including after a resolution change during debounce. Preserve each reader's
+   typed columns through publication and check the BigWig case below. Update
    [lazy source guidance](../../packages/core/src/data/sources/lazy/README.md).
    `refactor(core): publish accepted reader results through one adapter`
 

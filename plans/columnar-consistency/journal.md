@@ -1497,3 +1497,32 @@ were removed.
 and the
 [site preview](https://github.com/genome-spy/genome-spy/actions/runs/52247539281).
 GitHub reported the branch mergeable against master at `1fedab169`.
+
+## Adaptive window freshness
+
+2026-12-28
+
+[Lookup and Identifier merged](https://github.com/genome-spy/genome-spy/commit/0a448458cf9f00b8ff4392102b67e443c6401f2b).
+At that revision the stale BigWig probe failed in both debounce modes. A
+worker-resident FigWig result also replaced the accepted coverage before the
+timer fired. The
+[fix](https://github.com/genome-spy/genome-spy/commit/76029557be85ad181f0212aa4b5ac89694f258a5)
+registers coverage and resolution as soon as the reader has its header. A
+covered pan reuses the pending read. Each BigWig file must keep its reduction
+level. FigWig shares its bin and source test with published results.
+
+Review exposed a second race. Aborting a newer read marked a still-processing
+accepted window complete. Reproduced it with a held transform response,
+separated cancellation from processing state and simplified the predicates.
+Verified stale failures, metadata, resident acceptance, reuse and fixed windows.
+All 76 focused tests, Core type checking, lint, formatting and release checks
+passed. Net +21 production JavaScript lines. Core patch.
+
+Node 26, alternating base and candidate with a held BigWig reader, 4 warmups
+then 11 trials of 4,000 viewport events. Both reads stayed live and published
+the same interval. Median microseconds per event for one file fell from 0.119 to
+0.031 on covered pans and 0.130 to 0.042 on small zooms. With 300 mocked files,
+pans fell from 0.131 to 0.038. Small zooms within one reduction level cost 0.717
+(middle half 0.713–0.723) versus 0.116 (0.114–0.130). Checking all 300 levels
+adds about 0.6 microseconds on that stress case. Keep the straightforward
+comparison. These times exclude I/O and drawing.
