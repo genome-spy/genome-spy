@@ -8,6 +8,7 @@ import {
 import { createAggregate } from "../columnar/transforms/aggregate.js";
 import { createCollect } from "../columnar/transforms/collect.js";
 import { createFlattenSequence } from "../columnar/transforms/flattenSequence.js";
+import { compactViews } from "./packViews.js";
 import { createTablePacker } from "./packTable.js";
 import { createTableProcessor } from "./tableRunner.js";
 
@@ -46,7 +47,7 @@ test("worker replies compact shared typed views without detaching cached inputs"
         expect(raw.columns.label.validity.buffer.byteLength).toBe(
             validity.byteLength
         );
-        return Array.from(materializeRows([derived])).slice(0, 2);
+        return Array.from(materializeRows([derived]).take(2));
     }
     const rows = send({
         table: [{ key: null, blocks: [block] }],
@@ -84,30 +85,23 @@ test("a partial set of interleaved runs keeps one shared selection buffer", () =
         length: 1,
         selection: order.subarray(i, i + 1),
     }));
-    const { pack, transfer, finish } = createTablePacker();
-    const result = pack([{ key: null, blocks }]);
-    finish();
-    const [facet] = structuredClone(result, { transfer });
-    expect(new Set(facet.blocks.map((b) => b.selection.buffer)).size).toBe(1);
+    const transfer = /** @type {ArrayBuffer[]} */ ([]);
+    compactViews([blocks], transfer);
+    const wire = structuredClone(blocks, { transfer });
+    expect(new Set(wire.map((b) => b.selection.buffer)).size).toBe(1);
 });
 
 test("a wide sibling keeps one shared backing across exports", () => {
     const full = new Uint32Array(65536);
     const x = full.subarray(8, 10);
-    const { pack, transfer, finish } = createTablePacker();
-    const tables = [x, full].map((values) =>
-        pack([
-            {
-                key: null,
-                blocks: [{ length: values.length, columns: { values } }],
-            },
-        ])
+    const facets = [x, full].map((values) => [
+        { length: values.length, columns: { values } },
+    ]);
+    const transfer = /** @type {ArrayBuffer[]} */ ([]);
+    compactViews(facets, transfer);
+    const [small, large] = structuredClone(facets, { transfer }).map(
+        ([block]) => block.columns.values
     );
-    finish();
-    const [small, large] = structuredClone(tables, { transfer }).map(
-        ([facet]) => facet.blocks[0].columns.values
-    );
-    assert(small instanceof Uint32Array && large instanceof Uint32Array);
     expect(small.buffer).toBe(large.buffer);
     expect(small.byteOffset).toBe(x.byteOffset);
 });
