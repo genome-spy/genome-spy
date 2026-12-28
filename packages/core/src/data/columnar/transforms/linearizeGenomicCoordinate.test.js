@@ -93,15 +93,20 @@ test("widens a dense column only when the overflowing row is selected", () => {
 });
 
 test("missing positions stay distinct from the chromosome start", () => {
-    const pos = [null, 0, "", "2"];
+    const plain = packRows(
+        [null, 0, "", "2"].map((pos) => ({ chrom: "chr2", pos }))
+    );
     const block = {
-        length: pos.length,
-        columns: { chrom: allocateDictionaryColumn(pos.length, ["chr2"]), pos },
+        length: plain.length,
+        columns: {
+            ...plain.columns,
+            chrom: allocateDictionaryColumn(plain.length, ["chr2"]),
+        },
     };
     const blocks = [
         block,
         { ...block, selection: Uint32Array.of(1, 0) },
-        packRows(pos.map((pos) => ({ chrom: "chr2", pos }))),
+        plain,
     ];
     const result = linearizePosition.run(
         [{ key: null, blocks }],

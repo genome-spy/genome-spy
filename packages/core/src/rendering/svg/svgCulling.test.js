@@ -150,6 +150,32 @@ describe("SVG instance culling", () => {
         ).toBeNull();
     });
 
+    test("a missing locus does not draw a point at the assembly origin", async () => {
+        const { view } = await createHeadlessEngine({
+            genomes: { test: { contigs: [{ name: "chr1", size: 100 }] } },
+            assembly: "test",
+            data: {
+                values: [null, 0, 10].map((pos) => ({ chrom: "chr1", pos })),
+            },
+            mark: "point",
+            encoding: {
+                x: { type: "locus", chrom: "chrom", pos: "pos", axis: null },
+                y: { value: 0.5 },
+                fill: { value: "black" },
+            },
+        });
+        const { svg } = createSvg({
+            viewRoot: view,
+            logicalWidth: 100,
+            logicalHeight: 100,
+            background: null,
+        });
+        const points = svg.querySelectorAll('[data-mark-type="point"] circle');
+        expect(points).toHaveLength(2);
+        for (const point of points)
+            expect(Number.isFinite(+point.getAttribute("cx"))).toBe(true);
+    });
+
     test("retains partially visible instances and omits empty mark groups", async () => {
         const { view } = await createHeadlessEngine({
             data: { values: [{ x: -0.05 }, { x: 2 }] },

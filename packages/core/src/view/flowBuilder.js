@@ -83,7 +83,7 @@ export function collectSubtreeViews(root, viewFilter) {
  * @param {import("./unitView.js").default} view
  */
 export function linearizeLocusAccess(view) {
-    /** @typedef {import("../spec/transform.js").LinearizeGenomicCoordinateParams & {pos: string[], offset: number[], as: string[]}} Linearize */
+    /** @typedef {import("../spec/transform.js").LinearizeGenomicCoordinateParams & {pos: string[], offset: number[], as: string[], forMark: true}} Linearize */
 
     /** @type {{resolution: import("../scales/scaleResolution.js").default, spec: Linearize}[]} */
     const transforms = [];
@@ -125,6 +125,7 @@ export function linearizeLocusAccess(view) {
                 resolution,
                 spec: {
                     type: "linearizeGenomicCoordinate",
+                    forMark: true,
                     channel: /** @type {"x" | "y"} */ (
                         getPrimaryChannel(channel)
                     ),

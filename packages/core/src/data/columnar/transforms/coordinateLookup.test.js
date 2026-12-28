@@ -69,6 +69,24 @@ test("waits for the target window before publishing clipped primary rows", () =>
     ]);
 });
 
+test("lookup skips missing positions at a chromosome boundary", () => {
+    const lookup = createCoordinateLookup({
+        key: ["chrom", "pos"],
+        values: ["score"],
+    });
+    const rows = [null, 0].map((pos) => ({ chrom: "chr2", pos }));
+    const output = lookup.run(
+        [{ key: null, blocks: [packRows(rows)] }],
+        { loadedDomain: [10, 11], chromosomeOffsets: new Map([["chr2", 10]]) },
+        {
+            lookup: [
+                { key: null, blocks: [packRows([{ ...rows[1], score: 42 }])] },
+            ],
+        }
+    );
+    expect(readRows(output)).toEqual([{ chrom: "chr2", pos: 0, score: 42 }]);
+});
+
 test("reports the authored field when a primary coordinate is missing", () => {
     const operator = createCoordinateLookup(
         { key: "pos", fields: "missing", values: ["score"] },

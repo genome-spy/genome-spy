@@ -400,6 +400,7 @@ test("worker collects sorted locus marks within facets across input files", asyn
                 chrom: "chr1",
                 pos: url.endsWith("a.json") ? 50 : 10,
             },
+            { group: "A", chrom: "chr1", pos: null },
             { group: "B", chrom: "chr2", pos: 30 },
         ])
     );
