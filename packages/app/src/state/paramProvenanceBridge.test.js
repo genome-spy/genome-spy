@@ -989,6 +989,52 @@ describe("ParamProvenanceBridge", () => {
         expect(showMessageDialog).toHaveBeenCalled();
     });
 
+    it("restores record keys against the rows produced by the saved filter", async () => {
+        const { root } = await createTestEmbed({
+            data: { values: [{ id: 1 }, { id: 2 }] },
+            mark: "point",
+            params: [
+                { name: "chosen", select: { type: "point", toggle: false } },
+                { name: "cutoff", value: 1, bind: { input: "range" } },
+            ],
+            transform: [{ type: "filter", expr: "datum.id <= cutoff" }],
+            encoding: { key: { field: "id" } },
+        });
+        const store = createStore();
+        const bridge = new ParamProvenanceBridge({
+            root,
+            store,
+            intentExecutor: new IntentExecutor(store),
+        });
+        try {
+            const cutoff = (/** @type {number} */ value) =>
+                store.dispatch(
+                    paramProvenanceSlice.actions.paramChange({
+                        selector: { scope: [], param: "cutoff" },
+                        value: { type: "value", value },
+                    })
+                );
+            const chosen = () => root.paramRuntime.getValue("chosen").datum?.id;
+            cutoff(2);
+            store.dispatch(
+                paramProvenanceSlice.actions.paramChange({
+                    selector: { scope: [], param: "chosen" },
+                    value: { type: "point", keyFields: ["id"], keys: [[2]] },
+                })
+            );
+            await bridge.whenApplied();
+            expect(chosen()).toBe(2);
+            cutoff(1);
+            await bridge.whenApplied();
+            expect(chosen()).toBeUndefined();
+            store.dispatch(ActionCreators.undo());
+            await bridge.whenApplied();
+            expect(chosen()).toBe(2);
+        } finally {
+            bridge.dispose();
+        }
+    });
+
     it("restores saved composite keys against a replacement publication", async () => {
         const selected = {
             facet: "b",

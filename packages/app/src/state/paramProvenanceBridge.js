@@ -607,7 +607,10 @@ export default class ParamProvenanceBridge {
         if (this.#disposed) return;
         this.#suppressCapture = true;
         try {
-            this.#root.paramRuntime.runInTransaction(() => {
+            const runtime = this.#root.paramRuntime;
+            /** @type {(() => void)[]} */
+            const records = [];
+            runtime.runInTransaction(() => {
                 const knownKeys = new Set(this.#entriesByKey.keys());
                 const unusedKeys = new Set(Object.keys(entries));
 
@@ -619,21 +622,31 @@ export default class ParamProvenanceBridge {
                     }
 
                     const storedEntry = entries[selectorKey];
-                    const value = storedEntry
-                        ? this.#resolveStoredValue(entry, storedEntry)
-                        : this.#getDefaultValue(entry);
+                    const apply = () => {
+                        const value = storedEntry
+                            ? this.#resolveStoredValue(entry, storedEntry)
+                            : this.#getDefaultValue(entry);
 
-                    if (this.#isLiveVariableTarget(entry, value)) {
-                        continue;
-                    }
-
-                    entry.view.paramRuntime.setValue(
-                        entry.selector.param,
-                        value,
-                        {
-                            animate: false,
+                        if (this.#isLiveVariableTarget(entry, value)) {
+                            return;
                         }
-                    );
+
+                        entry.view.paramRuntime.setValue(
+                            entry.selector.param,
+                            value,
+                            {
+                                animate: false,
+                            }
+                        );
+                    };
+                    const saved = storedEntry?.value;
+                    if (
+                        saved?.type === "pointExpand" ||
+                        (saved?.type === "point" &&
+                            saved.membership !== "categories")
+                    ) {
+                        records.push(apply);
+                    } else apply();
                 }
 
                 for (const key of unusedKeys) {
@@ -649,8 +662,15 @@ export default class ParamProvenanceBridge {
             });
 
             // Keep suppression active while deferred propagation is flushed.
-            this.#root.paramRuntime.flushNow();
-            this.#lastApplyPromise = this.#root.paramRuntime.whenPropagated();
+            runtime.flushNow();
+            // Resolve saved keys against the rows produced by the restored filters.
+            if (records.length) {
+                runtime.runInTransaction(() =>
+                    records.forEach((apply) => apply())
+                );
+                runtime.flushNow();
+            }
+            this.#lastApplyPromise = runtime.whenPropagated();
         } finally {
             this.#suppressCapture = false;
         }
