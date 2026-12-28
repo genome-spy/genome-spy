@@ -16,17 +16,14 @@ import { createFormula } from "./formula.js";
 import { createPileup } from "./pileup.js";
 
 test("groups sparse nested keys consistently across selections of the same columns", () => {
-    // Only the middle row inherits toString. The first run cannot establish
-    // that the field is present throughout the shared column.
+    // The middle row inherits toString. The last row explicitly shadows it.
     const values = new Array(3);
     values[0] = null;
     values[2] = undefined;
     const columns = { payload: structColumn(3, { toString: values }) };
-    const blocks = [[0], [1, 2]].map((rows) => ({
-        length: 3,
-        columns,
-        selection: Uint32Array.from(rows),
-    }));
+    const blocks = [Uint32Array.of(0), Uint32Array.of(1, 2)].map(
+        (selection) => ({ length: 3, columns, selection })
+    );
     const collect = createCollect({ groupby: ["payload.toString"] });
     const groups = collect.run([{ key: null, blocks }], {}, {});
     expect(groups.map((group) => group.key[0])).toStrictEqual([

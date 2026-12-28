@@ -176,17 +176,15 @@ export function bindField(block, path, diagnostic = path.diagnostic) {
 function resolveField(block, path, wrapError) {
     const [name, ...nested] = path;
     const column = getColumn(block, name);
-    const direct = nested.length ? columnAtPath(block, path) : undefined;
+    const direct = nested.length ? rawColumnAtPath(block, path) : undefined;
     if (direct) {
         // Readers can be shared across selections. Check inheritance on the
         // physical row being read, without materializing the parent struct.
         const key = nested.at(-1);
-        if (key in ordinaryRecord)
-            return (row) =>
-                hasCell(direct, row)
-                    ? readCell(direct, row)
-                    : Reflect.get(ordinaryRecord, key);
-        return (row) => readCell(direct, row);
+        if (!(key in ordinaryRecord)) return bindCellReader(direct);
+        const inherited = Reflect.get(ordinaryRecord, key);
+        return (row) =>
+            hasCell(direct, row) ? readCell(direct, row) : inherited;
     }
 
     const specialized =
@@ -270,7 +268,7 @@ export function completeProjection(block, projection) {
  */
 export function requireColumn(block, path) {
     const flat = path.length === 1;
-    const column = columnAtPath(block, path);
+    const column = rawColumnAtPath(block, path);
     if (column && !(flat && path[0] in ordinaryRecord)) {
         const row = firstMissingCell(block, column);
         if (row === undefined) return column;
@@ -287,7 +285,7 @@ export function requireColumn(block, path) {
 }
 
 /** @param {Block} block @param {readonly string[]} path */
-function columnAtPath(block, path) {
+function rawColumnAtPath(block, path) {
     let column = getColumn(block, path[0]);
     for (let i = 1; i < path.length; i++) {
         column = structField(column, path[i]);
@@ -297,13 +295,13 @@ function columnAtPath(block, path) {
 }
 
 /**
- * A nested path can borrow a child lane while all of its parent structs are
- * present. Missing or nullable parents use ordinary member-access semantics.
+ * Borrow a column only when its values match member access for this selection.
+ * Readers shared between selections must check inheritance per row instead.
  * @param {Block} block
  * @param {readonly string[]} path
  */
 export function findColumnPath(block, path) {
-    const column = columnAtPath(block, path);
+    const column = rawColumnAtPath(block, path);
     if (!column) return;
     // A missing nested property can inherit from Object.prototype.
     if (
