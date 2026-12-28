@@ -55,13 +55,15 @@ export function createFilterScoredLabels(
                     order.sort((left, right) => start(left) - start(right));
                     // Nested intervals can end before earlier rows. Only the
                     // running maximum is safe to bisect in start order.
-                    let max = -Infinity;
-                    const maxEnds = spec.pos2
-                        ? Float64Array.from(
-                              order,
-                              (row) => (max = Math.max(max, end(row)))
-                          )
-                        : undefined;
+                    let maxEnds;
+                    if (spec.pos2) {
+                        maxEnds = new Float64Array(order.length);
+                        let max = -Infinity;
+                        for (let i = 0; i < order.length; i++) {
+                            max = Math.max(max, end(order[i]));
+                            maxEnds[i] = max;
+                        }
+                    }
                     index = { order, maxEnds };
                     orders.set(facet.blocks, index);
                 }

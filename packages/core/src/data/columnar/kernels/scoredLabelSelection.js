@@ -3,6 +3,8 @@ import { getScalePositionAdjustment } from "./scalePosition.js";
 import ReservationMap from "./reservationMap.js";
 import { topK } from "./topK.js";
 
+const LIMIT = 70;
+
 /** @param {import("../../../spec/transform.js").FilterScoredLabelsParams} spec */
 export function getScoredLabelChannel(spec) {
     const channel = spec.channel ?? "x";
@@ -48,29 +50,18 @@ export function createScoredLabelSelector(spec, resolution, access) {
         const domain = scale.domain();
 
         const hi = startBisector.right(order, domain[1]);
-        const lo = maxEnds
-            ? bisectLeft(maxEnds, domain[0], 0, hi)
-            : startBisector.left(order, domain[0], 0, hi);
-
-        // Only intervals starting before the viewport can have expired.
-        // Exclude them before ranking so they cannot displace visible labels.
-        let i = lo;
-        while (
-            i < hi &&
-            access.start(order[i]) < domain[0] &&
-            access.end(order[i]) >= domain[0]
-        )
-            i++;
-        let candidates;
-        if (i < hi && access.start(order[i]) < domain[0]) {
-            const visible = order.slice(lo, i);
-            for (i++; i < hi; i++) {
-                if (access.end(order[i]) >= domain[0]) visible.push(order[i]);
+        const lo = startBisector.left(order, domain[0], 0, hi);
+        let candidates = topK(order, LIMIT, access.score, lo, hi);
+        if (maxEnds && lo && maxEnds[lo - 1] >= domain[0]) {
+            // Only check earlier starts for overlap. The best LIMIT rows
+            // starting in the viewport suffice, even when scores tie.
+            const overlaps = [];
+            for (let i = bisectLeft(maxEnds, domain[0], 0, lo); i < lo; i++) {
+                if (access.end(order[i]) >= domain[0]) overlaps.push(order[i]);
             }
-            candidates = topK(visible, 70, access.score);
-        } else {
-            candidates = topK(order, 70, access.score, lo, hi);
+            candidates = topK(overlaps.concat(candidates), LIMIT, access.score);
         }
+
         /** @type {Map<unknown, ReservationMap>} */
         const lanes = new Map();
         for (const row of candidates) {
