@@ -1684,3 +1684,66 @@ with unchanged revisions. Worker readers keep table replies. Shared the transfer
 list while trimming. 98 focused tests, Core types, changed JS lint and
 formatting and release checks passed. Core production JS +42/−40, net +2. Core
 patch improvement.
+
+## Compact worker views
+
+2026-12-28
+
+[PR #1054](https://github.com/genome-spy/genome-spy/pull/1054) initially failed
+a scale lifecycle test that fabricated the old selection reply. Replaced that
+mock with the shared worker fixture in `65de1a937`. The 15 lifecycle tests,
+[CI](https://github.com/genome-spy/genome-spy/actions/runs/52283001332) and the
+site preview passed. Production code is unchanged from the benchmark.
+
+The second branch compares `7b8170a6f` with `cab80352e`. Structured clone sends
+a view's whole backing once per message. The table runner can see all changed
+exports together after projection, gathering and lazy string preparation. It
+checks columns and row mappings including nested values and dictionary validity.
+Only the outgoing block arrays are updated. The retained graph, domain summary
+keys and index keys keep their storage. No operator, reader, host protocol or
+spec changes are needed. Removing the compaction call and its facet list
+restores the original transport.
+
+Copy each distinct typed view once if the buffer is at least 64 KiB, at most 64
+views use it and their combined lengths cover at most half the backing. These
+are transport heuristics. Overlapping but distinct views count separately.
+Larger sets keep one backing, as do shared-memory buffers. A worker input,
+arbitrary objects in cells or file metadata, and whole lazy string decoding are
+outside this optimization.
+
+Independent review reproduced a large slowdown from transferring thousands of
+one-element views separately. Cap distinct views per buffer, stop tracking a
+fragmented group, and test partial coverage. Trimming removed the extra packer
+finalization API and the per-reply set of all column records.
+
+Used Node 26.8.1 and the table processor with real structured cloning and
+transfer lists. A Formula adds a changing parameter to a high unsigned x value.
+Send the initial table once and change the parameter each time, with no accepted
+revisions so all outputs are resent. Check computed values, cache reuse, alias
+identity on shared outputs and distinct buffer bytes across the cloned reply.
+Four runs per version alternating order, 16 warmups followed by 32 updates.
+Ranges give per-run median milliseconds including the worker graph and clone,
+excluding host rendering, worker scheduling and input transfer.
+
+| Input and exports                                                       | Reply buffer bytes before → after | Master ms | Branch ms   |
+| ----------------------------------------------------------------------- | --------------------------------- | --------- | ----------- |
+| 512 Uint32 values at offset 128 in 16 MiB and a computed Float64 column | 16,781,312 → 6,144                | 1.26–1.31 | 0.014–0.019 |
+| Same plus 512 Float64 values at offset 8192, raw and computed exports   | 16,781,312 → 10,240               | 0.64–0.75 | 0.022–0.030 |
+| 100,000 dense rows                                                      | 2,400,000 both                    | 0.29–0.31 | 0.30–0.34   |
+| Sibling uses full 16 MiB backing                                        | 16,781,312 both                   | 0.68–0.76 | 0.86–1.12   |
+| 4,096 one-row blocks through Formula                                    | 49,152 both                       | 5.82–6.03 | 5.83–6.07   |
+| 4,096 selection slices of a 256 KiB buffer, raw export                  | 278,528 both                      | 1.92–2.06 | 1.99–2.01   |
+
+Initial tiny-view settlement was 4.98–5.16 ms vs 2.12–2.18 ms. The full sibling
+control was slower after the smaller transfers. Rerunning that case first in
+fresh processes with 48 warmups and 64 updates gave 0.67–0.82 vs 0.65–0.74 ms,
+with 4.93–5.25 vs 5.11–5.36 ms initial settlement. Dense replay was 0.18–0.20 vs
+0.19–0.21 ms in those runs. Allow for some overhead when nothing can be
+compacted. The repeatable win is avoiding retained oversized buffers on narrow
+replies.
+
+Core production JS +103/−1, net +102. Both Phase 6 branches total +104 excluding
+comments, tests and declarations. Core patch improvement. The 99 focused tests,
+Core types, changed JS lint and formatting and release checks passed. The
+branches merged cleanly in a detached worktree. The combined tree passed all
+5,160 Core tests and Core type checking.

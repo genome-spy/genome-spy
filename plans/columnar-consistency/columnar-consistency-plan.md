@@ -815,9 +815,11 @@ the contract alongside its first supported example.
      generated work on the host only for filter-only regions over host data with
      no intervening generated step. Each changed export sends physical row
      indices. See [worker execution](../../docs/api/worker-execution.md).
-   - **Typed views · in progress.** Measure the whole reply across shared
-     exports after projection. Keep cached inputs and shared storage reusable on
-     parameter updates. `perf(core): compact small views in worker replies`
+   - **Typed views · ready for review.**
+     [Measurements and review](journal.md#compact-worker-views). Account for all
+     changed exports after projection. Copy small views once and keep large or
+     fragmented groups shared. Replay preserves the worker's cached input. The
+     combined branches passed 5,160 Core tests and type checking.
 
 Reader pruning depends on the composable field rules in step 1. Steps 3–4 must
 preserve their fallbacks. Source freshness and empty schemas can proceed
