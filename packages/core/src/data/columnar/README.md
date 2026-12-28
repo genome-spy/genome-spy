@@ -54,8 +54,8 @@ file metadata on the blocks without using it to reset the calculation.
 To derive one column from one field, [`mapBlockField`](mapBlockField.js) binds
 the located field and preserves ordering on untouched fields. Return a fresh
 column of `block.length`, writing each selected physical index as in
-[MeasureText](transforms/measureText.js). Set `perOccurrence: true` if repeated
-visits can produce different values. Unique selections can stay in place.
+[MeasureText](transforms/measureText.js). Use this helper only when repeated
+visits to the same physical row produce the same result.
 
 `mapBlocks` preserves the table structure. The callback decides how to handle
 the selection. For a transform that allocates its own output columns, prepare
