@@ -20,7 +20,6 @@ import { markDenseColumn } from "../../columnar/fields.js";
 /** @typedef {{rowCount:number} & (import("../sourcePublication.js").FileResult | {block:import("../sourcePublication.js").ResidentBlock})} WindowResult */
 /**
  * @typedef {object} ScalarLayout
- * @prop {string} key Includes field order, conversions and descriptor keys.
  * @prop {string[]} names
  * @prop {FieldKind[]} kinds
  * @prop {[string, import("../../../spec/channel.js").Scalar][]} metadata
@@ -103,8 +102,7 @@ function writeCoordinate(column, index, value) {
 }
 
 /**
- * Scalar records keep their literal strand and numeric coordinates, even
- * when another file in the same window requires sparse row packing.
+ * Scalar records keep their literal strand and numeric coordinates.
  *
  * @param {import("@gmod/bed").default} parser
  * @param {DescriptorFields} fields
@@ -133,7 +131,6 @@ export function createParser(parser, fields, fieldCount, hasAutoSql) {
 
     const scalar = kinds.length === tail.length;
 
-    // Only compatible, collision-free layouts can share a dense block.
     // The row attacher checks overlapping descriptor values on emitted rows.
     const keys = Object.keys(fields ?? {});
     const all = ["chrom", "chromStart", "chromEnd", ...names, ...keys];
@@ -142,8 +139,7 @@ export function createParser(parser, fields, fieldCount, hasAutoSql) {
         new Set(all).size === all.length &&
         !all.some((name) => name in Object.prototype)
     ) {
-        const key = JSON.stringify([names, kinds, keys]);
-        return { key, names, kinds, metadata: Object.entries(fields ?? {}) };
+        return { names, kinds, metadata: Object.entries(fields ?? {}) };
     }
 
     const attach = createDescriptorFieldAttacher(fields);
@@ -243,7 +239,7 @@ function writeMixed(line, buffers, row, kinds) {
 }
 
 /**
- * @param {FeatureChunk[]} chunks
+ * @param {FeatureChunk[]} chunks Regions from one descriptor in request order.
  * @returns {import("../../columnar/table.js").Block}
  */
 export function parseWindow(chunks) {
@@ -253,10 +249,8 @@ export function parseWindow(chunks) {
     );
     if (!length) return { length, columns: {} };
 
-    const first = chunks[0].file;
-    const dense =
-        "key" in first &&
-        chunks.every(({ file }) => "key" in file && file.key === first.key);
+    const file = chunks[0].file;
+    const dense = !("parseLine" in file);
 
     /** @type {ReturnType<typeof createIndexer<string>>} */
     const codes = createIndexer();
@@ -271,8 +265,7 @@ export function parseWindow(chunks) {
     /** @type {Record<string, number>} */
     const present = Object.create(null);
 
-    // Only compatible files can share typed buffers. For mixed schemas
-    // allocate fields on first use and leave holes for absent values.
+    // Row parsers can omit fields. Leave holes for absent values.
     /** @param {string} name @param {number} count */
     function plain(name, count) {
         if (!dense) present[name] = (present[name] ?? 0) + count;
@@ -287,7 +280,7 @@ export function parseWindow(chunks) {
     }
 
     let index = 0;
-    for (const { file, chrom: label, features } of chunks) {
+    for (const { chrom: label, features } of chunks) {
         const count = features.length;
         if (!count) continue;
         if ("parseLine" in file) {

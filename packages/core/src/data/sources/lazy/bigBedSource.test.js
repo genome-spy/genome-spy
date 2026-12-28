@@ -708,7 +708,6 @@ describe("BigBedSource", () => {
             })
         );
         featuresByUrl.set("B.bb#chr1", [{ start: 91, end: 92, rest: "0.5" }]);
-        // The widened start column must survive the next chunk.
         featuresByUrl.set("A.bb#chr2", [{ start: -1, end: 4, rest: "+12" }]);
         featuresByUrl.set("B.bb#chr2", [{ start: 5, end: 6, rest: "." }]);
 
@@ -727,7 +726,14 @@ describe("BigBedSource", () => {
             assert("block" in batch);
             return batch.block;
         });
-        expect(blocks[1].columns.score).toBeInstanceOf(Float64Array);
+        const [a, b, nextA, nextB] = result.files;
+        expect(a.file).not.toBe(b.file);
+        expect(nextA.file).toBe(a.file);
+        expect(nextB.file).toBe(b.file);
+        for (const block of blocks) {
+            if (block.length)
+                expect(block.columns.score).toBeInstanceOf(Float64Array);
+        }
         expect(Array.from(materializeRows(blocks))).toMatchObject([
             { chrom: "chr1", sample: "B", chromStart: 91, score: 0.5 },
             { chrom: "chr2", sample: "A", chromStart: -1, score: 12 },
