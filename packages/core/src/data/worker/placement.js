@@ -117,25 +117,22 @@ function collectRegions(graph, bound, origins) {
                         view.getPathString()
                 );
             region.members.add(handle);
-            // Both filters preserve every facet, block and physical column.
-            region.selectionOnly &&=
-                spec.type === "filter" || spec.type === "filterViewport";
             if (spec.type === "publish") region.publications.add(handle);
         }
     }
 
     for (const region of regions.values()) {
         const { members, generated, source, sourceHandle } = region;
-        // Only trailing generated work can move to the host. A facet
-        // collect feeding another filter changes the blocks it selects from.
-        region.selectionOnly &&= members
-            .values()
-            .every(
-                (handle) =>
-                    !generated.has(
-                        graph.primaryPath(handle).drop(1).next().value
-                    )
+        // Filters preserve physical blocks. Only trailing generated steps can
+        // move to the host, since grouping between filters changes the blocks.
+        region.selectionOnly &&= members.values().every((handle) => {
+            const { type } = origins.get(handle).spec;
+            const [, input] = graph.primaryPath(handle);
+            return (
+                (type === "filter" || type === "filterViewport") &&
+                !generated.has(input)
             );
+        });
         if (region.selectionOnly) {
             for (const handle of members) region.publications.add(handle);
             continue;

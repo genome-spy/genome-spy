@@ -28,23 +28,12 @@ function prepareSide(side) {
  * @param {import("./region.js").Origins} origins
  * @param {{selectionOnly:boolean, requests:import("./region.js").OutputRequest[], source?:import("./placement.js").ReaderSource, workerFactory:()=>Worker, identifierPool:import("../columnar/index.js").IdentifierPool, complete:(reply:Completion)=>void, report:(error:unknown)=>void, owner:View}} options
  */
-export function createTableClient(
-    plan,
-    origins,
-    {
-        source,
-        workerFactory,
-        identifierPool,
-        complete,
-        report,
-        owner,
-        requests,
-        selectionOnly,
-    }
-) {
+export function createTableClient(plan, origins, options) {
+    const { source, workerFactory, identifierPool, complete, report, owner } =
+        options;
     const recipe = workerRecipe(plan, origins);
-    recipe.requests = requests;
-    recipe.selectionOnly = selectionOnly;
+    recipe.requests = options.requests;
+    recipe.selectionOnly = options.selectionOnly;
     // Keep diagnostics in recipe order, independent of the live view bindings.
     const locators = plan.steps.map(({ handle }) => origins.get(handle).locate);
     const reader =

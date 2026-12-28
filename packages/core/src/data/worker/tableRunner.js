@@ -189,15 +189,12 @@ export function createTableProcessor() {
             if (request.accepted[slot] === workerRevision)
                 return { status: "unchanged", workerRevision };
 
-            if (returnSelection) {
-                const packed = packSelection(base, table);
-                for (const buffer of packed.transfer) transfer.push(buffer);
+            if (returnSelection)
                 return {
                     status: "selection",
-                    selections: packed.selections,
+                    selections: packSelection(base, table, transfer),
                     workerRevision,
                 };
-            }
             const packed = pack(table, outputs?.[slot]);
             return { status: "ready", table: packed, workerRevision };
         });
