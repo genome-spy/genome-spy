@@ -273,10 +273,11 @@ it, for example a nested worker. A source without
 authored transforms takes the same path. A lone filter over resident columns
 returns a self-contained table because the host lacks the backing columns for a
 selection. Tabix TSV, GFF3 and VCF preserve one block per file. Sequence and
-built-in URL loads use the same acceptance step without a genomic domain. A URL
-may switch formats, so custom readers publish a host table into that same
-region. The host resolves descriptors and owns the load signal. Explicit worker
-URLs have independent source bindings.
+URL loads use the same acceptance step without a genomic domain. The host
+resolves descriptors and owns the load signal. The
+[worker](../../src/data/worker/readerRunner.js) imports the built-in formats.
+A format used with worker execution must be registered there as well as on
+the host. Explicit worker URLs have independent source bindings.
 
 Hi-C and HiGlass sources request only missing tiles. They retain the
 viewport cache on the host for immediate hits. The reader returns decoded

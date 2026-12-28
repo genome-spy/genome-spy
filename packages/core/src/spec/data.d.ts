@@ -179,7 +179,7 @@ export interface UrlList {
      * If the type is `"json"`, the list is expected to be an array of strings.
      * If the type is `"csv"` or `"tsv"`, the list is expected to be a table with a single column named `url`.
      *
-     * __Default value:__ `"txt"`
+     * __Default value:__ `"tsv"`
      */
     type?: "json" | "csv" | "tsv";
 }

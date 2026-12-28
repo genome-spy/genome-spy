@@ -98,6 +98,7 @@ This teaching example uses finite numbers. For a running sum in a spec, use
 [Window](transforms/window.js). The imports below are relative to this guide.
 
 ```js
+import derivedFields from "./derivedFields.js";
 import { mapFacetColumns } from "./facetColumns.js";
 import { fieldPath } from "./fields.js";
 
@@ -110,6 +111,7 @@ function createRunningTotal({ field, as }, locate = fieldPath) {
   const path = locate(field, "field");
   return {
     name: "runningTotal",
+    ...derivedFields([as], [path[0]]),
     run(table) {
       return mapFacetColumns(table, (count, numeric) => {
         const sums = numeric(path);
@@ -120,6 +122,9 @@ function createRunningTotal({ field, as }, locate = fieldPath) {
   };
 }
 ```
+
+[`derivedFields`](derivedFields.js) keeps the running total's input available
+when active collectors [request fewer fields](#optional-field-projection).
 
 `numeric(path)` returns a fresh `Float64Array` in logical order. The callback
 can update that copy in place. Return one value per logical row for each named
@@ -183,15 +188,18 @@ Choose the path by what triggers a read.
   successful read with zero rows still covers its interval.
 - **Generated data** can extend [DataSource](../sources/dataSource.js).
   [SequenceSource](../sources/sequenceSource.js) shows a local block and a
-  worker result. Call `reset()` to mark a replacement pending. Stage local files
-  in order with `publishFileRows(file, [rows])` or `publishBlock(file, block)`.
-  Call `complete({ status: "ready" })` even if there are no rows. For an
-  accepted worker result, use `complete({ status: "resident", id })`. Both
-  outcomes can include `loadedDomain` and `metadata`. Core publishes these
-  together with the data at the
-  [publication boundary](../sources/sourcePublication.js). Use
-  `complete({ status: "failed", error })` for a failed load. A superseded
-  request must not publish.
+  worker result.
+
+Call `this.reset()` to mark a replacement pending. Check that the request is
+still current before staging data or reporting failure.
+
+- For reader results, use `this.complete(this.stageResult(result))`.
+  [`stageResult`](../sources/dataSource.js) stages local files in order or
+  accepts the worker ticket. Its optional second argument carries
+  `{ loadedDomain, metadata }`.
+- For a ready array, call `this.publishFileRows(file, [rows])` followed by
+  `this.complete()`, even for an empty array.
+- On failure, call `this.complete({ status: "failed", error })`.
 
 ## Testing the result
 
