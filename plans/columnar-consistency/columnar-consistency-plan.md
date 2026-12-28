@@ -8,6 +8,18 @@ counterexamples. Implementation PRs target `master` unless one needs another for
 correctness. To resume work, start with the
 [cross-PR workflow](#cross-pr-workflow).
 
+## Final authoring audit
+
+The
+[audit and reproductions](journal.md#final-simplification-and-developer-experience-audit)
+identify three follow-ups on the merged tree. Resolve asynchronous inline
+decoding, preserve schema on empty Parquet row reads and declare the outputs of
+simple transforms that interrupt empty-table validation. None needs a new
+planner concept. Keep the [deletion candidates](journal.md#deletion-candidates)
+separate and measure the Parquet fallback before replacing it. The shared reader
+fix is in [PR #1059](https://github.com/genome-spy/genome-spy/pull/1059). The
+remaining project summary and retirement are pending.
+
 ## Decision after the file experiment
 
 **[PR #1033](https://github.com/genome-spy/genome-spy/pull/1033) closed as
@@ -739,7 +751,8 @@ the contract alongside its first supported example.
    in the helper guide and
    [table types](../../packages/core/src/data/columnar/table.d.ts).
 
-   - **Shared field readers · ready for review.**
+   - **Shared field readers ·
+     [PR #1059](https://github.com/genome-spy/genome-spy/pull/1059) open.**
      [Regression and timings](journal.md#shared-field-readers). Shared readers
      check inheritance on the requested physical row. Borrowing a column for a
      specific selection still uses that selection’s proof.

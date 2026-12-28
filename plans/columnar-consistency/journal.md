@@ -1972,3 +1972,120 @@ The last comparison measures only the selected, present values. The cross-run
 failure is covered separately by the regression test. The 131 focused tests,
 Core types, changed JS lint, formatting and release checks passed. Core JS +15 /
 −4 non-comment production lines. The changeset requests a patch.
+
+## Final simplification and developer experience audit
+
+2026-12-28 ·
+[Reviewed tree](https://github.com/genome-spy/genome-spy/tree/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data)
+
+Two independent reviews covered transforms and sources. The findings below are
+recommendations. The only implementation in this round is the
+[shared reader fix](#shared-field-readers) in
+[#1059](https://github.com/genome-spy/genome-spy/pull/1059).
+
+### Fix the failing contracts first
+
+1. **Inline BED and VCF lose rows.** After awaiting
+   [InlineSource.load](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/sources/inlineSource.js#L54-L93),
+   a valid one-line BED and a one-variant VCF each published a ready file
+   containing a Promise.
+   [toSourceUpdate](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/sources/sourcePublication.js#L88-L105)
+   produced a block with undefined length and no columns. Awaiting the chunk
+   returned the expected single record. Inline JSON gave length one directly.
+   The
+   [row reader type](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/formats/builtInReader.js#L18-L23)
+   returns `any`, so the type checker accepts a Promise in a row slot. Give the
+   boundary a concrete rows-or-promise result, await asynchronous text in the
+   source load path and surface parse failures before publishing. Exercise valid
+   and invalid input, immediate dynamic updates and synchronous array and
+   delimited loads. Keep the existing typed delimited block path. Do not make a
+   new format list.
+2. **Empty Parquet loses its schema on row reads.** With the DuckDB
+   [empty fixture](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/formats/parquet.test.fixture.js#L15-L24),
+   ran
+   [readUrlFiles](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/sources/urlFiles.js#L108-L136)
+   and toSourceUpdate. All three cases produced zero rows. The column path kept
+   `["pos"]`, but attaching `{sample: "A"}` or passing `parse: {pos: "number"}`
+   left `file.fieldNames` undefined.
+   [Parquet](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/formats/parquet.js#L13-L18)
+   ignores the file record already passed to the row reader. Preserve the footer
+   names, then let the existing reader and descriptor code extend them. Verify
+   valid and misspelled retained fields with and without attached names.
+   [Arrow](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/formats/arrow.js#L10-L13)
+   already passes the file through.
+3. **Known empty schemas stop at ordinary writers.** Ran Project(x,y) on a
+   zero-row block through each operator. Used
+   [bindRetainedFields](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/columnar/retainedFields.js#L76-L94)
+   with the
+   [binding's origin walk](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/columnarViewBinding.js#L1295-L1302).
+   Pileup, Stack, MeasureText and TruncateText all accepted a retained `typo`.
+   Bin rejected it. These were operator probes. Add a headless regression
+   through the binding before changing the declarations.
+   [derivedFields](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/columnar/derivedFields.js#L19-L41)
+   can describe the guaranteed outputs. Include optional preference, sorting,
+   grouping, value and base reads where applicable. Use unknown reads if
+   completeness is unclear. Keep unknown empty named inputs valid until a schema
+   arrives.
+
+### Make the supported path easier to follow
+
+- **Source authors.** The
+  [operator guide](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/columnar/README.md#L185-L195)
+  suggests assembling a resident outcome by hand. A worker returns a ticket, and
+  [stageResult](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/sources/dataSource.js#L154-L166)
+  accepts it. Teach `this.complete(this.stageResult(result))` after freshness
+  checks, following
+  [SequenceSource](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/sources/sequenceSource.js#L62-L80).
+  Keep direct row publication for a ready array. Align the
+  [URL list default](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/spec/data.d.ts#L180-L184)
+  with
+  [TSV](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/sources/urlSource.js#L106-L115).
+  Recheck the
+  [custom-reader fallback claim](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/docs/architecture/views-and-dataflow.md#L275-L280).
+  [UrlSource](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/sources/urlSource.js#L191-L203)
+  dispatches through the worker when assigned, and the worker imports built-in
+  registrations.
+- **Transform authors.** Show one real output declaration in the
+  [running-total example](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/columnar/README.md#L93-L123).
+  Keep the existing helpers. A filter preserves rows' fields, Project aliases
+  can supply dictionary hints, Formula replaces fields, and RegexFold needs
+  header discovery. One declaration cannot infer all four behaviors. Keep
+  aliases, guaranteed names and read demand distinct. Revisit metadata placement
+  only if it removes a decision for authors. Currently the
+  [Inspector](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/debug/dataflowDebugSnapshot.js#L158-L164)
+  and
+  [dictionary hints](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/columnar/dictionaryHints.js#L24-L35)
+  both look inside collector overrides for facts independent of reader lifetime.
+
+### Deletion candidates
+
+- The
+  [Parquet row decoder](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/formats/parquetRead.js)
+  is the biggest candidate at 218 physical lines. It imports internal hyparquet
+  modules and generates row builders. Compare the public column decoder plus
+  materialization at the row boundary with this path before removing it. Include
+  wide files, multiple row groups, nulls and nested values. Check timing,
+  memory, field order and attached fields. The schema fix can ship
+  independently.
+- [mapBlockField](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/columnar/mapBlockField.js)
+  has two production callers, both deterministic text transforms. Only a test
+  uses `perOccurrence`. Remove that option and its example if no real caller
+  needs it. Keep
+  [prepareRowOutputs](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/columnar/block.js#L125-L134)
+  for occurrence-dependent writers such as Window.
+- Use the existing
+  [Window dispatch](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/portableOperator.js#L54-L56)
+  in
+  [one-shot analysis](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/runDataTransforms.js#L28-L31).
+  The JoinAggregate wrapper only adds a type tag already present on authored
+  specs. Migrate the parity test and ChromHMM benchmark too. The benchmark
+  imports `joinAggregate.js` while Git tracks `joinaggregate.js`.
+- [Legend entries](https://github.com/genome-spy/genome-spy/blob/8a2c3f690d5ad2e04b09c1f31a95c16e5023d552/packages/core/src/data/sources/lazy/legendEntriesSource.js#L112-L125)
+  already exist as an array. Pass it to publishFileRows as ScaleGroups does.
+  Keep incremental append support for genuine row producers.
+
+Keep fixed source reads distinct from active collector demand. Keep worker
+selection transfer tied to unchanged storage and row mappings. Field names alone
+cannot establish that guarantee. There is no case here for another
+transform-sequence detector, a new descriptor framework or broad block
+coalescing.
