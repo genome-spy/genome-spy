@@ -1,5 +1,6 @@
 import { dsvFormat } from "d3-dsv";
-import { read, typeParsers } from "vega-loader";
+import { readFileRows } from "./builtInReader.js";
+import { typeParsers } from "vega-loader";
 import { stringValue } from "vega-util";
 import { markDenseColumn } from "../columnar/fields.js";
 import { packRows } from "../columnar/fromRows.js";
@@ -24,7 +25,7 @@ const UINT32_MAX = 2 ** 32 - 1;
  * @returns {Block}
  */
 export function readDelimitedColumns(text, format, projection, file) {
-    const readRows = () => packRows(read(text, format));
+    const readRows = () => packRows(readFileRows(text, format, file));
     const parse = getDelimitedColumnParse(format);
     if (parse === undefined) return readRows();
 
@@ -63,6 +64,7 @@ export function readDelimitedColumns(text, format, projection, file) {
         }
     );
 
+    if (!length && file && names.length) file.fieldNames ??= names;
     return (
         readDelimitedTokenColumns({ names, tokens, length }, parse) ??
         readRows()

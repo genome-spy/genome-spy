@@ -1,4 +1,4 @@
-import { formats, read } from "vega-loader";
+import { formats } from "vega-loader";
 import {
     hasGzipExtension,
     isCsvDataFormat,
@@ -8,7 +8,7 @@ import {
 } from "./dataUtils.js";
 import { readDownload } from "./downloadProgress.js";
 import { readDelimitedColumns } from "../formats/delimitedRead.js";
-import { isBuiltInReader } from "../formats/builtInReader.js";
+import { isBuiltInReader, readFileRows } from "../formats/builtInReader.js";
 import {
     attachDescriptorFieldsToData,
     loadUrlDescriptorOrSkip,
@@ -75,11 +75,12 @@ export async function readUrlFiles(
      * @returns {Promise<SourceFile[]>}
      */
     const loadFile = async (descriptor) => {
+        /** @type {FileBatch & {url:string}} */
         const file = {
             type: /** @type {const} */ ("file"),
             url: descriptor.url,
         };
-        // Parquet adds fieldNames during decoding. Relabel only after the read.
+        // Readers add fieldNames during decoding. Relabel only after the read.
         const label = () =>
             descriptor.sourceUrl === undefined
                 ? file
@@ -122,8 +123,17 @@ export async function readUrlFiles(
             }
 
             /** @type {any[]} */
-            const data = await read(content, toVegaLoaderFormat(format));
+            const data = await readFileRows(
+                content,
+                toVegaLoaderFormat(format),
+                file
+            );
             if (signal.aborted) return [];
+            if (file.fieldNames && descriptor.fields)
+                file.fieldNames = [
+                    ...file.fieldNames,
+                    ...Object.keys(descriptor.fields),
+                ];
             return [
                 {
                     file: label(),

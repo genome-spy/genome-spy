@@ -123,6 +123,26 @@ test("folds aliases in measure order after a dynamic filter", async () => {
     ]);
 });
 
+test("distinguishes an empty file from an empty table with declared columns", async () => {
+    const encoding = { retain: { field: "typo" } };
+    const mark = /** @type {const} */ ("point");
+    const format = { type: /** @type {const} */ ("csv") };
+    const { view } = await createHeadlessEngine({
+        data: { values: "", format },
+        mark,
+        encoding,
+    });
+    onTestFinished(() => view.disposeSubtree());
+    expect(view.getDataReadout().getItemCount()).toBe(0);
+    await expect(
+        createHeadlessEngine({
+            data: { values: "", format: { ...format, columns: ["pos"] } },
+            mark,
+            encoding,
+        })
+    ).rejects.toThrow(/Invalid field "typo".*pos/);
+});
+
 test("preserves attached fields and empty files when folding CSV", async () => {
     vi.stubGlobal(
         "fetch",
