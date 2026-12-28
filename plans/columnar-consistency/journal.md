@@ -1870,3 +1870,24 @@ One long interval can still force a scan back to its start. The results are
 isolated operator timings and the old output differs on nested inputs. The 19
 focused tests, Core type check, changed-file lint, formatting and release checks
 passed. The changeset requests a patch.
+
+## Tabix TSV reference names
+
+2026-12-28
+
+Compared `a9b471471` with `eb571bee9`. The first column holds the index
+reference name. Numeric conversion followed by stringification collapsed "01"
+into "1". Tabix now asks the delimited reader to leave this field raw, even
+under an explicit numeric mapping. Other fields still use the existing inference
+and parse rules. The internal argument stays separate from the public format and
+the reader uses the existing null conversion. Removed the per-row
+stringification pass. No benchmark was warranted for a field check once per
+column that eliminates conversion and a row pass.
+
+On master, lookup with and without a prefix and an explicit numeric mapping all
+returned "1" for "01". After review the source tests check both the requested
+reference and the returned name because the fixture returns every line. A parser
+check distinguishes "01" and "1" in one batch. The 48 focused tests including
+real indexed files, Core type check, changed-file lint, formatting and release
+checks passed. The changeset requests a patch. Core runtime JS +15 / −22
+non-comment lines.

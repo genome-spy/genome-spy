@@ -827,12 +827,14 @@ the contract alongside its first supported example.
 
 ### Independent audit fixes
 
-- **Scored label overlaps · ready for review.**
+- **Scored label overlaps ·
+  [PR #1057](https://github.com/genome-spy/genome-spy/pull/1057) open.**
   [Tests and measurements](journal.md#scored-label-overlaps). Only interval
   labels with `pos2` need an overlap index. Both example specs use point
   positions. We have no report from a deployed track.
-- **Tabix TSV names · in review locally.** Keep indexed names verbatim before
-  conversion and verify both prefix modes.
+- **Tabix TSV names · ready for review.**
+  [Parsing and lookup checks](journal.md#tabix-tsv-reference-names). Preserve
+  the indexed name independently of lookup prefixes and parse mappings.
 
 Reader pruning depends on the composable field rules in step 1. Steps 3–4 must
 preserve their fallbacks. Source freshness and empty schemas can proceed
