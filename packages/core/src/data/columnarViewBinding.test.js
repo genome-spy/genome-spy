@@ -162,6 +162,33 @@ test("retain traces inherited and derived fields through an empty published data
     ).rejects.toThrow(/encoding channel "retain".*Invalid field "typo"/);
 });
 
+test("retain traces text and layout fields on an empty table", async () => {
+    const retain = ["x", "short", "width", "lane", "y0", "y1", "typo"];
+    await expect(
+        createHeadlessEngine({
+            data: { values: "x\tlabel\n", format: { type: "tsv" } },
+            transform: [
+                {
+                    type: "truncateText",
+                    field: "label",
+                    as: "short",
+                    fontSize: 10,
+                },
+                {
+                    type: "measureText",
+                    field: "short",
+                    as: "width",
+                    fontSize: 10,
+                },
+                { type: "pileup", start: "x", end: "width" },
+                { type: "stack", groupby: ["lane"] },
+            ],
+            mark: "point",
+            encoding: { retain: retain.map((field) => ({ field })) },
+        })
+    ).rejects.toThrow(/encoding channel "retain".*Invalid field "typo"/);
+});
+
 test("retained paths honor literal dots and nested access errors", async () => {
     await expect(
         createHeadlessEngine({

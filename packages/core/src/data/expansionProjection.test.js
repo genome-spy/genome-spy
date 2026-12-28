@@ -764,6 +764,45 @@ test("encoded fold preserves sparse inputs without widening the preceding expans
     expect(expanded(context, "fold")).not.toHaveProperty("score");
 });
 
+test("projected expansions keep optional pileup and stack inputs", async () => {
+    const shared = { sample: "B", base: "A", group: 1 };
+    const { views } = await createTestEmbed(
+        {
+            data: {
+                values: [
+                    { ...shared, pos: [1], end: 1, rank: 2, count: 2 },
+                    { ...shared, pos: [2], end: 2, rank: 1, count: 1 },
+                ],
+            },
+            transform: [
+                { type: "flatten", fields: ["pos"] },
+                {
+                    type: "pileup",
+                    start: "pos",
+                    end: "end",
+                    preference: "sample",
+                    preferredOrder: ["A", "B"],
+                },
+                {
+                    type: "stack",
+                    groupby: ["group"],
+                    sort: { field: "rank" },
+                    field: "count",
+                    baseField: "base",
+                    as: ["bottom", "count"],
+                },
+            ],
+            mark: "point",
+            encoding: { retain: [{ field: "lane" }, { field: "count" }] },
+        },
+        { contextOptions: encodedContext("main") }
+    );
+    expect(views.root().data.read(all).rows).toEqual([
+        { lane: 1, count: 1 },
+        { lane: 1, count: 3 },
+    ]);
+});
+
 test("retain traces inherited fields through empty expansions", async () => {
     const outputs = ["sample", "i", "seq", "pos", "key", "value"];
     /** @param {string} field */

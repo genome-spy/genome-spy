@@ -4,5 +4,6 @@
 
 <!-- category: fix -->
 
-Report invalid `encoding.retain` fields after `regexExtract`, `window` or
-`joinaggregate` even when the input table is empty and its fields are known.
+Report invalid `encoding.retain` fields on empty tables with a known schema
+after `regexExtract`, `window`, `joinaggregate`, `measureText`, `truncateText`,
+`pileup` or `stack`.

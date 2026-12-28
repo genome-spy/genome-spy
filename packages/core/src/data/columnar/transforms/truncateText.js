@@ -1,4 +1,5 @@
 import { physicalIndex, rowCount } from "../block.js";
+import derivedFields from "../derivedFields.js";
 import { fieldPath } from "../fields.js";
 import { mapBlockField } from "../mapBlockField.js";
 import { truncateText, DEFAULT_ELLIPSIS } from "../kernels/truncateText.js";
@@ -19,6 +20,7 @@ export function createTruncateText(
 
     return {
         name: "truncateText",
+        ...derivedFields([as], [path[0]]),
         run(table) {
             return mapBlockField(table, path, as, (block, read) => {
                 const output = new Array(block.length);
