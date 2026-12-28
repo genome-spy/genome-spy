@@ -1619,3 +1619,25 @@ GitHub reported the following PRs mergeable against master at `0a448458c`.
 against #1051 at `7cf014455`. The pull request workflows do not run against
 feature branches. Retarget and check the final diff after #1051 merges. Local
 results are under [named and Tabix schemas](#named-and-tabix-schemas).
+
+## Phase 5 merges
+
+2026-12-28
+
+Squash-merged
+[#1049](https://github.com/genome-spy/genome-spy/commit/7f5b67a929d06ac42f498c706b40011b1ae59caa),
+[#1050](https://github.com/genome-spy/genome-spy/commit/e4d0c79f8756c7c237cdd163d36e0b8f8f09c2d3),
+[#1051](https://github.com/genome-spy/genome-spy/commit/781c6f664d6d448c6af29cab3b701270f6627bfe)
+after their [checks](#phase-5-review-status). Rebased the three commits of #1052
+onto master. All patches were unchanged.
+[Node.js CI](https://github.com/genome-spy/genome-spy/actions/runs/52257528868)
+and the
+[site preview](https://github.com/genome-spy/genome-spy/actions/runs/52257528858)
+passed on the rebased branch. After the
+[#1052 squash merge](https://github.com/genome-spy/genome-spy/commit/20cc873f91891ff4519defa0daa3b5bac33c4419),
+the master tree matched the local integration that passed all 5,151 Core tests.
+
+Updated [#783](https://github.com/genome-spy/genome-spy/issues/783) with the
+empty header workaround, named dataset contract, and criteria for comparing a
+shared reader with the current ingestion paths. Stop if the prototype recreates
+most of Vega Loader beside the columnar reader.

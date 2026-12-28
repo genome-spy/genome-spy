@@ -781,25 +781,31 @@ the contract alongside its first supported example.
    now use shared field declarations. Only explicit foreign lookups trace
    inherited primary fields. Keep inferred and self-lookups conservative.
 
-5. **Sources.** [PR #1049](https://github.com/genome-spy/genome-spy/pull/1049)
-   implements the [adaptive window fix](journal.md#adaptive-window-freshness).
-   Obsolete BigWig and FigWig reads are canceled before debounce, preserving the
-   previous publication and ongoing worker processing.
+5. **Sources.** [All four PRs merged](journal.md#phase-5-merges) after passing
+   CI.
+
+   [PR #1049](https://github.com/genome-spy/genome-spy/pull/1049) implements the
+   [adaptive window fix](journal.md#adaptive-window-freshness). Obsolete BigWig
+   and FigWig reads are canceled before debounce, preserving the previous
+   publication and ongoing worker processing.
 
    [PR #1050](https://github.com/genome-spy/genome-spy/pull/1050) shares
    [local and worker publication](journal.md#shared-reader-publication) and
    updates the lazy reader guide.
 
    [PR #1051](https://github.com/genome-spy/genome-spy/pull/1051) preserves
-   [empty delimited and Arrow schemas](journal.md#empty-file-schemas). The first
-   three PRs [passed CI](journal.md#phase-5-review-status).
+   [empty delimited and Arrow schemas](journal.md#empty-file-schemas).
 
    [PR #1052](https://github.com/genome-spy/genome-spy/pull/1052) covers
    [named and Tabix schemas](journal.md#named-and-tabix-schemas) on top of
    #1051. An empty named row array has unknown fields. Initialization, set,
    clear, refill and reset through the embed API are regression tested. Keep
-   custom TSV schemas open. After #1051 lands, rebase the final PR onto master
-   and run its GitHub checks.
+   custom TSV schemas open.
+
+   [#783](https://github.com/genome-spy/genome-spy/issues/783) tracks a separate
+   evaluation of shared parsing rules. Check whether a shared reader can
+   eliminate header recovery and duplicate conversion logic while preserving the
+   direct columnar path.
 
 6. **Measured follow-ups.** After the compatibility decisions, evaluate
    selection-only FilterViewport replies and proportional copying of small typed
