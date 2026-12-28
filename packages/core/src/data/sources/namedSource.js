@@ -58,14 +58,13 @@ export default class NamedSource extends DataSource {
     loadSynchronously() {
         const data = this.binding.getData();
 
-        /** @type {import("../../types/flowBatch.js").FileBatch} */
-        const file = { type: "file" };
         this.reset();
 
         if ("blocks" in data) {
+            const file = data.file ?? { type: /** @type {const} */ ("file") };
             for (const block of data.blocks) this.publishBlock(file, block);
         } else {
-            this.beginBatch(file);
+            this.beginBatch({ type: "file" });
             if (data.rows.length > 0) {
                 const wrap = makeWrapper(data.rows[0]);
                 for (const datum of data.rows) this.appendRow(wrap(datum));

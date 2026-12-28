@@ -1,5 +1,5 @@
 import { runInNewContext } from "node:vm";
-import { tableFromArrays, tableToIPC } from "@uwdata/flechette";
+import { int32, tableFromArrays, tableToIPC } from "@uwdata/flechette";
 import { formats } from "vega-loader";
 import { assert, describe, expect, onTestFinished, test, vi } from "vitest";
 
@@ -391,6 +391,55 @@ describe("ViewMutationApi", () => {
         }
         datasets.set("results", [foreignRow, new Result()]);
         expect(getCollectorValues(view)).toEqual([10, 12]);
+    });
+
+    test("accepts an empty named placeholder, then validates each replacement", async () => {
+        const { view } = await createHeadlessEngine({
+            datasets: { results: [] },
+            data: { name: "results" },
+            transform: [
+                { type: "formula", expr: "datum.pos * 2", as: "value" },
+            ],
+            mark: "point",
+            encoding: {
+                x: { field: "value", type: "quantitative" },
+                retain: { field: "id" },
+            },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const datasets = createTopLevelDatasetApi({ viewRoot: view });
+        expect(getCollectorValues(view)).toEqual([]);
+        datasets.set("results", [{ pos: 3, id: "A" }]);
+        expect(getCollectorValues(view)).toEqual([6]);
+        datasets.set("results", []);
+        expect(getCollectorValues(view)).toEqual([]);
+        datasets.set("results", [{ pos: 5, id: "B" }]);
+        expect(getCollectorValues(view)).toEqual([10]);
+        datasets.reset("results");
+        expect(getCollectorValues(view)).toEqual([]);
+        datasets.set("results", [{ pos: 1, id: "C" }]);
+        expect(getCollectorValues(view)).toEqual([2]);
+        expect(() => datasets.set("results", [{ pos: 2 }])).toThrow(
+            /Invalid field "id"/
+        );
+    });
+
+    test("validates the schema of an empty named Arrow replacement", async () => {
+        const { view } = await createHeadlessEngine({
+            datasets: { results: [] },
+            data: { name: "results" },
+            mark: "point",
+            encoding: { retain: [{ field: "pos" }, { field: "id" }] },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const datasets = createTopLevelDatasetApi({ viewRoot: view });
+        const bytes = tableToIPC(
+            tableFromArrays({ pos: [] }, { types: { pos: int32() } }),
+            { format: "stream" }
+        );
+        await expect(
+            datasets.load("results", bytes, { type: "arrow" })
+        ).rejects.toThrow(/Invalid field "id".*pos/);
     });
 
     test("loads top-level Parquet data from memory", async () => {

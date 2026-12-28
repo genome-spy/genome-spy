@@ -1,4 +1,5 @@
 import { formats } from "vega-loader";
+import { isBuiltInReader } from "./builtInReader.js";
 
 /**
  * Reads an in-memory binary dataset through a registered format reader.
@@ -23,8 +24,13 @@ export async function readBinaryData(data, format) {
     if (reader.readColumns) {
         // Decoded columns can reference the input buffer. Copy only the bytes
         // addressed by the caller so the published dataset owns its storage.
-        const blocks = await reader.readColumns(bytes.slice().buffer);
-        return { blocks: Array.isArray(blocks) ? blocks : [blocks] };
+        /** @type {import("../../types/flowBatch.js").FileBatch} */
+        const file = { type: "file" };
+        const buffer = bytes.slice().buffer;
+        const blocks = await (isBuiltInReader(type)
+            ? reader.readColumns(buffer, file)
+            : reader.readColumns(buffer));
+        return { file, blocks: Array.isArray(blocks) ? blocks : [blocks] };
     }
 
     const rows = await reader(bytes, format);

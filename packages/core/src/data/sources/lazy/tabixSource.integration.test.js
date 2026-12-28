@@ -1,3 +1,4 @@
+import ColumnarReadout from "../../columnarReadout.js";
 import { formats } from "vega-loader";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
@@ -750,6 +751,59 @@ it("clears a resident VCF when the URL list empties and discards a late read", a
         loadedDomain: [100, 120],
     });
 });
+
+it.each(/** @type {const} */ (["main", "worker"]))(
+    "validates empty Tabix TSV windows on %s",
+    async (execution) => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { view } = await createHeadlessEngine(
+            {
+                assembly: "hg38",
+                execution,
+                baseUrl: "https://tabix.test/",
+                data: {
+                    lazy: {
+                        type: "tabix",
+                        addChrPrefix: true,
+                        url: {
+                            template: "intervals.tsv.gz?part={part}",
+                            values: [1],
+                            field: "part",
+                        },
+                        indexUrl: "intervals.tsv.gz.tbi",
+                        parse: { extra: "number" },
+                    },
+                },
+                mark: "point",
+                encoding: {
+                    x: {
+                        field: "start",
+                        type: "locus",
+                        scale: { domain: [900, 910] },
+                    },
+                    retain: ["part", "value", "extra", "typo"].map((field) => ({
+                        field,
+                    })),
+                },
+            },
+            {
+                contextOptions: {
+                    dataflowWorkerFactory: workerFixture().factory,
+                    reportError: vi.fn(),
+                },
+            }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        const source = /** @type {TabixTsvSource} */ (view.getDataSource());
+        await source.requestWindow([900, 910]);
+        const readout = /** @type {ColumnarReadout} */ (view.getDataReadout());
+        await vi.waitFor(() =>
+            expect(readout.failure?.error).toMatchObject({
+                message: expect.stringMatching(/Invalid field "typo".*value/),
+            })
+        );
+    }
+);
 
 it("keeps an overridden TSV parser on the host before worker transforms", async () => {
     const original = formats("tsv");

@@ -52,10 +52,10 @@ export default class TabixSource extends IntervalUrlSource {
                     ...descriptor,
                     sourceUrl: descriptor.url,
                     prefix: prefix === true ? "chr" : prefix || "",
-                    columns:
-                        this.params.type === "tabix"
-                            ? withoutExprRef(this.params.columns)
-                            : undefined,
+                    ...(this.params.type === "tabix" && {
+                        columns: withoutExprRef(this.params.columns),
+                        parse: withoutExprRef(this.params.parse),
+                    }),
                 };
                 return reader.open(input);
             },
@@ -87,10 +87,6 @@ export default class TabixSource extends IntervalUrlSource {
             handles.map(({ id }) => id),
             {
                 regions,
-                parse:
-                    this.params.type === "tabix"
-                        ? withoutExprRef(this.params.parse)
-                        : undefined,
                 samples: this.shouldLoadField("SAMPLES"),
             },
             {
