@@ -13,7 +13,10 @@ import ColumnarReadout from "../columnarReadout.js";
 import { workerFixture } from "../columnar/tests/sourceFixtures.js";
 import * as parquet from "../formats/parquetColumns.js";
 import { getReader } from "../formats/builtInReader.js";
-import { parquetFixture } from "../formats/parquet.test.fixture.js";
+import {
+    emptyParquetFixture,
+    parquetFixture,
+} from "../formats/parquet.test.fixture.js";
 import { createTestEmbed } from "../../view/embedTestUtils.js";
 import { createPickedTooltip } from "../../tooltip/tooltipContext.js";
 import UnitView from "../../view/unitView.js";
@@ -907,40 +910,41 @@ test.each(/** @type {const} */ (["main", "worker"]))(
             tableFromArrays({ pos: [] }, { types: { pos: int32() } }),
             { format: "file" }
         );
-        vi.stubGlobal(
-            "fetch",
-            async (/** @type {string} */ url) =>
-                new Response(
-                    url.endsWith(".arrow") ? arrow.slice() : "pos\tvalue\n"
-                )
-        );
+        vi.stubGlobal("fetch", async (/** @type {string} */ url) => {
+            if (url.endsWith(".parquet"))
+                return new Response(emptyParquetFixture.slice());
+            if (url.endsWith(".arrow")) return new Response(arrow.slice());
+            return new Response("pos\tvalue\n");
+        });
         vi.spyOn(console, "error").mockImplementation(() => {});
-        const labelled = {
-            template: "{patient}.arrow",
-            values: ["A"],
-            field: "patient",
-        };
-        for (const { url, retain } of [
-            { url: "signal.tsv", retain: ["pos", "typo"] },
-            { url: "signal.arrow", retain: ["pos", "typo"] },
-            { url: labelled, retain: ["patient", "pos", "typo"] },
-            {
-                url: { ...labelled, template: "{patient}.tsv" },
-                retain: ["patient", "pos", "typo"],
-            },
-        ]) {
+
+        /** @param {import("../../spec/data.js").UrlData} data @param {...string} added */
+        async function check(data, ...added) {
+            const fields = ["pos", ...added, "typo"];
             const { view } = await launch({
                 execution,
-                data: { url },
+                data,
                 mark: "point",
-                encoding: { retain: retain.map((field) => ({ field })) },
+                encoding: { retain: fields.map((field) => ({ field })) },
             });
             const readout = view.getDataReadout();
             assert(readout instanceof ColumnarReadout);
-            expect(readout.failure?.error).toMatchObject({
+            expect(readout.failure?.error, JSON.stringify(data)).toMatchObject({
                 message: expect.stringMatching(/Invalid field "typo".*pos/),
             });
         }
+
+        for (const type of ["tsv", "arrow", "parquet"]) {
+            await check({ url: "signal." + type });
+            const url = {
+                template: "{patient}." + type,
+                values: ["A"],
+                field: "patient",
+            };
+            await check({ url }, "patient");
+        }
+        const format = { parse: { extra: "number" } };
+        await check({ url: "signal.parquet", format }, "extra");
     }
 );
 

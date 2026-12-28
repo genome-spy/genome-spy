@@ -5,16 +5,16 @@ import { registerReader } from "./builtInReader.js";
  */
 
 /**
- * Load a data set in Apache Parquet format for use in Vega.
+ * Load an Apache Parquet file as plain row objects.
  * @param {ArrayBuffer|Uint8Array} data Parquet binary data.
- * @returns {Promise<Record<string,any>[]>} A promise that resolves to an array of data objects representing
- *  rows of a data table.
+ * @param {{file?:import("../../types/flowBatch.js").FileBatch}} [format]
+ * @returns {Promise<Record<string,any>[]>}
  */
-export default async function parquet(data) {
+export default async function parquet(data, format) {
     const { parquetReadObjects } = await import("./parquetRead.js");
     const buffer = data instanceof Uint8Array ? getExactBuffer(data) : data;
 
-    return parquetReadObjects(buffer);
+    return parquetReadObjects(buffer, format?.file);
 }
 
 /**

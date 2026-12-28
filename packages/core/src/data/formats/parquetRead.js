@@ -196,15 +196,23 @@ async function asyncGroupToRowsObject(
 /**
  * Decode all rows for callers of the registered row format.
  * @param {ArrayBuffer} file
+ * @param {import("../../types/flowBatch.js").FileBatch} [batch]
  * @returns {Promise<Record<string, any>[]>}
  */
-export async function parquetReadObjects(file) {
+export async function parquetReadObjects(file, batch) {
     const metadata = await parquetMetadataAsync(file);
+    const schema = parquetSchema(metadata);
+    if (!metadata.num_rows) {
+        if (batch) {
+            batch.fieldNames = schema.children.map((node) => node.element.name);
+        }
+        return [];
+    }
+
     /** @type {import("hyparquet").ParquetReadOptions} */
     const options = { file, metadata };
     const plan = parquetPlan(options);
     options.file = prefetchAsyncBuffer(file, plan);
-    const schema = parquetSchema(metadata);
     const groups = plan.groups.map((group) =>
         assembleAsync(readRowGroup(options, group), schema)
     );
