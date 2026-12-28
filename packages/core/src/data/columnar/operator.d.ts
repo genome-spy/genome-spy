@@ -76,11 +76,8 @@ export interface Operator extends Projection {
     /** Publish a parameter alongside the table. */
     output?: ValueOutput;
 
-    /** Full schema, even on empty tables. Use closedSchema to set this and fieldOrigin. */
+    /** Full schema, even on empty tables. */
     closedFields?: readonly string[];
-
-    /** Classify a field without reading rows. Omit for unknown schemas. Aliases count as outputs. */
-    fieldOrigin?: (field: string) => "input" | "output" | "absent";
 
     /** Forward pending patterns unchanged or supply a mapping that discovers input names. */
     sourceProjection?:

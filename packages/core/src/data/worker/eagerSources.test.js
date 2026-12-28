@@ -1,4 +1,3 @@
-import { int32, tableFromArrays, tableToIPC } from "@uwdata/flechette";
 import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
 import { startPerformanceProfiler } from "../../debug/performanceProfiler.js";
 import CanvasXIndexManager from "../../rendering/canvas2d/canvasXIndexManager.js";
@@ -145,27 +144,35 @@ test("a worker sort failure points to the inherited encoding field", async () =>
     });
 });
 
-test("retain rejects a field excluded by a worker even on an empty input", async () => {
-    const fields = ["index", "cigarOp", "removed"];
-    const { reportError } = await launch({
-        execution: "worker",
-        data: { values: [] },
-        transform: [
-            { type: "project", exclude: fields },
-            { type: "flattenCigar" },
-            { type: "window", ops: ["row_number"], as: ["index"] },
-        ],
-        mark: "point",
-        encoding: { retain: fields.map((field) => ({ field })) },
-    });
-    expect(reportError).toHaveBeenCalledWith(
-        expect.objectContaining({
-            message: expect.stringMatching(
-                /encoding channel "retain".*Invalid field "removed"/
-            ),
-        })
-    );
-});
+test.each(/** @type {const} */ (["main", "worker"]))(
+    "only files with visible rows supply retained fields on %s",
+    async (execution) => {
+        /** @type {Record<string, string>} */
+        const files = {
+            "empty.tsv": "id\tlabel\n",
+            "filtered.tsv": "id\tlabel\n0\told",
+            "visible.tsv": "id\tscore\n1\t4",
+        };
+        vi.stubGlobal(
+            "fetch",
+            async (/** @type {string} */ url) =>
+                new Response(files[url.split("/").at(-1)])
+        );
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { view } = await launch({
+            execution,
+            data: { url: Object.keys(files) },
+            transform: [{ type: "filter", expr: "datum.id > 0" }],
+            mark: "point",
+            encoding: { retain: { field: "label" } },
+        });
+        const readout = view.getDataReadout();
+        assert(readout instanceof ColumnarReadout);
+        expect(readout.failure?.error).toMatchObject({
+            message: expect.stringMatching(/Invalid field "label".*id, score$/),
+        });
+    }
+);
 
 /**
  * Compare identical terminal views without sharing their scales or worker output.
@@ -903,48 +910,45 @@ test.each(/** @type {const} */ (["main", "worker"]))(
     }
 );
 
+/** @param {import("../../view/view.js").default} view */
+function sourceFields(view) {
+    let id = 0;
+    const { nodes, sourceIds } = createDataflowDebugSnapshot(
+        view.context.dataFlow,
+        {
+            rootView: view,
+            getDebugId: () => String(++id),
+        }
+    );
+    return nodes.find((node) => node.id === sourceIds[0]).fields;
+}
+
 test.each(/** @type {const} */ (["main", "worker"]))(
-    "validates retained fields on header-only files on %s",
+    "empty Parquet metadata stays visible to the Inspector without validating retain on %s",
     async (execution) => {
-        const arrow = tableToIPC(
-            tableFromArrays({ pos: [] }, { types: { pos: int32() } }),
-            { format: "file" }
+        vi.stubGlobal(
+            "fetch",
+            async () => new Response(emptyParquetFixture.slice())
         );
-        vi.stubGlobal("fetch", async (/** @type {string} */ url) => {
-            if (url.endsWith(".parquet"))
-                return new Response(emptyParquetFixture.slice());
-            if (url.endsWith(".arrow")) return new Response(arrow.slice());
-            return new Response("pos\tvalue\n");
+        const { view, reportError } = await launch({
+            execution,
+            data: {
+                url: {
+                    template: "{patient}.parquet",
+                    values: ["A"],
+                    field: "patient",
+                },
+                format: { parse: { extra: "number" } },
+            },
+            mark: "point",
+            encoding: { retain: { field: "typo" } },
         });
-        vi.spyOn(console, "error").mockImplementation(() => {});
-
-        /** @param {import("../../spec/data.js").UrlData} data @param {...string} added */
-        async function check(data, ...added) {
-            const fields = ["pos", ...added, "typo"];
-            const { view } = await launch({
-                execution,
-                data,
-                mark: "point",
-                encoding: { retain: fields.map((field) => ({ field })) },
-            });
-            const readout = view.getDataReadout();
-            assert(readout instanceof ColumnarReadout);
-            expect(readout.failure?.error, JSON.stringify(data)).toMatchObject({
-                message: expect.stringMatching(/Invalid field "typo".*pos/),
-            });
-        }
-
-        for (const type of ["tsv", "arrow", "parquet"]) {
-            await check({ url: "signal." + type });
-            const url = {
-                template: "{patient}." + type,
-                values: ["A"],
-                field: "patient",
-            };
-            await check({ url }, "patient");
-        }
-        const format = { parse: { extra: "number" } };
-        await check({ url: "signal.parquet", format }, "extra");
+        expect(reportError).not.toHaveBeenCalled();
+        expect(view.getDataReadout().isPublicationReady()).toBe(true);
+        expect(sourceFields(view)).toMatchObject({
+            complete: true,
+            available: ["pos", "extra", "patient"],
+        });
     }
 );
 
@@ -955,20 +959,10 @@ test("keeps the Parquet schema and original URL in worker source snapshots", asy
         data: { url: "values.parquet" },
         mark: "point",
     });
-    let id = 0;
-    const { nodes, sourceIds } = createDataflowDebugSnapshot(
-        view.context.dataFlow,
-        {
-            rootView: view,
-            getDebugId: () => String(++id),
-        }
-    );
-    expect(nodes.find((node) => node.id === sourceIds[0]).fields).toMatchObject(
-        {
-            complete: true,
-            files: [{ url: "values.parquet", declared: ["sample", "value"] }],
-        }
-    );
+    expect(sourceFields(view)).toMatchObject({
+        complete: true,
+        files: [{ url: "values.parquet", declared: ["sample", "value"] }],
+    });
 });
 
 test("reports invalid worker sequences without waiting for a table", async () => {

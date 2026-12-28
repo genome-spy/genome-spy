@@ -14,7 +14,6 @@ import { pearsonMatrix } from "../kernels/pearsonMatrix.js";
 import { bindDictionaryGroup, internDate } from "../kernels/partitionRows.js";
 import {
     bindField,
-    closedSchema,
     commonPrimitiveRunWidth,
     fieldPath,
     getColumn,
@@ -411,7 +410,7 @@ export function createAggregate(
     return {
         name: "aggregate",
         inputFields: () => new Set([...keys, ...paths].map((p) => p[0])),
-        ...closedSchema(fieldNames),
+        closedFields: fieldNames,
         dictionaryKey,
         run: (table) => table.map(aggregateFacet),
     };

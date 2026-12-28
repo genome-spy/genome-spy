@@ -26,11 +26,7 @@ export default class DictionaryHints extends Map {
             const inputField =
                 operator.collectorProjection?.inputField ?? operator.inputField;
             for (const [field, encode] of fields) {
-                const input = inputField
-                    ? inputField(field)
-                    : operator.fieldOrigin?.(field) === "input"
-                      ? field
-                      : undefined;
+                const input = inputField?.(field);
                 if (input !== undefined) this.add(primary, input, encode);
             }
         }

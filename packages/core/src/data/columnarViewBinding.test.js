@@ -109,57 +109,32 @@ test("retain checks the output of the child's transforms at the inherited declar
     });
 });
 
-test("retain checks closed schemas even when filtering removes every row", async () => {
-    /** @param {import("../spec/transform.js").TransformParams} transform @param {string} output */
-    const check = (transform, output) =>
-        expect(
-            createHeadlessEngine({
-                data: { values: [{ group: "a", start: 0, end: 3, score: 1 }] },
-                transform: [{ type: "filter", expr: "false" }, transform],
-                mark: "point",
-                encoding: { retain: [{ field: output }, { field: "score" }] },
-            })
-        ).rejects.toThrow(/encoding channel "retain".*Invalid field "score"/);
-
-    const interval = { start: "start", end: "end", asStart: "lo" };
-    await check({ type: "aggregate", groupby: ["group"] }, "count");
-    await check({ type: "coverage", ...interval, as: "depth" }, "depth");
-    await check(
-        { type: "categoricalCoverage", ...interval, category: "score" },
-        "lo"
-    );
-    await check(
-        { type: "setIntersection", element: "start", set: "score" },
-        "profileKey"
+test("retain checks the projected result when a filter starts passing rows", async () => {
+    const { view } = await createHeadlessEngine({
+        data: { values: [{ x: 1, y: 2 }] },
+        params: [{ name: "visible", value: false }],
+        transform: [
+            { type: "filter", expr: "visible" },
+            { type: "project", fields: ["x"] },
+        ],
+        mark: "point",
+        encoding: { retain: { field: "y" } },
+    });
+    onTestFinished(() => view.disposeSubtree());
+    expect(view.getDataReadout().getItemCount()).toBe(0);
+    expect(() => view.paramRuntime.setValue("visible", true)).toThrow(
+        /encoding channel "retain".*Invalid field "y"/
     );
 });
 
-test("retain traces inherited and derived fields through an empty published dataset", async () => {
-    const retain = ["x", "label", "id", "typo"].map((field) => ({ field }));
+test("retain rejects the internal picking ID even on an empty table", async () => {
     await expect(
         createHeadlessEngine({
-            data: { values: [{ x: 1 }] },
-            transform: [
-                { type: "filter", expr: "false" },
-                { type: "project", fields: ["x"] },
-                { type: "formula", expr: "'chr' + datum.x", as: "label" },
-                {
-                    type: "regexExtract",
-                    field: "label",
-                    regex: "chr(.*)",
-                    as: "id",
-                },
-                { type: "publish", dataset: "summary" },
-            ],
-            layer: [
-                {
-                    data: { name: "summary" },
-                    mark: "point",
-                    encoding: { retain },
-                },
-            ],
+            data: { values: [] },
+            mark: "point",
+            encoding: { retain: { field: "__uniqueId" } },
         })
-    ).rejects.toThrow(/encoding channel "retain".*Invalid field "typo"/);
+    ).rejects.toThrow(/Invalid field "__uniqueId"/);
 });
 
 test("retained paths honor literal dots and nested access errors", async () => {

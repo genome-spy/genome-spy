@@ -597,7 +597,7 @@ export function createCollect({ groupby = [], sort } = {}, locate = fieldPath) {
     return {
         name: "collect",
         dictionaryKey,
-        fieldOrigin: () => "input",
+        inputField: (field) => field,
         inputFields(demand) {
             if (demand === "*") return "*";
             const paths = groupPaths.concat(order?.paths ?? []);

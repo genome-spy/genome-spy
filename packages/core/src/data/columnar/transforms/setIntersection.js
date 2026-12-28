@@ -1,5 +1,5 @@
 import { blockRows, bindBlockRowField } from "../blockRows.js";
-import { closedSchema, fieldPath } from "../fields.js";
+import { fieldPath } from "../fields.js";
 import SetIntersections, {
     validateSetIntersection,
 } from "../kernels/setIntersections.js";
@@ -16,7 +16,7 @@ function createColumns(length) {
     };
 }
 
-const outputSchema = closedSchema(Object.keys(createColumns(0)));
+const closedFields = Object.keys(createColumns(0));
 
 /** @param {import("../../../spec/transform.js").SetIntersectionParams} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
 export function createSetIntersection(spec, locate = fieldPath) {
@@ -30,7 +30,7 @@ export function createSetIntersection(spec, locate = fieldPath) {
         bindBlockRowField(locate(spec.membership, "membership"));
     return {
         name: "setIntersection",
-        ...outputSchema,
+        closedFields,
         run(table) {
             return table.map((facet) => {
                 const intersections = new SetIntersections(

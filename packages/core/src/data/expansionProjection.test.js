@@ -527,18 +527,6 @@ test("retain accepts a field inferred from a foreign table", async () => {
     expect(views.root().data.read(all).rows).toMatchObject([{ cost: 8 }]);
 });
 
-test("retain checks lookup aliases and inherited fields on an empty primary table", async () => {
-    const retain = ["product", "price", "cost"].map((field) => ({ field }));
-    await expect(
-        createTestEmbed({
-            data: { values: [] },
-            transform: [{ type: "project", fields: ["product"] }, prices()],
-            mark: "point",
-            encoding: { retain },
-        })
-    ).rejects.toThrow(/encoding channel "retain".*Invalid field "cost"/);
-});
-
 test.each(/** @type {const} */ (["main", "worker"]))(
     "window reads and lookup keys survive expansion (%s)",
     async (execution) => {
@@ -762,31 +750,4 @@ test("encoded fold preserves sparse inputs without widening the preceding expans
     expect(rows.map((row) => row.value)).toEqual([5, "A", undefined, "T"]);
     expect(expanded(context, "flattenSequence")).not.toHaveProperty("extra");
     expect(expanded(context, "fold")).not.toHaveProperty("score");
-});
-
-test("retain traces inherited fields through empty expansions", async () => {
-    const outputs = ["sample", "i", "seq", "pos", "key", "value"];
-    /** @param {string} field */
-    const bind = (field) =>
-        createTestEmbed({
-            data: { values: [] },
-            transform: [
-                { type: "project", fields: ["reads", "sample"] },
-                { type: "flatten", fields: ["reads"], index: "i" },
-                {
-                    type: "flattenDelimited",
-                    field: "reads",
-                    separator: ",",
-                    as: "seq",
-                },
-                { type: "flattenSequence", field: "seq", as: ["pos", "base"] },
-                { type: "fold", fields: ["base"] },
-            ],
-            mark: "point",
-            encoding: {
-                retain: [...outputs, field].map((field) => ({ field })),
-            },
-        });
-    await bind("base");
-    await expect(bind("typo")).rejects.toThrow(/Invalid field "typo"/);
 });

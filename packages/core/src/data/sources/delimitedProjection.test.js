@@ -123,25 +123,6 @@ test("folds aliases in measure order after a dynamic filter", async () => {
     ]);
 });
 
-test("distinguishes an empty file from an empty table with declared columns", async () => {
-    /** @param {string[]} [columns] */
-    const open = (columns) =>
-        createHeadlessEngine({
-            data: {
-                values: "",
-                format: { type: "csv", columns, parse: { parsed: "number" } },
-            },
-            mark: "point",
-            encoding: { retain: [{ field: "parsed" }, { field: "typo" }] },
-        });
-    const { view } = await open();
-    onTestFinished(() => view.disposeSubtree());
-    expect(view.getDataReadout().getItemCount()).toBe(0);
-    await expect(open(["pos"])).rejects.toThrow(
-        /Invalid field "typo".*pos, parsed/
-    );
-});
-
 test("preserves attached fields and empty files when folding CSV", async () => {
     vi.stubGlobal(
         "fetch",

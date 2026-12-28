@@ -663,8 +663,7 @@ export default class ColumnarViewBinding {
             readout.validateSnapshot = bindRetainedFields(
                 retained.map((def) =>
                     bindEncodingField(view, "retain", def)(def.field)
-                ),
-                (field) => this.#traceField(relation, field)
+                )
             );
         }
         owner.readout = readout;
@@ -1289,16 +1288,6 @@ export default class ColumnarViewBinding {
         }
         this.#graph.planFields({ hints, project });
         this.#dictionaryHints = hints;
-    }
-
-    /** @param {Handle} relation @param {string} field */
-    #traceField(relation, field) {
-        for (const handle of this.#graph.primaryPath(relation)) {
-            const operator = this.#graph.getOperator(handle);
-            if (!operator) return "source";
-            const origin = operator.fieldOrigin?.(field);
-            if (origin !== "input") return origin;
-        }
     }
 
     /** @param {ReadonlySet<View>} views */
