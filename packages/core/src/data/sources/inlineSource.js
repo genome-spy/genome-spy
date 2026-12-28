@@ -46,49 +46,42 @@ export default class InlineSource extends DataSource {
         );
     }
 
-    /**
-     * Programmatically updates the inline-provided data with new data.
-     *
-     * @param {import("../dataReadout.js").Datum[]} data
-     */
+    // Replacing inline rows is immediate, even when the initial parser was async.
+    get replaysSynchronously() {
+        return true;
+    }
+
+    /** @param {import("../dataReadout.js").Datum[]} data */
     updateDynamicData(data) {
-        this.#loadValuesSynchronously(data);
+        this.#publish({ file: { type: "file" }, chunks: [inlineRows(data)] });
     }
 
-    loadSynchronously() {
-        this.#loadValuesSynchronously(this.params.values);
-    }
-
-    /**
-     *
-     * @param {import("../../spec/data.js").InlineDataset} values
-     */
-    #loadValuesSynchronously(values) {
-        const batch = this.#readValues(values);
+    /** @param {import("./sourcePublication.js").SourceFile} batch */
+    #publish(batch) {
         this.reset();
         this.complete(this.stageResult({ files: [batch] }));
     }
 
-    /**
-     * @param {import("../../spec/data.js").InlineDataset} values
-     * @returns {import("./sourcePublication.js").SourceFile}
-     */
-    #readValues(values) {
+    async load() {
+        const { values } = this.params;
         const file = { type: /** @type {const} */ ("file") };
-        if (typeof values !== "string")
-            return { file, chunks: [inlineRows(values)] };
+        if (typeof values !== "string") {
+            this.#publish({ file, chunks: [inlineRows(values)] });
+            return;
+        }
 
         const format = getFormat(this.params);
         if (isDelimitedFormat(format.type)) {
-            return {
+            this.#publish({
                 file,
                 block: readDelimitedColumns(values, format, undefined, file),
-            };
+            });
+        } else {
+            const rows = readFileRows(values, format, file);
+            this.#publish({
+                file,
+                chunks: [rows instanceof Promise ? await rows : rows],
+            });
         }
-        return { file, chunks: [readFileRows(values, format, file)] };
-    }
-
-    async load() {
-        this.loadSynchronously();
     }
 }

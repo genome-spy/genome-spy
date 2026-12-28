@@ -16,7 +16,8 @@ import {
  * Table readers apply the requested conversions while building a dense block.
  * Binary readers can supply raw columns only when no conversions are requested.
  * @typedef {(content: any, format: ReadFormat, projection: HeaderProjection | undefined, file: FileBatch) => Block | Promise<Block>} TableReader
- * @typedef {(content: any, format: any) => any} RowReader
+ * @typedef {import("../dataReadout.js").Datum[]} Rows
+ * @typedef {(content: any, format: any) => Rows | Promise<Rows>} RowReader
  * @typedef {(RowReader | {readTable: TableReader}) & import("../sources/urlFiles.js").ColumnarFormat & {
  *   readTable?: TableReader, responseType?: string
  * }} Reader
