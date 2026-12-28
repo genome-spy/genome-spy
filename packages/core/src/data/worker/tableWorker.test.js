@@ -522,7 +522,7 @@ test("unchanged brush and numeric branches settle without republishing their tab
     expect(selected.dataRevision).toBe(brushed);
     expect(publish).not.toHaveBeenCalled();
     expect(limited.getItemCount()).toBe(3);
-    expect(tableCounts).toEqual([2, 1, 1]);
+    expect(tableCounts).toEqual([0, 0, 0]);
 });
 
 /** @param {boolean} sale */
@@ -1701,6 +1701,32 @@ test("a delayed transform advances locus marks but holds back the lookup", async
     expect(displayed.mock.results.map((result) => result.value)).toEqual([
         2, 1, 0,
     ]);
+});
+
+test("viewport selections reuse the host input through chained filters and panning", async () => {
+    const { view, sent, tableCounts, reply } = await setup({
+        execution: "worker",
+        data: { values: [3, 5, 14].map((pos) => ({ pos })) },
+        transform: [
+            { type: "filter", expr: "datum.pos > 3" },
+            { type: "filterViewport", start: "pos", windowSize: 10 },
+        ],
+        mark: "point",
+        encoding: {
+            x: { field: "pos", type: "index", scale: { domain: [0, 99] } },
+        },
+    });
+    const x = getRequiredScaleResolution(view, "x");
+    for (const pos of [5, 14]) {
+        const start = pos < 10 ? 0 : 10;
+        await x.zoomTo([start, start + 9]);
+        reply();
+        expect(Array.from(view.getDataReadout().getData())).toMatchObject([
+            { pos, __uniqueId: expect.any(Number) },
+        ]);
+    }
+    expect(sent.filter((job) => job.table)).toHaveLength(1);
+    expect(tableCounts).toEqual([0, 0, 0]);
 });
 
 test("worker selects expanded mismatches using the scoped locus window", async () => {

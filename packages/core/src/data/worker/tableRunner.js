@@ -179,19 +179,9 @@ export function createTableProcessor() {
             };
         }
 
-        // With a host-owned input a lone filter sends only the indices.
-        const [first] = exports;
-        if (returnSelection && first.status === "ready") {
-            const { selections, transfer } = packSelection(
-                base,
-                first.snapshot.facets
-            );
-            return { outcome: { selections }, transfer };
-        }
-
         const { pack, transfer, domains, indexes } = createTablePacker();
 
-        /** @type {import("../columnar/deferredWork.js").ExportResult[]} */
+        /** @type {(import("../columnar/deferredWork.js").ExportResult | {status:"selection", selections:import("./selection.js").Selections, workerRevision:number})[]} */
         const results = exports.map((result, i) => {
             if (result.status !== "ready") return result;
             const { revision: workerRevision, facets: table } = result.snapshot;
@@ -199,6 +189,15 @@ export function createTableProcessor() {
             if (request.accepted[slot] === workerRevision)
                 return { status: "unchanged", workerRevision };
 
+            if (returnSelection) {
+                const packed = packSelection(base, table);
+                for (const buffer of packed.transfer) transfer.push(buffer);
+                return {
+                    status: "selection",
+                    selections: packed.selections,
+                    workerRevision,
+                };
+            }
             const packed = pack(table, outputs?.[slot]);
             return { status: "ready", table: packed, workerRevision };
         });
@@ -212,14 +211,8 @@ export function createTableProcessor() {
         // Installation failures are fatal. An ordinary execution error can
         // recover when parameters or input tables change on the next job.
         if (data.recipe) {
-            const { steps } = data.recipe;
             outputs = data.recipe.requests;
-            // Export slot zero means the reader owns the input. The host
-            // cannot reconstruct a filtered table from indices alone.
-            returnSelection =
-                !data.recipe.outputs.includes(0) &&
-                steps.length === 1 &&
-                steps[0].operation.type === "filter";
+            returnSelection = data.recipe.selectionOnly;
             compute = buildTableRunner(
                 data.recipe,
                 data.parameterUpdates,

@@ -11,7 +11,7 @@ import { isSelfLookup } from "../transforms/auxiliaryData.js";
 /** @typedef {Readonly<Record<string,string>>} FacetBindings */
 /** @typedef {{named:boolean, fields:Set<string>}} Projection */
 /** @typedef {{projection?:Projection, domains:import("../fieldDomain.js").FieldDomain[], index?:import("../columnarXIndex.js").IndexRequest}} OutputRequest */
-/** @typedef {{steps:{parent:number, operation:WorkerSpec, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], requests?:OutputRequest[], parameterCount:number, sideCount:number}} Region */
+/** @typedef {{steps:{parent:number, operation:WorkerSpec, facetBindings?:FacetBindings, parameters:Record<string,number>, sides:Record<string,number>}[], outputs:number[], selectionOnly?:boolean, requests?:OutputRequest[], parameterCount:number, sideCount:number}} Region */
 
 /**
  * These operations travel unchanged. The narrowed return type also defines
