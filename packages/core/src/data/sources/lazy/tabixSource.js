@@ -113,7 +113,6 @@ export default class TabixSource extends IntervalUrlSource {
             } else metadata = counts;
         }
 
-        this.reset();
-        this.complete(this.stageResult(data, { loadedDomain, metadata }));
+        this.publishData(data, loadedDomain, metadata);
     }
 }

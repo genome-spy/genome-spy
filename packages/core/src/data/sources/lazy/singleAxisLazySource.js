@@ -3,7 +3,7 @@ import DataSource from "../dataSource.js";
 
 /** @typedef {import("../../columnar/table.js").Block} Block */
 /** @typedef {Block | import("../sourcePublication.js").ResidentBlock} WindowBlock */
-/** @typedef {import("../../dataReadout.js").Datum[][] | WindowBlock | import("../sourcePublication.js").FileResult} WindowData */
+/** @typedef {import("../../dataReadout.js").Datum[][] | WindowBlock | import("../sourcePublication.js").ReaderResult} WindowData */
 
 /**
  * @typedef {Partial<Record<import("../../../spec/channel.js").PrimaryPositionalChannel, number[]>>} DataReadinessRequest
@@ -183,7 +183,7 @@ export default class SingleAxisLazySource extends DataSource {
         this.reset();
 
         const options = { loadedDomain: this._lastLoadedDomain, metadata };
-        if ("files" in data) {
+        if ("files" in data || "block" in data) {
             this.complete(this.stageResult(data, options));
             return;
         }
