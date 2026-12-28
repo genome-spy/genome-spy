@@ -437,6 +437,7 @@ test.each(
 )(
     "%s stacks ignore missing measurements without dropping their rows",
     (offset) => {
+        /** @type {typeof baseParams} */
         const params = { ...baseParams, offset, groupby: [], sort: undefined };
         const rows = transform(
             params,

@@ -35,13 +35,6 @@ export function createStack(
     const keyReaders = groupPaths.map(bindBlockRowField);
     const valuePath = field && locate(field, "field");
     const basePath = baseField && locate(baseField, "baseField");
-    const read = valuePath ? bindBlockRowField(valuePath) : () => 1;
-    /** @param {BlockRow} row */
-    function finiteValue(row) {
-        const value = read(row);
-        return Number.isFinite(value) ? value : NaN;
-    }
-    const readBase = basePath && bindBlockRowField(basePath);
     const sortPaths = sort
         ? [sort.field].flat().map((name, i) => locate(name, "field", i, "sort"))
         : [];
@@ -52,8 +45,17 @@ export function createStack(
         name: "stack",
         ...derivedFields([as[0], as[1]], inputs),
         run(table) {
+            const read = valuePath ? bindStackField(valuePath) : () => 1;
+            const readBase = basePath && bindStackField(basePath);
+
+            /** @param {BlockRow} row */
+            function finiteValue(row) {
+                const value = read(row);
+                return Number.isFinite(value) ? value : NaN;
+            }
+
             const compareRows = sort
-                ? compare(sortPaths.map(bindSortField), sort.order)
+                ? compare(sortPaths.map(bindStackField), sort.order)
                 : undefined;
             return table.map((facet) => {
                 /** @type {Map<Block, {output: Block, lower: Float64Array, upper: Float64Array}>} */
@@ -90,13 +92,14 @@ export function createStack(
                 for (const group of groups) {
                     if (compareRows) group.sort(compareRows);
                     let gaps = 0;
-                    const included = readBase
-                        ? group.filter((row) => {
-                              if (readBase(row) !== null) return true;
-                              if (Number.isFinite(read(row))) gaps++;
-                              return false;
-                          })
-                        : group;
+                    let included = group;
+                    if (readBase) {
+                        included = [];
+                        for (const row of group) {
+                            if (readBase(row) !== null) included.push(row);
+                            else if (Number.isFinite(read(row))) gaps++;
+                        }
+                    }
                     const total =
                         offset === "zero" || offset === "diverging"
                             ? 1
@@ -160,11 +163,11 @@ export function createStack(
 }
 
 /**
- * Sort comparisons often read the same columns many times. The comparator's
- * cache lives for one run so it releases its columns when the run finishes.
+ * Sorting and stacking repeatedly visit the same columns. Keep the last
+ * binding for one run so the cache releases its columns when the run finishes.
  * @param {readonly string[]} path
  */
-function bindSortField(path) {
+function bindStackField(path) {
     const bind = bindSharedField(path);
     /** @type {import("../table.js").Columns} */
     let columns;
