@@ -983,9 +983,7 @@ export interface CategoricalCoverageParams extends CoverageCoordinateParams {
 export interface CoverageParams extends CoverageCoordinateParams {
     type: "coverage";
 
-    /**
-     * A field containing a finite numeric weight, such as a copy ratio.
-     */
+    /** A finite numeric weight field, such as a copy ratio. */
     weight?: Field;
 
     /**

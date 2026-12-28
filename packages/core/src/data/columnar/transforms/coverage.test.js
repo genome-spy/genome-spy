@@ -39,15 +39,7 @@ describe("Coverage transform", () => {
     });
 
     test("rejects non-finite weights", () => {
-        expect(() =>
-            testCoverage(
-                [
-                    [0, 3, 1],
-                    [1, 2, NaN],
-                ],
-                []
-            )
-        ).toThrow("finite weights");
+        expect(() => testCoverage([[0, 1, NaN]], [])).toThrow("finite weights");
     });
 
     test("Typical case", () =>
