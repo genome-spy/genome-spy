@@ -1,12 +1,45 @@
 # Columnar consistency
 
-**[Phase 6 merged](journal.md#phase-6-merges).** Round 1 finished with five
-merged and two closed without merging. Design baseline
-[`9f2450400`](https://github.com/genome-spy/genome-spy/commit/9f245040001716d9dd76abd9693f3c4ad27d71eb).
-The [journal](journal.md) records the audit evidence, competing designs and
-counterexamples. Implementation PRs target `master` unless one needs another for
-correctness. To resume work, start with the
-[cross-PR workflow](#cross-pr-workflow).
+**Implementation complete. Reviewed on 2026-12-28 at
+[`23440be6d`](https://github.com/genome-spy/genome-spy/commit/23440be6d6fcdf2d8cf1170d3ef736ba91518e23).**
+Keep the synchronous graph, immutable blocks, host-owned I/O and explicit worker
+boundary. The [final review](journal.md#final-review) found that ordinary
+transforms can use shared helpers without changing the engine. Source authors
+still have to distinguish several reader and publication shapes.
+
+Across 53 commits from the
+[design baseline](https://github.com/genome-spy/genome-spy/commit/9f245040001716d9dd76abd9693f3c4ad27d71eb),
+Core data gained 90 net production JS lines. Grouped categorical coverage ran
+18–23% faster in the isolated benchmark. The review also found a
+[worker transfer regression](journal.md#storage-and-transfer) for sparse labeled
+Arrow results. See [measurements and scope](journal.md#cumulative-results).
+
+## Follow-up priorities
+
+These are recommendations for independent fixes. No new implementation phase is
+scheduled.
+
+1. [Correctness](journal.md#correctness-findings). Start with
+   [record selection identity](https://github.com/genome-spy/genome-spy/issues/924).
+   Fix positional brush paths and numeric handling in Window, Coverage and
+   Displace1D. Investigate projection-only replay of random operations
+   separately from selection identity.
+2. [Storage and transfer](journal.md#storage-and-transfer). Bound nested Project
+   allocations on interleaved runs and avoid transferring unused string backings
+   in sparse Arrow replies.
+3. [Source contracts](journal.md#source-contracts). Preserve distinct BigBed
+   schemas through RegexFold and classify JSON parse failures consistently.
+   [Tabix documentation PR #1074](https://github.com/genome-spy/genome-spy/pull/1074)
+   remains open.
+4. [Author experience](journal.md#authoring-exercises). Clarify the guide's
+   subsequence example and simplify worker result staging. Revisit binary
+   decoder registration when another format needs it.
+
+Keep these records on the planning branch until the separate
+[retirement step](#cross-pr-workflow). The
+[developer guide at the reviewed revision](https://github.com/genome-spy/genome-spy/blob/23440be6d6fcdf2d8cf1170d3ef736ba91518e23/packages/core/src/data/columnar/README.md)
+is the implementation reference. Older relative source links on this branch
+describe the design baseline.
 
 ## Final authoring audit
 
@@ -16,7 +49,8 @@ led to the
 [shared reader fix](https://github.com/genome-spy/genome-spy/pull/1059) and the
 [independent audit fixes](#independent-audit-fixes). The
 [retention and projection merges](journal.md#retention-and-projection-merges)
-complete the correctness work. Check retained fields against populated output.
+completed the retained-field work. Check retained fields against populated
+output.
 
 The four independent [authoring cleanups](journal.md#authoring-cleanups)
 [merged](journal.md#authoring-and-binary-merges) into `master`.
@@ -31,8 +65,7 @@ The four independent [authoring cleanups](journal.md#authoring-cleanups)
   existing legend entries
 
 The [Parquet row reader decision](journal.md#parquet-row-reader-decision)
-supersedes the earlier recommendation to keep the custom decoder. The project
-summary and retirement are pending.
+supersedes the earlier recommendation to keep the custom decoder.
 
 ## Tabix TSV publication
 
@@ -42,8 +75,8 @@ Each nonempty region keeps its typed columns in a separate block with a shared
 file identity. Descriptor checks and empty file headers are preserved.
 [Per-region inference](journal.md#tabix-type-inference) can still change filter
 results when panning.
-[PR #1074](https://github.com/genome-spy/genome-spy/pull/1074) documents the
-current behavior.
+[PR #1074](https://github.com/genome-spy/genome-spy/pull/1074) proposes guidance
+for the current behavior.
 [Issue #1073](https://github.com/genome-spy/genome-spy/issues/1073) tracks the
 proposed v2.0 defaults. The
 [missing number audit](journal.md#missing-numeric-values) recommends preserving
@@ -53,44 +86,54 @@ the [measurements](journal.md#tabix-tsv-publication).
 
 ## Missing numeric values
 
-Preserve source values and handle missing measurements at the operation that
-uses them. Keep missing loci searchable, and skip their marks when preparing
-geometry. The
-[checks and measurements](journal.md#handling-missing-measurements) cover six
-independent PRs against `master`.
+Preserve source values. Check validity where an operation uses a measurement.
+All six [missing-value changes](journal.md#handling-missing-measurements)
+merged. The
+[final linearization decision](journal.md#final-linearization-decision)
+supersedes the rendering experiment.
 
-- [#1077](https://github.com/genome-spy/genome-spy/pull/1077) · Stack
-- [#1080](https://github.com/genome-spy/genome-spy/pull/1080) · Genomic
-  positions, coordinate lookup and drawing
-- [#1079](https://github.com/genome-spy/genome-spy/pull/1079) · Interval
-  selection
-- [#1075](https://github.com/genome-spy/genome-spy/pull/1075) · App sample
-  filtering
-- [#1078](https://github.com/genome-spy/genome-spy/pull/1078) · Genomic examples
-- [#1076](https://github.com/genome-spy/genome-spy/pull/1076) · Columnar
-  developer guide
-
-Merged [#1075](https://github.com/genome-spy/genome-spy/pull/1075),
-[#1076](https://github.com/genome-spy/genome-spy/pull/1076) and
-[#1077](https://github.com/genome-spy/genome-spy/pull/1077). See the
-[integration notes](journal.md#domain-and-source-integration).
+- [#1075](https://github.com/genome-spy/genome-spy/pull/1075) and
+  [#1077](https://github.com/genome-spy/genome-spy/pull/1077) handle missing
+  measurements in App sample filtering and Stack.
+  [#1076](https://github.com/genome-spy/genome-spy/pull/1076) and
+  [#1078](https://github.com/genome-spy/genome-spy/pull/1078) update the
+  developer guide and genomic examples.
+- [#1079](https://github.com/genome-spy/genome-spy/pull/1079) excludes missing
+  endpoints from interval selection filters.
+- [#1080](https://github.com/genome-spy/genome-spy/pull/1080) filters a row when
+  any position requested by implicit or explicit linearization is missing, empty
+  or non-finite. Search and later aggregates on that branch see only retained
+  rows. A sibling using only the start can still show an incomplete interval.
+  Coordinate lookup skips missing positions. Direct `index` and
+  already-linearized `locus` fields bypass this transform and require valid
+  input. Keep stricter validation separate under
+  [#767](https://github.com/genome-spy/genome-spy/issues/767).
 
 ## Domain reads and source publication
 
-- [#1081](https://github.com/genome-spy/genome-spy/pull/1081) · Reuse the
-  readout's bound accessor scan for nested fields. Keep direct field summaries
-  and expression behavior. Verify logical selection and avoid decoding unrelated
-  columns.
-- [#1082](https://github.com/genome-spy/genome-spy/pull/1082) · Skip invalid
+All three changes merged. See
+[integration results](journal.md#domain-and-source-integration) and
+[merge commits](journal.md#final-merges).
+
+- [#1081](https://github.com/genome-spy/genome-spy/pull/1081) scans nested
+  fields without decoding unrelated columns.
+- [#1082](https://github.com/genome-spy/genome-spy/pull/1082) skips invalid
   index and locus positions when deriving domains and matching viewport
-  constraints. Keep numeric strings and zero. Check worker summaries against
-  local scans and the rendering rules in
-  [#1080](https://github.com/genome-spy/genome-spy/pull/1080).
-- [#1083](https://github.com/genome-spy/genome-spy/pull/1083) · Accept native
-  blocks for every connected source. Materialize records only at the eager
-  sample identity boundary when needed. Preserve original record inputs, worker
-  ownership, BAM field values, URL labels and sample order. Check lazy and eager
-  readers and the App together.
+  constraints. Zero and numeric strings remain valid.
+- [#1083](https://github.com/genome-spy/genome-spy/pull/1083) lets all connected
+  sources supply native blocks. The eager sample identity consumer materializes
+  records when necessary.
+
+## Dictionary matching
+
+[#1084](https://github.com/genome-spy/genome-spy/pull/1084),
+[#1085](https://github.com/genome-spy/genome-spy/pull/1085) and
+[#1086](https://github.com/genome-spy/genome-spy/pull/1086) merged. Lookup,
+genomic linearization and FilterViewport use `bindDictionaryMatch` for repeated
+dictionary labels. Each operator handles misses locally. Keep plain-column
+fallbacks and current source encoding preferences. The
+[measurements](journal.md#dictionary-results) distinguish cheaper lookups from
+the cost of encoding a column up front.
 
 ## Binary URL ingestion
 
@@ -107,13 +150,14 @@ removing the option in v2.0.
 
 [URL loading](../../packages/core/src/data/sources/urlFiles.js) owns attaching
 labels to all blocks through
-[the existing column helper](../../packages/core/src/data/sources/descriptorField.js).
+[the existing column helper](https://github.com/genome-spy/genome-spy/blob/23440be6d6fcdf2d8cf1170d3ef736ba91518e23/packages/core/src/data/sources/descriptorField.js).
 Preserve file identity, empty headers, and collision checks even when the
 colliding field would otherwise be pruned. Verify main and worker reads with
 labeled Parquet, Arrow batches, and a projected conflict. Use
 [hyparquet's public row reader](journal.md#parquet-row-reader-decision) for the
-App's sample identity and metadata loads. Labeled files download in full. Prune
-unrelated columns during decoding and retain any matching label column for
+App's metadata loads. Eager sample identity reads now materialize the accepted
+native blocks through `readDataSourceRows`. Labeled files download in full.
+Prune unrelated columns during decoding and retain any matching label column for
 conflict checks.
 
 ## Decision after the file experiment
@@ -145,8 +189,9 @@ visibility policy still apply.
 
 ## Recommendation
 
-Keep the immutable table, pure operator factories and synchronous graph. Make
-four decisions easier for authors.
+Keep the immutable table, operator factories and synchronous graph. Account for
+[volatile calculations](journal.md#correctness-findings) when replaying work.
+Make four decisions easier for authors.
 
 1. **Declare fields once.** Derive schema, lineage and input requirements from
    the same names. The planner decides when it is safe to use the requirements.
@@ -159,8 +204,9 @@ four decisions easier for authors.
    reader result, coverage and statistics. Core handles staging and acceptance.
 
 Round 1 preserved missing cells in gathers, reduced sparse Bin allocation, kept
-typed Cross inputs and added Inspector storage details. The remaining sort and
-layout decisions need independent migrations. Keep reader pruning separate from
+typed Cross inputs and added Inspector storage details. The facet and tabular
+decisions resolved the proposed sort and layout migrations. Revisit block
+coalescing only with representative evidence. Keep reader pruning separate from
 validation. A field request controls what readers load. Only populated output
 can establish whether a retained field is available.
 
@@ -392,7 +438,7 @@ source schema or a promise that values exist.
 
 ### A row-preserving transform
 
-This illustrative factory doubles an arbitrary numeric input. It uses Float64
+This illustrative factory doubles a finite numeric input. It uses Float64
 because doubling can exceed the input range. The helpers preserve inherited
 storage and handle compaction, metadata and diagnostic binding. The examples
 describe the proposed interfaces.
@@ -413,7 +459,8 @@ function createDouble({ field, as }, locate = fieldPath) {
         const out = new Float64Array(block.length);
         for (let i = 0, n = rowCount(block); i < n; i++) {
           const row = physicalIndex(block, i);
-          out[row] = 2 * read(row);
+          const value = read(row);
+          out[row] = Number.isFinite(value) ? 2 * value : NaN;
         }
         return out;
       });
@@ -423,16 +470,11 @@ function createDouble({ field, as }, locate = fieldPath) {
 ```
 
 Keep [`mapBlockField`](../../packages/core/src/data/columnar/mapBlockField.js)
-for one physical-row output. Use `perOccurrence: true` for occurrence-dependent
-results. Keep
-[`mapFacetColumns`](../../packages/core/src/data/columnar/facetColumns.js) for
-logical vectors. For multiple outputs, first fix existing uses of
-[`compactSparseBlock` and `prepareRowOutputs`](../../packages/core/src/data/columnar/block.js).
-Introduce a common multi-output writer only if migrating actual callers such as
-RegexExtract and Formula removes more bookkeeping than the helper adds. It must
-choose physical or per-occurrence preparation explicitly, supply the prepared
-block to the computation, and certify only fully written slots. Keep Bin's
-extent pass, Stack's reorder, and packed expansion loops specialized.
+for one output per physical row. For occurrence-dependent results, use
+`prepareRowOutputs` before binding readers. Use `mapFacetColumns` for logical
+numeric vectors. A drop-only filter can use `finishFilter` and preserve ordering
+with `filtered: true`. Reserve `orderedOutput` for operations that reorder rows.
+Keep Bin's extent pass, Stack's reorder and packed expansion loops specialized.
 
 ### Field declarations and two lifetimes
 
@@ -455,15 +497,13 @@ aliases. Preserve last-alias behavior and escaped names. Replacement, absence
 and unknown lineage stop hints. Plain replay preferences win. Hints never
 require a field, change visibility or invalidate cached results.
 
-**Follow-up for transform authors.** Keep the current declarations for now.
-After more operators use them, look for cases where an author must repeat the
-same fact in `inputFields`, `collectorProjection`, `sourceProjection`,
-`preserveFields`, `generatedFields` or `inputField`. Compare a filter, an alias,
-a replacement and a schema-dependent expansion. Prefer a helper that removes
-repeated decisions from real operators. Check that the simplification still
-distinguishes fixed reads from collector demand, optional fields from required
-ones and field existence from value lineage. Leave the contract alone if the
-change would only regroup the same decisions.
+**Follow-up for transform authors.** The
+[declaration review](journal.md#make-the-supported-path-easier-to-follow) and
+[authoring exercises](journal.md#authoring-exercises) support keeping the
+current helpers. A filter, an alias, a replacement and a schema-dependent
+expansion need different information. Add a helper only when real operators
+repeat the same decisions. Keep optional fields distinct from required ones and
+field existence distinct from value lineage.
 
 **Two decisions govern pruning.**
 
@@ -672,14 +712,14 @@ publishWindow(result, loadedDomain, handles) {
 
 The source chooses format-specific counts only for a bound metadata parameter.
 Keep the caller's existing reset timing, validation, prefetch and disposal. The
-helper stages ordered `{files}` entries or a local `{block}`, or accepts a
+helper stages ordered `{files}` entries or a local `{file, block}`, or accepts a
 resident ticket in `block` exactly once. Pass the same accepted domain to
 `accept` and `complete` synchronously. An explicit file override is valid for
 one block only. A single ticket can represent many files. Never fabricate an
 override for those results. Keep
 [metadata and submission](../../packages/core/src/data/sources/dataSource.js#L232-L303)
-in one transaction, preserve positional completion APIs and use the existing row
-fallback. No new tile abstraction.
+in one transaction. Preserve positional completion APIs. Connected sources can
+always supply blocks. Keep materialization at row consumers.
 
 Distinguish pending, canceled, failed, ready with no files and a known zero-row
 file. Preserve declared names including attached fields when known. Keep unknown
@@ -694,25 +734,25 @@ in-flight work reusable. Coverage alone cannot establish the resolution of a
 BigWig or FigWig result. Keep the previous accepted table readable according to
 the existing readiness rules.
 
-## Decisions requiring review
+## Deferred decisions
 
 1. **Multi-file sources.** Keep BigWig's combined block, descriptor labels and
-   region-major order. Preserve distinct BigBed measurement layouts where
-   required. Do not split windows by descriptor just to recover file identity.
-   [#777](https://github.com/genome-spy/genome-spy/issues/777) already tracks
-   fragmentation. Its suggested per-row provenance remains an unproven
-   requirement. Verify the dense, sparse and dictionary cases before changing
-   ordered output.
+   region-major order. The [BigBed reproduction](journal.md#source-contracts)
+   shows why distinct measurement layouts need separate file identities.
+   Preserve the current order when addressing this case. Keep broader coalescing
+   under [#777](https://github.com/genome-spy/genome-spy/issues/777) until
+   representative workloads justify a change.
 2. **Object identity.** Require scalar values, cell presence and repeated reads
    of one field in one expression to agree. Project aliases and repeated
    grouping of packed objects currently expose differences. Decide whether
    reference equality across aliases or group keys is supported before adding
    evaluation-local memoization. Avoid a global materialization cache or an
    implicit switch to structural equality.
-3. **Additional replay.** Keep current named-policy replay boundaries. Expanding
-   active-only pruning to named readers requires a separate decision about
-   volatile expressions, sampling, ID allocation and late attachment. An
-   unchanged input can otherwise yield new observable values.
+3. **Projection replay.** Both named and encoded readers can already trigger
+   [resampling](journal.md#correctness-findings) when a sibling needs an extra
+   field. Preserve results on unchanged logical input, including through a
+   Project, before expanding active-only pruning. Keep fixed source demand
+   distinct from current collectors.
 
 ## Cross-PR workflow
 
@@ -837,9 +877,11 @@ the contract alongside its first supported example.
      current writer unless a simpler or measurably better alternative works.
 
 2. **Physical operations and storage.** The [merged changes](#round-1-progress)
-   cover gathers, sparse Bin, Cross and Inspector. Document remaining contracts
-   in the helper guide and
-   [table types](../../packages/core/src/data/columnar/table.d.ts).
+   cover gathers, sparse Bin, Cross and Inspector. The
+   [developer guide](https://github.com/genome-spy/genome-spy/blob/23440be6d6fcdf2d8cf1170d3ef736ba91518e23/packages/core/src/data/columnar/README.md)
+   and
+   [table types](https://github.com/genome-spy/genome-spy/blob/23440be6d6fcdf2d8cf1170d3ef736ba91518e23/packages/core/src/data/columnar/table.d.ts)
+   document the storage contracts.
 
    - **Shared field readers ·
      [PR #1059](https://github.com/genome-spy/genome-spy/pull/1059) merged.**
@@ -980,6 +1022,10 @@ independently. Keep independent reader and label bugs in the
 [journal](journal.md) separate. Benchmark only plausible performance risks.
 
 ## Acceptance and integration
+
+The following checks describe the original validation strategy. The
+[final review](journal.md#final-review) records which comparisons were repeated
+and the limits of the evidence.
 
 Compare against explicit expected logical output as well as the alternate
 representation. A pair of equally wrong implementations must fail. Extend nearby

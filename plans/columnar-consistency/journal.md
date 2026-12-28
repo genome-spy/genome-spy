@@ -1,5 +1,9 @@
 # Columnar consistency journal
 
+See [final merges](#final-merges) for the shipped behavior and
+[final review](#final-review) for outstanding issues and cumulative results.
+Earlier entries record decisions at the time of each experiment.
+
 ## Phase 0 · evidence and design decisions
 
 See the [plan](columnar-consistency-plan.md) for the proposed contracts and
@@ -2552,12 +2556,11 @@ changes to parser inference, storage formats or worker transport.
   Preserved the existing information layout's one gap per aggregated gap row.
   Whether the gap should carry the full aggregate weight is a separate question.
   Covered all layouts and the sequence logo case.
-- [#1080](https://github.com/genome-spy/genome-spy/pull/1080) keeps missing
-  positions distinct from zero and leaves valid uint32 columns compact.
-  Filtering during generated linearization removed searchable records. Moved
-  filtering to the rendering input for direct index and locus fields. All
-  backends share the selected rows. Verified SVG, GPU packing and search with
-  invalid positions. Conditional and expression encodings are unchanged.
+- [#1080](https://github.com/genome-spy/genome-spy/pull/1080) initially filtered
+  geometry so missing positions stayed searchable. The early SVG, GPU packing
+  and search checks and rendering timings below describe that prototype. The
+  [merged revision](#final-linearization-decision) removed the rendering filter
+  and changed which records remain searchable.
 - [#1079](https://github.com/genome-spy/genome-spy/pull/1079) checks interval
   endpoints before comparisons and extends the typed numeric fast path to
   ranges. Tested filtering and host predicates.
@@ -2667,3 +2670,191 @@ master.
 unclassified import. `b118fd1b0` includes the shared coordinate utility in the
 same dependency rules as the other host-independent utilities. Verified the
 dependency checks on that branch and the combined source snapshot.
+
+## Final merges
+
+2026-12-28 · Confirmed on `master` after the
+[domain and source integration](#domain-and-source-integration).
+[Tabix guidance #1074](https://github.com/genome-spy/genome-spy/pull/1074) was
+still open at review time.
+
+| PR                                                          | Squash commit                                                                                           | Outcome                                      |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| [#1084](https://github.com/genome-spy/genome-spy/pull/1084) | [`504a92fdb`](https://github.com/genome-spy/genome-spy/commit/504a92fdb77982361df4b2c8258bc4d2ab8e80bc) | Lookup dictionary keys                       |
+| [#1085](https://github.com/genome-spy/genome-spy/pull/1085) | [`eceb70450`](https://github.com/genome-spy/genome-spy/commit/eceb704506c335c013e1de2f868d3b9a266572b2) | Multi-chromosome linearization               |
+| [#1083](https://github.com/genome-spy/genome-spy/pull/1083) | [`2e5dbd150`](https://github.com/genome-spy/genome-spy/commit/2e5dbd1508bb80f11bcb698a2208bdabc51a682e) | Native source publication                    |
+| [#1082](https://github.com/genome-spy/genome-spy/pull/1082) | [`74e32207c`](https://github.com/genome-spy/genome-spy/commit/74e32207caa1c9439ac76d32c2f6b1b89a89eeac) | Domain validity                              |
+| [#1078](https://github.com/genome-spy/genome-spy/pull/1078) | [`6332f9e59`](https://github.com/genome-spy/genome-spy/commit/6332f9e59e77be41c020fee9678e138d3176cf29) | Genomic examples                             |
+| [#1081](https://github.com/genome-spy/genome-spy/pull/1081) | [`7f4c958b2`](https://github.com/genome-spy/genome-spy/commit/7f4c958b2299b90561ed3a316d47b6b347947d10) | Nested domain scans                          |
+| [#1079](https://github.com/genome-spy/genome-spy/pull/1079) | [`3e80baba9`](https://github.com/genome-spy/genome-spy/commit/3e80baba9225ccc226ebde10a8748bd475695908) | Interval selection filters                   |
+| [#1086](https://github.com/genome-spy/genome-spy/pull/1086) | [`60cbaf4ec`](https://github.com/genome-spy/genome-spy/commit/60cbaf4ec265b22f2d41f0971a0349bb79e01e0a) | Shared dictionary matches and FilterViewport |
+| [#1080](https://github.com/genome-spy/genome-spy/pull/1080) | [`23440be6d`](https://github.com/genome-spy/genome-spy/commit/23440be6d6fcdf2d8cf1170d3ef736ba91518e23) | Filter missing genomic positions             |
+
+### Final linearization decision
+
+[#1080](https://github.com/genome-spy/genome-spy/pull/1080) went through a
+rendering filter and then a fail-fast prototype. The merged operator drops a row
+when any requested position is missing, empty or non-finite. Only affected
+blocks need a mask and another pass. A rendering filter and cache are
+unnecessary. An interval needs both ends. Sibling layers that use different
+fields can retain different rows. Implicit linearization runs after the view's
+transforms. Explicit linearization affects subsequent counts. Search uses the
+surviving rows. Direct index and prelinearized locus fields still require valid
+input. Unknown contigs still fail. Keep stricter validation for
+[#767](https://github.com/genome-spy/genome-spy/issues/767).
+
+Compared with `60cbaf4ec` on Node 26.8.1, medians for 250,000 valid positions
+were 0.33 → 0.22 ms for dense uint32, 1.46 → 1.50 ms for two dictionary
+chromosomes, 2.07 → 2.22 ms for plain strings and 2.17 → 2.60 ms for fractional
+positions on two dictionary chromosomes. Outputs matched. The fractional
+slowdown was already present in the fail-fast revision. A dense Float64 column
+with integer values took 0.48 ms with all values present, 0.69 ms with one
+missing and 0.73 ms with 1% missing. Verified 4,864 Core tests, worker
+filtering, sibling search and 26 headless example checks. The Sashimi check
+omitted the lazy BigWig track.
+
+### Dictionary results
+
+The three dictionary PRs above measured operator execution on Node 26.8.1
+against their respective bases and checked equal outputs. These timings exclude
+ingestion and rendering.
+
+- #1084 · One million rows repeated from the GWAS example, six labels, reused
+  foreign index and 25 warm trials. Existing dictionary 12.03 → 7.11 ms. Plain
+  strings 9.87 → 9.51 ms. Encoding solely for Lookup cost more than it saved.
+- #1085 · 250,000 positions on 22 hg38 chromosomes, 25 trials. Sorted 3.33 →
+  1.65 ms, shuffled 6.22 → 3.06 ms. Plain and validity controls took 1–5%
+  longer.
+- #1086 · A 3,000-base window moved through 12 locations on 250,000 intervals.
+  Across 27 timed calls, 22 sorted chromosomes took 2.60 → 1.42 ms and shuffled
+  took 5.72 → 2.92 ms. The shared helper keeps each operator's treatment of
+  misses.
+
+The final review tried nominating the chromosome column in FilterViewport on
+100,000 alternating TSV labels. A window update needed two offset map lookups
+instead of 100,000. Publication plus first settlement cost about 0.4 ms more.
+Each subsequent update saved only 0.04–0.05 ms across two runs of 25 trials with
+ten updates per trial. Selected rows agreed. Keep nomination optional.
+
+## Final review
+
+2026-12-28 · Reviewed the merged tree at `23440be6d` against `9f2450400`.
+Independent reviews covered architecture, authoring, sources and performance.
+Keep the graph, block representation and separate planning lifetimes. The
+findings below are follow-ups. Unless indicated otherwise, the correctness and
+sparse Project cases also reproduced at the plan baseline.
+
+### Correctness findings
+
+- **[Point selection #924](https://github.com/genome-spy/genome-spy/issues/924).**
+  Select record 3 of 1–4 with `encoding.key`, then filter out 1. The API still
+  reports 3 while the color encoder highlights 4. Automatic IDs follow encounter
+  order. An explicit Identifier before the filter prevented this particular
+  failure. Reconcile selection membership and IDs on publication. App
+  restoration [#881](https://github.com/genome-spy/genome-spy/issues/881) has a
+  separate trigger.
+- **Positional brushes.** With bounds [5, 10], `fields.x = "region.start"`
+  matched a literal dotted 7 instead of the nested 3. Escaping the dot failed.
+  Parse paths consistently in `selection/selection.js` and the typed filter. Use
+  the direct shortcut only for a resolved single root.
+- **Moving Window.** Frame [-1, 0] over `[1, "NA", 3, 4, 5]` left sum NaN after
+  the token departed. Minimum threw an internal state error. Infinity also
+  poisoned later sums. Test eviction against fresh frames and preserve
+  established whole-frame semantics in `windowAggregateOps.js`.
+- **Coverage.** With [0,6), [2,null), [4,5), the sweep emitted spans ending and
+  starting at null. A NaN end produced depth 3 on [4,5). Validate raw endpoints
+  and weights before advancing the sweep.
+- **Displace1D.** With positions null and 1 and length 10, both labels moved by
+  4.5 in opposite directions. `facetColumns.js` multiplied null into zero before
+  solver validation. Check raw inputs before conversion.
+- **Projection replay.** Flatten `items`, project it and sample one row. Show a
+  sibling requesting `extra` from the same expansion. With controlled randomness
+  the sample changed from 1 to 4. A sibling requesting only `items` left it
+  alone. Both named and encoded policies can rerun volatile work since
+  [#926](https://github.com/genome-spy/genome-spy/pull/926). The earlier
+  late-attachment probe did not cover this intervening Project. Preserve results
+  when only physical width changes, including random formulas and filters. Keep
+  genuine data and parameter updates observable.
+
+### Storage and transfer
+
+- **Nested Project.** Sort two files with alternating keys. Project `meta.score`
+  from ordinary objects. At 200 and 2,000 total rows, `requireColumn` allocated
+  20,000 and 2,000,000 distinct array slots. A direct column reused 200 and
+  2,000 slots. These counts measure array lengths. Compact sparse runs when
+  materialization is necessary and preserve borrowing otherwise. No new block
+  layout is needed for
+  [#777](https://github.com/genome-spy/genome-spy/issues/777).
+- **Labeled Arrow regression after
+  [#1066](https://github.com/genome-spy/genome-spy/pull/1066).** A worker-owned
+  URL with a sample label and `datum.x === 42` returned one correct row. Both
+  UTF-8 and dictionary IPC inputs carried 100,000 strings (`feature-0` through
+  `feature-99999`) in the cloned reply, totaling 1,288,890 UTF-8 bytes. At
+  `42c044c27` the labeled row path returned one 10-byte string. Excluding the
+  name returned none. These are string contents only. The in-process reader and
+  table processors exposed shared backings during worker preparation, even after
+  an intermediate formula compacted the block. Keep native ingestion.
+  Investigate sparse string compaction before cloning, checking shared
+  full-width siblings and replay separately.
+
+### Source contracts
+
+- **BigBed.** With real BED parsing and synthetic features, two AutoSQL layouts
+  containing `score_A=10` and `score_B=20` shared one window block. RegexFold on
+  `^score_(.+)$` produced A/10 and A/undefined. Separate blocks produced A/10
+  and B/20. Keep descriptor identity across regions in the source and preserve
+  region-major order. Test local and worker publication.
+- **JSON.** A 200 response containing only `[` with `onLoadError: "skip"`
+  yielded an empty result as plain JSON and a parse failure as gzip. Move
+  parsing outside the download-skip boundary for both encodings.
+
+### Authoring exercises
+
+A temporary −log₁₀(p) operator used `derivedFields` and `mapBlockField`. A
+first-row-per-sample filter used `passThrough`, `finishFilter` and
+`preserveOrdering`. Repeated selections, reversed dictionary vocabularies, two
+files and two facets worked without graph or worker protocol changes.
+Distinguish drop-only filtering from reordering in the guide. Field preservation
+alone does not establish that a worker can send just physical row indices.
+
+The multibatch Arrow window example works locally. A wrapped worker ticket can
+be staged as a malformed block by the default publisher. Follow Tabix's
+`stageResult` override until the base publisher accepts both shapes. For a new
+whole-file binary decoder, the current interfaces split format options,
+multibatch output and header projection. Consider adapting a single block
+decoder for row consumers when a concrete format requires it. Keep range
+requests separate from decode pruning.
+
+### Cumulative results
+
+From `9f2450400` through `23440be6d` (53 commits including concurrent work), the
+production counter measured +1,274 / −1,184, net +90 across 94 changed JS files
+under `packages/core/src/data`. Tests, declarations, blank lines and
+comment-only lines excluded. Transforms +70, other columnar modules +21, workers
++78, sources −26, formats −26 and top-level data modules −27. Including
+declarations gives net +97. Starting before the first guide at `31d5272ef` gives
++2,829 / −2,569, net +260 runtime JS lines including the earlier rounds. The two
+ranges overlap.
+
+Ran `packages/dataflow-bench/src/isolatedBenchmark.js` with `--arm column`,
+`--scale 3`, `--repeats 25`, generated expressions and each input mode. The
+pinned row checkout `d9c18e8fa` provided the equality oracle. `c181fd324` and
+the squash merge have identical trees. Median of five process medians in
+milliseconds, alternating revision order with three warmups per process on Apple
+M5, Node 26.8.1. All parity checks passed.
+
+| Workload                                                | Rows, baseline → merged | Typed, baseline → merged |
+| ------------------------------------------------------- | ----------------------: | -----------------------: |
+| Signals, 54,000 rows                                    |           1.825 → 1.880 |            1.970 → 2.005 |
+| Signal replay                                           |           1.605 → 1.551 |            1.704 → 1.746 |
+| Grouped categorical coverage, 54 samples × 180 segments |           3.673 → 2.825 |            3.679 → 3.011 |
+| Regrouping                                              |           2.501 → 2.432 |            2.498 → 2.463 |
+| Window replacement                                      |           2.328 → 2.340 |            2.404 → 2.360 |
+| Nested expansion, 4,200 parents                         |           0.277 → 0.277 |            0.233 → 0.234 |
+
+Execution of grouped categorical coverage improved 18–23% on this fixture with
+some run-to-run variation. Other differences were within about 3%. The focused
+suite passed 1,203 tests across 117 files. The review used synthetic inputs,
+headless Core and in-process workers. The original patient cohort was
+unavailable. The isolated timings exclude drawing, network I/O and worker
+transfer. No full interactive browser or GPU pass was repeated.
