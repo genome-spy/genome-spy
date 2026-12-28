@@ -38,15 +38,14 @@ const MOMENT_OPS = new Set(["mean", "variance"]);
 /** @type {Record<FieldAggregateOp, AggregateValueReader>} */
 const aggregateReaders = {
     valid: (state) => state.valid,
-    sum: (state) =>
-        state.valid ? (state.exceptionalValue() ?? state.sum) : undefined,
+    sum: (state) => (state.valid ? state.frameSum() : undefined),
     min: (state) => (state.valid ? state.values[0] : undefined),
     max: (state) =>
         state.valid ? state.values[state.values.length - 1] : undefined,
     mean: (state) => (state.valid ? state.frameMean() : undefined),
-    q1: (state) => (state.valid ? state.q1() : undefined),
-    median: (state) => (state.valid ? state.median() : undefined),
-    q3: (state) => (state.valid ? state.q3() : undefined),
+    q1: (state) => quantileSorted(state.values, 0.25),
+    median: (state) => quantileSorted(state.values, 0.5),
+    q3: (state) => quantileSorted(state.values, 0.75),
     variance: (state) =>
         state.valid > 1
             ? state.nonFinite
@@ -170,8 +169,7 @@ export class WindowAggregateState {
 
     nonFinite = 0;
     lastWasNonFinite = false;
-    positive = 0;
-    negative = 0;
+    infinityBalance = 0;
 
     // TODO: Use an ordered multiset if large moving frames make splice-based
     // updates a bottleneck.
@@ -197,7 +195,7 @@ export class WindowAggregateState {
     reset(wholePartition) {
         this.wholePartition = wholePartition;
         this.valid = 0;
-        this.nonFinite = this.positive = this.negative = 0;
+        this.nonFinite = this.infinityBalance = 0;
         this.sum = 0;
         this.mean = 0;
         this.m2 = 0;
@@ -209,8 +207,8 @@ export class WindowAggregateState {
     /** @param {number} value @param {number} change */
     trackNonFinite(value, change) {
         this.nonFinite += change;
-        if (value === Infinity) this.positive += change;
-        if (value === -Infinity) this.negative += change;
+        if (value === Infinity) this.infinityBalance += change;
+        if (value === -Infinity) this.infinityBalance -= change;
     }
 
     frameMean() {
@@ -218,14 +216,15 @@ export class WindowAggregateState {
         // Welford yields infinity only when it is the last valid input.
         // Another update after it makes the mean NaN.
         return this.nonFinite === 1 && this.lastWasNonFinite
-            ? this.exceptionalValue()
+            ? this.frameSum()
             : NaN;
     }
 
-    exceptionalValue() {
-        if (!this.nonFinite) return;
-        if (this.positive === this.nonFinite) return Infinity;
-        if (this.negative === this.nonFinite) return -Infinity;
+    frameSum() {
+        if (!this.nonFinite) return this.sum;
+        // A coerced NaN or opposite signs prevent either equality.
+        if (this.infinityBalance === this.nonFinite) return Infinity;
+        if (this.infinityBalance === -this.nonFinite) return -Infinity;
         return NaN;
     }
 
@@ -253,7 +252,7 @@ export class WindowAggregateState {
                 );
             }
         }
-        if (!this.wholePartition && !Number.isFinite(numericValue)) {
+        if (!Number.isFinite(numericValue) && !this.wholePartition) {
             this.lastWasNonFinite = true;
             this.trackNonFinite(numericValue, 1);
             return;
@@ -262,7 +261,7 @@ export class WindowAggregateState {
             this.sum += numericValue;
         }
         if (this.needsMoments) {
-            this.lastWasNonFinite = false;
+            if (this.nonFinite) this.lastWasNonFinite = false;
             const delta = numericValue - this.mean;
             this.mean += delta / (this.valid - this.nonFinite);
             this.m2 += delta * (numericValue - this.mean);
@@ -283,15 +282,11 @@ export class WindowAggregateState {
 
         const numericValue = +value;
         if (this.needsOrderedValues) {
-            if (Number.isNaN(numericValue)) {
-                this.values.pop();
-            } else {
-                const index = bisectLeft(this.values, numericValue);
-                if (this.values[index] !== numericValue) {
-                    throw new Error("Window aggregate state is inconsistent.");
-                }
-                this.values.splice(index, 1);
-            }
+            // bisectLeft places coerced NaNs after all numbers.
+            const index = Number.isNaN(numericValue)
+                ? this.values.length - 1
+                : bisectLeft(this.values, numericValue);
+            this.values.splice(index, 1);
         }
         if (!Number.isFinite(numericValue)) {
             this.trackNonFinite(numericValue, -1);
@@ -312,17 +307,5 @@ export class WindowAggregateState {
                 this.m2 = 0;
             }
         }
-    }
-
-    q1() {
-        return quantileSorted(this.values, 0.25);
-    }
-
-    median() {
-        return quantileSorted(this.values, 0.5);
-    }
-
-    q3() {
-        return quantileSorted(this.values, 0.75);
     }
 }
