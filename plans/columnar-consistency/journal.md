@@ -2954,3 +2954,8 @@ with the URL reader, filter, worker and structured clone. Both UTF-8 and
 dictionary inputs sent only `feature-42` (10 UTF-8 bytes), previously 100,000
 labels (1,288,890 bytes). The UTF-8 decoder read one entry. Projecting the name
 away caused zero reads. Row values matched in each case.
+
+Opened six mergeable PRs against the reviewed master revision. See
+[the PR list](columnar-consistency-plan.md#review-follow-ups). All six link to
+the
+[measurement snapshot](https://github.com/genome-spy/genome-spy/blob/a703b5ab5b7143b8c4657ae8b769d267adc5a744/plans/columnar-consistency/journal.md#six-review-follow-ups).

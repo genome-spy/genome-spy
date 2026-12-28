@@ -16,17 +16,23 @@ Arrow results. See [measurements and scope](journal.md#cumulative-results).
 
 ## Review follow-ups
 
-Six independent fixes are ready for review against `23440be6d`. Each targets
+Six independent PRs are open for review against `23440be6d`. Each targets
 `master` directly. See the
 [review results and measurements](journal.md#six-review-follow-ups). The
 original implementation phases remain complete.
 
-1. Positional brush field paths
-2. Moving Window recovery
-3. Coverage input validation
-4. Displace1D missing values
-5. Nested Project storage
-6. Sparse worker labels
+1. [#1091](https://github.com/genome-spy/genome-spy/pull/1091) Positional brush
+   field paths
+2. [#1092](https://github.com/genome-spy/genome-spy/pull/1092) Moving Window
+   recovery
+3. [#1093](https://github.com/genome-spy/genome-spy/pull/1093) Coverage input
+   validation
+4. [#1094](https://github.com/genome-spy/genome-spy/pull/1094) Displace1D
+   missing values
+5. [#1095](https://github.com/genome-spy/genome-spy/pull/1095) Nested Project
+   storage
+6. [#1096](https://github.com/genome-spy/genome-spy/pull/1096) Sparse worker
+   labels
 
 ## Follow-up priorities
 
