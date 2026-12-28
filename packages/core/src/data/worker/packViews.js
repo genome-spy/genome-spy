@@ -1,8 +1,10 @@
-import { materializeStringBacking } from "../columnar/lazyStringColumn.js";
+import createIndexer from "../../utils/indexer.js";
 import {
-    allocateTypedColumn,
-    bindCellReader,
-} from "../columnar/nestedColumns.js";
+    allocateDictionaryCodes,
+    isValidCode,
+} from "../columnar/dictionaryColumn.js";
+import { materializeStringBacking } from "../columnar/lazyStringColumn.js";
+import { allocateTypedColumn, readCell } from "../columnar/nestedColumns.js";
 
 /** @typedef {import("../columnar/table.js").TypedColumn} TypedColumn */
 /** @typedef {Record<string, unknown>} Storage */
@@ -45,13 +47,39 @@ export function createViewPacker(transfer, minRows) {
             for (const column of columns.keys()) count += column.length;
             const sparse =
                 backing.length >= minRows && count * 4 < backing.length;
+            const index = createIndexer();
+            /** @type {unknown[]} */
+            const values = [];
+            const compact = { data: values, length: 0 };
             for (const [column, slots] of columns) {
                 let output;
                 if (sparse) {
-                    const read = bindCellReader(column);
-                    output = Array.from({ length: column.length }, (_, i) =>
-                        read(i)
-                    );
+                    // Remap source indices once per backing. A repeated row
+                    // may contain a very long label or sequence.
+                    const codes = allocateDictionaryCodes(column.length, count);
+                    for (let i = 0; i < column.length; i++) {
+                        const source =
+                            column.kind === "dictionary"
+                                ? column.validity &&
+                                  !isValidCode(column.validity, i)
+                                    ? -1
+                                    : column.codes[i]
+                                : column.selection[i];
+                        const code = index(source);
+                        if (code === values.length)
+                            values.push(readCell(column, i));
+                        codes[i] = code;
+                    }
+                    if (column.length >= minRows) transfer.push(codes.buffer);
+                    output =
+                        column.kind === "dictionary"
+                            ? {
+                                  ...column,
+                                  dictionary: values,
+                                  codes,
+                                  validity: undefined,
+                              }
+                            : { ...column, selection: codes, backing: compact };
                 } else {
                     if (column.kind === "lazyString")
                         materializeStringBacking(column);
@@ -69,6 +97,7 @@ export function createViewPacker(transfer, minRows) {
                 }
                 for (const [target, key] of slots) target[key] = output;
             }
+            compact.length = values.length;
         }
     }
 

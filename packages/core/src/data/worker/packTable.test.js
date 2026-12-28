@@ -364,13 +364,13 @@ test("sparse worker replies read only selected labels and preserve aliases", () 
     finish();
     const [first, second] = structuredClone(table, { transfer })[0].blocks;
     expect(first.columns.alias).toBe(first.columns.label);
-    expect(first.columns.label).toEqual([
-        "feature-42",
-        "feature-1",
-        "feature-42",
-    ]);
-    expect(first.columns.dictionary).toEqual(first.columns.label);
-    expect(second.columns.label).toEqual(["feature-3", null]);
+    const { label: sent, dictionary: encoded } = first.columns;
+    assert(sent.kind === "lazyString" && encoded.kind === "dictionary");
+    expect(encoded.dictionary).toEqual(["feature-42", "feature-1"]);
+    expect(sent.backing.length).toBe(4);
+    expect(Array.from(materializeRows([first, second]))).toEqual(
+        Array.from(materializeRows([source, small]))
+    );
     expect(label.backing.data).toHaveProperty("read");
 });
 
