@@ -179,7 +179,8 @@ export function createTableProcessor() {
             };
         }
 
-        const { pack, transfer, domains, indexes } = createTablePacker();
+        const { pack, transfer, domains, indexes, finish } =
+            createTablePacker();
 
         /** @type {(import("../columnar/deferredWork.js").ExportResult | {status:"selection", selections:import("./selection.js").Selections, workerRevision:number})[]} */
         const results = exports.map((result, i) => {
@@ -198,6 +199,7 @@ export function createTableProcessor() {
             const packed = pack(table, outputs?.[slot]);
             return { status: "ready", table: packed, workerRevision };
         });
+        finish();
         return { outcome: results, transfer, domains, indexes };
     }
 
