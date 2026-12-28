@@ -557,6 +557,15 @@ describe("BigBedSource", () => {
                             },
                         },
                     },
+                    // Only one of these columns exists in each file.
+                    transform: [
+                        {
+                            type: "regexFold",
+                            columnRegex: "^(name|n)$",
+                            asKey: "field",
+                            asValue: "value",
+                        },
+                    ],
                     mark: "point",
                     encoding: {
                         x: {
@@ -590,7 +599,12 @@ describe("BigBedSource", () => {
                 ["chr2", "A"],
                 ["chr2", "B"],
             ]);
-            expect(rows[0].name).toBe("feature A");
+            expect(rows.map((row) => [row.field, row.value])).toEqual([
+                ["name", "feature A"],
+                ["n", 2],
+                ["name", "feature A"],
+                ["n", 2],
+            ]);
             expect(rows[0]).not.toHaveProperty("scores");
             expect(rows[1].scores).toEqual([42, 7]);
             expect(source.paramRuntime.getValue("stats")).toMatchObject({
@@ -640,63 +654,6 @@ describe("BigBedSource", () => {
         const [{ table }] = replies.find((m) => m.outcome).outcome;
         expect(table[0].blocks[0].columns.name).toBeUndefined();
     });
-
-    it.each(/** @type {const} */ (["main", "worker"]))(
-        "folds each BigBed schema separately on %s",
-        async (execution) => {
-            const urls = [
-                "https://example.org/a.bb",
-                "https://example.org/b.bb",
-            ];
-            for (const [i, url] of urls.entries()) {
-                autoSqlByUrl.set(url, schema("int score_" + (i ? "B" : "A")));
-                featuresByUrl.set(url, [
-                    { start: i, end: i + 1, rest: String(10 * (i + 1)) },
-                ]);
-            }
-            const { factory } = workerFixture();
-            const { view } = await createHeadlessEngine(
-                {
-                    execution,
-                    data: { lazy: { type: "bigbed", url: urls } },
-                    transform: [
-                        {
-                            type: "regexFold",
-                            columnRegex: "^score_(.+)$",
-                            asValue: "value",
-                        },
-                    ],
-                    mark: "point",
-                    encoding: {
-                        x: {
-                            type: "locus",
-                            chrom: "chrom",
-                            pos: "chromStart",
-                            scale: {
-                                assembly: {
-                                    contigs: [{ name: "chr1", size: 100 }],
-                                },
-                            },
-                        },
-                    },
-                },
-                { contextOptions: { dataflowWorkerFactory: factory } }
-            );
-            onTestFinished(() => view.disposeSubtree());
-            const source = /** @type {BigBedSource} */ (view.getDataSource());
-            await source.requestWindow([0, 100]);
-            const readout = view.getDataReadout();
-            await vi.waitFor(() =>
-                expect(readout.isPublicationReady()).toBe(true)
-            );
-            expect(
-                Array.from(readout.getData(), (row) => [row.sample, row.value])
-            ).toEqual([
-                ["A", 10],
-                ["B", 20],
-            ]);
-        }
-    );
 
     it("writes compatible files in region and descriptor order after an empty chunk", async () => {
         const reader = createBigBedReader();
