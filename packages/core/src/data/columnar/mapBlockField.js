@@ -3,8 +3,8 @@ import { bindField, markDenseColumn } from "./fields.js";
 import { preserveOrdering } from "./ordering.js";
 
 /**
- * The callback returns a fresh column of block.length and writes every selected
- * physical index. Repeated visits to the same row share the result.
+ * The callback returns a fresh column of block.length. It must write the
+ * same value on every visit to a selected physical index.
  * @param {import("./table.js").Table} table
  * @param {import("./fields.js").FieldPath} path
  * @param {string} as
