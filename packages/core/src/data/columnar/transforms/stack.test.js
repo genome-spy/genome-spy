@@ -418,6 +418,29 @@ test("diverging stacks keep invalid values missing", () => {
     ]);
 });
 
+test.each(
+    /** @type {const} */ (["zero", "normalize", "center", "information"])
+)(
+    "%s stacks ignore missing measurements without dropping their rows",
+    (offset) => {
+        const params = { ...baseParams, offset, sort: undefined };
+        const input = [2, 4].map((value) => ({ group: "a", value }));
+        const [first, last] = transform(params, input);
+        const rows = transform(params, [
+            input[0],
+            { group: "a", value: null },
+            { group: "a", value: NaN },
+            { group: "a", value: Infinity },
+            input[1],
+        ]);
+        expect(rows[0]).toEqual(first);
+        expect(rows[4]).toEqual(last);
+        for (const { z0, z1 } of rows.slice(1, 4)) {
+            expect([z0, z1]).toEqual([NaN, NaN]);
+        }
+    }
+);
+
 test("Descending sort", () => {
     const conf = Object.assign({}, baseParams, {
         sort: {

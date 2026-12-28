@@ -35,7 +35,12 @@ export function createStack(
     const keyReaders = groupPaths.map(bindBlockRowField);
     const valuePath = field && locate(field, "field");
     const basePath = baseField && locate(baseField, "baseField");
-    const readValue = valuePath ? bindBlockRowField(valuePath) : () => 1;
+    const read = valuePath ? bindBlockRowField(valuePath) : () => 1;
+    /** @param {BlockRow} row */
+    function readValue(row) {
+        const value = read(row);
+        return Number.isFinite(value) ? value : NaN;
+    }
     const readBase = basePath && bindBlockRowField(basePath);
     const sortPaths = sort
         ? [sort.field].flat().map((name, i) => locate(name, "field", i, "sort"))
@@ -94,11 +99,14 @@ export function createStack(
                     let denominator = total;
                     if (offset === "information") {
                         const nonGaps =
-                            total - (group.length - included.length);
+                            included.length === group.length
+                                ? total
+                                : sum(included, readValue);
                         let entropy = 0;
                         for (const row of included) {
                             const probability = readValue(row) / nonGaps;
-                            entropy -= probability * Math.log2(probability);
+                            if (probability > 0)
+                                entropy -= probability * Math.log2(probability);
                         }
                         denominator =
                             (nonGaps / (Math.log2(cardinality) - entropy)) *
@@ -110,11 +118,9 @@ export function createStack(
                         const value = readValue(row);
                         let left;
                         let right;
-                        if (
-                            offset === "diverging" &&
-                            (!Number.isFinite(value) || value === 0)
-                        )
-                            left = right = value === 0 ? 0 : NaN;
+                        if (Number.isNaN(value)) left = right = NaN;
+                        else if (offset === "diverging" && value === 0)
+                            left = right = 0;
                         else if (offset === "diverging" && value < 0) {
                             right = negative;
                             left = negative += value;
