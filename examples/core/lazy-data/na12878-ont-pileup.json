@@ -340,7 +340,7 @@
             },
             {
               "type": "formula",
-              "expr": "!isValid(datum.mapq) ? 0 : datum.mapq",
+              "expr": "isValid(datum.mapq) ? datum.mapq : 0",
               "as": "_mapqOrZero"
             },
             {
@@ -763,7 +763,7 @@
                 },
                 {
                   "type": "formula",
-                  "expr": "!isValid(datum.baseQuality) ? 20 : datum.baseQuality",
+                  "expr": "isValid(datum.baseQuality) ? datum.baseQuality : 20",
                   "as": "_baseQualityForOpacity"
                 },
                 {

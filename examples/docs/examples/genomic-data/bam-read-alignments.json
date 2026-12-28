@@ -220,7 +220,7 @@
           "transform": [
             {
               "type": "formula",
-              "expr": "!isValid(datum.mapq) ? 0 : datum.mapq",
+              "expr": "isValid(datum.mapq) ? datum.mapq : 0",
               "as": "_mapqOrZero"
             },
             { "type": "pileup", "start": "start", "end": "end", "as": "_lane" }
@@ -500,7 +500,7 @@
                 },
                 {
                   "type": "formula",
-                  "expr": "!isValid(datum.baseQuality) ? 20 : datum.baseQuality",
+                  "expr": "isValid(datum.baseQuality) ? datum.baseQuality : 20",
                   "as": "_baseQualityForOpacity"
                 },
                 {
