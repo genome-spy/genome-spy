@@ -8,6 +8,7 @@ import {
     orderedOutput,
     selectBlockRuns,
 } from "../blockRows.js";
+import derivedFields from "../derivedFields.js";
 import { fieldPath } from "../fields.js";
 import partitionRows, {
     contiguousGroups,
@@ -32,17 +33,19 @@ export function createStack(
 ) {
     const groupPaths = groupby.map((name, i) => locate(name, "groupby", i));
     const keyReaders = groupPaths.map(bindBlockRowField);
-    const readValue = field
-        ? bindBlockRowField(locate(field, "field"))
-        : () => 1;
-    const readBase = baseField
-        ? bindBlockRowField(locate(baseField, "baseField"))
-        : undefined;
+    const valuePath = field && locate(field, "field");
+    const basePath = baseField && locate(baseField, "baseField");
+    const readValue = valuePath ? bindBlockRowField(valuePath) : () => 1;
+    const readBase = basePath && bindBlockRowField(basePath);
     const sortPaths = sort
         ? [sort.field].flat().map((name, i) => locate(name, "field", i, "sort"))
         : [];
+    const inputs = groupPaths.concat(sortPaths).map((path) => path[0]);
+    if (valuePath) inputs.push(valuePath[0]);
+    if (basePath) inputs.push(basePath[0]);
     return {
         name: "stack",
+        ...derivedFields([as[0], as[1]], inputs),
         run(table) {
             const compareRows = sort
                 ? compare(sortPaths.map(bindSortField), sort.order)

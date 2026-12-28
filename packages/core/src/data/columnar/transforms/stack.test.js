@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { compileExpression } from "../../../paramRuntime/expressionCompiler.js";
-import { snapshot } from "../collector.js";
+import { readRows, runRows } from "../tests/fixtures.js";
 import { packRows } from "../fromRows.js";
 import { materializeRows } from "../block.js";
 import { dictionaryColumn, isDictionaryColumn } from "../dictionaryColumn.js";
@@ -123,17 +123,13 @@ test.each(["unknown", "contiguous", "group ends"])(
                 },
             });
         const result = stack.run([facet], {}, {});
-        const output = snapshot(result, 1);
         expect(result[0].blocks.map((block) => block.file)).toEqual([
             "first",
             "second",
             "first",
         ]);
         expect(
-            Array.from({ length: output.rowCount }, (_, index) => {
-                const { group, y0, y1 } = output.readRow(index);
-                return [group, y0, y1];
-            })
+            readRows(result).map(({ group, y0, y1 }) => [group, y0, y1])
         ).toEqual([
             ["B", 0, 4],
             ["A", 0, 1],
@@ -236,10 +232,7 @@ test("regroups noncontiguous keys after Formula overwrites a certified field", (
         compileExpression
     ).run(input, {}, {});
     const stack = createStack({ type: "stack", groupby: ["group"] });
-    const output = snapshot(stack.run(rewritten, {}, {}), 1);
-    expect(
-        Array.from({ length: output.rowCount }, (_, i) => output.readRow(i))
-    ).toEqual([
+    expect(readRows(stack.run(rewritten, {}, {}))).toEqual([
         { group: 0, y0: 0, y1: 1 },
         { group: 0, y0: 1, y1: 2 },
         { group: 1, y0: 0, y1: 1 },
@@ -266,22 +259,11 @@ const baseParams = {
 };
 
 /**
- *
  * @param {import("../../../spec/transform.js").StackParams} params
- * @param {any[]} data
+ * @param {Record<string, unknown>[]} data
  */
 function transform(params, data) {
-    const output = snapshot(
-        createStack(params).run(
-            [{ key: null, blocks: [packRows(data)] }],
-            {},
-            {}
-        ),
-        1
-    );
-    return Array.from({ length: output.rowCount }, (_, index) =>
-        output.readRow(index)
-    );
+    return runRows(createStack(params), data);
 }
 
 test("information stacks retain a compact selection when most positions are gaps", () => {

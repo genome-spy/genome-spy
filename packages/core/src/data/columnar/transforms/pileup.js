@@ -1,5 +1,6 @@
 import FlatQueue from "flatqueue";
 import { physicalIndex, rowCount, prepareRowOutputs } from "../block.js";
+import derivedFields from "../derivedFields.js";
 import { bindField, fieldPath } from "../fields.js";
 
 /** @param {Omit<import("../../../spec/transform.js").PileupParams, "type">} spec @param {import("../fields.js").LocateField} [locate] @returns {import("../operator.js").Operator} */
@@ -14,8 +15,11 @@ export function createPileup(
     const left = locate(start, "start");
     const right = locate(end, "end");
     const priority = preference && locate(preference, "preference");
+    const inputs = [left[0], right[0]];
+    if (priority) inputs.push(priority[0]);
     return {
         name: "pileup",
+        ...derivedFields([as], inputs),
         run(table) {
             return table.map((facet) => {
                 /** @type {FlatQueue<number>} */

@@ -1,4 +1,5 @@
 import { physicalIndex, rowCount } from "../block.js";
+import derivedFields from "../derivedFields.js";
 import { fieldPath } from "../fields.js";
 import { mapBlockField } from "../mapBlockField.js";
 import { bindScalar } from "../expressions/scalar.js";
@@ -15,6 +16,7 @@ export function createMeasureText(
     const path = locate(field, "field");
     return {
         name: "measureText",
+        ...derivedFields([as], [path[0]]),
         parameters: size.parameters,
         run(table, values) {
             const font = size.read(values);
