@@ -2238,3 +2238,59 @@ one-shot JoinAggregate wrapper duplicates the existing Window dispatch and the
 ChromHMM benchmark imports it with different casing. Legend entries can use the
 existing row-array publication path. No decision on replacing the Parquet row
 reader.
+
+## Binary URL ingestion
+
+2026-12-28 · `codex/columnar-binary-urls` at `957c637d5` against `831e1966d`. A
+label on one descriptor used to force every Arrow or Parquet file in a URL
+source through temporary records. The columnar graph now receives labeled
+blocks. Delimited and binary readers share attachment and publication. File
+labels can supply a required field. If the file contains the same name, read and
+compare it even when the view drops it. Labeled files avoid range probes and
+still allow decode pruning. Plain files keep existing range behavior.
+
+1.4 accepted binary conversion mappings. The requested patch fix now rejects
+them, with migration guidance. Omit `format.parse`, set it to null, change the
+file type of the field, or convert values with a formula. Explicit types are
+checked in the generated schema. TypeScript's open-ended `OtherDataFormat` can
+still admit a mapping, so the reader checks inferred and declared types.
+Regenerating the grammar index also restored its missing Fold and FilterViewport
+links.
+
+Review caught missing validation in direct worker requests and a missing
+cancellation check before allocating label columns. Re-review covered
+projection, field collisions and shared identity across Arrow dictionary
+batches. The simplification also removed the empty binary conversion path. Core
+production JS +57 / −57 non-comment lines excluding declarations and tests. All
+5,164 Core tests and 60 App sample and metadata tests passed. Core types,
+changed code lint and formatting, Core and App schema generation, documentation
+type checks and release checks passed. Direct checks covered mixed labels, a
+label-only projection, a row-only consumer, binary embed validation, and 6,000
+rows projected to one of 97 file columns plus a patient label.
+
+### Parquet decoder measurements
+
+DuckDB 1.5.0 generated Snappy files. The tall file has 60,000 rows and four
+fields (two strings, a position and a nullable score) in eight row groups. The
+wide file has 6,000 rows and 97 integer fields in three groups. The nested file
+has 12,000 rows of positions, lists containing nulls and structs in three
+groups. Node 26.8.1 and hyparquet 1.35.0, median milliseconds of nine timed
+decodes after two warm-ups. Rotated call order, forced GC before timing,
+in-memory bytes, no network or rendering. Compared every row and key order,
+including nested values and the attached patient label.
+
+| Workload | Decode rows, attach, repack | Decode columns and attach | Current row reader | Public hyparquet rows | Columns and generic row materialization |
+| -------- | --------------------------: | ------------------------: | -----------------: | --------------------: | --------------------------------------: |
+| Tall     |                       12.40 |                      7.05 |               6.20 |                  7.39 |                                   20.77 |
+| Wide     |                       17.72 |                      6.95 |               5.25 |                 14.62 |                                   32.83 |
+| Nested   |                        3.87 |                      3.40 |               2.64 |                  3.22 |                                    5.10 |
+
+The first pair isolates labeled graph ingestion without pruning. Median
+increases in heap plus array-buffer bytes during these calls fell from 24.1 to
+15.9 MiB, 21.1 to 14.1 MiB and 11.7 to 4.8 MiB respectively. These snapshots are
+sensitive to GC and do not measure peak memory. The last three columns compare
+explicit row consumers. Even a separate prototype using a cached generated row
+builder after column assembly took 7.98 ms on the wide file versus 5.50 ms for
+the current reader in the same run. Retain the specialized Parquet decoder for
+App sample identity and metadata loads. Revisit when the public library or the
+consumers change.

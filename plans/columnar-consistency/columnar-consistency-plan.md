@@ -20,9 +20,28 @@ complete the correctness work. Check retained fields against populated output.
 
 Suggested follow-up work includes
 [author guidance](journal.md#make-the-supported-path-easier-to-follow) and the
-small [deletion candidates](journal.md#deletion-candidates). Measure the Parquet
-fallback separately before considering a replacement. The project summary and
-retirement are pending.
+small [deletion candidates](journal.md#deletion-candidates). Keep the Parquet
+row reader for the [measured workloads](journal.md#binary-url-ingestion). The
+project summary and retirement are pending.
+
+## Binary URL ingestion
+
+**Ready for review.** [Tests and benchmarks](journal.md#binary-url-ingestion).
+
+Keep Arrow and Parquet typed throughout URL ingestion in the graph. The
+registered reader checks `format.parse` after format inference, before URL
+dispatch, and for standalone callers. Accept omission and null. Document
+migration to stored types or a formula. The schema can check explicit types. The
+runtime must also check URLs whose extension supplies the type.
+
+[URL loading](../../packages/core/src/data/sources/urlFiles.js) owns attaching
+labels to all blocks through
+[the existing column helper](../../packages/core/src/data/sources/descriptorField.js).
+Preserve file identity, empty headers, and collision checks even when the
+colliding field would otherwise be pruned. Verify main and worker reads with
+labeled Parquet, Arrow batches, and a projected conflict. Retain the App's
+explicit row consumers. Labeled files download in full. Prune unrelated columns
+during decoding and retain any matching label column for conflict checks.
 
 ## Decision after the file experiment
 
