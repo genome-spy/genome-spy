@@ -1,3 +1,11 @@
+/**
+ * Pack result tables before the worker sends them to the main thread.
+ * A filter can select one row while still referencing a million-row column.
+ * Sending that table as-is would clone the entire column, and transferring
+ * its buffer would detach it from the worker. We compact sparse results here
+ * and let packViews decide which buffers and labels to share across the reply.
+ */
+
 import { mapBlocks, rowCount } from "../columnar/block.js";
 import { encodeStringColumn } from "../columnar/dictionaryColumn.js";
 import { hasCompleteFields } from "../columnar/fields.js";
