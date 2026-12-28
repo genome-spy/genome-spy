@@ -14,19 +14,28 @@ Core data gained 90 net production JS lines. Grouped categorical coverage ran
 [worker transfer regression](journal.md#storage-and-transfer) for sparse labeled
 Arrow results. See [measurements and scope](journal.md#cumulative-results).
 
+## Review follow-ups
+
+Six independent fixes are ready for review against `23440be6d`. Each targets
+`master` directly. See the
+[review results and measurements](journal.md#six-review-follow-ups). The
+original implementation phases remain complete.
+
+1. Positional brush field paths
+2. Moving Window recovery
+3. Coverage input validation
+4. Displace1D missing values
+5. Nested Project storage
+6. Sparse worker labels
+
 ## Follow-up priorities
 
-These are recommendations for independent fixes. No new implementation phase is
-scheduled.
-
-1. [Correctness](journal.md#correctness-findings). Start with
-   [record selection identity](https://github.com/genome-spy/genome-spy/issues/924).
-   Fix positional brush paths and numeric handling in Window, Coverage and
-   Displace1D. Investigate projection-only replay of random operations
-   separately from selection identity.
-2. [Storage and transfer](journal.md#storage-and-transfer). Bound nested Project
-   allocations on interleaved runs and avoid transferring unused string backings
-   in sparse Arrow replies.
+1. [Correctness](journal.md#correctness-findings). Investigate
+   [record selection identity](https://github.com/genome-spy/genome-spy/issues/924)
+   and projection-only replay of random operations separately.
+2. [Storage and transfer](journal.md#storage-and-transfer). The worker fix
+   targets sparse label columns. Sparsity visible only through a parent list or
+   indexed column remains a separate question.
 3. [Source contracts](journal.md#source-contracts). Preserve distinct BigBed
    schemas through RegexFold and classify JSON parse failures consistently.
    [Tabix documentation PR #1074](https://github.com/genome-spy/genome-spy/pull/1074)

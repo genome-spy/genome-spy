@@ -2858,3 +2858,99 @@ suite passed 1,203 tests across 117 files. The review used synthetic inputs,
 headless Core and in-process workers. The original patient cohort was
 unavailable. The isolated timings exclude drawing, network I/O and worker
 transfer. No full interactive browser or GPU pass was repeated.
+
+## Six review follow-ups
+
+2026-12-28. Six independent branches start at
+[`23440be6d`](https://github.com/genome-spy/genome-spy/commit/23440be6d6fcdf2d8cf1170d3ef736ba91518e23).
+Each has an implementation commit, independent Sol review, a review revision and
+a simplification commit. Each includes a Core patch changeset. The pending
+release remains minor. Core TypeScript, changed JavaScript lint, dependency
+checks, changeset validation, release status and whitespace checks passed in
+each worktree.
+
+| Change                       | Focused tests | Production JS added / removed | Net |
+| ---------------------------- | ------------: | ----------------------------: | --: |
+| Positional brush field paths |            57 |                         9 / 7 |  +2 |
+| Moving Window recovery       |            53 |                       62 / 37 | +25 |
+| Coverage input validation    |            19 |                         6 / 0 |  +6 |
+| Displace1D missing values    |            70 |                       16 / 10 |  +6 |
+| Nested Project storage       |           529 |                       43 / 24 | +19 |
+| Sparse worker labels         |           107 |                       77 / 14 | +63 |
+
+The suites overlap. The production counts cover Core source JavaScript excluding
+tests, declarations, blank lines and comment-only lines.
+
+### Decisions after review
+
+- Positional intervals use the gradient filter's field path syntax. A literal
+  dot needs escaping. Keep the typed loop for simple field names and accept
+  omitted secondary endpoints. The change is in filter construction, so no scan
+  benchmark was needed.
+- Window counts non-finite contributions separately for sliding frames. Keep
+  present nonnumeric strings distinct from raw missing values. Preserve the
+  online mean's dependence on input order. A temporary comparison of 1,000 input
+  triples followed by three finite values checked nine aggregates over six
+  moving frames against fresh evaluations. All 54,000 comparisons passed with
+  absolute tolerance 1e-10 for rounding. Finite arithmetic overflow remains
+  outside this fix.
+- Coverage rejects non-finite coordinates and weights and intervals with
+  `start >= end` before updating the sweep. Finite negative weights remain
+  valid.
+- Displace1D converts missing inputs to NaN before scaling so the solver can
+  reject them. Applying that conversion to every facet reader broke null widths
+  in legend layout. A converter per operation preserved the legend's default and
+  avoided the cost of separate position and length callbacks. Checked numeric
+  strings and null legend widths directly.
+- Project budgets only the requested outputs and keeps the original block for
+  diagnostics. Borrow complete columns, including packed children. In mixed
+  compact output, gather the borrowed columns into the new row order. The
+  initial approach gathered unused input fields and underestimated the cost of
+  several materialized outputs. A 64-column test with two nested outputs fell
+  from 16,384 slots in that revision to 256.
+- Worker replies decide once per shared backing. When the backing has at least
+  512 entries and the exported columns together have fewer than a quarter as
+  many rows, remap their source indices. Returning flat strings could repeat a
+  long sequence per row. With one 1 MiB dictionary entry selected 100 times, the
+  final serialized result was 1,048,830 bytes, down from 1,117,378 on master.
+  Dense siblings keep sharing. Common gather behavior stays unchanged. A
+  sparsely referenced list or indexed parent may still retain full child storage
+  when its leaf has no sparse mapping.
+
+### Follow-up measurements
+
+Synthetic inputs on Node 26.8.1. Each process alternated the base and candidate
+after 24 warmups per version. Times are medians of three process medians in
+milliseconds, with 51 samples per process or 31 for worker packing and
+structured cloning. The worker timings use already decoded labels. These
+microbenchmarks exclude I/O, browser scheduling and rendering.
+
+| Workload                                       | Master | Candidate |
+| ---------------------------------------------- | -----: | --------: |
+| Window sum, 16-row frame                       |  2.215 |     2.307 |
+| Window sum, whole partition                    |  1.401 |     1.417 |
+| Window mean, variance and sum, 16-row frame    |  4.152 |     4.243 |
+| Window mean, variance and sum, whole partition |  1.937 |     2.201 |
+| Weighted Coverage                              |  2.001 |     1.992 |
+| Displace1D, constant length                    |  1.038 |     1.066 |
+| Displace1D, length field                       |  1.281 |     1.301 |
+| Project, direct                                |  0.147 |     0.084 |
+| Project, nested object                         |  1.068 |     0.383 |
+| Project, packed child                          |  0.173 |     0.104 |
+| Dictionary reply, one row                      |  1.735 |     0.007 |
+| Dictionary reply, all rows                     |  1.762 |     1.766 |
+| Lazy string reply, one row                     |  1.733 |     0.007 |
+| Lazy string reply, all rows                    |  1.745 |     1.744 |
+
+The numeric and worker cases use 100,000 rows. Paired medians showed a 2–3% cost
+for Displace1D and up to 4% for sliding sum. Whole-partition moments were noisy,
+with paired ratios of 0.97, 0.99 and 1.19. Project uses two files of 1,000 rows
+sorted into alternating runs. Distinct output array lengths for the nested field
+fell from 2,000,000 slots to 2,000. Both borrowing controls stayed at 2,000
+slots.
+
+Separately, reran the [labeled Arrow IPC reproduction](#storage-and-transfer)
+with the URL reader, filter, worker and structured clone. Both UTF-8 and
+dictionary inputs sent only `feature-42` (10 UTF-8 bytes), previously 100,000
+labels (1,288,890 bytes). The UTF-8 decoder read one entry. Projecting the name
+away caused zero reads. Row values matched in each case.
