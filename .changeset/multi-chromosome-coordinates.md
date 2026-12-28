@@ -4,5 +4,5 @@
 
 <!-- category: improvement -->
 
-Speed up genomic coordinate conversion for data with repeated dictionary-encoded
-chromosome names across multiple chromosomes.
+Speed up coordinate conversion when multiple chromosomes share a
+dictionary-encoded column.

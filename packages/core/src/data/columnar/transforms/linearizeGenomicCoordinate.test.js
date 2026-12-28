@@ -21,6 +21,16 @@ const linearizePosition = createLinearizeGenomicCoordinate({
     as: "x",
 });
 
+/** @param {import("../table.js").Block[]} blocks */
+function positions(blocks) {
+    const result = linearizePosition.run(
+        [{ key: null, blocks }],
+        { assembly },
+        {}
+    );
+    return readRows(result).map((row) => row.x);
+}
+
 test("resolves each block's chromosome in selected row order", () => {
     /** @param {string} label @param {number[]} selection */
     const block = (label, selection) => ({
@@ -33,12 +43,7 @@ test("resolves each block's chromosome in selected row order", () => {
         block("unknown", []),
         block("chr1", [0]),
     ];
-    const result = linearizePosition.run(
-        [{ key: null, blocks }],
-        { assembly },
-        {}
-    );
-    expect(readRows(result).map((row) => row.x)).toEqual([15, 12, 15, 2]);
+    expect(positions(blocks)).toEqual([15, 12, 15, 2]);
 });
 
 test("validates only selected chromosomes in a mixed dictionary", () => {
@@ -47,25 +52,17 @@ test("validates only selected chromosomes in a mixed dictionary", () => {
         "chr1",
         "unknown",
     ]);
-    const columns = { chrom, pos: Uint32Array.of(1, 2, 3, 4, 5, 6, 7) };
-    /** @param {Uint32Array} [selection] */
-    const run = (selection) =>
-        linearizePosition.run(
-            [
-                {
-                    key: null,
-                    blocks: [{ length: chrom.length, columns, selection }],
-                },
-            ],
-            { assembly },
-            {}
-        );
-
-    const selected = run(Uint32Array.of(6, 2, 1, 0, 5, 2));
-    expect(readRows(selected).map((row) => row.x)).toEqual([
+    const block = {
+        length: chrom.length,
+        columns: { chrom, pos: Uint32Array.of(1, 2, 3, 4, 5, 6, 7) },
+    };
+    const selection = Uint32Array.of(6, 2, 1, 0, 5, 2);
+    expect(positions([{ ...block, selection }])).toEqual([
         7, 13, 2, 11, 16, 13,
     ]);
-    expect(() => run()).toThrow('Unknown chromosome/contig "unknown".');
+    expect(() => positions([block])).toThrow(
+        'Unknown chromosome/contig "unknown".'
+    );
 });
 
 test("a single chromosome label does not mask a null chromosome", () => {
@@ -75,13 +72,9 @@ test("a single chromosome label does not mask a null chromosome", () => {
         Uint8Array.of(1)
     );
     const block = { length: 2, columns: { chrom, pos: [2, 5] } };
-    expect(() =>
-        linearizePosition.run(
-            [{ key: null, blocks: [block] }],
-            { assembly },
-            {}
-        )
-    ).toThrow('Unknown chromosome/contig "null".');
+    expect(() => positions([block])).toThrow(
+        'Unknown chromosome/contig "null".'
+    );
 });
 
 test("widens a dense column only when the overflowing row is selected", () => {
