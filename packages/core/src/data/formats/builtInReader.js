@@ -14,7 +14,7 @@ import {
 
 /**
  * Table readers apply the requested conversions while building a dense block.
- * Binary readers can supply raw columns only when no conversions are requested.
+ * Binary readers take their types from the file schema.
  * @typedef {(content: any, format: ReadFormat, projection: HeaderProjection | undefined, file: FileBatch) => Block | Promise<Block>} TableReader
  * @typedef {import("../dataReadout.js").Datum[]} Rows
  * @typedef {(content: any, format: any) => Rows | Promise<Rows>} RowReader
@@ -79,12 +79,14 @@ export function readFileRows(content, format, file) {
         throw new Error("No row reader for format: " + type);
     }
 
-    const options = file && reader.readColumns ? { ...format, file } : format;
-    const rows = reader(content, options);
+    // Arrow and Parquet use the file schema even with legacy parse mappings.
+    if (reader.readColumns) return reader(content, { file });
+
+    const rows = reader(content, format);
     if (!parse) return rows;
     return rows instanceof Promise
-        ? rows.then((data) => parseRows(data, parse, file))
-        : parseRows(rows, parse, file);
+        ? rows.then((data) => parseRows(data, parse))
+        : parseRows(rows, parse);
 }
 
 /** @param {Block} block */
@@ -95,16 +97,10 @@ function toRows(block) {
 /**
  * @param {Record<string, any>[]} rows
  * @param {Parse | "auto"} parse
- * @param {FileBatch} [file]
  */
-function parseRows(rows, parse, file) {
-    const names =
-        parse === "auto" ? Object.keys(rows[0] ?? {}) : parseFields(parse);
-    if (!rows.length) {
-        if (file?.fieldNames)
-            file.fieldNames = extendFieldNames(file.fieldNames, names);
-        return rows;
-    }
+function parseRows(rows, parse) {
+    if (!rows.length) return rows;
+    const names = parse === "auto" ? Object.keys(rows[0]) : parseFields(parse);
     for (const name of names) {
         const values = rows.map((row) => row[name]);
         const converted = convertValues(

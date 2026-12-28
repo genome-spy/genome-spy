@@ -11,10 +11,18 @@ import { registerReader } from "./builtInReader.js";
  * @returns {Promise<Record<string,any>[]>}
  */
 export default async function parquet(data, format) {
-    const { parquetReadObjects } = await import("./parquetRead.js");
-    const buffer = data instanceof Uint8Array ? getExactBuffer(data) : data;
+    const { parquetMetadata, parquetReadObjects, parquetSchema } =
+        await import("hyparquet");
+    const file = data instanceof Uint8Array ? getExactBuffer(data) : data;
+    const metadata = parquetMetadata(file);
 
-    return parquetReadObjects(buffer, format?.file);
+    if (!metadata.num_rows && format?.file) {
+        format.file.fieldNames = parquetSchema(metadata).children.map(
+            ({ element }) => element.name
+        );
+    }
+
+    return parquetReadObjects({ file, metadata });
 }
 
 /**
@@ -31,9 +39,7 @@ function getExactBuffer(data) {
     ) {
         return data.buffer;
     } else {
-        const copy = new Uint8Array(data.byteLength);
-        copy.set(data);
-        return copy.buffer;
+        return new Uint8Array(data).buffer;
     }
 }
 
