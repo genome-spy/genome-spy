@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { materializeRows } from "../../columnar/block.js";
 import { createDataflowDebugSnapshot } from "../../../debug/dataflowDebugSnapshot.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import {
@@ -128,11 +129,11 @@ function createSource(Source, params, chromosome = "chr1") {
         const publication = publications.at(-1);
         if (publication?.status !== "ready")
             throw new Error("Expected a ready Tabix publication.");
-        return publication.files.flatMap((file) => {
-            if (!("chunks" in file))
-                throw new Error("Expected Tabix row chunks.");
-            return file.chunks.flat();
-        });
+        return publication.files.flatMap((file) =>
+            "block" in file
+                ? Array.from(materializeRows([file.block]))
+                : file.chunks.flat()
+        );
     };
 
     return {
@@ -659,6 +660,7 @@ it.each(/** @type {const} */ (["tabix", "gff3", "vcf"]))(
                 rowCount: 2,
             });
             expect(table[0].metadata.loadedDomain).toEqual(stats.loadedDomain);
+            expect(table[0].blocks[0].columns.start).toBeInstanceOf(Int32Array);
             expect(table[0].blocks).toMatchObject([
                 { file: { url: "https://tabix.test/intervals.tsv.gz?part=1" } },
                 { file: { url: "https://tabix.test/intervals.tsv.gz?part=2" } },

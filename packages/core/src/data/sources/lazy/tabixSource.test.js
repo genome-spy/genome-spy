@@ -76,7 +76,7 @@ vi.mock("@gmod/tabix", () => ({
         async getLines(chrom, startPos, endPos, options) {
             requestedIntervals.push({ chrom, start: startPos, end: endPos });
             for (const line of linesByUrl.get(this.url) ?? []) {
-                options.lineCallback(line);
+                if (line.startsWith(chrom + "\t")) options.lineCallback(line);
             }
         }
     },
@@ -300,10 +300,15 @@ describe("TabixSource", () => {
 
     it("publishes once across file batches and genomic chunks, including empty replacements", async () => {
         const view = createViewStub();
+        // Preserve inference per chromosome, even with a mixed value column.
+        linesByUrl.set("variants/ovarian.vcf.gz", [
+            "chr1\t1\t2\t42",
+            "chr2\t3\t4\tA",
+        ]);
         const genome = view.getScaleResolution().getScale().genome();
         genome.continuousToDiscreteChromosomeIntervals = () => [
             { chrom: "chr1", startPos: 0, endPos: 50 },
-            { chrom: "chr1", startPos: 50, endPos: 100 },
+            { chrom: "chr2", startPos: 0, endPos: 50 },
         ];
         const source = new TabixTsvSource(
             {
@@ -315,18 +320,17 @@ describe("TabixSource", () => {
         const publications = captureSource(source);
 
         await source.requestWindow([0, 100]);
-        expect(readSourceRows(publications)).toHaveLength(4);
-        expect(publications.map(({ status }) => status)).toEqual([
-            "pending",
-            "ready",
-        ]);
-        expect(publications.at(-1)).toMatchObject({
-            loadedDomain: [0, 100],
-            files: [
-                { file: { url: "variants/ovarian.vcf.gz" } },
-                { file: { url: "variants/breast.vcf.gz" } },
-            ],
-        });
+        const values = readSourceRows(publications).map((row) => row.value);
+        expect(values).toEqual([42, "A", "B"]);
+        const ready = publications.at(-1);
+        assert(ready.status === "ready");
+        expect(ready.loadedDomain).toEqual([0, 100]);
+        const [first, second, third] = ready.files;
+        expect(first.file.url).toBe("variants/ovarian.vcf.gz");
+        expect(second.file).toBe(first.file);
+        expect(third.file.url).toBe("variants/breast.vcf.gz");
+        assert("block" in first);
+        expect(first.block.columns.start).toBeInstanceOf(Int32Array);
 
         linesByUrl.clear();
         await source.requestWindow([100, 200]);
@@ -337,7 +341,10 @@ describe("TabixSource", () => {
             "pending",
             "ready",
         ]);
-        expect(publications.at(-1)).toMatchObject({ loadedDomain: [100, 200] });
+        expect(publications.at(-1)).toMatchObject({
+            loadedDomain: [100, 200],
+            files: [{ file: first.file }, { file: third.file }],
+        });
         source.dispose();
     });
 
