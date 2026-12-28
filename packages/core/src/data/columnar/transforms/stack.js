@@ -37,7 +37,7 @@ export function createStack(
     const basePath = baseField && locate(baseField, "baseField");
     const read = valuePath ? bindBlockRowField(valuePath) : () => 1;
     /** @param {BlockRow} row */
-    function readValue(row) {
+    function finiteValue(row) {
         const value = read(row);
         return Number.isFinite(value) ? value : NaN;
     }
@@ -93,21 +93,21 @@ export function createStack(
                     const included = readBase
                         ? group.filter((row) => {
                               if (readBase(row) !== null) return true;
-                              if (Number.isFinite(readValue(row))) gaps++;
+                              if (Number.isFinite(read(row))) gaps++;
                               return false;
                           })
                         : group;
                     const total =
                         offset === "zero" || offset === "diverging"
                             ? 1
-                            : sum(group, readValue);
+                            : sum(group, finiteValue);
                     let denominator = total;
                     if (offset === "information") {
                         // A gap counts once, even when its row holds an aggregate.
                         const nonGaps = total - gaps;
                         let entropy = 0;
                         for (const row of included) {
-                            const probability = readValue(row) / nonGaps;
+                            const probability = finiteValue(row) / nonGaps;
                             if (probability)
                                 entropy -= probability * Math.log2(probability);
                         }
@@ -118,10 +118,10 @@ export function createStack(
                     let positive = 0;
                     let negative = 0;
                     for (const row of included) {
-                        const value = readValue(row);
+                        const value = read(row);
                         let left;
                         let right;
-                        if (Number.isNaN(value)) left = right = NaN;
+                        if (!Number.isFinite(value)) left = right = NaN;
                         else if (offset === "diverging" && value === 0)
                             left = right = 0;
                         else if (offset === "diverging" && value < 0) {

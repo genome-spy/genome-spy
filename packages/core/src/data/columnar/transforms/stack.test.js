@@ -294,12 +294,13 @@ test("information stacks count a finite gap once and ignore missing counts", () 
         { ...baseParams, offset: "information", baseField: "base" },
         [
             { group: "a", base: "A", value: 1 },
-            { group: "a", base: null, value: 9 },
+            { group: "a", base: null, value: 2 },
             { group: "a", base: null, value: NaN },
         ]
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0].z1).toBeCloseTo(0.203, 3);
+    // One of two non-gap units, scaled by the three total observations.
+    expect(rows[0].z1).toBeCloseTo(1.125);
 });
 
 test("No field", () => {
@@ -436,21 +437,15 @@ test.each(
 )(
     "%s stacks ignore missing measurements without dropping their rows",
     (offset) => {
-        const params = { ...baseParams, offset, sort: undefined };
-        const input = [2, 4].map((value) => ({ group: "a", value }));
-        const [first, last] = transform(params, input);
-        const rows = transform(params, [
-            input[0],
-            { group: "a", value: null },
-            { group: "a", value: NaN },
-            { group: "a", value: Infinity },
-            input[1],
-        ]);
-        expect(rows[0]).toEqual(first);
-        expect(rows[4]).toEqual(last);
-        for (const { z0, z1 } of rows.slice(1, 4)) {
+        const params = { ...baseParams, offset, groupby: [], sort: undefined };
+        const rows = transform(
+            params,
+            [2, null, NaN, Infinity, 4].map((value) => ({ value }))
+        );
+        const valid = [rows[0], rows[4]];
+        expect(valid).toEqual(transform(params, [{ value: 2 }, { value: 4 }]));
+        for (const { z0, z1 } of rows.slice(1, 4))
             expect([z0, z1]).toEqual([NaN, NaN]);
-        }
     }
 );
 
