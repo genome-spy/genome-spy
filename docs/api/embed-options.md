@@ -104,8 +104,21 @@ embed(container, spec, {
 });
 ```
 
-Theme config is merged before `spec.config`, so spec-local config and explicit
-properties still take precedence.
+The host's `theme` applies before `spec.theme` and `spec.config`.
+
+To make a theme available by name, pass a `themes` map to `embed` or
+`createHeadless`. A JSON spec can select `"theme": ["compact", "dark"]`
+when its host provides the following option.
+
+```js
+await embed(container, spec, {
+  themes: { compact: { style: { profile: { height: 48 } } } },
+});
+```
+
+Only selected themes apply. Built-in names are reserved. To share the
+specification with a different host, include the configuration object directly
+in the theme stack or provide the same name there.
 
 See also [Config, Themes, and Styles](../grammar/config.md).
 

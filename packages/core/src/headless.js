@@ -32,7 +32,7 @@ export async function createHeadless(spec, options = {}) {
     const { view, context } = await createHeadlessEngine(rootSpec, {
         contextOptions: {
             viewFactoryOptions: { allowImport: true, wrapRoot: true },
-            baseConfig: resolveCoreBaseConfig(rootSpec.theme),
+            baseConfig: resolveCoreBaseConfig(rootSpec.theme, options),
             genomeStore: createRootGenomeStore(rootSpec),
             getNamedDataFromProvider: options.namedDataProvider,
             getSpecOrigin: options.getSpecOrigin,

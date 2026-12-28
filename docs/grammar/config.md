@@ -1,7 +1,7 @@
 # Global Config, Themes, and Styles
 
-GenomeSpy supports visual defaults through `config`, built-in theme selection
-through `theme`, and reusable named buckets through `config.style`. The key
+GenomeSpy supports visual defaults through `config`, theme selection
+through `theme`, and reusable named styles through `config.style`. The key
 idea is that configuration is hierarchical: it can be defined at the root, on
 nested views, and at import sites, which makes it practical for large
 visualizations composed of multiple panels, tracks, and reusable imported
@@ -65,12 +65,32 @@ follows Vega-Lite defaults where GenomeSpy supports the same features. The
 remaining themes are loosely adapted from
 [vega-themes](https://github.com/vega/vega-themes).
 
-Only `genomespy` follows CSS appearance settings. Other named themes supply
+Only `genomespy` follows CSS appearance settings. Other built-in themes supply
 fixed colors and backgrounds.
 
-Theme selection is root-only. Specs can choose one of the built-in themes.
-
 EXAMPLE examples/docs/grammar/config/theme.json height=420
+
+## Combine themes
+
+The root `theme` accepts a name, an inline configuration object, or an array
+of either. Later themes override matching properties and preserve the rest.
+The root `config` takes precedence over the whole stack.
+
+```json
+{
+  "theme": [
+    { "style": { "profile": { "height": 80 } } },
+    "dark"
+  ],
+  "config": { "axis": { "grid": false } }
+}
+```
+
+The example keeps the profile height, uses dark axes and disables grid lines.
+Inline configurations leave the canvas background to the built-in themes
+or the root `background` property. A host can also
+[provide additional names](../api/embed-options.md#theme-config) for a
+specific instance.
 
 ## Reactive colors
 
@@ -236,6 +256,13 @@ SCHEMA ViewConfig continuousWidth discreteWidth continuousHeight discreteHeight 
 }
 ```
 
-If these properties are omitted, GenomeSpy keeps its default `"container"`
-sizing behavior. See [child sizing](./composition/concat.md#child-sizing) for
-details about `"container"` and other size shorthands.
+For a unit, layer or multiscale plot, `"view": { "style": "profile" }`
+selects the dimensions defined by the named style. Only explicitly named
+styles affect size. The implicit `cell` style applies to backgrounds.
+An explicit `width` or `height` overrides that dimension in the style, which
+in turn overrides `config.view`. Styled dimensions accept the same sizes and
+expressions as explicit dimensions.
+
+When no size is specified, GenomeSpy uses `"container"`. See
+[child sizing](./composition/concat.md#child-sizing) for details about
+`"container"` and other size shorthands.

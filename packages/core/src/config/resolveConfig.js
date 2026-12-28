@@ -17,13 +17,16 @@ export function resolveBaseConfig({ defaultConfig, builtInTheme, theme }) {
 
 /**
  * @param {import("../spec/root.js").RootConfig["theme"]} [theme]
- * @param {import("../spec/config.js").GenomeSpyConfig} [overrides]
+ * @param {Pick<import("../types/embedApi.js").EmbedOptions, "theme" | "themes">} [options]
  */
-export function resolveCoreBaseConfig(theme, overrides) {
+export function resolveCoreBaseConfig(theme, options = {}) {
     return resolveBaseConfig({
         defaultConfig: INTERNAL_DEFAULT_CONFIG,
         builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
-        theme: mergeConfigScopes([overrides, resolveThemeSelection(theme)]),
+        theme: mergeConfigScopes([
+            options.theme,
+            resolveThemeSelection(theme, options.themes),
+        ]),
     });
 }
 

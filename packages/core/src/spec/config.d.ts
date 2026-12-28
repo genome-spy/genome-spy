@@ -17,7 +17,7 @@ import { Title } from "./title.js";
 import { ViewBackgroundProps } from "./decoration.js";
 import { LegendConfig } from "./legend.js";
 import { ExprRef } from "./parameter.js";
-import { Step } from "./view.js";
+import { Step, ViewSize } from "./view.js";
 
 export type BuiltInThemeName =
     | "genomespy"
@@ -240,7 +240,12 @@ type CombinedStyleConfig = MergeProps<
 
 export type StyleConfig = Partial<
     MergeProps<CombinedStyleConfig, LegendConfig>
->;
+> & {
+    /** Default width for a plot referencing this style through `view.style`. */
+    width?: ViewSize;
+    /** Default height for a plot referencing this style through `view.style`. */
+    height?: ViewSize;
+};
 
 export interface GenomeSpyConfig {
     /**

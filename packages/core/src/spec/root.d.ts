@@ -1,9 +1,12 @@
 import { GenomeConfig, GenomeDefinition } from "./genome.js";
-import { BuiltInThemeName, GenomeSpyConfig } from "./config.js";
+import { GenomeSpyConfig } from "./config.js";
 import { ViewSpec } from "./view.js";
 import { ExprRef } from "./parameter.js";
 
 export type NamedGenomeConfig = GenomeDefinition | Record<string, never>;
+
+/** A built-in or host-provided name, or an inline configuration. */
+export type Theme = string | GenomeSpyConfig;
 
 export interface RootConfig {
     $schema?: string;
@@ -46,9 +49,10 @@ export interface RootConfig {
     config?: GenomeSpyConfig;
 
     /**
-     * Selects built-in theme preset(s) for the whole visualization.
+     * Apply themes to the whole visualization. Later entries override earlier
+     * ones, and the root `config` overrides all themes.
      */
-    theme?: BuiltInThemeName | BuiltInThemeName[];
+    theme?: Theme | Theme[];
 }
 
 export type RootSpec = ViewSpec & RootConfig;

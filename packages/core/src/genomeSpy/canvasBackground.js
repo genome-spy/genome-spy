@@ -1,4 +1,7 @@
-import { getBuiltInThemeBackground } from "../config/themes.js";
+import {
+    getBuiltInThemeBackground,
+    selectedBuiltInThemes,
+} from "../config/themes.js";
 import { defaultThemeColor } from "../config/defaultThemeColors.js";
 import { isExprRef } from "../paramRuntime/exprRef.js";
 
@@ -15,13 +18,8 @@ export function getCanvasBackground(spec) {
         return spec.background;
     }
 
-    const themes = spec.theme
-        ? Array.isArray(spec.theme)
-            ? spec.theme
-            : [spec.theme]
-        : [];
     let background;
-    for (const themeName of themes) {
+    for (const themeName of selectedBuiltInThemes(spec.theme)) {
         const value = getBuiltInThemeBackground(themeName);
         if (value !== undefined) {
             background = value;
@@ -40,9 +38,7 @@ export function getCanvasBackground(spec) {
  */
 export function createCanvasBackgroundReader(spec, view) {
     const configuredBackground = getCanvasBackground(spec);
-    const lastTheme = Array.isArray(spec.theme)
-        ? spec.theme.at(-1)
-        : spec.theme;
+    const lastTheme = selectedBuiltInThemes(spec.theme).at(-1);
     const background =
         configuredBackground ??
         (!lastTheme || lastTheme === "genomespy"

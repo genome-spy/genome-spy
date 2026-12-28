@@ -42,6 +42,8 @@ export interface SizeDef {
     maxPx?: number;
 }
 
+export type ViewSize = SizeDef | number | Step | ExprRef | "container";
+
 /** A viewport size with a scroll anchor independent of scale direction. */
 export type ViewportSizeDef = (SizeDef | ExprRef) & {
     /**
@@ -134,7 +136,7 @@ export type PaddingConfig = Paddings | number;
 
 export interface ViewBackground extends ViewBackgroundProps {
     /**
-     * Named style reference(s) resolved from `config.style`.
+     * Named styles for the view background and default plot dimensions.
      * If an array is provided, later styles override earlier ones.
      *
      * __Default value:__ `"cell"`
@@ -231,7 +233,7 @@ export interface ViewSpecBase extends ResolveSpec {
      *
      * **Default value:** `"container"`
      */
-    height?: SizeDef | number | Step | ExprRef | "container";
+    height?: ViewSize;
 
     /**
      * Width of the view. If a number, it is interpreted as pixels. If an
@@ -242,7 +244,7 @@ export interface ViewSpecBase extends ResolveSpec {
      *
      * **Default:** `"container"`
      */
-    width?: SizeDef | number | Step | ExprRef | "container";
+    width?: ViewSize;
 
     /**
      * Optional viewport height of the view. If the view size exceeds the viewport height,

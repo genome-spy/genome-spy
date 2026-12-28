@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { INTERNAL_DEFAULT_CONFIG } from "./defaultConfig.js";
 import {
     resolveBaseConfig,
+    resolveCoreBaseConfig,
     resolveImportedSpecConfig,
 } from "./resolveConfig.js";
 import { getBuiltInThemeBackground, resolveThemeSelection } from "./themes.js";
@@ -35,10 +36,24 @@ describe("resolveConfig", () => {
         expect(base.mark.color).toBe("tomato");
     });
 
-    test("unknown built-in theme throws", () => {
-        expect(() =>
-            resolveThemeSelection(/** @type {any} */ ("no-such-theme"))
-        ).toThrow("Unknown theme");
+    test("mixes registered, built-in and inline themes in order", () => {
+        const compact = {
+            style: { panel: { height: 30, width: 90 } },
+            mark: { color: "red" },
+        };
+        const base = resolveCoreBaseConfig(
+            ["compact", "dark", { style: { panel: { height: 40 } } }],
+            { theme: { style: { panel: { width: 200 } } }, themes: { compact } }
+        );
+        expect(base.style.panel).toEqual({ width: 90, height: 40 });
+        expect(base.mark.color).toBe(resolveThemeSelection("dark").mark.color);
+        expect(compact.style.panel.height).toBe(30);
+        expect(() => resolveThemeSelection("compact")).toThrow(
+            'Unknown theme "compact"'
+        );
+        expect(() => resolveThemeSelection("constructor")).toThrow(
+            'Unknown theme "constructor"'
+        );
     });
 
     test("additional built-in themes resolve", () => {

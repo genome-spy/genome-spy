@@ -136,10 +136,15 @@ export interface EmbedOptions {
     powerPreference?: "default" | "high-performance" | "low-power";
 
     /**
-     * Optional theme configuration object that is merged after the internal
-     * defaults and built-in theme, but before `spec.config`.
+     * Base configuration applied before the themes selected by the spec.
      */
     theme?: GenomeSpyConfig;
+
+    /**
+     * Additional themes available by name to this instance. Built-in names
+     * are reserved. Only themes selected by the root spec are applied.
+     */
+    themes?: Record<string, GenomeSpyConfig>;
 
     /**
      * Creates a fresh dedicated worker for each view requesting worker execution.

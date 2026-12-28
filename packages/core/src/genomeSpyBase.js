@@ -475,10 +475,7 @@ export default class GenomeSpy {
     #createViewContext() {
         const dataFlow = new DataFlow();
         dataFlow.loadingStatusRegistry = this.#loadingStatusRegistry;
-        const baseConfig = resolveCoreBaseConfig(
-            this.spec.theme,
-            this.options.theme
-        );
+        const baseConfig = resolveCoreBaseConfig(this.spec.theme, this.options);
 
         return createViewContext({
             dataFlow,
