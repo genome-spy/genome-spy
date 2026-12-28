@@ -263,15 +263,18 @@ function makeSelectionTestExpression(params, selection) {
         const conditions = channelsInSelection
             .map((channel) => {
                 const secondaryChannel = getSecondaryChannel(channel);
-                const f = fields[channel];
-                const f2 = fields[secondaryChannel] ?? fields[channel];
-
-                // TODO: Implement different hit tests: "intersects" | "encloses" | "endpoints"
-                // TODO: Implement tests
-                const a = `${paramName}.intervals.${channel}[0] <= ${access(f2)}`;
-                const b = `${access(f)} <= ${paramName}.intervals.${channel}[1]`;
-                const nonzero = `${paramName}.intervals.${channel}[0] < ${paramName}.intervals.${channel}[1]`;
-                return `(${paramName}.intervals.${channel} ? (${nonzero} && ${a} && ${b}) : ${empty})`;
+                const start = access(fields[channel]);
+                const end = access(fields[secondaryChannel] ?? fields[channel]);
+                const bounds = `${paramName}.intervals.${channel}`;
+                // Relational comparisons coerce null and empty strings to zero.
+                const valid = (/** @type {string} */ input) =>
+                    `${input} != null && ${input} !== ''`;
+                const present =
+                    start === end
+                        ? valid(start)
+                        : `${valid(start)} && ${valid(end)}`;
+                const overlaps = `${bounds}[0] <= ${end} && ${start} <= ${bounds}[1]`;
+                return `(${bounds} ? (${bounds}[0] < ${bounds}[1] && ${present} && ${overlaps}) : ${empty})`;
             })
             .join(" && ");
         return conditions;

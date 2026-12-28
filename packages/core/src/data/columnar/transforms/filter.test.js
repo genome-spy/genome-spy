@@ -35,6 +35,30 @@ test("keeps the edges of a rectangular brush and excludes NaN coordinates", () =
     expect(result.blocks[0].selection).toEqual(Uint32Array.of(0, 2, 5));
 });
 
+test("a brush across zero excludes missing points and incomplete intervals", () => {
+    const block = packRows([
+        { start: null, end: 1 },
+        { start: 0, end: null },
+        { start: "", end: 1 },
+        { start: -1, end: 0 },
+    ]);
+    const brush = intervalSelection({ x: [0, 2] });
+    const input = [{ key: null, blocks: [block] }];
+    for (const fields of [{ x: "start" }, { x: "start", x2: "end" }]) {
+        const filter = createFilter(
+            selectionFilterOptions(
+                { type: "filter", param: "brush", fields },
+                brush
+            ),
+            compileExpression
+        );
+        const [result] = filter.run(input, { brush }, {});
+        expect(result.blocks[0].selection).toEqual(
+            Uint32Array.of(fields.x2 ? 3 : 1)
+        );
+    }
+});
+
 test("typed interval endpoints use overlap, even when the start lies outside the brush", () => {
     // Typed coordinates would otherwise qualify for the scalar fast path.
     const block = {
