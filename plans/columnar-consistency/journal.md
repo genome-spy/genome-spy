@@ -1463,3 +1463,37 @@ configurations and both Identifier modes. All matched. Temporary headless checks
 on the host and in-process worker confirmed that both `cost` and the private ID
 stay unavailable when only `price` is added. The changeset requests a Core
 patch.
+
+## Adaptive reads during debounce
+
+Reproduced an obsolete BigWig publication with temporary headless tests during
+#1048 verification. No source changes are included in that PR. The
+[interval source](https://github.com/genome-spy/genome-spy/blob/1fedab169bd5abdfb55fe5f98a3c6c09e168324d/packages/core/src/data/sources/lazy/intervalUrlSource.js#L222-L229)
+cancels fixed windows that stop covering the viewport. An adaptive request has
+no fixed window, and a new domain only queues the next debounced request.
+[BigWig](https://github.com/genome-spy/genome-spy/blob/1fedab169bd5abdfb55fe5f98a3c6c09e168324d/packages/core/src/data/sources/lazy/bigWigSource.js#L71-L104)
+can finish and publish the previous resolution in the meantime.
+
+Using
+[the mocked BigWig reader](https://github.com/genome-spy/genome-spy/blob/1fedab169bd5abdfb55fe5f98a3c6c09e168324d/packages/core/src/data/sources/lazy/bigWigSource.test.js)
+with a 50 pixel axis and 200 ms delay, accept [0, 1000], then request [0, 100].
+Hold the fine read until the domain returns to [0, 1000]. Release it before the
+next timer. At 199 ms the readout shows the fine score (fixture marker 99)
+instead of the accepted wide score (3). At 200 ms the reader starts an
+unnecessary third fetch and restores 3. Both domains use the same minimum window
+size, so coverage alone is insufficient.
+
+Both debounce modes failed on the local reader with and without a metadata
+parameter. With metadata, the obsolete result caused a second publication before
+the timer. Both modes also failed with the in-process worker reader without
+metadata. This fixture collects the packed result directly. Check resident
+storage and FigWig separately before generalizing the fix. The temporary probes
+were removed.
+
+## Lookup and Identifier verification
+
+[PR #1048](https://github.com/genome-spy/genome-spy/pull/1048) passed
+[Node.js CI](https://github.com/genome-spy/genome-spy/actions/runs/52247539349)
+and the
+[site preview](https://github.com/genome-spy/genome-spy/actions/runs/52247539281).
+GitHub reported the branch mergeable against master at `1fedab169`.

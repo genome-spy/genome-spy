@@ -774,19 +774,29 @@ the contract alongside its first supported example.
    fields when an operator inherits all other columns. Keep explicit copy lists,
    sparse scores, root Flatten and RegexFold conservative.
 
+   [PR #1048](https://github.com/genome-spy/genome-spy/pull/1048) is open with
+   [passing CI](journal.md#lookup-and-identifier-verification).
    [Lookup and Identifier](journal.md#lookup-and-identifier-field-declarations)
    now use shared field declarations. Only explicit foreign lookups trace
    inherited primary fields. Keep inferred and self-lookups conservative.
 
-5. **Sources.** Guard stale adaptive results independently. Share local and
-   resident completion, then carry known schemas through empty delimited, Arrow,
-   named binary and Tabix reads. Verify file identity, cancellation, and
-   retained diagnostics in both execution modes. Test with and without a
-   metadata parameter. Observers should see counts for the accepted window only,
-   including after a resolution change during debounce. Preserve each reader's
-   typed columns through publication and check the BigWig case below. Update
+5. **Sources.** First guard
+   [obsolete adaptive results](journal.md#adaptive-reads-during-debounce).
+   Confirm that the completed read still covers the latest viewport at the
+   requested resolution. Preserve reusable work and the previous accepted
+   publication. Check obsolete failures, metadata and resident acceptance.
+   `fix(core): discard stale adaptive reads during viewport changes`
+
+   Share local and resident completion separately, then carry known schemas
+   through empty delimited, Arrow, named binary and Tabix reads. Verify file
+   identity, cancellation, and retained diagnostics in both execution modes.
+   Test with and without a metadata parameter. Observers should see counts for
+   the accepted window only, including after a resolution change during
+   debounce. Preserve each reader's typed columns through publication and check
+   the BigWig case below. Update
    [lazy source guidance](../../packages/core/src/data/sources/lazy/README.md).
    `refactor(core): publish accepted reader results through one adapter`
+
 6. **Measured follow-ups.** After the compatibility decisions, evaluate
    selection-only FilterViewport replies and proportional copying of small typed
    views in distinct PRs. Measure the complete reply across shared exports and
