@@ -4,7 +4,6 @@ import {
     createAggregate,
     createFilter,
     createFormula,
-    createJoinAggregate,
     createSample,
     createWindow,
     packRows,
@@ -26,9 +25,8 @@ function createAnalysisOperator(spec) {
         case "sample":
             return createSample(spec);
         case "window":
-            return createWindow(spec);
         case "joinaggregate":
-            return createJoinAggregate(spec);
+            return createWindow(spec);
     }
     throw new Error(`Unsupported analysis transform: ${type}`);
 }

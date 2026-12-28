@@ -31,7 +31,6 @@ export { createCategoricalCoverage } from "./transforms/categoricalCoverage.js";
 export { createPileup } from "./transforms/pileup.js";
 export { createStack } from "./transforms/stack.js";
 export { createWindow } from "./transforms/window.js";
-export { createJoinAggregate } from "./transforms/joinaggregate.js";
 export { createSetIntersection } from "./transforms/setIntersection.js";
 export { createCross } from "./transforms/cross.js";
 export { createCoordinateLookup } from "./transforms/coordinateLookup.js";

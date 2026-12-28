@@ -10,7 +10,6 @@ import {
     createFlattenCompressedExons,
     createFlattenDelimited,
     createFlattenSequence,
-    createJoinAggregate,
     createPileup,
     createProject,
     createRegexExtract,
@@ -39,25 +38,6 @@ const ungrouped = (rows) => [
 ];
 
 test("collect, window and joinaggregate preserve window order and multi-file facets", () => {
-    /** @type {import("./rowReference.js").Spec[]} */
-    const specs = [
-        { type: "collect", sort: { field: "rank" } },
-        {
-            type: "window",
-            sort: { field: "rank" },
-            ops: ["lead", "rank", "sum"],
-            fields: ["value", null, "value"],
-            frame: [-1, 0],
-            as: ["next", "rankNumber", "rolling"],
-        },
-        {
-            type: "joinaggregate",
-            ops: ["mean"],
-            fields: ["value"],
-            groupby: ["group"],
-            as: ["groupMean"],
-        },
-    ];
     const rows = [
         { group: "a", rank: 2, value: 2 },
         { group: "b", rank: 1, value: 4 },
@@ -67,12 +47,16 @@ test("collect, window and joinaggregate preserve window order and multi-file fac
     expectPublishedRows(
         [
             createCollect({ sort: { field: "rank" } }),
-            createWindow(
-                /** @type {import("../../core/src/spec/transform.js").WindowParams} */ (
-                    specs[1]
-                )
-            ),
-            createJoinAggregate({
+            createWindow({
+                type: "window",
+                sort: { field: "rank" },
+                ops: ["lead", "rank", "sum"],
+                fields: ["value", null, "value"],
+                frame: [-1, 0],
+                as: ["next", "rankNumber", "rolling"],
+            }),
+            createWindow({
+                type: "joinaggregate",
                 ops: ["mean"],
                 fields: ["value"],
                 groupby: ["group"],
