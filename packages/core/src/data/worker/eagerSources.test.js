@@ -145,19 +145,23 @@ test("a worker sort failure points to the inherited encoding field", async () =>
 });
 
 test.each(/** @type {const} */ (["main", "worker"]))(
-    "an empty file cannot supply a retained field for other rows on %s",
+    "only files with visible rows supply retained fields on %s",
     async (execution) => {
+        const files = {
+            "empty.tsv": "id\tlabel\n",
+            "filtered.tsv": "id\tlabel\n0\told",
+            "visible.tsv": "id\tscore\n1\t4",
+        };
         vi.stubGlobal(
             "fetch",
             async (/** @type {string} */ url) =>
-                new Response(
-                    url.endsWith("a.tsv") ? "id\tlabel\n" : "id\tscore\n1\t4"
-                )
+                new Response(files[url.split("/").at(-1)])
         );
         vi.spyOn(console, "error").mockImplementation(() => {});
         const { view } = await launch({
             execution,
-            data: { url: ["a.tsv", "b.tsv"] },
+            data: { url: Object.keys(files) },
+            transform: [{ type: "filter", expr: "datum.id > 0" }],
             mark: "point",
             encoding: { retain: { field: "label" } },
         });

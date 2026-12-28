@@ -19,6 +19,7 @@ function checkField(snapshot, path) {
     let parent;
     for (const { blocks } of snapshot.facets) {
         for (const block of blocks) {
+            if (!rowCount(block)) continue;
             const column = getColumn(block, path[0]);
             if (!column) continue;
             if (path.length === 1) return true;
@@ -58,6 +59,7 @@ export function bindRetainedFields(paths) {
             const available = new Set();
             for (const { blocks } of snapshot.facets) {
                 for (const block of blocks) {
+                    if (!rowCount(block)) continue;
                     for (const name of block.unprojectedFields ??
                         Object.keys(block.columns))
                         available.add(name);
