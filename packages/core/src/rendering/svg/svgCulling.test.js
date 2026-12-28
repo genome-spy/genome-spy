@@ -3,6 +3,7 @@
 import { describe, expect, test } from "vitest";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import Rectangle from "../../view/layout/rectangle.js";
+import { getPackedMarkData } from "../webgpu/webGpuMarkData.js";
 import { createSvg } from "./index.js";
 import SvgViewRenderingContext from "./svgViewRenderingContext.js";
 
@@ -171,6 +172,13 @@ describe("SVG instance culling", () => {
             background: null,
         });
         const points = svg.querySelectorAll('[data-mark-type="point"] circle');
+        const unit = /** @type {import("../../view/unitView.js").default} */ (
+            view
+        );
+        expect(
+            Array.from(unit.getDataReadout().getData(), (row) => row.pos)
+        ).toEqual([null, 0, 10]);
+        expect(getPackedMarkData(unit.mark).data.length).toBe(2);
         expect(points).toHaveLength(2);
         for (const point of points)
             expect(Number.isFinite(+point.getAttribute("cx"))).toBe(true);

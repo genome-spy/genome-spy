@@ -2,7 +2,6 @@ import { toCoordinate } from "../../../utils/coordinate.js";
 import derivedFields from "../derivedFields.js";
 import {
     compactSparseBlock,
-    finishFilter,
     mapBlocks,
     physicalIndex,
     rowCount,
@@ -72,13 +71,13 @@ export function bindChromosomeOffsets(offsets) {
 
 /**
  * The host supplies the scoped assembly without sharing loader or view state.
- * @param {Pick<import("../../../spec/transform.js").LinearizeGenomicCoordinateParams, "chrom" | "pos" | "as" | "offset"> & {forMark?: boolean}} spec
+ * @param {Pick<import("../../../spec/transform.js").LinearizeGenomicCoordinateParams, "chrom" | "pos" | "as" | "offset">} spec
  * @param {string | LinearizationAssembly} [assembly] Fixed metadata or a parameter name.
  * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../operator.js").Operator}
  */
 export function createLinearizeGenomicCoordinate(
-    { chrom, pos, as, offset = 0, forMark = false },
+    { chrom, pos, as, offset = 0 },
     assembly = "assembly",
     locate = fieldPath
 ) {
@@ -165,7 +164,7 @@ export function createLinearizeGenomicCoordinate(
                         }
                     }
                 }
-                const result = {
+                return {
                     ...block,
                     columns: {
                         ...block.columns,
@@ -174,30 +173,6 @@ export function createLinearizeGenomicCoordinate(
                         ),
                     },
                 };
-
-                // Integer vertex buffers turn NaN into zero. Only the generated
-                // mark input drops missing positions. Authored transforms keep rows.
-                if (
-                    forMark &&
-                    output.some(
-                        (c) => c instanceof Float64Array && c.includes(NaN)
-                    )
-                ) {
-                    const count = rowCount(block);
-                    const rows = new Uint32Array(count);
-                    let size = 0;
-                    for (let i = 0; i < count; i++) {
-                        const row = physicalIndex(block, i);
-                        if (
-                            output.every((column) =>
-                                Number.isFinite(column[row])
-                            )
-                        )
-                            rows[size++] = row;
-                    }
-                    return finishFilter(result, rows, size);
-                }
-                return result;
             });
         },
     };

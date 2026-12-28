@@ -1,3 +1,4 @@
+import { getMarkReadout } from "../../markReadout.js";
 import { cssColorToRgba } from "../../color.js";
 import { createSvgElement } from "../svgElement.js";
 import {
@@ -36,7 +37,7 @@ function countPointSvg(mark, properties, options) {
         return visitPointInstances(mark, properties, options);
     }
 
-    const readout = mark.unitView.getDataReadout();
+    const readout = getMarkReadout(mark);
     const facetId =
         options.data === readout.getFacetRows(undefined)
             ? undefined
