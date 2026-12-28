@@ -72,7 +72,11 @@ export default class FigWigSource extends IntervalUrlSource {
     canReuseWindow(domain) {
         const published = this.#published;
         if (!published || !this.covers(domain)) return false;
+        return this.#matchesResolution(domain, published);
+    }
 
+    /** @param {number[]} domain @param {FigWigWindow} published */
+    #matchesResolution(domain, published) {
         const { binSize, source } = this.#getResolution(
             domain[1] - domain[0],
             published.handle
@@ -110,25 +114,27 @@ export default class FigWigSource extends IntervalUrlSource {
             [domain[0] - padding, domain[1] + padding],
             padding
         );
+        const window = {
+            handle,
+            resolution,
+            selection,
+            // A whole cache block can be much wider than a small raw read.
+            cache: selection?.length !== 0 && binSize <= span / 8,
+        };
+        this.trackWindow(interval, (next) =>
+            this.#matchesResolution(next, window)
+        );
         if (selection?.length === 0) {
             return {
                 interval,
                 data: {
                     block: { length: 0, columns: {} },
-                    window: { handle, resolution, cache: false },
+                    window,
                     trackCount: 0,
                 },
             };
         }
 
-        // When one bin already spans much of the viewport, snapping to a
-        // whole cache block could turn a small raw read into a broad one.
-        const window = {
-            handle,
-            resolution,
-            selection,
-            cache: binSize <= span / 8,
-        };
         const request = this.#planWindow(interval, window);
         const result = await this.windowReader.read([handle.id], request, {
             signal,

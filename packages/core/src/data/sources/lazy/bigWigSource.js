@@ -72,8 +72,9 @@ export default class BigWigSource extends IntervalUrlSource {
         // TODO: Postpone the initial load until layout is computed and remove 700.
         const length = this.scaleResolution.getAxisLength() || 700;
 
+        const bpPerPixel = (domain[1] - domain[0]) / length;
         const levels = handles.map((handle) =>
-            findReductionLevel(domain, length, handle.reductionLevels)
+            findReductionLevel(bpPerPixel, handle.reductionLevels)
         );
 
         const windowSize = Math.max(5000, Math.max(...levels) * length);
@@ -83,6 +84,16 @@ export default class BigWigSource extends IntervalUrlSource {
             ? this.getChangedWindow(domain, windowSize)
             : this.quantizeWindow(domain, windowSize);
         if (!interval) return;
+        this.trackWindow(interval, (next) => {
+            const nextScale =
+                (next[1] - next[0]) /
+                (this.scaleResolution.getAxisLength() || 700);
+            if (nextScale === bpPerPixel) return true;
+            return handles.every(
+                ({ reductionLevels }, i) =>
+                    findReductionLevel(nextScale, reductionLevels) === levels[i]
+            );
+        });
         const intervals =
             this.genome.continuousToDiscreteChromosomeIntervals(interval);
         const regions = intervals.map((d) => ({
@@ -126,12 +137,10 @@ export default class BigWigSource extends IntervalUrlSource {
 registerBuiltInLazyDataSource("bigwig", BigWigSource);
 
 /**
- * @param {number[]} domain
- * @param {number} widthInPixels view width in pixels
+ * @param {number} bpPerPixel
  * @param {number[]} reductionLevels
  */
-function findReductionLevel(domain, widthInPixels, reductionLevels) {
-    const bpPerPixel = (domain[1] - domain[0]) / widthInPixels;
+function findReductionLevel(bpPerPixel, reductionLevels) {
     return (
         reductionLevels.find((r) => r < bpPerPixel) ?? reductionLevels.at(-1)
     );

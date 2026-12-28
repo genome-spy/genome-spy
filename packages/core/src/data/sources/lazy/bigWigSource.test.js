@@ -246,6 +246,8 @@ describe("BigWigSource", () => {
         await vi.advanceTimersByTimeAsync(250);
         first.resolve();
         await superseded;
+        // A covered pan must keep the same read even past the debounce delay.
+        source.onDomainChanged([110, 210]);
         expect(setSourceActivity).not.toHaveBeenCalled();
 
         await vi.advanceTimersByTimeAsync(250);
@@ -254,6 +256,7 @@ describe("BigWigSource", () => {
             bytes: { received: 40, total: 100 },
         });
 
+        expect(waitForFeatures).toHaveBeenCalledTimes(2);
         second.resolve();
         await current;
         expect(setSourceActivity).toHaveBeenCalledTimes(2);
@@ -467,27 +470,47 @@ describe("BigWigSource", () => {
         fresh.dispose();
     });
 
-    it("keeps the accepted resolution when a finer read is superseded", async () => {
-        const { view } = createViewStub();
-        const source = new BigWigSource(
-            { type: "bigwig", url: "signals/A.bw" },
-            /** @type {any} */ (view)
-        );
-        await source.requestWindow([0, 2000]);
+    it.each(/** @type {const} */ (["domain", "window"]))(
+        "keeps the accepted resolution during %s debounce",
+        async (debounceMode) => {
+            vi.useFakeTimers();
+            const { view, setAxisLength, loadingStatuses } = createViewStub();
+            setAxisLength(50);
+            const source = new BigWigSource(
+                {
+                    type: "bigwig",
+                    url: "signals/A.bw",
+                    debounceMode,
+                    metadataParam: "stats",
+                },
+                /** @type {any} */ (view)
+            );
+            const rows = captureRows(source);
+            const wide = [0, 1000];
+            await source.requestWindow(wide);
 
-        const gate = Promise.withResolvers();
-        waitForFeatures.mockImplementationOnce(() => gate.promise);
-        const zoom = source.requestWindow([0, 100]);
-        await vi.waitFor(() =>
-            expect(waitForFeatures).toHaveBeenCalledTimes(2)
-        );
-
-        await source.requestWindow([0, 2000]);
-        gate.resolve();
-        await zoom;
-        expect(waitForFeatures).toHaveBeenCalledTimes(2);
-        source.dispose();
-    });
+            // Both zoom levels fit in the minimum window but need different summaries.
+            const gate = Promise.withResolvers();
+            waitForFeatures.mockImplementationOnce(() => gate.promise);
+            const zoom = source.requestWindow([0, 100]);
+            await vi.waitFor(() =>
+                expect(waitForFeatures).toHaveBeenCalledTimes(2)
+            );
+            source.onDomainChanged(wide);
+            featuresByUrl.set("signals/A.bw", [
+                { start: 1, end: 2, score: 99 },
+            ]);
+            if (debounceMode === "domain") gate.reject(new Error("obsolete"));
+            else gate.resolve();
+            await zoom;
+            expect(loadingStatuses.at(-1).status).toBe("complete");
+            expect(rows()[0].score).toBe(3);
+            expect(view.setSourceMetadata).toHaveBeenCalledOnce();
+            await vi.advanceTimersByTimeAsync(200);
+            expect(waitForFeatures).toHaveBeenCalledTimes(2);
+            source.dispose();
+        }
+    );
 
     it("reloads when layout changes the effective window size", async () => {
         const { view, setAxisLength } = createViewStub(["A"]);
