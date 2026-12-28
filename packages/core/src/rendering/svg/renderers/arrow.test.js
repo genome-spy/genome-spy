@@ -5,6 +5,62 @@ import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createSvg } from "../index.js";
 
 describe("SVG arrow renderer", () => {
+    // Unit vectors keep the projected segment lengths identical in every case.
+    test.each([
+        ["forward", 1, 0],
+        ["reverse", 1, 0],
+        ["forward", 0, 1],
+        ["reverse", 0.6, 0.8],
+    ])(
+        "viewport heads stay put as a %s segment along (%s, %s) stretches",
+        async (direction, dx, dy) => {
+            const paths = [];
+            // Both intervals contain the same complete heads at 20 px intervals.
+            for (const [start, end] of [
+                [0.08, 0.88],
+                [0.12, 0.95],
+            ]) {
+                const { view } = await createHeadlessEngine({
+                    data: { values: [{}] },
+                    mark: {
+                        type: "arrow",
+                        direction: /** @type {"forward" | "reverse"} */ (
+                            direction
+                        ),
+                        size: 2,
+                        headWidth: 4,
+                        headSpacing: 10,
+                        headAnchor: "viewport",
+                        stem: false,
+                        fill: "black",
+                        stroke: null,
+                    },
+                    encoding: {
+                        x: { value: dx ? start * dx : 0.5 },
+                        x2: { value: dx ? end * dx : 0.5 },
+                        y: { value: dy ? 1 - start * dy : 0.5 },
+                        y2: { value: dy ? 1 - end * dy : 0.5 },
+                    },
+                });
+                try {
+                    const { svg } = createSvg({
+                        viewRoot: view,
+                        logicalWidth: 100,
+                        logicalHeight: 100,
+                    });
+                    const path = svg.querySelector(
+                        '[data-mark-type="arrow"] path'
+                    );
+                    paths.push(path.getAttribute("d"));
+                } finally {
+                    view.disposeSubtree();
+                }
+            }
+            expect(paths[0].match(/\bM /g)).toHaveLength(4);
+            expect(paths[0]).toBe(paths[1]);
+        }
+    );
+
     test.each([true, false])(
         "exports a headless arrow with stem %s",
         async (stem) => {

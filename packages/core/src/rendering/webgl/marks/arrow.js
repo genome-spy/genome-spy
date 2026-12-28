@@ -12,6 +12,7 @@ const MIN_HEAD_ANGLE = 1;
 const MAX_HEAD_ANGLE = 90;
 
 export const ARROW_HEAD_SHAPES = ["triangle", "open"];
+const HEAD_ANCHORS = ["endpoint", "viewport"];
 export const ARROW_HEAD_PLACEMENTS = ["inside", "outside"];
 
 export default class WebGLArrowMark extends QuadStrip {
@@ -63,6 +64,11 @@ export default class WebGLArrowMark extends QuadStrip {
             "uHeadSpacing",
             props.headSpacing ?? -1,
             nullableSpacingToUniform
+        );
+        this.registerMarkUniformValue(
+            "uHeadAnchor",
+            props.headAnchor,
+            (value) => enumIndex(HEAD_ANCHORS, value)
         );
         this.registerMarkUniformValue("uStem", props.stem);
         this.registerMarkUniformValue(

@@ -68,6 +68,8 @@ export default async function runArrowScene(canvas, options = {}) {
         headPlacement: "outside",
         headWidth: 3,
         headSpacing: 3,
+        // Resize the plot to see the first two rows keep their heads aligned.
+        headAnchor: "viewport",
         startNotch: true,
         stem: true,
     });

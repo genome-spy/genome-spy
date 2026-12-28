@@ -76,6 +76,7 @@ struct VSOut {
     @location(11) @interpolate(flat) pickId: u32,
     @location(12) @interpolate(flat) headStrokeWidth: f32,
     @location(13) @interpolate(flat) opacity: f32,
+    @location(14) @interpolate(flat) projectedTip: f32,
 };
 
 fn culledArrow() -> VSOut {
@@ -95,6 +96,7 @@ fn culledArrow() -> VSOut {
     out.strokeExtents = vec2<f32>(0.0);
     out.direction = 0u;
     out.headSpacing = 0.0;
+    out.projectedTip = 0.0;
     out.pickId = 0u;
     out.headStrokeWidth = 0.0;
     out.opacity = 0.0;
@@ -351,8 +353,17 @@ fn arrowDistance(in: VSOut) -> f32 {
             / length(vec2<f32>(in.headSlope, 1.0));
         let footprint = headAxisLength + headStrokeLength;
         let spacing = max(in.headSpacing, footprint);
-        let lastHead = floor(max(in.halfLength * 2.0 - footprint, 0.0) / spacing);
-        let distanceFromStart = in.halfLength - p.x;
+        if (spacing <= 0.0) { return stem; }
+        var offset = 0.0;
+        if (params.uHeadAnchor == 1u) {
+            // Align head centers, including on the reverse strand.
+            let center = in.projectedTip - footprint * 0.5;
+            offset = center - floor(center / spacing) * spacing;
+            if (offset + footprint > in.halfLength * 2.0) { return stem; }
+        }
+        let firstTip = in.halfLength - offset;
+        let lastHead = floor(max(firstTip + in.halfLength - footprint, 0.0) / spacing);
+        let distanceFromStart = firstTip - p.x;
         // Nominal footprints do not overlap. The two bracketing admitted heads
         // suffice; clamping also retains their borders beyond either endpoint.
         let index = clamp(floor((distanceFromStart - footprint * 0.5) / spacing), 0.0, lastHead);
@@ -360,7 +371,7 @@ fn arrowDistance(in: VSOut) -> f32 {
             let headIndex = min(index + f32(neighbor), lastHead);
             head = min(head, headDistance(
                 p,
-                in.halfLength - headIndex * spacing,
+                firstTip - headIndex * spacing,
                 in.headHalfWidth,
                 in.headSlope,
                 in.notchSlope,
@@ -500,6 +511,8 @@ fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VS
     out.strokeExtents = vec2<f32>(strokeWidth - outset, outset);
     out.direction = direction;
     out.headSpacing = select(-1.0, params.uHeadSpacing * arrowSize, headRepeat);
+    out.projectedTip = select(dot(b, axis) + endExpansion,
+        dot(a, -axis) + startExpansion, direction == DIRECTION_REVERSE);
     out.headStrokeWidth = headStrokeWidth;
     out.opacity = getScaled_opacity(i);
     out.pickId = 0u;
@@ -555,6 +568,15 @@ export default class ArrowProgram extends BaseProgram {
                 default: "triangle",
                 encode: encodeHeadShape,
             },
+            headAnchor: {
+                uniform: "uHeadAnchor",
+                default: "endpoint",
+                encode: (/** @type {string} */ value) => {
+                    if (value === "endpoint") return 0;
+                    if (value === "viewport") return 1;
+                    throw new Error("Unknown arrow head anchor: " + value);
+                },
+            },
             headPlacement: {
                 uniform: "uHeadPlacement",
                 default: "inside",
@@ -590,6 +612,7 @@ export default class ArrowProgram extends BaseProgram {
             { name: "uHeadWidth", type: "f32", components: 1 },
             { name: "uStartNotch", type: "u32", components: 1 },
             { name: "uMinStemLength", type: "f32", components: 1 },
+            { name: "uHeadAnchor", type: "u32", components: 1 },
             { name: "uHeadSpacing", type: "f32", components: 1 },
             { name: "uStem", type: "u32", components: 1 },
             { name: "uHeadShape", type: "u32", components: 1 },

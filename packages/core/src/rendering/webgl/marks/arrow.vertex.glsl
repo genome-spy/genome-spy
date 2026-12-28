@@ -10,6 +10,7 @@ flat out float vRHeadNotchSlope;
 flat out float vRStartNotchSlope;
 flat out float vHeadRepeatFootprintLength;
 flat out float vHeadSpacing;
+flat out float vFirstHeadOffset;
 flat out float vDirection;
 
 out vec2 vPosInPixels;
@@ -291,6 +292,20 @@ void main(void) {
         vHeadStrokeWidth
     );
     vHeadSpacing = headRepeat ? uHeadSpacing * arrowSize : -1.0;
+    vFirstHeadOffset = 0.0;
+    if (headRepeat && uHeadAnchor == 1) {
+        // Project the tip from the plot's top left onto the directed axis.
+        // Align footprint centers so opposite strands share the same grid.
+        bool forward = direction == DIRECTION_FORWARD;
+        vec2 endpoint = forward ? b : a;
+        vec2 axis = forward ? tangentInPixels : -tangentInPixels;
+        float tip = dot((endpoint - vec2(0.0, 1.0)) * uViewportSize, axis)
+            + (forward ? forwardExpansion : reverseExpansion);
+        float spacing = max(vHeadSpacing, vHeadRepeatFootprintLength);
+        if (spacing > 0.0) {
+            vFirstHeadOffset = mod(tip - vHeadRepeatFootprintLength * 0.5, spacing);
+        }
+    }
     vStrokeColor = premultiplyColor(getScaled_stroke(), strokeOpacity);
 
     gl_Position = unitToNdc(p);
