@@ -7,13 +7,31 @@ import { packRows } from "../fromRows.js";
 import { dictionaryColumn } from "../dictionaryColumn.js";
 import { materializeRows } from "../block.js";
 import { lazyStringColumn } from "../lazyStringColumn.js";
-import { listColumn, readCell } from "../nestedColumns.js";
+import { listColumn, readCell, structColumn } from "../nestedColumns.js";
 import { Graph } from "../graph.js";
 import { createCategoricalCoverage } from "./categoricalCoverage.js";
 import { createCollect } from "./collect.js";
 import { createFilter } from "./filter.js";
 import { createFormula } from "./formula.js";
 import { createPileup } from "./pileup.js";
+
+test("groups sparse nested keys consistently across selections of the same columns", () => {
+    // The middle row inherits toString. The last row explicitly shadows it.
+    const values = new Array(3);
+    values[0] = null;
+    values[2] = undefined;
+    const columns = { payload: structColumn(3, { toString: values }) };
+    const blocks = [Uint32Array.of(0), Uint32Array.of(1, 2)].map(
+        (selection) => ({ length: 3, columns, selection })
+    );
+    const collect = createCollect({ groupby: ["payload.toString"] });
+    const groups = collect.run([{ key: null, blocks }], {}, {});
+    expect(groups.map((group) => group.key[0])).toStrictEqual([
+        null,
+        Object.prototype.toString,
+        undefined,
+    ]);
+});
 
 test("sorting interleaved reads leaves sequences and packed qualities deferred", () => {
     const file = {};
