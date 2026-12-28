@@ -435,8 +435,14 @@ describe("FigWigSource", () => {
             status: "loading",
             activity: { phase: "processing" },
         });
-        // A cache hit and an older reply must both preserve the indicator.
-        await source.requestWindow([1000, 1100]);
+        // Cancelling a newer read must leave the accepted window processing.
+        vi.useFakeTimers();
+        const obsolete = source.requestWindow([500, 600]);
+        source.onDomainChanged([1000, 1100]);
+        await obsolete;
+        expect(status().status).toBe("loading");
+        await vi.advanceTimersByTimeAsync(0);
+        vi.useRealTimers();
         expect(status().status).toBe("loading");
         await source.requestWindow([1300, 1400]);
         results.shift()();

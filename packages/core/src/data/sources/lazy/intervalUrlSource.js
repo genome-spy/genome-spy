@@ -222,8 +222,9 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         this.onDomainChanged = (/** @type {number[]} */ domain) => {
             this.#lastDomain = domain;
             if (this.#activeRequest && !this.#activeRequest(domain)) {
-                this.#cancelRequest();
-                this.setLoadingStatus("complete");
+                // The worker can still be processing the last accepted window.
+                this.#abortRead();
+                if (!this.#processingWindow) this.setLoadingStatus("complete");
             }
             handleDomain(domain);
         };
@@ -293,8 +294,12 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     }
 
     #cancelRequest() {
-        this.#activeRequest = undefined;
         this.#processingWindow = false;
+        this.#abortRead();
+    }
+
+    #abortRead() {
+        this.#activeRequest = undefined;
         this.#abortController.abort();
     }
 

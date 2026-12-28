@@ -246,6 +246,8 @@ describe("BigWigSource", () => {
         await vi.advanceTimersByTimeAsync(250);
         first.resolve();
         await superseded;
+        // A covered pan must keep the same read even past the debounce delay.
+        source.onDomainChanged([110, 210]);
         expect(setSourceActivity).not.toHaveBeenCalled();
 
         await vi.advanceTimersByTimeAsync(250);
@@ -254,6 +256,7 @@ describe("BigWigSource", () => {
             bytes: { received: 40, total: 100 },
         });
 
+        expect(waitForFeatures).toHaveBeenCalledTimes(2);
         second.resolve();
         await current;
         expect(setSourceActivity).toHaveBeenCalledTimes(2);
