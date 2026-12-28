@@ -47,6 +47,58 @@ test("generic expansions keep their inputs while dropping unused parent fields",
     );
 });
 
+test("layout transforms keep their inputs while flatten skips unused columns", async () => {
+    const shared = { sample: "B", base: "A", group: 1, spare: 42 };
+    const values = [
+        { ...shared, pos: [1], end: 1, rank: 2, count: 2 },
+        { ...shared, pos: [2], end: 2, rank: 1, count: 1 },
+    ];
+    const { context, views } = await createTestEmbed(
+        {
+            data: { values },
+            transform: [
+                { type: "flatten", fields: ["pos"] },
+                {
+                    type: "truncateText",
+                    field: "sample",
+                    as: "short",
+                    fontSize: 10,
+                    limit: 100,
+                },
+                {
+                    type: "measureText",
+                    field: "short",
+                    as: "width",
+                    fontSize: 10,
+                },
+                {
+                    type: "pileup",
+                    start: "pos",
+                    end: "end",
+                    preference: "short",
+                    preferredOrder: ["A", "B"],
+                },
+                {
+                    type: "stack",
+                    groupby: ["group"],
+                    sort: { field: "rank" },
+                    field: "count",
+                    baseField: "base",
+                    as: ["bottom", "count"],
+                },
+            ],
+            mark: "point",
+            encoding: { retain: [{ field: "lane" }, { field: "count" }] },
+        },
+        { contextOptions: encodedContext("main") }
+    );
+    expect(expanded(context, "flatten")).not.toHaveProperty("spare");
+    expect(views.root().data.read(all).rows).toEqual([
+        { lane: 1, count: 1 },
+        { lane: 1, count: 3 },
+    ]);
+});
+
 test("projected output aliases overwrite own fields even for __proto__", async () => {
     const { views } = await createTestEmbed({
         data: { values: [{ data: "a,b", ["__proto__"]: "old" }] },
