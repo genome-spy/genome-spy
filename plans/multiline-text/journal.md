@@ -55,3 +55,14 @@
   remove that field and the optional WebGPU layout settings. No changes were
   needed to scalar storage or selection identity. Automatic wrapping, adjustable
   spacing and rich text remain deferred.
+
+## Second simplification pass
+
+- Combined the layout retry and measurement cache lifetimes. Direct size
+  queries reuse the active cache and each traversal owns its retry state.
+- Text marks already request their font during construction. Removed eager
+  duplicate registration and the forwarding helper. Canvas drawing, picking
+  and SVG export now resolve the destination font once per visit.
+- Shared the positioning steps for logos and ordinary text in Canvas and SVG.
+  WebGL uses the same formatter to count characters and write geometry.
+  Verified rotated picking with plain strings and D3 character formatting.

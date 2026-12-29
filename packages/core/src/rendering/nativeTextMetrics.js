@@ -187,22 +187,19 @@ function createInkBounds(metrics) {
  * advance/height contract. Non-native providers retain a deterministic
  * approximation for low-level headless SVG rendering.
  *
- * @param {import("../fonts/textMetrics.js").TextMetricsProvider} provider
- * @param {import("../fonts/textMetrics.js").FontConfig} config
- * @returns {(text: string) => NativeInkBounds | null}
+ * @param {import("../fonts/textMetrics.js").FontMeasurement} measurement
+ * @param {string} text
+ * @returns {NativeInkBounds | null}
  */
-export function requestLogoInkBounds(provider, config) {
-    const measurement = provider.requestFont(config);
+export function measureLogoInkBounds(measurement, text) {
     if (measurement instanceof NativeFontMeasurement) {
-        return (text) => measurement.measureInkBounds(text);
+        return measurement.measureInkBounds(text);
     }
-    return (text) => {
-        const width = measurement.measureWidth(text, LOGO_REFERENCE_SIZE);
-        const height = measurement.getHeight(LOGO_REFERENCE_SIZE);
-        return width > 0 && height > 0
-            ? { xMin: 0, xMax: width, yMin: -height, yMax: 0 }
-            : null;
-    };
+    const width = measurement.measureWidth(text, LOGO_REFERENCE_SIZE);
+    const height = measurement.getHeight(LOGO_REFERENCE_SIZE);
+    return width > 0 && height > 0
+        ? { xMin: 0, xMax: width, yMin: -height, yMax: 0 }
+        : null;
 }
 
 /**

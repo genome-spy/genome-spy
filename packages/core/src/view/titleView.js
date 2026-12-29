@@ -9,7 +9,6 @@ import {
     firstLineOffset,
     getProjectedTextExtent,
     measureText,
-    requestFont,
 } from "../fonts/textMetrics.js";
 import Padding from "./layout/padding.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
@@ -191,7 +190,7 @@ function blockStyle(spec, subtitle) {
  */
 function measureBlock(spec, context, subtitle, width = Infinity) {
     const style = blockStyle(spec, subtitle);
-    const font = requestFont(context.textMetrics, style);
+    const font = context.textMetrics.requestFont(style);
     const size = isExprRef(style.size) ? undefined : style.size;
     const pixels = size ?? (subtitle ? 11 : 12);
     const text = isExprRef(style.text)
@@ -335,10 +334,9 @@ export function createTitleTextMark(spec, xy, subtitle) {
 
 /**
  * @param {Title} spec
- * @param {FontContext} context
  * @returns {import("../spec/view.js").UnitSpec[]}
  */
-function createTitleUnitSpecs(spec, context) {
+function createTitleUnitSpecs(spec) {
     const { align, baseline } = spec;
     const margin = spec.frame === "margin";
     const xy = margin
@@ -352,8 +350,6 @@ function createTitleUnitSpecs(spec, context) {
     return names.map((name) => {
         const subtitle = name === "subtitle";
         const mark = createTitleTextMark(spec, xy, subtitle);
-        // Register asynchronous fonts before the first layout.
-        requestFont(context.textMetrics, mark);
         if (!margin) return { name, data: { values: [{}] }, mark };
 
         // Publish the fitted string only after the plot width is known.
@@ -459,7 +455,7 @@ export default class TitleView extends ContainerView {
      * @param {import("./view.js").ViewOptions} [options]
      */
     constructor(titleSpec, context, layoutParent, dataParent, name, options) {
-        const childSpecs = createTitleUnitSpecs(titleSpec, context);
+        const childSpecs = createTitleUnitSpecs(titleSpec);
         const spec = /** @type {import("../spec/view.js").LayerSpec} */ ({
             layer: [],
         });

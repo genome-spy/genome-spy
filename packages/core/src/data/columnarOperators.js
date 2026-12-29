@@ -23,7 +23,7 @@ import {
     createValues,
 } from "./columnar/index.js";
 import { compileExpression } from "../paramRuntime/expressionCompiler.js";
-import { requestFont, measureWidth, textLines } from "../fonts/textMetrics.js";
+import { measureWidth, textLines } from "../fonts/textMetrics.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import { isSelfLookup } from "./transforms/auxiliaryData.js";
@@ -270,7 +270,7 @@ function createOperator(
                 spec.type === "measureText"
                     ? resolveMeasureText(spec, view)
                     : spec;
-            const font = requestFont(view.context.textMetrics, params);
+            const font = view.context.textMetrics.requestFont(params);
             const measure = font.measureWidth.bind(font);
             return params.type === "measureText"
                 ? createMeasureText(

@@ -248,6 +248,7 @@ describe("Vertex builders", () => {
             encoders: { x, text },
             attributes: ["x"],
             numCharacters: 7,
+            formatText: String,
             fontMetrics: metrics,
             properties: { multiline: true, ranged: true },
         });

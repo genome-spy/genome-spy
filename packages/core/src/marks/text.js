@@ -5,7 +5,6 @@ import {
     fixHalfOpenRangedText,
 } from "./markUtils.js";
 import { primaryPositionalChannels } from "../encoder/channels.js";
-import { requestFont } from "../fonts/textMetrics.js";
 import { resolveInitOnlyExprRef } from "../paramRuntime/exprRef.js";
 
 /** @extends {Mark<import("../spec/mark.js").TextProps>} */
@@ -23,8 +22,7 @@ export default class TextMark extends Mark {
                 "Reactive text fitToBand changes are not supported.",
                 (dispose) => unitView.registerDisposer(dispose)
             ) ?? false;
-        this.fontMeasurement = requestFont(
-            unitView.context.textMetrics,
+        this.fontMeasurement = unitView.context.textMetrics.requestFont(
             this.properties
         );
     }

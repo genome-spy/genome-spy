@@ -40,7 +40,7 @@ import { propagateInteraction } from "./interactionRouting.js";
 import { getLegendAnchorFactor } from "./gridView/legendLayout.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
 import { truncateText } from "../fonts/truncateText.js";
-import { measureText, requestFont, labelSpan } from "../fonts/textMetrics.js";
+import { measureText, labelSpan } from "../fonts/textMetrics.js";
 import {
     bindGradientLegend,
     gradientBrushLayers,
@@ -1858,7 +1858,7 @@ function getTitleWidth(legend, context) {
         return 0;
     }
 
-    const measurement = requestFont(context.textMetrics, {
+    const measurement = context.textMetrics.requestFont({
         font: legend.titleFont,
         fontStyle: legend.titleFontStyle,
         fontWeight: legend.titleFontWeight,

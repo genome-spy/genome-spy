@@ -17,16 +17,6 @@
  */
 
 /**
- * Requests a font entry and registers asynchronous loading for custom fonts.
- *
- * @param {TextMetricsProvider} provider
- * @param {FontConfig} config
- */
-export function requestFont(provider, config) {
-    return provider.requestFont(config);
-}
-
-/**
  * @param {FontMeasurement} measurement
  * @param {string} text
  * @param {number} fontSize

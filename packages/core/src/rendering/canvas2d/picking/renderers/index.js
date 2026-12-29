@@ -32,7 +32,6 @@ import {
     resolveTextProperties,
     visitTextInstances,
 } from "../../../immediate/marks/text.js";
-import { requestLogoInkBounds } from "../../../nativeTextMetrics.js";
 import RasterMark from "../../../../marks/raster.js";
 import {
     createRasterCellLookup,
@@ -391,17 +390,10 @@ function renderText(baseMark, options) {
     const mark = /** @type {import("../../../../marks/text.js").default} */ (
         baseMark
     );
-    const textMetrics =
-        options.textMetrics ?? mark.unitView.context.textMetrics;
-    const fontMeasurement = textMetrics.requestFont(mark.properties);
-    const measureLogoInkBounds = requestLogoInkBounds(
-        textMetrics,
-        mark.properties
-    );
     return visitTextInstances(
         mark,
         resolveTextProperties(mark),
-        { ...options, fontMeasurement, measureLogoInkBounds },
+        options,
         (instance) =>
             options.rasterizer.fillConvexPolygon(
                 getPickingId(mark, instance.datum),

@@ -1,24 +1,38 @@
-/** @type {Map<object, Map<string, unknown>> | undefined} */
-let measurements;
+/**
+ * @typedef {object} MeasurementPass
+ * @prop {Map<object, Map<string, unknown>>} cache
+ * @prop {import("../../types/viewContext.js").default} [context]
+ * @prop {string} [changed]
+ */
+
+/** @type {MeasurementPass | undefined} */
+let pass;
 
 /**
- * Share measurements within one synchronous traversal or direct size query.
+ * Direct size queries share the current cache. Each layout traversal gets a
+ * fresh one and can retry if a plot size expression changes its own inputs.
  * @template T
  * @param {() => T} read
+ * @param {import("../../types/viewContext.js").default} [context]
  */
-export function withMeasurements(read) {
-    if (measurements) return read();
-    measurements = new Map();
+export function withMeasurements(read, context) {
+    if (pass && !context) return read();
+    const previous = pass;
     try {
-        return read();
+        for (let i = 0; i < 5; i++) {
+            pass = { context, cache: new Map() };
+            const result = read();
+            if (pass.changed === undefined) return result;
+        }
+        throw new Error("Layout did not settle for " + pass.changed);
     } finally {
-        measurements = undefined;
+        pass = previous;
     }
 }
 
 /** Discard intermediate measurements after a sizing input changes during layout. */
 export function refreshMeasurements() {
-    measurements?.clear();
+    pass?.cache.clear();
 }
 
 /**
@@ -29,11 +43,11 @@ export function refreshMeasurements() {
  * @returns {T}
  */
 export function measure(owner, key, read) {
-    if (!measurements) return withMeasurements(() => measure(owner, key, read));
-    let values = measurements.get(owner);
+    if (!pass) return withMeasurements(() => measure(owner, key, read));
+    let values = pass.cache.get(owner);
     if (!values) {
         values = new Map();
-        measurements.set(owner, values);
+        pass.cache.set(owner, values);
     }
     const previous = /** @type {T | undefined} */ (values.get(key));
     if (previous !== undefined) return previous;
@@ -43,9 +57,6 @@ export function measure(owner, key, read) {
     return value;
 }
 
-/** @type {{context: import("../../types/viewContext.js").default, changed?:string}} */
-let pass;
-
 /** Fold changes from plot size expressions into the current traversal.
  * @param {import("../view.js").default} view
  */
@@ -53,19 +64,4 @@ export function requestReflow(view) {
     refreshMeasurements();
     if (pass?.context === view.context) pass.changed = view.name;
     else view.context.requestLayoutReflow();
-}
-
-/** @template T @param {import("../../types/viewContext.js").default} context @param {()=>T} arrange */
-export function settleMeasurements(context, arrange) {
-    const previous = pass;
-    try {
-        for (let i = 0; i < 5; i++) {
-            pass = { context };
-            const result = withMeasurements(arrange);
-            if (pass.changed === undefined) return result;
-        }
-        throw new Error("Layout did not settle for " + pass.changed);
-    } finally {
-        pass = previous;
-    }
 }

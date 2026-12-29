@@ -4,6 +4,7 @@ import {
     firstLineOffset,
     measureWidth,
 } from "../../../fonts/textMetrics.js";
+import { measureLogoInkBounds } from "../../nativeTextMetrics.js";
 import { createMarkRowReader } from "../markData.js";
 import { isMarkClamped } from "../../../marks/markUtils.js";
 import { format } from "d3-format";
@@ -59,7 +60,7 @@ export function resolveTextProperties(mark) {
  *
  * @param {import("../../../marks/text.js").default} mark
  * @param {ReturnType<typeof resolveTextProperties>} properties
- * @param {import("../markData.js").MarkRows & {coords: import("../../../view/layout/rectangle.js").default, visibleBounds: import("../bounds.js").RenderBounds, anchorCullBounds: import("../bounds.js").RenderBounds, fontMeasurement: import("../../../fonts/textMetrics.js").FontMeasurement, measureLogoInkBounds: (text: string) => import("../../nativeTextMetrics.js").NativeInkBounds | null}} options
+ * @param {import("../markData.js").MarkRows & {coords: import("../../../view/layout/rectangle.js").default, visibleBounds: import("../bounds.js").RenderBounds, anchorCullBounds: import("../bounds.js").RenderBounds, textMetrics?: import("../../../fonts/textMetrics.js").TextMetricsProvider}} options
  * @param {(instance: TextInstance) => void} visitor
  */
 export function visitTextInstances(mark, properties, options, visitor) {
@@ -74,6 +75,8 @@ export function visitTextInstances(mark, properties, options, visitor) {
     if (firstDatum === undefined) {
         return 0;
     }
+    const metrics = options.textMetrics ?? mark.unitView.context.textMetrics;
+    const font = metrics.requestFont(mark.properties);
     const constantSize = encoders.size.constant
         ? encodeNumber(encoders.size, firstDatum)
         : 0;
@@ -186,7 +189,7 @@ export function visitTextInstances(mark, properties, options, visitor) {
             ) {
                 continue;
             }
-            const inkBounds = options.measureLogoInkBounds(text);
+            const inkBounds = measureLogoInkBounds(font, text);
             if (!inkBounds) {
                 continue;
             }
@@ -210,11 +213,7 @@ export function visitTextInstances(mark, properties, options, visitor) {
             continue;
         }
 
-        const measuredWidth = measureWidth(
-            options.fontMeasurement,
-            lines ?? text,
-            size
-        );
+        const measuredWidth = measureWidth(font, lines ?? text, size);
         const span = extraHeight(lines, size);
         getRotatedSize(measuredWidth, size + span, angle, rotatedSize);
         if (hasX2 || hasY2) {

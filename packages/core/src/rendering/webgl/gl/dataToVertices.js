@@ -6,12 +6,9 @@ import {
 } from "../../../fonts/textMetrics.js";
 import { InternMap } from "internmap";
 import facetKey from "../../../data/columnar/facetKey.js";
-import { format } from "d3-format";
-import { isString } from "vega-util";
 import { SDF_PADDING } from "../fonts/bmFontMetrics.js";
 import { getEncoderDataAccessor } from "../../../encoder/encoder.js";
 import { getDiscreteRangeMapper } from "../../../encoder/channels.js";
-import { isValueDef } from "../../../encoder/channelDef.js";
 import {
     HIGH_PRECISION_SPLIT_BASE,
     createAttributeNameResolver,
@@ -483,12 +480,14 @@ export class TextVertexBuilder extends QuadVertexBuilder {
      * @param {string[]} object.attributes
      * @param {import("../fonts/bmFontMetrics.js").BMFontMetrics} object.fontMetrics
      * @param {Record<string, any>} object.properties
+     * @param {(value: import("../../../spec/channel.js").Scalar) => string} object.formatText
      * @param {number} object.numCharacters number of characters
      */
     constructor({
         encoders,
         attributes,
         fontMetrics,
+        formatText,
         properties,
         numCharacters,
     }) {
@@ -497,17 +496,7 @@ export class TextVertexBuilder extends QuadVertexBuilder {
         this.metrics = fontMetrics;
         this.properties = properties;
 
-        const channelDef =
-            /** @type {import("../../../spec/channel.js").TextDef} */ (
-                encoders.text.channelDef
-            );
-        /** @type {(value: any) => string} */
-        this.numberFormat =
-            !isValueDef(channelDef) &&
-            "format" in channelDef &&
-            channelDef.format
-                ? format(channelDef.format)
-                : (d) => d;
+        this.formatText = formatText;
 
         this.vertexCoord = new Float32Array(this.allocatedVertices * 2);
         this.textureCoord = new Float32Array(this.allocatedVertices * 2);
@@ -613,12 +602,7 @@ export class TextVertexBuilder extends QuadVertexBuilder {
         };
 
         for (let i = 0; i < length; i++) {
-            const value = this.numberFormat(readText(i));
-            const str = isString(value)
-                ? value
-                : value === null
-                  ? ""
-                  : "" + value;
+            const str = this.formatText(readText(i));
             if (str.length == 0) continue;
 
             const start = this.vertexCount;
