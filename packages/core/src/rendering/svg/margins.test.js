@@ -264,3 +264,107 @@ test("aligned rules stay in their column while boolean modes keep local extents"
     expect(aligned[0]).toBe(120);
     expect(aligned[2]).toBe(520);
 });
+
+test("nested titles and separators extend beyond a shared axis", async () => {
+    const { draw, blocks } = await layout({
+        data: { values: [{ n: 2 }] },
+        vconcat: [
+            {
+                resolve: { axis: { y: "shared" }, scale: { y: "shared" } },
+                encoding: {
+                    y: {
+                        field: "n",
+                        type: "quantitative",
+                        axis: { minExtent: 60, title: null },
+                    },
+                },
+                separator: { includePlotMargin: "aligned" },
+                vconcat: [
+                    {
+                        mark: "point",
+                        title: { text: "One", orient: "left", frame: "margin" },
+                    },
+                    { mark: "point" },
+                ],
+            },
+        ],
+    });
+    const svg = draw();
+    const [title] = blocks();
+    expect(title.x).toBe(0);
+    expect(
+        +svg
+            .querySelector('[data-name^="separatorHorizontal"] line')
+            .getAttribute("x1")
+    ).toBe(title.x);
+});
+
+test("uses fixed plot slots and suppresses text in collapsed margins", async () => {
+    const { draw, blocks } = await layout({
+        config: { title: { frame: "margin" } },
+        vconcat: [
+            {
+                mark: "point",
+                width: 120,
+                height: 50,
+                title: { text: "Right", orient: "right" },
+            },
+            {
+                mark: "point",
+                width: 120,
+                height: 50,
+                title: "Hidden",
+                overhang: { top: false },
+            },
+        ],
+    });
+    const svg = draw();
+    expect(svg.querySelector("text").textContent).toBe("Right");
+    expect(svg.querySelectorAll("text")).toHaveLength(1);
+    expect(Math.floor(blocks()[0].x)).toBe(130);
+});
+
+test("size expressions read the plot dimensions, including after a resize", async () => {
+    const { draw } = await layout({
+        vconcat: [
+            {
+                mark: "point",
+                title: { frame: "margin", text: { expr: "'width: '+width" } },
+            },
+        ],
+    });
+    expect(draw().querySelector("text").textContent).toBe("width: 520");
+    expect(draw(360).querySelector("text").textContent).toBe("width: 360");
+});
+
+test.each(/** @type {const} */ (["left", "top"]))(
+    "updates the %s margin on insertion and removal",
+    async (orient) => {
+        const unit = {
+            name: "initial",
+            mark: /** @type {const} */ ("point"),
+            title: "A",
+        };
+        const { view, draw } = await layout({
+            config: { title: { orient, frame: "margin" } },
+            ...(orient === "left" ? { vconcat: [unit] } : { hconcat: [unit] }),
+        });
+        const grid = /** @type {import("../../view/concatView.js").default} */ (
+            view
+        );
+        const plot = view.getDescendants().find((v) => v.name === "initial");
+        const start = () =>
+            orient === "left" ? plot.placementBounds.x : plot.placementBounds.y;
+        draw();
+        const before = start();
+        await grid.addChildSpec({
+            mark: "point",
+            title: { text: "Longer label", subtitle: "Detail" },
+        });
+        draw();
+        expect(start()).toBeGreaterThan(before);
+        await grid.removeChildAt(1);
+        draw();
+        expect(start()).toBe(before);
+    }
+);

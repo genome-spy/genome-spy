@@ -29,7 +29,7 @@ export interface PlacementRenderingOptions {
 
 export interface RenderingOptions {
     /** Available outer edges for a nested grid's decorations only. */
-    alignedBounds?: Rectangle;
+    outerMargin?: import("../view/layout/padding.js").default;
 
     /** Physical placement of a locally horizontal unit/layer subtree. */
     rotationFrame?: Rectangle;

@@ -731,6 +731,11 @@ describe("GridView separators", () => {
                         vconcat: [
                             {
                                 height: 200,
+                                title: {
+                                    text: "Moving",
+                                    frame: "margin",
+                                    orient: "left",
+                                },
                                 mark: "point",
                             },
                             {
@@ -772,6 +777,13 @@ describe("GridView separators", () => {
             throw new Error("Expected vertical scrollbar!");
         }
         expect(isChromeView(verticalScrollbar)).toBe(true);
+
+        const title = scrollableChild
+            .getDescendants()
+            .find((v) => v.name === "title");
+        const top = title.placementBounds.presented().y;
+        verticalScrollbar.setViewportOffset(20);
+        expect(title.placementBounds.presented().y).toBeCloseTo(top - 20);
 
         verticalScrollbar.setViewportOffset(Number.POSITIVE_INFINITY);
         renderForLayout(view);

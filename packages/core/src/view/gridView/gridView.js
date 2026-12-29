@@ -1497,7 +1497,13 @@ export default class GridView extends ContainerView {
         const layout = this.#prepareGridLayout(coords, devicePixelRatio);
         const { columnLayout, rowLayout, grid } = layout;
         coords = layout.coords;
-        const aligned = options.alignedBounds ?? coords;
+        const inherited = options.outerMargin ?? Padding.zero();
+        // Shared axes are measured once outside the grid but drawn next
+        // to the plots. Shared legends remain outside the available area.
+        const axes = Object.values(this.#sharedAxes);
+        const aligned = coords.expand(
+            inherited.add(getGuideOverhang(this.#getSharedAxesByOrient(), {}))
+        );
         context.pushView(this, coords);
 
         /** @param {number} x */
@@ -1585,67 +1591,52 @@ export default class GridView extends ContainerView {
 
             // Each plot slot has a reservation on either side. Only an
             // unsplit dimension can borrow space from the enclosing grid.
+            const sharedAxes = getOuterAxes(axes, col, row, grid);
             let marginBounds;
-            let nestedBounds;
+            let nestedMargin;
             if (
                 gridChild.title?.titleSpec.frame === "margin" ||
                 view instanceof GridView
             ) {
                 const x = this.getViewSlot(col);
                 const y = this.getViewSlot(row);
-                const padding = view.getPadding();
-                const extra = new Padding(
-                    rowLayout.coords[y - 1].size - padding.top - overhang.top,
-                    columnLayout.coords[x + 1].size -
-                        padding.right -
-                        overhang.right,
-                    rowLayout.coords[y + 1].size -
-                        padding.bottom -
-                        overhang.bottom,
-                    columnLayout.coords[x - 1].size -
-                        padding.left -
-                        overhang.left
-                );
-                const available = viewportCoords.expand(extra);
-                marginBounds = Rectangle.create(
-                    grid.nCols === 1 ? aligned.x + padding.left : available.x,
-                    grid.nRows === 1 ? aligned.y + padding.top : available.y,
-                    grid.nCols === 1
-                        ? aligned.width - padding.width
-                        : available.width,
-                    grid.nRows === 1
-                        ? aligned.height - padding.height
-                        : available.height
-                );
+                const rows = rowLayout.coords;
+                const cols = columnLayout.coords;
+                const available = new Padding(
+                    rows[y - 1].size + (grid.nRows === 1 ? inherited.top : 0),
+                    cols[x + 1].size + (grid.nCols === 1 ? inherited.right : 0),
+                    rows[y + 1].size +
+                        (grid.nRows === 1 ? inherited.bottom : 0),
+                    cols[x - 1].size + (grid.nCols === 1 ? inherited.left : 0)
+                )
+                    .add(getGuideOverhang(sharedAxes, {}))
+                    .subtract(view.getPadding())
+                    .subtract(overhang);
+                marginBounds = viewportCoords.expand(available);
                 if (view instanceof GridView) {
-                    // A group's own guides, title or structural panels own
-                    // their edge. Descendants must stay inside it.
+                    // Transfer only unused space. The nested layout deducts
+                    // its own shared guides before extending the free sides.
                     const occupied = gridChild.getOverhang();
                     const inner = view.getGridOverhang();
                     /** @param {"left"|"right"|"top"|"bottom"} side */
-                    const free = (side) =>
+                    const spare = (side) =>
                         view.spec.overhang?.[side] !== false &&
-                        occupied[side] === inner[side];
-                    nestedBounds = viewportCoords.expand(
-                        new Padding(
-                            free("top") ? viewportCoords.y - marginBounds.y : 0,
-                            free("right")
-                                ? marginBounds.x2 - viewportCoords.x2
-                                : 0,
-                            free("bottom")
-                                ? marginBounds.y2 - viewportCoords.y2
-                                : 0,
-                            free("left") ? viewportCoords.x - marginBounds.x : 0
-                        )
+                        occupied[side] === inner[side]
+                            ? Math.max(0, available[side])
+                            : 0;
+                    nestedMargin = new Padding(
+                        spare("top"),
+                        spare("right"),
+                        spare("bottom"),
+                        spare("left")
                     );
                 }
             }
 
             layoutItems.push({
                 marginBounds,
-                nestedBounds,
-                col,
-                row,
+                nestedMargin,
+                sharedAxes,
                 viewportCoords,
                 viewCoords,
                 containerCoords: coords,
@@ -1712,13 +1703,7 @@ export default class GridView extends ContainerView {
         }
 
         for (const item of layoutItems) {
-            const { gridChild, viewportCoords, col, row } = item;
-            const sharedAxes = getOuterAxes(
-                Object.values(this.#sharedAxes),
-                col,
-                row,
-                grid
-            );
+            const { gridChild, viewportCoords, sharedAxes } = item;
             const clippedDecorations = queueGridChild(
                 context,
                 item,

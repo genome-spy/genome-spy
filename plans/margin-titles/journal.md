@@ -17,3 +17,18 @@ Aligned separators extend only along the rule. SVG assertions cover both
 orientations, visibility changes, adjacent panels, reserved group titles,
 title-free groups and both boolean modes. The nested WebGL previews now show
 common endpoints in the vertical and horizontal examples.
+
+## Review and integration
+
+Switched from inherited absolute bounds to surplus space around actual slots.
+Shared axes sit next to plots and shared legends stay outside. Relative
+translations preserve live scrolling. Size expressions inherit the plot's
+dimensions. A heading that cannot fit is hidden. Intrinsic side width still
+accounts for both lines so that changing row height cannot shift other plots.
+
+Canvas caught an unbound font measurement method. After binding it, Canvas
+and WebGL rendered the three new and three comparison examples. WebGPU
+needed Chromium's unsafe WebGPU flag to expose an adapter in headless mode.
+WebGL and WebGPU rendered all three new examples at 400 and 1100 px viewport
+widths. The generated schema accepted all three examples. Dynamic insertion,
+removal, visibility, shared axes and scroll translation have regression tests.
