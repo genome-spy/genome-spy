@@ -1094,6 +1094,50 @@ describe("Step sizing and domain updates", () => {
         expect(view.getSize().height).toEqual({ px: 0, grow: 1 });
     });
 
+    test("named plot sizes override generic defaults and yield to explicit dimensions", async () => {
+        const { view } = await createHeadlessEngine({
+            params: [{ name: "rowHeight", value: 30 }],
+            config: [
+                {
+                    view: { discreteHeight: 100 },
+                    style: {
+                        row: { style: "dimensions" },
+                        dimensions: { height: 15, width: 90 },
+                    },
+                },
+                { style: { dimensions: { height: { expr: "rowHeight" } } } },
+            ],
+            data: { values: [{}] },
+            vconcat: [
+                { name: "styled", view: { style: "row" }, mark: "point" },
+                {
+                    name: "fixed",
+                    config: [{ style: { dimensions: { width: 60 } } }],
+                    view: { style: "row" },
+                    height: 12,
+                    mark: "point",
+                },
+            ],
+        });
+        try {
+            const styled = view
+                .getDescendants()
+                .find((child) => child.name === "styled");
+            const fixed = view
+                .getDescendants()
+                .find((child) => child.name === "fixed");
+            expect(styled.getSize().width.px).toBe(90);
+            expect(styled.getSize().height.px).toBe(30);
+            view.paramRuntime.setValue("rowHeight", 45);
+            await view.paramRuntime.whenPropagated();
+            expect(styled.getSize().height.px).toBe(45);
+            expect(fixed.getSize().width.px).toBe(60);
+            expect(fixed.getSize().height.px).toBe(12);
+        } finally {
+            view.disposeSubtree();
+        }
+    });
+
     test("Implicit continuous view size uses configured continuous defaults", async () => {
         /** @type {import("../spec/view.js").UnitSpec} */
         const spec = {

@@ -1,5 +1,8 @@
-import { mergeConfigScopes } from "./mergeConfig.js";
-import { normalizeStyle } from "./styleUtils.js";
+import {
+    getBucketLayers,
+    mergeStyledConfigs,
+    normalizeStyle,
+} from "./styleUtils.js";
 
 /**
  * @param {import("../spec/config.js").GenomeSpyConfig[]} scopes
@@ -12,24 +15,12 @@ export function getConfiguredMarkDefaults(scopes, markType, style) {
     // part of style resolution, and explicit mark.style entries augment it.
     const styles = [markType, ...normalizeStyle(style)];
 
-    const genericBuckets = scopes.map(
-        (scope) => /** @type {Record<string, any> | undefined} */ (scope.mark)
+    return mergeStyledConfigs(
+        scopes,
+        [
+            ...getBucketLayers(scopes, "mark"),
+            ...getBucketLayers(scopes, markType),
+        ],
+        styles
     );
-    const markTypeBuckets = scopes.map(
-        (scope) =>
-            /** @type {Record<string, any> | undefined} */ (scope[markType])
-    );
-
-    return mergeConfigScopes([
-        ...genericBuckets,
-        ...markTypeBuckets,
-        ...scopes.flatMap((scope) =>
-            styles.map(
-                (styleName) =>
-                    /** @type {Record<string, any> | undefined} */ (
-                        scope.style?.[styleName]
-                    )
-            )
-        ),
-    ]);
 }

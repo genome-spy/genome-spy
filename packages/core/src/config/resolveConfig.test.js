@@ -1,3 +1,4 @@
+import { mergeConfigScopes } from "./mergeConfig.js";
 import { describe, expect, test } from "vitest";
 import { INTERNAL_DEFAULT_CONFIG } from "./defaultConfig.js";
 import {
@@ -8,13 +9,15 @@ import { getBuiltInThemeBackground, resolveThemeSelection } from "./themes.js";
 
 describe("resolveConfig", () => {
     test("resolves base config from defaults and theme", () => {
-        const base = resolveBaseConfig({
-            defaultConfig: INTERNAL_DEFAULT_CONFIG,
-            theme: {
-                mark: { color: "tomato" },
-                point: { size: 200 },
-            },
-        });
+        const base = mergeConfigScopes(
+            resolveBaseConfig({
+                defaultConfig: INTERNAL_DEFAULT_CONFIG,
+                theme: {
+                    mark: { color: "tomato" },
+                    point: { size: 200 },
+                },
+            })
+        );
 
         expect(base.mark.color).toBe("tomato");
         expect(base.point.size).toBe(200);
@@ -22,15 +25,17 @@ describe("resolveConfig", () => {
     });
 
     test("built-in theme is merged before user theme", () => {
-        const base = resolveBaseConfig({
-            defaultConfig: INTERNAL_DEFAULT_CONFIG,
-            builtInTheme: {
-                mark: { color: "steelblue" },
-            },
-            theme: {
-                mark: { color: "tomato" },
-            },
-        });
+        const base = mergeConfigScopes(
+            resolveBaseConfig({
+                defaultConfig: INTERNAL_DEFAULT_CONFIG,
+                builtInTheme: {
+                    mark: { color: "steelblue" },
+                },
+                theme: {
+                    mark: { color: "tomato" },
+                },
+            })
+        );
 
         expect(base.mark.color).toBe("tomato");
     });
@@ -89,20 +94,28 @@ describe("resolveConfig", () => {
         expect(getBuiltInThemeBackground("dark")).toBe("#333");
     });
 
-    test("imported root config overrides import-site config", () => {
+    test("each import config array merges independently before applying overrides", () => {
+        const panel = {
+            point: { tooltip: { handler: "panel", params: { x: 1 } } },
+            axis: { style: ["old", "extra"] },
+        };
         const merged = resolveImportedSpecConfig(
-            {
-                mark: { color: "steelblue" },
-                point: { opacity: 0.3 },
-            },
-            {
-                mark: { color: "firebrick" },
-                point: { size: 80 },
-            }
+            [
+                { point: { tooltip: null } },
+                {
+                    point: { tooltip: { handler: "site" } },
+                    axis: { style: ["new"] },
+                },
+            ],
+            panel
         );
 
-        expect(merged.mark.color).toBe("firebrick");
-        expect(merged.point.opacity).toBe(0.3);
-        expect(merged.point.size).toBe(80);
+        // The intermediate reset is local to the import-site array.
+        expect(merged.point.tooltip).toEqual({
+            handler: "site",
+            params: { x: 1 },
+        });
+        expect(merged.axis.style).toEqual(["new"]);
+        expect(panel.axis.style).toEqual(["old", "extra"]);
     });
 });

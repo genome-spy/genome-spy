@@ -67,7 +67,7 @@ function mergeInto(target, source) {
 /**
  * Deep merges configuration objects using "last scope wins" precedence.
  *
- * @param {Array<Record<string, any> | undefined>} scopes
+ * @param {Iterable<Record<string, any> | undefined>} scopes
  * @returns {Record<string, any>}
  */
 export function mergeConfigScopes(scopes) {

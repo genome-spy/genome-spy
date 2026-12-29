@@ -27,10 +27,7 @@ import {
     createHeadlessEngine,
     createHeadlessViewContext,
 } from "../genomeSpy/headlessBootstrap.js";
-import { INTERNAL_DEFAULT_CONFIG } from "../config/defaultConfig.js";
-import { mergeConfigScopes } from "../config/mergeConfig.js";
-import { resolveBaseConfig } from "../config/resolveConfig.js";
-import { DEFAULT_THEME_NAME, resolveThemeSelection } from "../config/themes.js";
+import { resolveCoreBaseConfig } from "../config/resolveConfig.js";
 import HeadlessTextMetricsProvider from "../fonts/headlessTextMetrics.js";
 import { initializeViewGuides } from "./gridView/guideViewSync.js";
 
@@ -159,11 +156,7 @@ export function renderToLayout(view, coords) {
  * @param {import("./layout/rectangle.js").default} [coords]
  */
 export async function specToLayout(spec, viewFactoryOptions = {}, coords) {
-    const baseConfig = resolveBaseConfig({
-        defaultConfig: INTERNAL_DEFAULT_CONFIG,
-        builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
-        theme: mergeConfigScopes([resolveThemeSelection(spec.theme)]),
-    });
+    const baseConfig = resolveCoreBaseConfig(spec.theme);
 
     const view = await create(
         /** @type {any} */ (spec),

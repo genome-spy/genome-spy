@@ -20,6 +20,8 @@ import { isExprRef } from "../paramRuntime/exprRef.js";
 import { InternMap } from "internmap";
 import facetKey from "../data/columnar/facetKey.js";
 import { endWithSlash } from "../utils/addBaseUrl.js";
+import { getConfiguredStyleConfig } from "../config/styleUtils.js";
+import { normalizeConfig } from "../config/resolveConfig.js";
 import { mergeConfigScopes } from "../config/mergeConfig.js";
 import {
     clipViewBounds,
@@ -114,6 +116,9 @@ export default class View {
 
     /** @type {import("../spec/config.js").GenomeSpyConfig[]} */
     #configScopes;
+
+    /** @type {import("../spec/config.js").StyleConfig | undefined} */
+    #viewStyle;
 
     /** @type {string | undefined} */
     #defaultName;
@@ -233,14 +238,18 @@ export default class View {
             );
         }
 
-        const inheritedScopes = dataParent
+        this.#configScopes = dataParent
             ? dataParent.getConfigScopes()
-            : [context.getBaseConfig()];
-        const localScope = spec.config;
-        this.#configScopes =
-            /** @type {import("../spec/config.js").GenomeSpyConfig[]} */ (
-                [...inheritedScopes, localScope].filter((scope) => !!scope)
+            : context.getBaseConfig().slice();
+        const localScope = normalizeConfig(spec.config);
+        if (localScope) this.#configScopes.push(localScope);
+
+        if ("view" in spec && spec.view?.style) {
+            this.#viewStyle = getConfiguredStyleConfig(
+                this.#configScopes,
+                spec.view.style
             );
+        }
 
         this.resolutions = {
             /**
@@ -773,12 +782,15 @@ export default class View {
 
     /**
      * @param {"width" | "height"} dimension
-     * @returns {number | import("../spec/view.js").Step | undefined}
+     * @returns {import("../spec/view.js").ViewSize | undefined}
      */
     #getConfiguredDefaultSize(dimension) {
         if (isInChromeSubtree(this)) {
             return undefined;
         }
+
+        const styled = this.#viewStyle?.[dimension];
+        if (styled !== undefined) return styled;
 
         /** @type {import("../spec/config.js").ViewConfig | undefined} */
         const viewConfig = mergeConfigScopes(

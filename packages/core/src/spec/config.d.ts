@@ -17,7 +17,7 @@ import { Title } from "./title.js";
 import { ViewBackgroundProps } from "./decoration.js";
 import { LegendConfig } from "./legend.js";
 import { ExprRef } from "./parameter.js";
-import { ConcatConfig, Step } from "./view.js";
+import { ConcatConfig, Step, ViewSize } from "./view.js";
 
 export type BuiltInThemeName =
     | "genomespy"
@@ -240,7 +240,15 @@ type CombinedStyleConfig = MergeProps<
 
 export type StyleConfig = Partial<
     MergeProps<CombinedStyleConfig, LegendConfig>
->;
+> & {
+    /** Default width for a plot referencing this style through `view.style`. */
+    width?: ViewSize;
+    /** Default height for a plot referencing this style through `view.style`. */
+    height?: ViewSize;
+};
+
+/** Defaults for a single scope. Arrays merge from left to right. */
+export type ConfigSpec = GenomeSpyConfig | GenomeSpyConfig[];
 
 export interface GenomeSpyConfig {
     /**
@@ -397,8 +405,10 @@ export interface GenomeSpyConfig {
     headerColumn?: FacetHeader;
 
     /**
-     * Named reusable style buckets that marks, axes, legends, titles, and
-     * views can reference through their `style` properties.
+     * Named defaults for marks, axes, legends, titles and views. Each style can
+     * reference other styles through its own `style` property. References apply
+     * from left to right, followed by the style's own properties. Set `style`
+     * to `null` to remove inherited references.
      */
     style?: Record<string, StyleConfig>;
 }
