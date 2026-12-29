@@ -1,6 +1,6 @@
 /**
- * Apply once at the root so tracks added later inherit the same dimensions
- * and typography. Leave general foreground colors to the visual theme.
+ * Set `config: tracksTheme` on a track stack. Tracks added later inherit
+ * the same dimensions and typography. The chart theme provides foreground colors.
  * @satisfies {import("@genome-spy/core/spec/config.js").GenomeSpyConfig}
  */
 export const tracksTheme = {
@@ -36,7 +36,7 @@ export const tracksTheme = {
 const stroke = { expr: "defaultThemeColors.stroke || 'gray'" };
 
 /**
- * Stack after tracksTheme for adjoining plots with matching borders and dividers.
+ * Use `config: [tracksTheme, gridTracksTheme]` for adjoining plots with dividers.
  * @type {import("@genome-spy/core/spec/config.js").GenomeSpyConfig}
  */
 export const gridTracksTheme = {

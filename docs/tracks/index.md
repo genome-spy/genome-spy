@@ -14,7 +14,7 @@ import { signal, tracksTheme } from "@genome-spy/tracks";
 const url = "https://data.genomespy.app/genomes/hg38/hg38.gc5Base.bw";
 await embed(container, {
     assembly: "hg38",
-    theme: tracksTheme,
+    config: tracksTheme,
     ...signal({ url }),
 });
 ```
@@ -287,22 +287,30 @@ can use the same parameter names.
 
 ## Style a stack of tracks
 
-Apply `tracksTheme` once at the root. It supplies track dimensions and label
-styles, including for tracks inserted later. Combine it with a built-in theme
-and override individual [named styles](../grammar/config.md#named-styles-and-resets)
-in `config.style`. For example, give every signal a 60 px plot and use teal
-for bars that inherit their color.
+Set `config: tracksTheme` on the view that contains the tracks. This gives
+them default dimensions and label styles, including tracks inserted later.
+When a chart sits alongside a track stack, put `config` on the stack to
+keep the chart's defaults independent.
+
+Both `tracksTheme` and `gridTracksTheme` are ordinary configuration objects.
+Combine them in a [config array](../grammar/config.md#combine-configurations)
+and put your overrides last. The root `theme` still selects a built-in palette.
+This example gives each signal plot a height of 60 px and colors the bars
+teal wherever the track leaves its color unspecified.
 
 ```js
 await embed(container, {
     ...example,
-    theme: [tracksTheme, "dark"],
-    config: {
-        style: {
-            "signal-track": { height: 60 },
-            "track-signal": { color: "#38afa2" },
+    theme: "dark",
+    config: [
+        tracksTheme,
+        {
+            style: {
+                "signal-track": { height: 60 },
+                "track-signal": { color: "#38afa2" },
+            },
         },
-    },
+    ],
 });
 ```
 
@@ -312,7 +320,7 @@ that plot. Without `tracksTheme`, plots with no explicit size use Core's
 squished tracks calculate their own height from the visible lanes.
 
 For the compact layout in the signal example, import `gridTracksTheme` from
-`@genome-spy/tracks` and use `theme: [tracksTheme, gridTracksTheme]`. Adjacent
+`@genome-spy/tracks` and use `config: [tracksTheme, gridTracksTheme]`. Adjacent
 tracks share a solid divider with no gap. The divider and plot borders use the
 same stroke color. Customize the [divider style](../grammar/composition/concat.md#separators)
 with `config.style.separator`.
@@ -321,30 +329,24 @@ The grid theme switches `signal-axis` from `standard-signal-axis` to the built-i
 [`igv-axis` style](../grammar/axis.md#styling). Only the score limits are
 labeled. Other quantitative plots, the genomic axis and the six reading frames
 keep their usual labels. To use compact signal axes without the dividers and
-place titles inside each plot, try these overrides with `tracksTheme`.
-
-```json
-{
-  "config": {
-    "style": {
-      "signal-axis": { "style": "igv-axis" },
-      "track-title": { "style": "overlay-title" }
-    }
-  }
-}
-```
-
-For JSON authoring, register both names with the host.
+place titles inside each plot, supply these overrides.
 
 ```js
-await embed(container, spec, {
-    themes: { tracks: tracksTheme, grid: gridTracksTheme },
-});
+const overrides = {
+    style: {
+        "signal-axis": { style: "igv-axis" },
+        "track-title": { style: "overlay-title" },
+    },
+};
+const stack = { config: [tracksTheme, overrides], vconcat: tracks };
 ```
 
-The spec can then select `"theme": ["tracks", "grid"]`. The editor below
-includes the selected themes in exported JSON so that Playground can open
-it without registration.
+To keep the grid but restore regular ticks on the signal axes, use
+`config: [tracksTheme, gridTracksTheme, overrides]` and change
+`"igv-axis"` to `"standard-signal-axis"` in the overrides.
+
+The editor below includes the selected configuration objects in the exported
+JSON. Open it in Playground without installing the tracks package.
 
 | Style | Applies to |
 | --- | --- |
@@ -395,7 +397,10 @@ from the regulatory elements example.
 const api = await embed(container, {
     ...example,
     params: [{ name: "labelSize", value: 12 }],
-    config: { style: { "track-label": { size: { expr: "labelSize" } } } },
+    config: [
+        ...example.config,
+        { style: { "track-label": { size: { expr: "labelSize" } } } },
+    ],
     vconcat: [
         genes(gencode),
         bedIntervals({ ...ccres, layout: "pack", label: "encodeLabel" }),

@@ -38,17 +38,16 @@ export const ctcfPeaks = {
     ],
 };
 
+export const peakStyles = {
+    "gene-feature": { color: "#75849c" },
+    "track-interval": { color: "#7fbfb3" },
+    "track-summit": { color: "#163c51", thickness: 2 },
+};
+
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
-    theme: tracksTheme,
-    config: {
-        style: {
-            "gene-feature": { color: "#75849c" },
-            "track-interval": { color: "#7fbfb3" },
-            "track-summit": { color: "#163c51", thickness: 2 },
-        },
-    },
+    config: [tracksTheme, { style: peakStyles }],
     scales: {
         x: {
             type: "locus",

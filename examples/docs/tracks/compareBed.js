@@ -8,7 +8,6 @@ import { ctcfPeaks } from "./peaks.js";
 const example = {
     description: "Compare three BigBed files at the alpha-globin locus",
     assembly: "hg38",
-    theme: tracksTheme,
     params: [
         {
             name: "labelMode",
@@ -32,7 +31,10 @@ const example = {
         },
     },
     resolve: { scale: { x: "shared" }, axis: { x: "shared" } },
-    config: { style: { "track-summit": { color: "#123d4c", thickness: 2 } } },
+    config: [
+        tracksTheme,
+        { style: { "track-summit": { color: "#123d4c", thickness: 2 } } },
+    ],
 
     vconcat: [
         // BED9+6. Reuse the dense row and legend keyed by encodeLabel.

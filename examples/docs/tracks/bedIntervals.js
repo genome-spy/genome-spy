@@ -26,7 +26,7 @@ export const ccres = {
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
-    theme: tracksTheme,
+    config: tracksTheme,
     scales: {
         x: {
             type: "locus",

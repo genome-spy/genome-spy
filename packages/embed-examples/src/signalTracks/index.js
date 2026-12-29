@@ -17,17 +17,17 @@ import { live } from "lit/directives/live.js";
 import hubPicker from "./hubPicker.js";
 import cytobands from "../../../../examples/docs/examples/genomic-data/cytobands.json" with { type: "json" };
 import scaleBar from "../../../../examples/docs/grammar/scale/scale-bar.json" with { type: "json" };
-import geneExample, {
-    gencode,
-} from "../../../../examples/docs/tracks/genes.js";
+import { gencode, geneStyles } from "../../../../examples/docs/tracks/genes.js";
 import { ccres } from "../../../../examples/docs/tracks/bedIntervals.js";
 import peakExample, {
     ctcfPeaks,
+    peakStyles,
     ctcfSignal,
 } from "../../../../examples/docs/tracks/peaks.js";
 import referenceExample from "../../../../examples/docs/tracks/sequence.js";
 import signalExample, {
     signals,
+    signalStyles,
 } from "../../../../examples/docs/tracks/signal.js";
 
 /**
@@ -56,8 +56,8 @@ document.getElementById("theme").onchange = (event) => {
 
 // Later insertions also inherit the root styles for labels and gene models.
 const styles = {
-    ...peakExample.config.style,
-    ...geneExample.config.style,
+    ...peakStyles,
+    ...geneStyles,
 };
 const initialColors = {
     model: styles["gene-feature"].color,
@@ -71,16 +71,19 @@ const initialColors = {
  * @param {string | ExprRef} utr
  */
 function trackConfig(size, model, utr) {
-    return {
-        // Leave room for score ticks while a new viewport is loading.
-        axisY: { minExtent: 52 },
-        style: {
-            ...styles,
-            "track-label": { size },
-            "gene-feature": { color: model },
-            "gene-utr": { color: utr },
+    return [
+        ...trackDefaults,
+        {
+            // Leave room for score ticks while a new viewport is loading.
+            axisY: { minExtent: 52 },
+            style: {
+                ...styles,
+                "track-label": { size },
+                "gene-feature": { color: model },
+                "gene-utr": { color: utr },
+            },
         },
-    };
+    ];
 }
 
 // The two reference views inherit one FASTA reader. The remaining views
@@ -99,30 +102,23 @@ theme.value =
 theme.onchange = () => {
     location.search = "?theme=" + theme.value;
 };
-const themes =
-    theme.value === "tracks"
-        ? { tracks: tracksTheme }
-        : { tracks: tracksTheme, grid: gridTracksTheme };
-const api = await embed(
-    document.getElementById("chart"),
-    {
-        ...browser,
-        name: "tracks",
-        theme: Object.keys(themes),
-        data: referenceExample.data,
-        params: [
-            { name: "geneColors", value: initialColors },
-            { name: "labelSize", value: tracksTheme.style["track-label"].size },
-        ],
-        config: trackConfig(
-            { expr: "labelSize" },
-            { expr: "geneColors.model" },
-            { expr: "geneColors.utr" }
-        ),
-        vconcat: [],
-    },
-    { themes }
-);
+const trackDefaults =
+    theme.value === "tracks" ? [tracksTheme] : [tracksTheme, gridTracksTheme];
+const api = await embed(document.getElementById("chart"), {
+    ...browser,
+    name: "tracks",
+    data: referenceExample.data,
+    params: [
+        { name: "geneColors", value: initialColors },
+        { name: "labelSize", value: tracksTheme.style["track-label"].size },
+    ],
+    config: trackConfig(
+        { expr: "labelSize" },
+        { expr: "geneColors.model" },
+        { expr: "geneColors.utr" }
+    ),
+    vconcat: [],
+});
 const stack = api.views.get({ scope: [], view: "tracks" });
 const genome = api.getScaleResolutionByName("genome");
 /** @type {import("@genome-spy/core/types/embedApi.js").ParamApi<typeof initialColors>} */
@@ -139,7 +135,7 @@ function defaults(preset) {
     return {
         kind: "signal",
         visible: true,
-        color: signalExample.config.style["track-signal"].color,
+        color: signalStyles["track-signal"].color,
         height: tracksTheme.style["signal-track"].height,
         ...preset,
     };
@@ -605,8 +601,6 @@ function showSpec() {
     );
     const spec = {
         ...browser,
-        // Inline the selected themes so the exported spec also works in Playground.
-        theme: Object.values(themes),
         ...(needsReference && { data: referenceExample.data }),
         config: trackConfig(labelSize.getValue(), model, utr),
         scales: {

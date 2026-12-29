@@ -5,7 +5,7 @@ import { bedIntervals, tracksTheme } from "@genome-spy/tracks";
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
-    theme: tracksTheme,
+    config: tracksTheme,
     scales: { x: { type: "locus", domain: [0, 99] } },
     resolve: { scale: { x: "shared" }, axis: { x: "shared" } },
     vconcat: [

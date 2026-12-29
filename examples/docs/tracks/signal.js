@@ -23,13 +23,14 @@ export const signals = [
     },
 ];
 
+// GC content inherits this color. The other signals set their own.
+export const signalStyles = { "track-signal": { color: "#287da1" } };
+
 // The stack owns navigation. Each track keeps its own score and color scales.
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
-    theme: [tracksTheme, gridTracksTheme],
-    // GC content inherits this color. The other signals set their own.
-    config: { style: { "track-signal": { color: "#287da1" } } },
+    config: [tracksTheme, gridTracksTheme, { style: signalStyles }],
     scales: {
         x: {
             name: "genome",

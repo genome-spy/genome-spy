@@ -62,23 +62,26 @@ async function renderTrack(track, values, span = 100, labelSize) {
             assembly: "hg38",
             // Give packing the export width before the first debounced layout.
             params: [{ name: "width", value: 500 }],
-            config: {
-                style: {
-                    "gene-feature": { color: "#516791" },
-                    "gene-exon": { color: "#8171ac" },
-                    "gene-utr": { color: "#ad9dca" },
-                    "track-label": { color: "#155149", size: labelSize },
-                    "track-interval": { color: "#32746e" },
-                    "track-summit": { thickness: 2 },
-                    "zoom-hint": { opacity: 0.4 },
+            config: [
+                tracksTheme,
+                {
+                    style: {
+                        "gene-feature": { color: "#516791" },
+                        "gene-exon": { color: "#8171ac" },
+                        "gene-utr": { color: "#ad9dca" },
+                        "track-label": { color: "#155149", size: labelSize },
+                        "track-interval": { color: "#32746e" },
+                        "track-summit": { thickness: 2 },
+                        "zoom-hint": { opacity: 0.4 },
+                    },
                 },
-            },
+            ],
             // Authored locus endpoints are inclusive.
             scales: { x: { type: "locus", domain: [0, span - 1] } },
             resolve: { scale: { x: "shared" } },
             vconcat: [spec],
         },
-        { contextOptions: { baseConfig: resolveCoreBaseConfig(tracksTheme) } }
+        { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
     );
     try {
         const { svg, warnings } = createSvg({

@@ -9,18 +9,17 @@ export const gencode = {
     offsets: "chromStarts",
 };
 
+// Color the whole model, then lighten the untranslated segments.
+export const geneStyles = {
+    "gene-feature": { color: "#8165b2" },
+    "gene-utr": { color: "#b198d4" },
+};
+
 // Compare each isoform with the same stretch of sequence.
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
-    theme: tracksTheme,
-    // Color the whole model, then lighten the untranslated segments.
-    config: {
-        style: {
-            "gene-feature": { color: "#8165b2" },
-            "gene-utr": { color: "#b198d4" },
-        },
-    },
+    config: [tracksTheme, { style: geneStyles }],
     scales: {
         x: {
             type: "locus",

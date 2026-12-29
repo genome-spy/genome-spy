@@ -550,19 +550,15 @@ and restoring translation reclaimed the space without another FASTA request.
 
 ## Composable themes prototype
 
-The stack should set shared track defaults once. An author can then select a
-visual theme and override individual styles. A JSON host can supply the same
-defaults by name. Keep the existing root-only theme selection and the scoped
-config cascade. Core must remain usable without the tracks package.
+The stack sets shared defaults once. An author can then select a built-in
+theme at the root and override individual styles. Core remains independent
+of the tracks package.
 
-1. **Compose themes in Core** (`feat(core): compose named and inline themes`).
-   Extend `RootConfig.theme` and `config/themes.js` to accept one name or
-   config object, or an ordered list of either. Resolve host names from
-   `themes` in embed and headless options. Reject unknown names, preserve
-   built-in identities and avoid global registration. Keep the existing
-   embed `theme` base, then merge selections in order before local config.
-   Only built-ins supply a canvas background. Test ordering, instance isolation
-   and mixed stacks with dark mode. Document portability and override order.
+1. **Combine defaults in Core** ([#1111](https://github.com/genome-spy/genome-spy/pull/1111)).
+   Accept `config` arrays at roots, nested views and import sites. Each array
+   merges left to right into one scope. Keep existing built-in names and
+   host theme options. The experiment with a registry and inline root
+   themes was dropped because ordinary config objects work on any subtree.
 2. **Size plots with named styles** (`feat(core): size views from named styles`).
    Like Vega-Lite's `src/config.ts`, Core already distinguishes continuous
    and discrete view defaults. Let explicitly referenced view styles supply
@@ -575,8 +571,8 @@ config cascade. Core must remain usable without the tracks package.
    Let unthemed plots use normal Core sizing. Keep calculations involving
    scroll limits and lane counts in generators if moving them would couple
    a theme to internal parameters. Avoid fixed foreground colors that defeat
-   dark themes. Use inline themes for portable docs and exports, and
-   demonstrate a host-registered name in the editor. Verify the docs examples,
+   dark themes. Export the same config array used in the editor, with
+   current values for editable settings. Verify the docs examples,
    label packing, signal resizing, and adding tracks after embedding.
 
 Generator registration and URL-based theme loading are outside this prototype.

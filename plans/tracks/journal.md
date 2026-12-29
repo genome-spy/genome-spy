@@ -1,5 +1,30 @@
 # Tracks journal
 
+## Scoped package defaults
+
+Tracks uses [scoped configuration](https://github.com/genome-spy/genome-spy/pull/1111),
+[named styles](https://github.com/genome-spy/genome-spy/pull/1112) and
+[concat defaults](https://github.com/genome-spy/genome-spy/pull/1113) from
+`master`. Rebasing onto `78f18e729` removed the two local concat commits. See
+the [review record](https://github.com/genome-spy/genome-spy/blob/94d4ad9d97a3f88f1e9f43d3ac28909e5b4ef582/plans/scoped-config/scoped-config-plan.md) for precedence and remaining v2.0 questions.
+
+The package exports ordinary configuration objects. The stack sets
+`config: [tracksTheme, gridTracksTheme, overrides]` and the editor exports
+those same objects with the current values. The previous registry experiment
+was dropped. Preset names remain ordinary styles. No changes were needed in
+the generators after the earlier switch to role names.
+
+- All seven generated examples validated against the combined schema. The
+  docs build, lint, Core, Tracks and embed example type checks, release
+  checks and 54 focused tests passed. The mixed SVG case applies the grid to
+  the nested stack and leaves a neighboring quantitative chart independent.
+- In Chromium, tested Tracks and Tracks + Grid, switched to dark mode,
+  changed gene color and label size to 13 px and inserted a second translation
+  track. Both 12-track exports passed schema validation and reopened using
+  Core alone. Both produced SVG without export warnings. The dev server
+  logged one ResizeObserver notification with two embeds in a single page.
+  Reopening each export in its own page completed cleanly.
+
 ## Adopting the Core grammar changes
 
 Compared the generated views from `9f7dbafdd` with the revised generators

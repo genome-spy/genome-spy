@@ -20,7 +20,7 @@ import { genes, signal, tracksTheme } from "@genome-spy/tracks";
 
 await embed("#browser", {
   assembly: "hg38",
-  theme: tracksTheme,
+  config: tracksTheme,
   scales: {
     x: {
       type: "locus",
@@ -47,12 +47,15 @@ await embed("#browser", {
 });
 ```
 
-Set `theme: tracksTheme` once for the stack to give tracks their default heights
-and label sizes. To combine these defaults with a dark background and axes, use
-`theme: [tracksTheme, "dark"]`. Override individual styles in `config.style`.
+Set `config: tracksTheme` once for the stack to give tracks their default heights
+and label sizes. You can select a built-in theme such as `theme: "dark"` at
+the root independently.
 
-For adjoining tracks with solid dividers and labels at the signal limits,
-import `gridTracksTheme` and use `theme: [tracksTheme, gridTracksTheme]`.
+Use `config: [tracksTheme, gridTracksTheme]` for adjoining tracks with solid
+dividers and labels at the signal limits. Append your own defaults to override
+individual properties, for example
+`config: [tracksTheme, gridTracksTheme, { style: { "signal-track": { height: 60 } } }]`.
+Apply the array to just the track stack to leave neighboring charts unchanged.
 
 The generators run synchronously. GenomeSpy fetches data as you navigate. In the
 [GENCODE file hosted by UCSC](https://hgdownload.soe.ucsc.edu/gbdb/hg38/gencode/),

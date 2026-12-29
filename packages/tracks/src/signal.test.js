@@ -26,6 +26,7 @@ async function renderSignal(scores, domain, overflow) {
         {
             ...JSON.parse(JSON.stringify(spec)),
             name: "signal",
+            config: tracksTheme,
             assembly: "hg38",
             scales: { x: { type: "locus", domain: [0, 100] } },
             data: {
@@ -37,7 +38,7 @@ async function renderSignal(scores, domain, overflow) {
                 })),
             },
         },
-        { contextOptions: { baseConfig: resolveCoreBaseConfig(tracksTheme) } }
+        { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
     );
     try {
         const { svg, warnings } = createSvg({
@@ -111,12 +112,15 @@ test("signal styles override bar color and title size while keeping the theme's 
     const { view } = await createHeadlessEngine(
         {
             assembly: "hg38",
-            config: {
-                style: {
-                    "track-title": { fontSize: 17 },
-                    "track-signal": { color: "#135a63" },
+            config: [
+                tracksTheme,
+                {
+                    style: {
+                        "track-title": { fontSize: 17 },
+                        "track-signal": { color: "#135a63" },
+                    },
                 },
-            },
+            ],
             scales: { x: { type: "locus", domain: [0, 100] } },
             vconcat: [
                 {
@@ -132,7 +136,7 @@ test("signal styles override bar color and title size while keeping the theme's 
         },
         {
             contextOptions: {
-                baseConfig: resolveCoreBaseConfig([tracksTheme, "dark"]),
+                baseConfig: resolveCoreBaseConfig("dark"),
             },
         }
     );
@@ -157,8 +161,8 @@ test("signal styles override bar color and title size while keeping the theme's 
     }
 });
 
-/** @param {import("@genome-spy/core/spec/config.js").GenomeSpyConfig[]} theme */
-async function renderMixedAxes(theme) {
+/** @param {import("@genome-spy/core/spec/config.js").GenomeSpyConfig[]} config */
+async function renderMixedAxes(config) {
     const coverage = signal({ url: "example.bw", domain: [0, 100] });
     coverage.data = {
         values: [{ chrom: "chr1", start: 5, end: 25, score: 50 }],
@@ -172,6 +176,7 @@ async function renderMixedAxes(theme) {
             },
             vconcat: [
                 {
+                    config,
                     data: {
                         values: [
                             { chrom: "chr1", start: 0, sequence: "ATGCCC" },
@@ -205,7 +210,7 @@ async function renderMixedAxes(theme) {
                 },
             ],
         },
-        { contextOptions: { baseConfig: resolveCoreBaseConfig(theme) } }
+        { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
     );
     try {
         // Publish layout so continuous axes can fit ticks to their final lengths.
@@ -246,7 +251,12 @@ async function renderMixedAxes(theme) {
 
 test("the grid theme compacts only signal axes in a mixed visualization", async () => {
     const base = await renderMixedAxes([tracksTheme]);
-    const grid = await renderMixedAxes([tracksTheme, gridTracksTheme]);
+    const grid = await renderMixedAxes([
+        tracksTheme,
+        gridTracksTheme,
+        // The generator explicitly suppresses the signal axis title.
+        { style: { "signal-axis": { title: "Signal" } } },
+    ]);
     expect(base.score.length).toBeGreaterThan(2);
     expect(base.grid).toBe(true);
     expect(grid).toEqual({ ...base, score: ["0", "100"], grid: false });
