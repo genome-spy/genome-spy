@@ -131,6 +131,12 @@ Common checks from the repository root:
 - Prefer offensive over defensive code: rely on types, validate at boundaries,
   fail fast on unexpected input, and avoid unnecessary null checks, optional
   chaining, and silent fallbacks.
+- Prefer correctness within a deliberately limited contract over supporting
+  every conceivable combination of features. Before adding machinery to handle
+  an edge case, identify a concrete use case and consider whether a simpler,
+  explicitly documented restriction would be preferable. Reject unsupported
+  combinations clearly. Preserve established public contracts unless a
+  compatibility change is intentional.
 - Before adding recovery, rollback, retries, or reentrancy support, identify the
   supported caller or user-visible requirement that needs it. A hypothetical
   failure or a test introduced with the machinery is not sufficient justification.
