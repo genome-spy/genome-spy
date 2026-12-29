@@ -84,9 +84,6 @@ export default class ParamProvenanceBridge {
     /** @type {import("./intentExecutor.js").default<any>} */
     #intentExecutor;
 
-    /** @type {BookmarkableParamEntry[]} */
-    #entries = [];
-
     /** @type {Map<string, BookmarkableParamEntry>} */
     #entriesByKey = new Map();
 
@@ -132,7 +129,6 @@ export default class ParamProvenanceBridge {
         this.#store = store;
         this.#intentExecutor = intentExecutor;
 
-        this.#initEntries();
         this.#registerParamListeners();
         this.#subscribeToProvenance();
 
@@ -158,26 +154,13 @@ export default class ParamProvenanceBridge {
             dispatcher.flush();
     }
 
-    /**
-     * Captures bookmarkable params and precomputes selector keys for lookups.
-     */
-    #initEntries() {
-        this.#entries = getBookmarkableParams(this.#root);
-        this.#entriesByKey.clear();
-        this.#unpersistableKeys.clear();
-
-        for (const entry of this.#entries) {
+    /** Index bookmarkable parameters and capture their changes. */
+    #registerParamListeners() {
+        for (const entry of getBookmarkableParams(this.#root)) {
             const key = makeParamSelectorKey(entry.selector);
             this.#entriesByKey.set(key, entry);
             this.#markUnpersistable(entry, key);
-        }
-    }
 
-    /**
-     * Subscribes to param runtime changes and forwards them into provenance.
-     */
-    #registerParamListeners() {
-        for (const entry of this.#entries) {
             const paramName = entry.selector.param;
             const runtime = entry.view.paramRuntime;
             const capture = () => this.#handleParamChange(entry);
@@ -607,52 +590,57 @@ export default class ParamProvenanceBridge {
         if (this.#disposed) return;
         this.#suppressCapture = true;
         try {
-            this.#root.paramRuntime.runInTransaction(() => {
-                const knownKeys = new Set(this.#entriesByKey.keys());
-                const unusedKeys = new Set(Object.keys(entries));
-
-                for (const entry of this.#entries) {
-                    const selectorKey = makeParamSelectorKey(entry.selector);
-                    unusedKeys.delete(selectorKey);
-                    if (this.#unpersistableKeys.has(selectorKey)) {
-                        continue;
-                    }
-
-                    const storedEntry = entries[selectorKey];
-                    const value = storedEntry
-                        ? this.#resolveStoredValue(entry, storedEntry)
-                        : this.#getDefaultValue(entry);
-
-                    if (this.#isLiveVariableTarget(entry, value)) {
-                        continue;
-                    }
-
-                    entry.view.paramRuntime.setValue(
-                        entry.selector.param,
-                        value,
-                        {
-                            animate: false,
-                        }
-                    );
+            const runtime = this.#root.paramRuntime;
+            /** @type {string[]} */
+            const records = [];
+            runtime.runInTransaction(() => {
+                for (const [key, entry] of this.#entriesByKey) {
+                    if (this.#unpersistableKeys.has(key)) continue;
+                    const saved = entries[key]?.value;
+                    if (
+                        saved?.type === "pointExpand" ||
+                        (saved?.type === "point" &&
+                            saved.membership !== "categories")
+                    ) {
+                        records.push(key);
+                    } else this.#applyEntry(entry, entries[key]);
                 }
-
-                for (const key of unusedKeys) {
-                    if (!knownKeys.has(key)) {
-                        const missing = entries[key];
-                        const selector = missing.selector;
+                for (const [key, { selector }] of Object.entries(entries)) {
+                    if (!this.#entriesByKey.has(key))
                         this.#warnMissingParamInScope(
                             selector.param,
                             selector.scope
                         );
-                    }
                 }
             });
-
-            // Keep suppression active while deferred propagation is flushed.
-            this.#root.paramRuntime.flushNow();
-            this.#lastApplyPromise = this.#root.paramRuntime.whenPropagated();
+            // Flush synchronous filters before resolving saved keys. Pending
+            // worker publications still use the readout outcome subscription.
+            runtime.flushNow();
+            if (records.length) {
+                runtime.runInTransaction(() => {
+                    for (const key of records)
+                        this.#applyEntry(
+                            this.#entriesByKey.get(key),
+                            entries[key]
+                        );
+                });
+                runtime.flushNow();
+            }
+            this.#lastApplyPromise = runtime.whenPropagated();
         } finally {
             this.#suppressCapture = false;
+        }
+    }
+
+    /** @param {BookmarkableParamEntry} entry @param {ParamProvenanceEntry | undefined} stored */
+    #applyEntry(entry, stored) {
+        const value = stored
+            ? this.#resolveStoredValue(entry, stored)
+            : this.#getDefaultValue(entry);
+        if (!this.#isLiveVariableTarget(entry, value)) {
+            entry.view.paramRuntime.setValue(entry.selector.param, value, {
+                animate: false,
+            });
         }
     }
 
