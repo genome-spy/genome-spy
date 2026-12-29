@@ -19,14 +19,14 @@ export async function installTsvControls(override, phase, arm) {
     });
 
     await override("/data/columnar/dictionaryColumn.js", (source) => {
-        const fn = "export function encodeStringColumn(";
+        const fn = "export function encodeCategoryColumn(";
         assert(source.includes(fn), "Missing TSV encoding timing hook.");
         return (
-            source.replace(fn, "function encodeStringColumnImpl(") +
+            source.replace(fn, "function encodeCategoryColumnImpl(") +
             `
-            export function encodeStringColumn(values, budget) {
+            export function encodeCategoryColumn(values, budget) {
                 const start = performance.now();
-                try { return encodeStringColumnImpl(values, budget); }
+                try { return encodeCategoryColumnImpl(values, budget); }
                 finally { ${phase('"tsv.encode"')} }
             }`
         );

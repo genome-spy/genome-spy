@@ -166,9 +166,12 @@ test("skips dictionaries when the codes would outweigh the repeated text", () =>
     const label = Array.from({ length }, (_, i) =>
         i < 300 ? "sample" + i : ""
     );
-    const block = { length, columns: { label } };
+    // A lone boolean must not override the byte budget for the entire column.
+    const mixed = [false, ...label.slice(1)];
+    const block = { length, columns: { label, mixed } };
     const [facet] = createTablePacker().pack([{ key: null, blocks: [block] }]);
     expect(facet.blocks[0].columns.label).toBe(label);
+    expect(facet.blocks[0].columns.mixed).toBe(mixed);
 });
 
 test("a packed reply preserves logical rows and leaves the worker's cached columns reusable", () => {
@@ -188,6 +191,7 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
         positions,
         quality: Uint8Array.from(values),
         group: values.map((_, i) => (i % 2 ? "left" : null)),
+        active: values.map((_, i) => [null, true, false][i % 3]),
         label: gatherLazyStrings(
             label,
             values.map((_, i) => (i % 3) - 1)
@@ -229,6 +233,7 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
     expect(all.columns.positions).toBeInstanceOf(Float64Array);
     expect(filtered.columns.positions).toBeInstanceOf(Uint32Array);
     expect(all.columns.quality).toBeInstanceOf(Uint8Array);
+    expect(all.columns.active.kind).toBe("dictionary");
     expect(all.file).toEqual(block.file);
     expect(all.columns.x).toBe(alias.columns.x);
     expect(Array.from(materializeRows([all]))).toStrictEqual(expected);

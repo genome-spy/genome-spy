@@ -7,7 +7,7 @@
  */
 
 import { mapBlocks, rowCount } from "../columnar/block.js";
-import { encodeStringColumn } from "../columnar/dictionaryColumn.js";
+import { encodeCategoryColumn } from "../columnar/dictionaryColumn.js";
 import { hasCompleteFields } from "../columnar/fields.js";
 import { gatherColumn } from "../columnar/nestedColumns.js";
 import { buildColumnarBins } from "../columnarXIndex.js";
@@ -47,7 +47,7 @@ export function createTablePacker() {
         if (column.length < MIN_ROWS) return column;
         if (!Array.isArray(column)) return column;
 
-        const encoded = encodeStringColumn(column, {
+        const encoded = encodeCategoryColumn(column, {
             remaining: column.length,
             transfer: true,
         });

@@ -11,6 +11,7 @@ import { createHeadlessEngine } from "../../../genomeSpy/headlessBootstrap.js";
 import { createViewMutationApi } from "../../../view/viewMutationApi.js";
 import ViewParamRuntime from "../../../paramRuntime/viewParamRuntime.js";
 import { resolveScopedEmbedParam } from "../../../paramRuntime/embedParamApi.js";
+import { isDictionaryColumn } from "../../columnar/dictionaryColumn.js";
 import { isLazyStringColumn } from "../../columnar/lazyStringColumn.js";
 import { isList } from "../../columnar/nestedColumns.js";
 import {
@@ -426,7 +427,7 @@ describe("BamSource", () => {
         records = [
             record,
             { ...record, qual: null, strand: -1, mq: undefined, CIGAR: "" },
-            { ...record, qual: new Uint8Array() },
+            { ...record, qual: new Uint8Array(), isSupplementary: () => true },
         ].map(
             (read) =>
                 /** @type {import("@gmod/bam").BamRecord} */ (
@@ -439,10 +440,11 @@ describe("BamSource", () => {
         );
         const readout = readoutForSource(source);
         await source.requestWindow([90, 150]);
-        const { name, seq, qual } =
+        const { name, seq, qual, isSupplementary } =
             readout.snapshot.facets[0].blocks[0].columns;
         expect(isLazyStringColumn(name)).toBe(true);
         expect(isLazyStringColumn(seq)).toBe(true);
+        expect(isDictionaryColumn(isSupplementary)).toBe(true);
         if (!isList(qual)) throw new Error("Expected packed quality scores.");
         expect(qual.values).toEqual(Uint8Array.of(30, 31, 32, 255));
 
@@ -482,6 +484,7 @@ describe("BamSource", () => {
             qual: undefined,
         });
         expect(empty.qual).toEqual([]);
+        expect(empty.isSupplementary).toBe(true);
         source.dispose();
     });
 

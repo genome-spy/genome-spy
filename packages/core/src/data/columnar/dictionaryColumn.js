@@ -4,6 +4,17 @@
 /** @typedef {import("./table.js").DictionaryColumn} DictionaryColumn */
 /** @typedef {{ remaining: number }} DictionaryBudget */
 
+const booleanValues = Object.freeze([false, true]);
+const nullableBooleans = Object.freeze([...booleanValues, null]);
+
+/** Store false and true as 0 and 1, with code 2 reserved for nullable inputs.
+ * @param {Uint8Array} codes
+ * @param {boolean} [nullable]
+ */
+export function booleanColumn(codes, nullable = false) {
+    return dictionaryColumn(codes, nullable ? nullableBooleans : booleanValues);
+}
+
 /** @type {WeakMap<DictionaryColumn, Dictionary>} */
 const physicalDomains = new WeakMap();
 
@@ -27,7 +38,7 @@ export function allocateDictionaryCodes(length, levels) {
 
 /**
  * Fold keys repeat once per input row. Keep short outputs and rarely reused
- * labels plain, as in the string encoder.
+ * labels plain, as in the category encoder.
  * @param {number} length
  * @param {Dictionary} labels
  */
@@ -75,7 +86,15 @@ export function dictionaryLevelLimit(length) {
     return Math.min(65_536, Math.floor(length / 8));
 }
 
+/** @param {unknown} value @returns {value is string | boolean | null} */
+function isCategory(value) {
+    const type = typeof value;
+    return value === null || type === "string" || type === "boolean";
+}
+
 /**
+ * Booleans are expensive to clone as ordinary array entries even when the
+ * serialized values are short. Prefer byte codes for repeated boolean values.
  * Bound total label text for publications. For transfer, compare the cost
  * of the codes with the repeated strings they replace.
  * A prefix buffer avoids allocating a full code lane for early rejections.
@@ -83,34 +102,29 @@ export function dictionaryLevelLimit(length) {
  * @param {DictionaryBudget & {transfer?: boolean}} budget
  * @returns {DictionaryColumn | undefined}
  */
-export function encodeStringColumn(values, budget) {
+export function encodeCategoryColumn(values, budget) {
     const length = values.length;
-    if (
-        length < 128 ||
-        length > budget.remaining ||
-        (typeof values[0] !== "string" && values[0] !== null)
-    ) {
+    if (length < 128 || length > budget.remaining || !isCategory(values[0]))
         return;
-    }
+
     const { transfer } = budget;
     const maxText = transfer ? Infinity : length;
     const maxLevels = dictionaryLevelLimit(length);
     // Let an all-unique column hit the level cap before allocating full codes.
     const prefixLength = Math.min(length, Math.max(512, maxLevels));
     let codes = allocateDictionaryCodes(prefixLength, 0);
-    /** @type {(string | null)[]} */
+    /** @type {(string | boolean | null)[]} */
     const dictionary = [];
-    /** @type {Map<string | null, number>} */
+    /** @type {Map<string | boolean | null, number>} */
     const slots = new Map();
     let textUnits = 0;
     let repeatedBytes = 0;
 
     let row = 0;
     for (; row < length; row++) {
-        const value = values[row];
-        if (typeof value !== "string" && value !== null) break;
-        const label = /** @type {string | null} */ (value);
-        const labelUnits = (label?.length ?? 0) + 1;
+        const label = values[row];
+        if (!isCategory(label)) break;
+        const labelUnits = typeof label === "string" ? label.length + 1 : 1;
         if (labelUnits > maxText) break;
         let code = slots.get(label);
         if (code === undefined) {
@@ -134,12 +148,19 @@ export function encodeStringColumn(values, budget) {
     }
 
     budget.remaining -= Math.min(row + 1, length);
-    if (row === length && (!transfer || repeatedBytes > codes.byteLength)) {
-        const column = dictionaryColumn(codes, Object.freeze(dictionary));
-        // Every level was observed in first-encounter order during encoding.
-        physicalDomains.set(column, dictionary);
-        return column;
+    if (row !== length) return;
+    if (transfer && repeatedBytes <= codes.byteLength) {
+        // A single flag in a wide string dictionary cannot justify wider codes.
+        const flags =
+            (slots.has(false) || slots.has(true)) &&
+            dictionary.every((label) => typeof label !== "string");
+        if (!flags) return;
     }
+
+    const column = dictionaryColumn(codes, Object.freeze(dictionary));
+    // Every level was observed in first-encounter order during encoding.
+    physicalDomains.set(column, dictionary);
+    return column;
 }
 
 /** @param {Uint8Array} validity @param {number} row */

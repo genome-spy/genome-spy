@@ -1,4 +1,5 @@
 import { blockRows, bindBlockRowField } from "../blockRows.js";
+import { booleanColumn } from "../dictionaryColumn.js";
 import { fieldPath } from "../fields.js";
 import SetIntersections, {
     validateSetIntersection,
@@ -12,7 +13,7 @@ function createColumns(length) {
         profileDegree: new Uint32Array(length),
         set: new Array(length),
         setIndex: new Uint32Array(length),
-        member: new Array(length),
+        member: booleanColumn(new Uint8Array(length)),
     };
 }
 
@@ -45,13 +46,14 @@ export function createSetIntersection(spec, locate = fieldPath) {
                 const columns = createColumns(length);
                 let row = 0;
                 for (const profile of profiles.values()) {
+                    const key = profile.profileKey;
                     for (let i = 0; i < sets.length; i++, row++) {
-                        columns.profileKey[row] = profile.profileKey;
+                        columns.profileKey[row] = key;
                         columns.profileSize[row] = profile.profileSize;
                         columns.profileDegree[row] = profile.profileDegree;
                         columns.set[row] = sets[i];
                         columns.setIndex[row] = i;
-                        columns.member[row] = profile.profileKey[i] === "1";
+                        columns.member.codes[row] = Number(key[i]);
                     }
                 }
                 return { ...facet, blocks: [{ length, columns }] };

@@ -91,7 +91,7 @@ export type DictionaryCodes =
     | Uint16Array
     | Int32Array
     | Uint32Array;
-export type DictionaryValue = string | number | null;
+export type DictionaryValue = string | number | boolean | null;
 export type Dictionary = readonly DictionaryValue[];
 
 export type DictionaryColumn = Readonly<{

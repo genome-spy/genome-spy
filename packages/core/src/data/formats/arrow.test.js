@@ -45,6 +45,7 @@ test("publishes Arrow batches as typed columns with row-equivalent nested values
         {
             position: Int32Array.of(4, 7),
             bands: [[1, 3], null],
+            selected: [false, null],
             sample: ["Å", null],
         },
         { types }
@@ -53,6 +54,7 @@ test("publishes Arrow batches as typed columns with row-equivalent nested values
         {
             position: Int32Array.of(10),
             bands: [[5]],
+            selected: [true],
             sample: ["漢字"],
         },
         { types }
@@ -72,6 +74,7 @@ test("publishes Arrow batches as typed columns with row-equivalent nested values
     const block = await arrow.readColumns(Uint8Array.from(ipc).buffer);
     assert(!Array.isArray(block));
 
+    expect(isDictionaryColumn(block.columns.selected)).toBe(true);
     expect(block.columns.position).toEqual(Int32Array.of(4, 7, 10));
     expect(
         Array.from({ length: block.length }, (_, i) => materializeRow(block, i))
