@@ -211,22 +211,17 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         this.#options = options;
 
         let handleDomain = this.onDomainChanged.bind(this);
-        let cancel;
-        const wait = () => withoutExprRef(this.params.debounce);
         const mode = this.params.debounceMode;
-        if (mode == "domain") {
-            const debounced = debounce(handleDomain, wait, false);
-            handleDomain = debounced;
-            cancel = debounced.cancel;
-        } else if (mode == "window") {
-            const request = debounce(this.#debouncedRequest, wait, false);
-            this.#debouncedRequest = request;
-            cancel = request.cancel;
-        } else {
-            throw new Error("Invalid debounceMode: " + mode);
-        }
+        const debounced = debounce(
+            mode === "domain" ? handleDomain : this.#debouncedRequest,
+            () => withoutExprRef(this.params.debounce),
+            false
+        );
+        if (mode === "domain") handleDomain = debounced;
+        else if (mode === "window") this.#debouncedRequest = debounced;
+        else throw new Error("Invalid debounceMode: " + mode);
 
-        this.registerDisposer(cancel);
+        this.registerDisposer(debounced.cancel);
         this.onDomainChanged = (/** @type {number[]} */ domain) => {
             this.#lastDomain = domain;
             const hit = this.#cached && this.#coveredWindow(domain);
@@ -236,7 +231,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
                 if (!this.#processingWindow) this.setLoadingStatus("complete");
             }
             if (hit) {
-                cancel();
+                debounced.cancel();
                 this.#completeSkippedReload();
                 const last = this._lastLoadedDomain;
                 if (!last || hit[0] !== last[0] || hit[1] !== last[1])

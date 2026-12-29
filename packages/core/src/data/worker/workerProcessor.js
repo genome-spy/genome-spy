@@ -17,11 +17,8 @@ export function createWorkerProcessor(send) {
     /** @type {{id:number,blocks:Block[],select?:WindowSelector}} */
     let candidate;
 
-    /** Retain the selector across dispatches, including during a replacement read.
-     * @type {{id:number,select:WindowSelector} | undefined} */
-    let cached;
-
-    /** @type {{id:number,table:import("../columnar/table.js").Table}} */
+    /** A dispatch consumes the table but leaves its selector available.
+     * @type {{id:number,select?:WindowSelector,table?:import("../columnar/table.js").Table}} */
     let accepted;
     const read = createReaderProcessor(send, (id, blocks, metadata, select) => {
         candidate = { id, blocks, select };
@@ -36,15 +33,18 @@ export function createWorkerProcessor(send) {
     return (data) => {
         if ("reader" in data) {
             if (data.type === "accept") {
-                const { file, loadedDomain } = data;
+                const { reader: id, file, loadedDomain } = data;
                 let blocks;
-                if (candidate?.id === data.reader) {
-                    const { id, select } = candidate;
-                    cached = select && { id, select };
+                if (candidate?.id === id) {
+                    accepted = { id, select: candidate.select };
                     blocks = candidate.blocks;
                     candidate = undefined;
-                } else if (cached?.id === data.reader && loadedDomain) {
-                    blocks = [cached.select(loadedDomain)];
+                } else if (
+                    accepted?.id === id &&
+                    accepted.select &&
+                    loadedDomain
+                ) {
+                    blocks = [accepted.select(loadedDomain)];
                 } else throw Error("Missing resident input.");
                 if (file) {
                     if (blocks.length !== 1)
@@ -52,10 +52,7 @@ export function createWorkerProcessor(send) {
                     blocks[0] = { ...blocks[0], file };
                 }
                 const metadata = loadedDomain && { loadedDomain };
-                accepted = {
-                    id: data.reader,
-                    table: [{ key: null, metadata, blocks }],
-                };
+                accepted.table = [{ key: null, metadata, blocks }];
             } else {
                 // Cancellation can arrive after the reply entered the host queue.
                 if (
@@ -69,10 +66,10 @@ export function createWorkerProcessor(send) {
             return;
         }
         if ("residentId" in data && data.residentId !== undefined) {
-            if (data.residentId !== accepted?.id)
+            if (data.residentId !== accepted?.id || !accepted.table)
                 throw Error("Stale resident input.");
             data = { ...data, table: accepted.table };
-            accepted = undefined;
+            accepted.table = undefined;
         }
         const { transfer, ...reply } = compute(data);
         send(reply, transfer);

@@ -95,10 +95,7 @@ export function createBamReader(usePool = true) {
             const block = packBamReads(chunks, tagFields, fields);
             return {
                 block,
-                select:
-                    offset === undefined
-                        ? undefined
-                        : bamSelector(block, offset),
+                select: bamSelector(block, offset),
                 stats: metadata ? bamMetadata(chunks) : undefined,
             };
         },
@@ -109,10 +106,12 @@ export function createBamReader(usePool = true) {
  * Select from the original packed block, never from a previous selection.
  * Match @gmod/bam's half-open overlap, including its one-base minimum span.
  * @param {import("../../columnar/table.js").Block} block
- * @param {number} offset
- * @returns {import("./windowReader.js").WindowSelector}
+ * @param {number | undefined} offset
+ * @returns {import("./windowReader.js").WindowSelector | undefined}
  */
 function bamSelector(block, offset) {
+    if (offset === undefined) return;
+
     const { start, end } = /** @type {{start:number[], end:number[]}} */ (
         block.columns
     );

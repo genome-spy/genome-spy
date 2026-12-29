@@ -371,13 +371,6 @@ describe("BamSource", () => {
     test("keeps spanning reads and duplicates when panning", async () => {
         useBamRecord();
         const [record] = records;
-        /** @param {number} start */
-        const read = (start) =>
-            /** @type {import("@gmod/bam").BamRecord} */ ({
-                ...record,
-                start,
-                end: start + 2,
-            });
         const source = new BamSource(
             { type: "bam", url: "reads.bam", windowSize: 100 },
             /** @type {any} */ (createViewStub())
@@ -385,9 +378,9 @@ describe("BamSource", () => {
         onTestFinished(() => source.dispose());
         const readout = readoutForSource(source);
 
-        records = [read(20), read(99), record, record];
+        records = [readAt(record, 20), readAt(record, 99), record, record];
         await source.requestWindow([0, 200]);
-        records = [read(99), record, record, read(230)];
+        records = [readAt(record, 99), record, record, readAt(record, 230)];
         await source.requestWindow([100, 300]);
 
         expect(requestedIntervals).toEqual([
@@ -407,13 +400,11 @@ describe("BamSource", () => {
         // The middle two cross or sit on the left edge. The others touch
         // the interval without overlapping it.
         records = [
-            [50, 100],
-            [90, 101],
-            [100, 100],
-            [200, 202],
-        ].map(([start, end]) =>
-            Object.assign(Object.create(record), { start, end })
-        );
+            readAt(record, 50, 100),
+            readAt(record, 90, 101),
+            readAt(record, 100, 100),
+            readAt(record, 200),
+        ];
         const view = createViewStub(300);
         const source = new BamSource(
             {
@@ -633,6 +624,21 @@ describe("BamSource", () => {
         ]);
     });
 
+    /** @param {import("@gmod/bam").BamRecord} record @param {number} start @param {number} [end] */
+    function readAt(record, start, end = start + 2) {
+        return Object.assign(Object.create(record), { start, end });
+    }
+
+    /** @param {string} pos @param {number[]} [domain] */
+    function locus(pos, domain = [90, 150]) {
+        return {
+            type: /** @type {const} */ ("locus"),
+            chrom: "chrom",
+            pos,
+            scale: { domain },
+        };
+    }
+
     function useBamRecord() {
         /** @type {string[]} */
         const decoded = [];
@@ -707,14 +713,7 @@ describe("BamSource", () => {
                 { type: "filter", expr: "detail" },
             ],
             mark: "point",
-            encoding: {
-                x: {
-                    chrom: "chrom",
-                    pos: "start",
-                    type: "locus",
-                    scale: { domain: [96, 120] },
-                },
-            },
+            encoding: { x: locus("start", [96, 120]) },
         });
         onTestFinished(() => view.disposeSubtree());
         const source = /** @type {BamSource} */ (view.getDataSource());
@@ -939,14 +938,7 @@ describe("BamSource", () => {
                 },
                 transform,
                 mark: "point",
-                encoding: {
-                    x: {
-                        chrom: "chrom",
-                        pos: "start",
-                        type: "locus",
-                        scale: { domain: [90, 150] },
-                    },
-                },
+                encoding: { x: locus("start") },
             });
             onTestFinished(() => view.disposeSubtree());
             const source = /** @type {BamSource} */ (view.getDataSource());
@@ -968,10 +960,7 @@ describe("BamSource", () => {
 
     test("reuses only the current worker's accepted BAM window", async () => {
         useBamRecord();
-        const [record] = records;
-        records.push(
-            Object.assign(Object.create(record), { start: 210, end: 212 })
-        );
+        records.push(readAt(records[0], 210));
         const { factory } = workerFixture();
         const { view } = await createHeadlessEngine(
             {
@@ -988,20 +977,12 @@ describe("BamSource", () => {
                 },
                 transform: [
                     {
-                        type: "project",
-                        fields: ["chrom", "start", "end", "md", "seq", "cigar"],
+                        type: "alignmentMismatches",
+                        copyFields: ["chrom", "start"],
                     },
-                    { type: "alignmentMismatches" },
                 ],
                 mark: "point",
-                encoding: {
-                    x: {
-                        type: "locus",
-                        chrom: "chrom",
-                        pos: "start",
-                        scale: { domain: [100, 120] },
-                    },
-                },
+                encoding: { x: locus("start", [100, 120]) },
             },
             {
                 contextOptions: {
@@ -1077,14 +1058,7 @@ describe("BamSource", () => {
                     { type: "flattenCigar" },
                 ],
                 mark: "point",
-                encoding: {
-                    x: {
-                        type: "locus",
-                        chrom: "chrom",
-                        pos: "cigarStart",
-                        scale: { domain: [90, 150] },
-                    },
-                },
+                encoding: { x: locus("cigarStart") },
             },
             { contextOptions: { dataflowWorkerFactory: factory } }
         );
@@ -1170,14 +1144,7 @@ describe("BamSource", () => {
                         },
                     ],
                     mark: "point",
-                    encoding: {
-                        x: {
-                            type: "locus",
-                            chrom: "chrom",
-                            pos: "cigarStart",
-                            scale: { domain: [90, 150] },
-                        },
-                    },
+                    encoding: { x: locus("cigarStart") },
                 },
                 { contextOptions: { dataflowWorkerFactory: factory } }
             );
@@ -1217,14 +1184,7 @@ describe("BamSource", () => {
             assembly: "hg38",
             data: { lazy: { type: "bam", url: "reads.bam", debounce: 0 } },
             transform: [{ type: "filter", expr: "datum.start > 0" }],
-            encoding: {
-                x: {
-                    chrom: "chrom",
-                    pos: "start",
-                    type: "locus",
-                    scale: { domain: [90, 150] },
-                },
-            },
+            encoding: { x: locus("start") },
             layer: [
                 {
                     name: "reads",
