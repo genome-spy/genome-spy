@@ -1,7 +1,5 @@
 {
   "description": "Wrap a track annotation as the plot width changes.",
-  "width": "container",
-  "height": 120,
   "config": { "style": { "caption": { "size": 16, "fontWeight": "bold" } } },
   "data": {
     "values": [
