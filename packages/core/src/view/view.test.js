@@ -1097,15 +1097,19 @@ describe("Step sizing and domain updates", () => {
     test("named plot sizes override generic defaults and yield to explicit dimensions", async () => {
         const { view } = await createHeadlessEngine({
             params: [{ name: "rowHeight", value: 30 }],
-            config: {
-                view: { discreteHeight: 100 },
-                style: { row: { height: { expr: "rowHeight" }, width: 90 } },
-            },
+            config: [
+                {
+                    view: { discreteHeight: 100 },
+                    style: { row: { height: 15, width: 90 } },
+                },
+                { style: { row: { height: { expr: "rowHeight" } } } },
+            ],
             data: { values: [{}] },
             vconcat: [
                 { name: "styled", view: { style: "row" }, mark: "point" },
                 {
                     name: "fixed",
+                    config: [{ style: { row: { width: 60 } } }],
                     view: { style: "row" },
                     height: 12,
                     mark: "point",
@@ -1124,6 +1128,7 @@ describe("Step sizing and domain updates", () => {
             view.paramRuntime.setValue("rowHeight", 45);
             await view.paramRuntime.whenPropagated();
             expect(styled.getSize().height.px).toBe(45);
+            expect(fixed.getSize().width.px).toBe(60);
             expect(fixed.getSize().height.px).toBe(12);
         } finally {
             view.disposeSubtree();

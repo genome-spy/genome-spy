@@ -4,8 +4,8 @@
 
 <!-- category: feature -->
 
-Combine named themes and inline configurations in a single theme stack.
+Combine reusable defaults in a `config` array at the root, on nested views
+or at import sites. Later entries override matching properties.
 
-Hosts can supply additional theme names through the `themes` option in `embed`
-and `createHeadless`. Named view styles can set default plot widths and heights,
-including sizes that respond to parameters.
+Named view styles can set default plot widths and heights, including sizes
+that respond to parameters.

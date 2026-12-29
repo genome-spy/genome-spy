@@ -23,12 +23,7 @@ describe("canvas background", () => {
         expect(
             getCanvasBackground(
                 /** @type {import("../spec/root.js").RootSpec} */ ({
-                    theme: [
-                        "dark",
-                        { mark: { color: "red" } },
-                        "quartz",
-                        "custom",
-                    ],
+                    theme: ["dark", "quartz"],
                 })
             )
         ).toBe("#f9f9f9");
@@ -48,9 +43,6 @@ describe("canvas background", () => {
     test.each([
         [undefined, "pink"],
         ["genomespy", "pink"],
-        ["custom", "pink"],
-        [{ style: {} }, "pink"],
-        [["vegalite", { style: {} }], undefined],
         ["vegalite", undefined],
         [["genomespy", "vegalite"], undefined],
         [["vegalite", "genomespy"], "pink"],

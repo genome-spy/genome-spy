@@ -340,76 +340,71 @@ const BUILT_IN_THEME_DEFINITIONS = {
     ]),
 };
 
-/** @typedef {import("../spec/config.js").BuiltInThemeName} BuiltInThemeName */
-/** @typedef {import("../spec/root.js").Theme} Theme */
-
-/** @param {Theme} entry @returns {entry is BuiltInThemeName} */
-function isBuiltInTheme(entry) {
-    return (
-        typeof entry === "string" &&
-        Object.hasOwn(BUILT_IN_THEME_DEFINITIONS, entry)
+/** @type {import("../spec/config.js").BuiltInThemeName[]} */
+const BUILT_IN_THEME_NAMES =
+    /** @type {import("../spec/config.js").BuiltInThemeName[]} */ (
+        Object.keys(BUILT_IN_THEME_DEFINITIONS)
     );
-}
 
-/** @param {Theme | Theme[]} [selection] */
-function themeEntries(selection) {
-    if (selection === undefined) return [];
-    return Array.isArray(selection) ? selection : [selection];
+/**
+ * @param {import("../spec/config.js").BuiltInThemeName} name
+ * @returns {import("../spec/config.js").GenomeSpyConfig}
+ */
+function getThemeConfig(name) {
+    const config = { ...BUILT_IN_THEME_DEFINITIONS[name] };
+    delete config.background;
+    return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (config);
 }
 
 /**
- * Only built-ins choose the canvas background and CSS appearance defaults.
- * @param {Theme | Theme[]} [selection]
+ * @param {import("../spec/config.js").BuiltInThemeName | import("../spec/config.js").BuiltInThemeName[] | undefined} selection
+ * @returns {import("../spec/config.js").BuiltInThemeName[]}
  */
-export function selectedBuiltInThemes(selection) {
-    return themeEntries(selection).filter(isBuiltInTheme);
+function resolveThemeNames(selection) {
+    if (!selection) {
+        return [];
+    }
+
+    const names = Array.isArray(selection) ? selection : [selection];
+    const unknown = names.filter(
+        (name) => !(name in BUILT_IN_THEME_DEFINITIONS)
+    );
+    if (unknown.length > 0) {
+        throw new Error(
+            'Unknown theme "' +
+                unknown[0] +
+                '". Available themes: ' +
+                BUILT_IN_THEME_NAMES.join(", ")
+        );
+    }
+
+    return names;
 }
 
-/** @type {BuiltInThemeName} */
+/**
+ * @type {import("../spec/config.js").BuiltInThemeName}
+ */
 export const DEFAULT_THEME_NAME = "genomespy";
 
-/** @param {BuiltInThemeName} name */
+/**
+ * @param {import("../spec/config.js").BuiltInThemeName} name
+ * @returns {string | undefined}
+ */
 export function getBuiltInThemeBackground(name) {
     return BUILT_IN_THEME_DEFINITIONS[name].background;
 }
 
 /**
- * @param {Theme | Theme[]} [selection]
- * @param {Record<string, import("../spec/config.js").GenomeSpyConfig>} [themes]
+ * @param {import("../spec/config.js").BuiltInThemeName | import("../spec/config.js").BuiltInThemeName[] | undefined} selection
  * @returns {import("../spec/config.js").GenomeSpyConfig | undefined}
  */
-export function resolveThemeSelection(selection, themes = {}) {
-    const entries = themeEntries(selection);
-    if (!entries.length) return undefined;
+export function resolveThemeSelection(selection) {
+    const names = resolveThemeNames(selection);
+    if (names.length == 0) {
+        return undefined;
+    }
 
-    return mergeConfigScopes(
-        entries.map((entry) => {
-            if (isBuiltInTheme(entry)) {
-                const config = { ...BUILT_IN_THEME_DEFINITIONS[entry] };
-                delete config.background;
-                return config;
-            }
-            if (typeof entry !== "string") {
-                if (
-                    !entry ||
-                    typeof entry !== "object" ||
-                    Array.isArray(entry)
-                ) {
-                    throw new Error(
-                        "Expected a theme name or a configuration object."
-                    );
-                }
-                return entry;
-            }
-            if (Object.hasOwn(themes, entry)) return themes[entry];
-
-            const available = [
-                ...Object.keys(BUILT_IN_THEME_DEFINITIONS),
-                ...Object.keys(themes),
-            ];
-            throw new Error(
-                `Unknown theme "${entry}". Available themes: ${available.join(", ")}`
-            );
-        })
+    return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
+        mergeConfigScopes(names.map((name) => getThemeConfig(name)))
     );
 }

@@ -17,25 +17,31 @@ export function resolveBaseConfig({ defaultConfig, builtInTheme, theme }) {
 
 /**
  * @param {import("../spec/root.js").RootConfig["theme"]} [theme]
- * @param {Pick<import("../types/embedApi.js").EmbedOptions, "theme" | "themes">} [options]
+ * @param {import("../spec/config.js").GenomeSpyConfig} [overrides]
  */
-export function resolveCoreBaseConfig(theme, options = {}) {
+export function resolveCoreBaseConfig(theme, overrides) {
     return resolveBaseConfig({
         defaultConfig: INTERNAL_DEFAULT_CONFIG,
         builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
-        theme: mergeConfigScopes([
-            options.theme,
-            resolveThemeSelection(theme, options.themes),
-        ]),
+        theme: mergeConfigScopes([overrides, resolveThemeSelection(theme)]),
     });
+}
+
+/**
+ * An array contributes one scope, just like the equivalent object.
+ * @param {import("../spec/config.js").ConfigSpec} [config]
+ * @returns {import("../spec/config.js").GenomeSpyConfig | undefined}
+ */
+export function normalizeConfig(config) {
+    return Array.isArray(config) ? mergeConfigScopes(config) : config;
 }
 
 /**
  * Merges import-site config with imported root config.
  * Imported config has higher precedence.
  *
- * @param {import("../spec/config.js").GenomeSpyConfig} [importConfig]
- * @param {import("../spec/config.js").GenomeSpyConfig} [importedConfig]
+ * @param {import("../spec/config.js").ConfigSpec} [importConfig]
+ * @param {import("../spec/config.js").ConfigSpec} [importedConfig]
  * @returns {import("../spec/config.js").GenomeSpyConfig | undefined}
  */
 export function resolveImportedSpecConfig(importConfig, importedConfig) {
@@ -44,6 +50,9 @@ export function resolveImportedSpecConfig(importConfig, importedConfig) {
     }
 
     return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
-        mergeConfigScopes([importConfig, importedConfig])
+        mergeConfigScopes([
+            normalizeConfig(importConfig),
+            normalizeConfig(importedConfig),
+        ])
     );
 }

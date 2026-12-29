@@ -308,19 +308,16 @@ test("ImportSpec.config is merged before imported root config", async () => {
         templates: {
             panel: {
                 mark: "point",
-                config: {
-                    mark: { color: "red" },
-                    point: { size: 42 },
-                },
+                config: [{ mark: { color: "red" } }, { point: { size: 42 } }],
             },
         },
         vconcat: [
             {
                 import: { template: "panel" },
-                config: {
-                    mark: { color: "blue" },
-                    point: { opacity: 0.4 },
-                },
+                config: [
+                    { mark: { color: "blue" } },
+                    { point: { opacity: 0.4 } },
+                ],
             },
         ],
     };
@@ -330,9 +327,10 @@ test("ImportSpec.config is merged before imported root config", async () => {
     );
     const imported = [...root][0];
 
-    expect(imported.spec.config.mark.color).toBe("red");
-    expect(imported.spec.config.point.opacity).toBe(0.4);
-    expect(imported.spec.config.point.size).toBe(42);
+    expect(imported.spec.config).toEqual({
+        mark: { color: "red" },
+        point: { opacity: 0.4, size: 42 },
+    });
     expect(imported.getConfig().mark.color).toBe("red");
 });
 

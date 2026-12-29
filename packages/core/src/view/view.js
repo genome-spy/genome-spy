@@ -21,6 +21,7 @@ import { InternMap } from "internmap";
 import facetKey from "../data/columnar/facetKey.js";
 import { endWithSlash } from "../utils/addBaseUrl.js";
 import { getConfiguredStyleConfig } from "../config/styleUtils.js";
+import { normalizeConfig } from "../config/resolveConfig.js";
 import { mergeConfigScopes } from "../config/mergeConfig.js";
 import {
     clipViewBounds,
@@ -240,7 +241,7 @@ export default class View {
         const inheritedScopes = dataParent
             ? dataParent.getConfigScopes()
             : [context.getBaseConfig()];
-        const localScope = spec.config;
+        const localScope = normalizeConfig(spec.config);
         this.#configScopes =
             /** @type {import("../spec/config.js").GenomeSpyConfig[]} */ (
                 [...inheritedScopes, localScope].filter((scope) => !!scope)

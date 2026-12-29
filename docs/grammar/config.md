@@ -70,27 +70,29 @@ fixed colors and backgrounds.
 
 EXAMPLE examples/docs/grammar/config/theme.json height=420
 
-## Combine themes
+## Combine configurations
 
-The root `theme` accepts a name, an inline configuration object, or an array
-of either. Later themes override matching properties and preserve the rest.
-The root `config` takes precedence over the whole stack.
+Choose a built-in `theme` at the root. To reuse defaults across visualizations
+or apply them to just one panel, pass an array to `config` at the root, on a
+nested view or at an import site.
 
 ```json
 {
-  "theme": [
-    { "style": { "profile": { "height": 80 } } },
-    "dark"
+  "theme": "dark",
+  "config": [
+    { "style": { "profile": { "height": 80, "width": 200 } } },
+    { "style": { "profile": { "height": 120 } } }
   ],
-  "config": { "axis": { "grid": false } }
+  "view": { "style": "profile" },
+  "mark": "point"
 }
 ```
 
-The example keeps the profile height, uses dark axes and disables grid lines.
-Inline configurations leave the canvas background to the built-in themes
-or the root `background` property. A host can also
-[provide additional names](../api/embed-options.md#theme-config) for a
-specific instance.
+The plot is 200 pixels wide and 120 pixels high. GenomeSpy merges the
+objects from left to right into a single configuration for that view.
+Later properties replace earlier ones, including entire arrays such as lists
+of style names. Nested objects merge property by property. At an import,
+the imported root's configuration takes precedence over the import site.
 
 ## Reactive colors
 
