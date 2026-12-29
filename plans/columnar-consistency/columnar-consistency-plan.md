@@ -1,5 +1,7 @@
 # Columnar consistency
 
+Archived under `archive/columnar-consistency`. Start with the [summary](summary.md).
+
 **Implementation complete. Reviewed on 2026-12-28 at
 [`23440be6d`](https://github.com/genome-spy/genome-spy/commit/23440be6d6fcdf2d8cf1170d3ef736ba91518e23).**
 Keep the synchronous graph, immutable blocks, host-owned I/O and explicit worker
@@ -36,7 +38,7 @@ original implementation phases remain complete.
 
 ## Source and restoration follow-ups
 
-Five PRs are open for review. Merge lazy publication before BigBed. See
+All five PRs merged. See
 [results and scope](journal.md#source-and-restoration-follow-ups).
 
 1. [#1099](https://github.com/genome-spy/genome-spy/pull/1099) BigBed file
@@ -50,21 +52,14 @@ Five PRs are open for review. Merge lazy publication before BigBed. See
 5. [#1102](https://github.com/genome-spy/genome-spy/pull/1102) App selection
    restoration after synchronous filtering
 
-## Follow-up priorities
+## Remaining limitations
 
-1. [Correctness](journal.md#correctness-findings). Investigate
-   [record selection identity](https://github.com/genome-spy/genome-spy/issues/924)
-   and projection-only replay of random operations separately.
-2. [Storage and transfer](journal.md#storage-and-transfer). The worker fix
-   targets sparse label columns. Sparsity visible only through a parent list or
-   indexed column remains a separate question.
-3. [App restoration](journal.md#source-and-restoration-follow-ups). Investigate
-   debounced publication readiness and dependent record selections separately.
-4. [Author experience](journal.md#authoring-exercises). Revisit binary decoder
-   registration when another format needs it.
+See the [archive entry](journal.md#archive) for selection identity, replay and
+restoration. Sparse labels reached only through a parent list or indexed column
+remain a separate question. Revisit binary decoder registration when another
+format needs it.
 
-Keep these records on the planning branch until the separate
-[retirement step](#cross-pr-workflow). The
+The [archive](summary.md) concludes the [cross-PR workflow](#cross-pr-workflow). The
 [developer guide at the reviewed revision](https://github.com/genome-spy/genome-spy/blob/23440be6d6fcdf2d8cf1170d3ef736ba91518e23/packages/core/src/data/columnar/README.md)
 is the implementation reference. Older relative source links on this branch
 describe the design baseline.

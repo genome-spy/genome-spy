@@ -3015,3 +3015,22 @@ opened without conflicts. BigBed #1099 targets #1098, so the repository's
 master-only PR workflows do not run on that branch yet. The combined local
 lazy source, worker and RegexFold suites passed 317 tests. After squashing
 #1098, rebase #1099 onto master and confirm CI before merging it.
+
+## Archive
+
+All five [source and restoration PRs](columnar-consistency-plan.md#source-and-restoration-follow-ups)
+merged. [#1104](https://github.com/genome-spy/genome-spy/pull/1104) keeps
+debounced updates pending while the previous rows remain visible.
+[#1105](https://github.com/genome-spy/genome-spy/pull/1105) retries only
+record selections waiting for data. Restoring a record selection that depends
+on another record selection remains a limitation.
+
+[#1103](https://github.com/genome-spy/genome-spy/issues/1103) tracks replay
+that can rerun sampling or random expressions.
+[#924](https://github.com/genome-spy/genome-spy/issues/924) tracks selection
+identity after record IDs regenerate. We closed the
+[selection-clearing prototype](https://github.com/genome-spy/genome-spy/pull/1106)
+without merging it. Its complexity outweighed the demonstrated benefit.
+Revisit key-based matching when a concrete use case emerges.
+
+The [summary](summary.md) links the main decisions and measurements.
