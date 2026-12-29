@@ -124,3 +124,45 @@ test("a shared text style repacks labels when its size changes", async () => {
     expect(unit.mark.encoders.size({})).toBe(12);
     expect(lanes()).toEqual([0, 1]);
 });
+
+test("truncates each line from the original as style size and limit change", async () => {
+    const label = "MMMMMM\nM";
+    const { view } = await createHeadlessEngine({
+        config: { style: { caption: { size: { expr: "labelSize" } } } },
+        params: [
+            { name: "labelSize", value: 10 },
+            { name: "space", value: 25 },
+        ],
+        data: { values: [{ label }] },
+        transform: [
+            {
+                type: "truncateText",
+                field: "label",
+                as: "source",
+                fontSize: 10,
+            },
+            {
+                type: "truncateText",
+                field: "label",
+                style: "caption",
+                limit: { expr: "space" },
+                ellipsis: "…",
+            },
+        ],
+        mark: "point",
+    });
+    onTestFinished(() => view.disposeSubtree());
+    const row = () => Array.from(view.getDataReadout().getData())[0];
+    expect(row().source).toBe(label);
+    expect(row().label).toMatch(/^M+…\nM$/);
+
+    for (const [name, value, expected] of /** @type {const} */ ([
+        ["space", 0, ""],
+        ["space", 80, label],
+        ["labelSize", 100, "…\n…"],
+    ])) {
+        view.paramRuntime.setValue(name, value);
+        await view.paramRuntime.whenPropagated();
+        expect(row().label).toBe(expected);
+    }
+});

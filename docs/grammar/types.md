@@ -349,6 +349,10 @@ SCHEMA FilterParams
 
 See the [FilterScoredLabelsParams documentation](transform/filter-scored-labels.md#parameters).
 
+## FilterViewportParams
+
+See the [FilterViewportParams documentation](transform/filter-viewport.md#parameters).
+
 ## FlattenCigarParams
 
 See the [FlattenCigarParams documentation](transform/flatten-cigar.md#parameters).
@@ -368,6 +372,10 @@ See the [FlattenParams documentation](transform/flatten.md#parameters).
 ## FlattenSequenceParams
 
 See the [FlattenSequenceParams documentation](transform/flatten-sequence.md#parameters).
+
+## FoldParams
+
+See the [FoldParams documentation](transform/fold.md#parameters).
 
 ## FontStyle
 
@@ -1045,6 +1053,10 @@ See the [SizeDef documentation](composition/concat.md#sizedef).
 
 See the [SizedMeasureTextParams documentation](transform/measure-text.md#with-an-explicit-size-only).
 
+## SizedTruncateTextParams
+
+See the [SizedTruncateTextParams documentation](transform/truncate-text.md#with-an-explicit-size-only).
+
 ## SortOrder
 
 SCHEMA SortOrder
@@ -1076,6 +1088,10 @@ See the [StyleConfig documentation](config.md#theme-config-and-style).
 ## StyledMeasureTextParams
 
 See the [StyledMeasureTextParams documentation](transform/measure-text.md).
+
+## StyledTruncateTextParams
+
+See the [StyledTruncateTextParams documentation](transform/truncate-text.md).
 
 ## SurroundPlotSpec
 

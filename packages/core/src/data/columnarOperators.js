@@ -266,10 +266,7 @@ function createOperator(
             return bindDisplace2D(spec, compile, view, refs, locate);
         case "measureText":
         case "truncateText": {
-            const params =
-                spec.type === "measureText"
-                    ? resolveMeasureText(spec, view)
-                    : spec;
+            const params = resolveTextTypography(spec, view);
             const font = view.context.textMetrics.requestFont(params);
             const measure = font.measureWidth.bind(font);
             return params.type === "measureText"
@@ -280,7 +277,7 @@ function createOperator(
                       compile,
                       locate
                   )
-                : createTruncateText(params, measure, locate);
+                : createTruncateText(params, measure, compile, locate);
         }
         case "packLegendLabels":
             return createPackLegendLabels(spec, compile, locate);
@@ -304,10 +301,10 @@ function createOperator(
 /**
  * Resolve typography in the transform's scope. Keep size expressions intact
  * so the operator can subscribe to their parameters.
- * @param {import("../spec/transform.js").MeasureTextParams} params
+ * @param {import("../spec/transform.js").MeasureTextParams | import("../spec/transform.js").TruncateTextParams} params
  * @param {import("../view/view.js").default} view
  */
-function resolveMeasureText({ style, ...spec }, view) {
+function resolveTextTypography({ style, ...spec }, view) {
     const text =
         style === undefined
             ? undefined

@@ -10,3 +10,7 @@ fits each line independently. Replace embedded newlines with spaces to keep
 labels or sequence logos on one line. Stacked legends now reserve the actual
 title dimension along the stack, which can change spacing for single-line
 titles too.
+
+Share named text styles with `truncateText` and use expressions for its font
+size and width limit. For example, `{"expr": "width - 16"}` leaves room for
+eight pixels of padding on each side as the plot resizes.

@@ -1064,10 +1064,8 @@ export interface SampleParams extends TransformParamsBase {
     size?: number | ExprRef;
 }
 
-interface MeasureTextParamsBase extends TransformParamsBase {
-    type: "measureText";
-
-    /** The field that contains the text to measure. */
+interface TextTransformParams {
+    /** The field that contains the input text. */
     field: Field;
 
     /**
@@ -1094,21 +1092,16 @@ interface MeasureTextParamsBase extends TransformParamsBase {
      * **Default without `style`:** `"regular"`
      */
     fontWeight?: FontWeight;
-
-    /**
-     * The output field where the measured width is written.
-     */
-    as: string;
 }
 
-export interface SizedMeasureTextParams extends MeasureTextParamsBase {
+interface SizedTextParams extends TextTransformParams {
     style?: never;
 
     /** Font size in pixels. */
     fontSize: number | ExprRef;
 }
 
-export interface StyledMeasureTextParams extends MeasureTextParamsBase {
+interface StyledTextParams extends TextTransformParams {
     /**
      * Named styles to resolve as for a text mark in the transform's view.
      * Explicit font properties on the transform take precedence.
@@ -1119,48 +1112,28 @@ export interface StyledMeasureTextParams extends MeasureTextParamsBase {
     fontSize?: number | ExprRef;
 }
 
+interface MeasureTextParamsBase extends TransformParamsBase {
+    type: "measureText";
+
+    /**
+     * The output field where the measured width is written.
+     */
+    as: string;
+}
+
+export interface SizedMeasureTextParams
+    extends MeasureTextParamsBase, SizedTextParams {}
+export interface StyledMeasureTextParams
+    extends MeasureTextParamsBase, StyledTextParams {}
+
 export type MeasureTextParams =
     SizedMeasureTextParams | StyledMeasureTextParams;
 
-export interface TruncateTextParams extends TransformParamsBase {
+interface TruncateTextParamsBase extends TransformParamsBase {
     type: "truncateText";
 
-    /**
-     * The field that contains the text to be truncated.
-     */
-    field: Field;
-
-    /**
-     * Maximum text width in pixels.
-     */
-    limit?: number;
-
-    /**
-     * The font size in pixels.
-     */
-    fontSize: number;
-
-    /**
-     * The font typeface. Uses the same asynchronously loaded SDF fonts as the
-     * `"text"` mark.
-     *
-     * **Default:** `"Lato"`
-     */
-    font?: string;
-
-    /**
-     * The font style. Valid values: `"normal"` and `"italic"`.
-     *
-     * **Default:** `"normal"`
-     */
-    fontStyle?: FontStyle;
-
-    /**
-     * The font weight.
-     *
-     * **Default:** `"regular"`
-     */
-    fontWeight?: FontWeight;
+    /** Maximum width per line in pixels. Omit to keep the original text. */
+    limit?: number | ExprRef;
 
     /**
      * Text appended after truncation.
@@ -1176,6 +1149,14 @@ export interface TruncateTextParams extends TransformParamsBase {
      */
     as?: string;
 }
+
+export interface SizedTruncateTextParams
+    extends TruncateTextParamsBase, SizedTextParams {}
+export interface StyledTruncateTextParams
+    extends TruncateTextParamsBase, StyledTextParams {}
+
+export type TruncateTextParams =
+    SizedTruncateTextParams | StyledTruncateTextParams;
 
 export interface PackLegendLabelsParams extends TransformParamsBase {
     type: "packLegendLabels";
