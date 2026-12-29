@@ -325,7 +325,14 @@ export function queueGridChild(
         queueDecoration(
             gridChild.getTitleZindex(),
             DECORATION_ORDER.title,
-            () => gridChild.arrangeTitle(context, item, options, outerAxes)
+            () =>
+                gridChild.arrangeTitle(
+                    context,
+                    viewportCoords,
+                    options,
+                    title.titleSpec.frame === "margin" ? outerAxes : axes,
+                    item.marginBounds
+                )
         );
     }
 
