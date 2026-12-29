@@ -117,13 +117,12 @@ function bamSelector(block, offset) {
         block.columns
     );
     return ([a, b]) => {
+        const from = a - offset;
+        const to = b - offset;
         const rows = new Uint32Array(block.length);
         let n = 0;
         for (let i = 0; i < block.length; i++) {
-            if (
-                start[i] < b - offset &&
-                Math.max(end[i], start[i] + 1) > a - offset
-            )
+            if (start[i] < to && Math.max(end[i], start[i] + 1) > from)
                 rows[n++] = i;
         }
         return finishFilter(block, rows, n, { compact: true });

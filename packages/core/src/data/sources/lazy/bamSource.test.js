@@ -966,7 +966,7 @@ describe("BamSource", () => {
         }
     );
 
-    test("reuses the resident BAM block across detail windows until a cache miss", async () => {
+    test("reuses only the current worker's accepted BAM window", async () => {
         useBamRecord();
         const [record] = records;
         records.push(
@@ -1003,7 +1003,12 @@ describe("BamSource", () => {
                     },
                 },
             },
-            { contextOptions: { dataflowWorkerFactory: factory } }
+            {
+                contextOptions: {
+                    dataflowWorkerFactory: factory,
+                    reportError: vi.fn(),
+                },
+            }
         );
         onTestFinished(() => view.disposeSubtree());
         const source = /** @type {BamSource} */ (view.getDataSource());
@@ -1026,6 +1031,15 @@ describe("BamSource", () => {
             start: 300,
             end: 400,
         });
+
+        // Even while idle, the cached block belongs to the failed worker.
+        factory.mock.results[0].value.onmessageerror();
+        await vi.waitFor(() =>
+            expect(source.getLoadedDomain()).toBeUndefined()
+        );
+        view.paramRuntime.setValue("size", 50);
+        view.paramRuntime.flushNow();
+        expect(factory).toHaveBeenCalledOnce();
     });
 
     test("runs BAM projection and CIGAR expansion in the reader worker", async () => {

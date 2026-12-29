@@ -86,10 +86,11 @@ export default class BamSource extends IntervalUrlSource {
             }));
         // A single contig has a constant offset from the linearized domain.
         // Metadata such as totalBases must be recomputed by a fresh read.
+        const metadata = this.params.metadataParam !== undefined;
         const offset =
             this.#dynamicWindow &&
             regions.length === 1 &&
-            this.params.metadataParam === undefined &&
+            !metadata &&
             interval.every(Number.isInteger)
                 ? interval[0] - regions[0].startPos
                 : undefined;
@@ -100,7 +101,7 @@ export default class BamSource extends IntervalUrlSource {
                 offset,
                 tagFields: this.tagFields,
                 fields: this.requestedFields,
-                metadata: this.params.metadataParam !== undefined,
+                metadata,
             },
             { signal, ...progress }
         );
@@ -108,14 +109,8 @@ export default class BamSource extends IntervalUrlSource {
 
         // A resident block reuses its ticket. The worker applies the selection
         // when it receives the new logical domain with that ticket.
-        const { block, select } = data;
-        return {
-            interval,
-            data,
-            select: (/** @type {number[]} */ bounds) => ({
-                block: select ? select(bounds) : block,
-            }),
-        };
+        const select = data.select ?? (() => data.block);
+        return { interval, data, select };
     }
 
     /**

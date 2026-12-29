@@ -38,16 +38,14 @@ export function createWorkerProcessor(send) {
             if (data.type === "accept") {
                 const { file, loadedDomain } = data;
                 let blocks;
-                if (cached?.id === data.reader && loadedDomain) {
-                    blocks = [cached.select(loadedDomain)];
-                } else {
-                    if (candidate?.id !== data.reader)
-                        throw Error("Missing resident input.");
+                if (candidate?.id === data.reader) {
                     const { id, select } = candidate;
                     cached = select && { id, select };
                     blocks = candidate.blocks;
                     candidate = undefined;
-                }
+                } else if (cached?.id === data.reader && loadedDomain) {
+                    blocks = [cached.select(loadedDomain)];
+                } else throw Error("Missing resident input.");
                 if (file) {
                     if (blocks.length !== 1)
                         throw Error("Expected one block for a file override.");

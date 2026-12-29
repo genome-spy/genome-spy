@@ -61,3 +61,18 @@ ms versus 379 ms. Combined downloads fell from 8.32 MB to 5.89 MB. Remote range
 latency can affect the tradeoff. The results support keeping the change for BAM.
 Other formats require separate evidence of equivalent interval, metadata and
 resolution semantics.
+
+## Review and simplification
+
+The reviewer found that fatal worker failure while idle could leave a stale
+resident ticket. Reproduced this with the worker fixture. The source now
+discards the ticket and its coverage on failure, even outside a foreground load.
+Cache hits publish the selected block directly. They no longer retain file
+handles or need a second path for cancelling superseded reads.
+
+Repeated the same Chrome workload after trimming (ABBAAB). Median time to final
+draw was 1,123 ms on the baseline and 716 ms on the branch. Each zoom still
+avoided eight requests and reduced MD parses from 638 to 138. All plot pixels
+matched after zoom and pan. One screenshot differed by 51 pixels in the controls
+below the plot. The subsequent uncached pan took 377 ms and 398 ms respectively,
+with the same download tradeoff as above.
