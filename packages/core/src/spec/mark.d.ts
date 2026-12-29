@@ -613,11 +613,12 @@ export interface TextProps
     type: "text";
 
     /**
-     * The text to display. The format of numeric data can be customized by
-     * setting a [format specifier](https://github.com/d3/d3-format#locale_format)
-     * to channel definition's `format` property.
+     * The text to display. Line breaks in strings, field values and expression
+     * results start new lines. Blank lines count toward the block height.
+     * For numeric values, set the text channel's `format` to a
+     * [d3-format specifier](https://github.com/d3/d3-format#locale_format).
      *
-     * **Default value:** `""`
+     * __Default value:__ `""`
      */
     text?: Scalar | ExprRef;
 
@@ -657,24 +658,28 @@ export interface TextProps
     fontWeight?: FontWeight;
 
     /**
-     * The horizontal alignment of the text. One of `"left"`, `"center"`, or `"right"`.
+     * Aligns each line horizontally relative to the anchor point.
+     * One of `"left"`, `"center"` or `"right"`.
      *
-     * **Default value:** `"left"`
+     * __Default value:__ `"center"`
      */
     align?: Align;
 
     /**
-     * The vertical alignment of the text.  One of `"top"`, `"middle"`, `"bottom"`.
+     * Anchors the text block vertically at its `"top"`, `"middle"` or `"bottom"`.
+     * `"alphabetic"` (also called `"baseline"`) anchors the last line at its
+     * alphabetic baseline.
      *
-     * **Default value:** `"bottom"`
+     * __Default value:__ `"middle"`
      */
     baseline?: Baseline;
 
     /**
-     * Distance between consecutive baselines as a positive multiple of
-     * the font size. Applies to multiline text only.
+     * Distance between consecutive baselines as a positive multiple of the
+     * font size. For example, `1.5` at 20 px puts baselines 30 px apart.
+     * Changing the spacing leaves line breaks unchanged.
      *
-     * **Default value:** `1.2`
+     * __Default value:__ `1.2`
      */
     lineHeight?: number | ExprRef;
 
@@ -731,15 +736,19 @@ export interface TextProps
     flushY?: boolean | ExprRef;
 
     /**
-     * If the `squeeze` property is true and secondary positional channels (`x2` and/or `y2`)
-     * are used, the text is scaled to fit mark's width and/or height.
+     * Scales the entire text block to fit the range defined by `x2` or `y2`.
+     * If false, hides text that does not fit.
      *
-     * **Default value:** `true`
+     * __Default value:__ `true`
      */
     squeeze?: boolean | ExprRef;
 
     /**
-     * Stretch letters so that they can be used with [sequence logos](https://en.wikipedia.org/wiki/Sequence_logo), etc...
+     * Stretches glyphs to fill their cells in a
+     * [sequence logo](https://en.wikipedia.org/wiki/Sequence_logo).
+     * Requires single-line text.
+     *
+     * __Default value:__ `false`
      */
     logoLetters?: boolean | ExprRef;
 }

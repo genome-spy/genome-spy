@@ -1065,7 +1065,10 @@ export interface SampleParams extends TransformParamsBase {
 }
 
 interface TextTransformParams {
-    /** The field that contains the input text. */
+    /**
+     * The input field must exist. The transform treats `null` and `undefined`
+     * as empty strings.
+     */
     field: Field;
 
     /**
@@ -1103,8 +1106,9 @@ interface SizedTextParams extends TextTransformParams {
 
 interface StyledTextParams extends TextTransformParams {
     /**
-     * Named styles to resolve as for a text mark in the transform's view.
-     * Explicit font properties on the transform take precedence.
+     * One or more named styles from `config.style`. The transform resolves
+     * font settings like a text mark in the same view. Explicit font settings
+     * on the transform override the style. A mark's size encoding has no effect.
      */
     style: string | string[];
 
@@ -1132,20 +1136,26 @@ export type MeasureTextParams =
 interface TruncateTextParamsBase extends TransformParamsBase {
     type: "truncateText";
 
-    /** Maximum width per line in pixels. Omit to keep the original text. */
+    /**
+     * Maximum width per line in pixels, including the ellipsis. Omit to keep
+     * the original text. Zero or negative values produce an empty string.
+     * Expressions can depend on view parameters such as `width`, but cannot
+     * reference the current row.
+     */
     limit?: number | ExprRef;
 
     /**
      * Text appended after truncation.
      *
-     * **Default:** `"..."`.
+     * __Default value:__ `"..."`
      */
     ellipsis?: string;
 
     /**
-     * The output field where the truncated text is written.
+     * Output field for the truncated text. Choose a different name to keep
+     * the original text for tooltips. For nested input, use a flat output name.
      *
-     * **Default:** Same as `field`.
+     * __Default value:__ Same as `field`.
      */
     as?: string;
 }
@@ -1161,10 +1171,19 @@ export type TruncateTextParams =
 interface WrapTextParamsBase extends TransformParamsBase {
     type: "wrapText";
 
-    /** Target width in pixels. Words wider than this limit stay intact. */
+    /**
+     * Target width in pixels. The value must be finite. Zero or negative
+     * values produce an empty string. Expressions can depend on view
+     * parameters such as `width`, but cannot reference the current row.
+     */
     limit: number | ExprRef;
 
-    /** Output field for the wrapped string. Defaults to the input field name. */
+    /**
+     * Output field for the wrapped text. Choose a different name to keep
+     * the original text for tooltips. For nested input, use a flat output name.
+     *
+     * __Default value:__ Same as `field`.
+     */
     as?: string;
 }
 

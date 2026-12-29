@@ -14,25 +14,9 @@ an explicit `fill` takes precedence.
 
 ## Multiple lines
 
-Use `\n` in a JSON string to start a new line. For example,
-`"text": "TP53\n17p13.1"` places the cytogenetic band below the gene.
-Field values and expression results can also contain line breaks. To keep
-a label on one line, replace embedded breaks with spaces in the input.
-
-Each line follows `align`. The `top`, `middle` and `bottom` baselines position
-the whole block. The alphabetic baseline anchors its last line.
-
-Set `lineHeight` to a positive multiple of the font size. The default is
-`1.2`. For example, a 20 px label with `"lineHeight": 1.5` has 30 px between
-baselines. You can also use an expression such as `{ "expr": "leading" }`
-to adjust spacing without changing where the words wrap.
-[Try changing the font size and line height](../transform/wrap-text.md#font-size-and-line-height).
-
-Blank lines count, and long lines do not wrap automatically. Ranged text scales
-the block as a unit. Sequence logos require a single line.
-
-Use [wrapText](../transform/wrap-text.md) to break a field at word boundaries
-or [truncateText](../transform/truncate-text.md) to shorten each line.
+Insert `\n` for an explicit line break, as in `"text": "TP53\n17p13.1"`.
+[wrapText](../transform/wrap-text.md) wraps words to fit a width, and
+[truncateText](../transform/truncate-text.md) shortens each line.
 
 ## Properties
 

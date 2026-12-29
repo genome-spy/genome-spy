@@ -1,50 +1,26 @@
 # Wrap Text
 
-Use `wrapText` to break a label into lines that fit the available width.
-The transform inserts newlines in one string per row, so picking any line
-selects the same datum.
-
-Resize the plot to see the annotation reflow. The expression `width - 16`
-uses the plot's inner width and leaves eight pixels on each side.
+`wrapText` inserts line breaks between words and keeps each label in a
+single string. Resize the plot to see the label reflow.
 
 EXAMPLE examples/docs/grammar/transform/wrap-text/responsive-label.json height=120
 
-## Choosing a width
-
-Set `limit` to a number of pixels or an expression independent of the current
-row. Use a finite value. A zero or negative limit produces an empty string.
-When the width grows, the transform wraps the original input again.
-Allow enough height for the expected lines. Wrapping does not resize the view.
-
-Use the same [named style](../config.md#named-styles-and-resets) on the
-transform and the [text mark](../mark/text.md) to share font settings.
-A size encoding on the mark has no effect on the transform. Line breaks
-can vary with the renderer's font metrics.
+Here, `width - 16` leaves eight pixels on each side. The transform and the
+[text mark](../mark/text.md) share a [named style](../config.md#named-styles-and-resets)
+called `caption` so they use the same font settings.
 
 ## How lines break
 
-Each line takes as many whole words as fit. The transform breaks at spaces
-and tabs, removing the whitespace where it inserts a newline. It preserves
-other spacing, nonbreaking spaces and explicit line breaks, including blank
-lines. Long words such as genomic identifiers can exceed the limit.
-
-For a strict width, follow wrapping with
-[truncateText](./truncate-text.md) on the output field using the same limit
-and font settings. [measureText](./measure-text.md) then gives the width of
-the widest displayed line.
-
-Use `as` to keep the source field for tooltips, grouping and scales.
-For a nested input such as `meta.description`, choose a flat output name
-such as `label`. Null and undefined values become empty strings. The input
-field must exist. Format numbers before wrapping and omit `format` on the
-text encoding so it displays the resulting string directly.
+`wrapText` replaces spaces or tabs with a newline where the line breaks.
+It preserves other spacing and existing line breaks. Long words can exceed
+the limit. For a strict width, apply [truncateText](./truncate-text.md)
+after wrapping with the same width and font settings.
 
 ## Font size and line height
 
-Try the sliders below. Changing the font size moves the line breaks because
-`wrapText` and the text mark share the same style. Changing `lineHeight`
-adjusts the spacing between lines. The final `formula` keeps only the
-complete lines that fit in the plot.
+Changing the font size reflows the text. Changing `lineHeight` adjusts the
+spacing between lines. Wrapping leaves the plot height unchanged, so the
+final `formula` keeps only complete lines that fit.
 
 EXAMPLE examples/docs/grammar/transform/wrap-text/typography.json height=400
 
