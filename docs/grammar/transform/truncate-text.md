@@ -30,6 +30,12 @@ stay centered at a fixed font size.
 
 EXAMPLE examples/docs/grammar/transform/truncate-text/truncated-segments.json height=250
 
+!!! warning "Performance when zooming and panning"
+
+    The transforms in this example depend on the visible range, so they run
+    every time you zoom or pan. For large amounts of text,
+    [ranged text](../mark/text.md#ranged-text) is more efficient.
+
 ## Parameters
 
 SCHEMA StyledTruncateTextParams field as limit ellipsis font fontStyle fontWeight description
