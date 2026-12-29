@@ -3,7 +3,7 @@ import DataSource from "../dataSource.js";
 
 /** @typedef {import("../../columnar/table.js").Block} Block */
 /** @typedef {Block | import("../sourcePublication.js").ResidentBlock} WindowBlock */
-/** @typedef {import("../../dataReadout.js").Datum[][] | WindowBlock | import("../sourcePublication.js").FileResult} WindowData */
+/** @typedef {import("../../dataReadout.js").Datum[][] | WindowBlock | import("../sourcePublication.js").ReaderResult} WindowData */
 
 /**
  * @typedef {Partial<Record<import("../../../spec/channel.js").PrimaryPositionalChannel, number[]>>} DataReadinessRequest
@@ -182,19 +182,20 @@ export default class SingleAxisLazySource extends DataSource {
         this._lastLoadedDomain = Array.from(loadedDomain);
         this.reset();
 
-        const options = { loadedDomain: this._lastLoadedDomain, metadata };
-        if ("files" in data) {
-            this.complete(this.stageResult(data, options));
-            return;
+        if (!("files" in data || "block" in data)) {
+            const fieldNames = this.declaredFieldNames;
+            /** @type {import("../../../types/flowBatch.js").FileBatch} */
+            const file = { type: "file", ...(fieldNames && { fieldNames }) };
+            data = Array.isArray(data)
+                ? { files: [{ file, chunks: data }] }
+                : { file, block: data };
         }
-
-        const fieldNames = this.declaredFieldNames;
-        /** @type {import("../../../types/flowBatch.js").FileBatch} */
-        const file = { type: "file", ...(fieldNames && { fieldNames }) };
-        const result = Array.isArray(data)
-            ? { files: [{ file, chunks: data }] }
-            : { file, block: data };
-        this.complete(this.stageResult(result, options));
+        this.complete(
+            this.stageResult(data, {
+                loadedDomain: this._lastLoadedDomain,
+                metadata,
+            })
+        );
     }
 
     /**
