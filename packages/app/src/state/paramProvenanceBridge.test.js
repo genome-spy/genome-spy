@@ -1593,12 +1593,19 @@ describe("ParamProvenanceBridge", () => {
         }
     });
 
-    it("reapplies selections when data becomes available", async () => {
+    it("retries waiting selections without restarting their interval filter", async () => {
         const view = new FakeView();
         view.encoding = { key: { field: "id" } };
+        const selections = ["selection", "other"];
+        for (const name of selections)
+            view.paramRuntime.registerParam({
+                name,
+                select: { type: "point" },
+            });
+
         view.paramRuntime.registerParam({
-            name: "selection",
-            select: { type: "point" },
+            name: "brush",
+            select: { type: "interval", encodings: ["x"] },
         });
 
         const datum = { id: "A", __uniqueId: 1 };
@@ -1614,13 +1621,24 @@ describe("ParamProvenanceBridge", () => {
 
         store.dispatch(
             paramProvenanceSlice.actions.paramChange({
-                selector: { scope: [], param: "selection" },
-                value: { type: "point", keyFields: ["id"], keys: [["A"]] },
+                selector: { scope: [], param: "brush" },
+                value: { type: "interval", intervals: { x: [1, 3] } },
             })
         );
+        for (const param of selections)
+            store.dispatch(
+                paramProvenanceSlice.actions.paramChange({
+                    selector: { scope: [], param },
+                    value: { type: "point", keyFields: ["id"], keys: [["A"]] },
+                })
+            );
 
         await flushMicrotasks();
         expect(view.paramRuntime.getValue("selection").data.size).toBe(0);
+
+        // Rewriting the brush here would dispatch the same worker filter again.
+        const onBrushChange = vi.fn();
+        view.paramRuntime.subscribe("brush", onBrushChange);
 
         // The displayed rows may still belong to an older input. Only
         // resolve persisted keys when the worker catches up.
@@ -1634,7 +1652,9 @@ describe("ParamProvenanceBridge", () => {
         readout.notify();
         await flushMicrotasks();
 
-        expect(view.paramRuntime.getValue("selection").data.has(1)).toBe(true);
+        for (const name of selections)
+            expect(view.paramRuntime.getValue(name).data.has(1)).toBe(true);
+        expect(onBrushChange).not.toHaveBeenCalled();
     });
 
     it("does not dispatch new actions when applying provenance", async () => {

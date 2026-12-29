@@ -53,6 +53,7 @@ const THROTTLE_INTERVAL_MS = 150;
  * @typedef {import("./paramProvenanceTypes.d.ts").ParamValuePointExpand} ParamValuePointExpand
  * @typedef {import("@genome-spy/core/spec/parameter.js").Parameter} Parameter
  * @typedef {import("@genome-spy/core/view/view.js").default} View
+ * @typedef {import("@genome-spy/core/data/dataReadout.js").DataReadout} DataReadout
  * @typedef {{ view: View, param: Parameter, selector: ParamSelector }} BookmarkableParamEntry
  */
 
@@ -109,8 +110,8 @@ export default class ParamProvenanceBridge {
 
     #restoreWarningsScheduled = false;
 
-    /** @type {WeakSet<object>} */
-    #pendingReadouts = new WeakSet();
+    /** @type {Map<DataReadout, {keys?: string[], unsubscribe: () => void}>} */
+    #pendingReadouts = new Map();
 
     /** @type {Map<string, ((entry: BookmarkableParamEntry, value: ParamValue) => void) & { cancel: () => void, flush: () => void }>} */
     #throttledDispatchers = new Map();
@@ -140,6 +141,7 @@ export default class ParamProvenanceBridge {
 
     dispose() {
         this.#disposed = true;
+        this.#cancelRetries();
         for (const disposer of this.#disposers) {
             disposer();
         }
@@ -585,25 +587,28 @@ export default class ParamProvenanceBridge {
      * Applies provenance entries to param runtime values, falling back to defaults.
      *
      * @param {Record<string, ParamProvenanceEntry>} entries
+     * @param {string[]} [retry] Record selections waiting on a publication.
      */
-    #applyProvenanceEntries(entries) {
+    #applyProvenanceEntries(entries, retry) {
         if (this.#disposed) return;
         this.#suppressCapture = true;
         try {
             const runtime = this.#root.paramRuntime;
             /** @type {string[]} */
-            const records = [];
-            runtime.runInTransaction(() => {
-                for (const [key, entry] of this.#entriesByKey) {
+            const inputs = [];
+            const records = retry ?? [];
+            if (!retry) {
+                this.#cancelRetries();
+                for (const key of this.#entriesByKey.keys()) {
                     if (this.#unpersistableKeys.has(key)) continue;
                     const saved = entries[key]?.value;
                     if (
                         saved?.type === "pointExpand" ||
                         (saved?.type === "point" &&
                             saved.membership !== "categories")
-                    ) {
+                    )
                         records.push(key);
-                    } else this.#applyEntry(entry, entries[key]);
+                    else inputs.push(key);
                 }
                 for (const [key, { selector }] of Object.entries(entries)) {
                     if (!this.#entriesByKey.has(key))
@@ -612,13 +617,13 @@ export default class ParamProvenanceBridge {
                             selector.scope
                         );
                 }
-            });
-            // Flush synchronous filters before resolving saved keys. Pending
-            // worker publications still use the readout outcome subscription.
-            runtime.flushNow();
-            if (records.length) {
+            }
+
+            // Flush synchronous filters before resolving saved record keys.
+            for (const keys of [inputs, records]) {
+                if (!keys.length) continue;
                 runtime.runInTransaction(() => {
-                    for (const key of records)
+                    for (const key of keys)
                         this.#applyEntry(
                             this.#entriesByKey.get(key),
                             entries[key]
@@ -791,7 +796,7 @@ export default class ParamProvenanceBridge {
                 }
 
                 if (!readout.isPublicationReady()) {
-                    this.#scheduleReapply(readout);
+                    this.#scheduleReapply(readout, entry);
                     return this.#getDefaultValue(entry);
                 }
 
@@ -933,11 +938,14 @@ export default class ParamProvenanceBridge {
         }
 
         if (!readout.isPublicationReady()) {
-            this.#scheduleReapply(readout);
+            this.#scheduleReapply(readout, entry);
             return this.#getDefaultValue(entry);
         }
 
-        const originDatum = this.#resolveExpansionOriginDatum(storedValue);
+        const originDatum = this.#resolveExpansionOriginDatum(
+            entry,
+            storedValue
+        );
         if (!originDatum) {
             return this.#getDefaultValue(entry);
         }
@@ -976,10 +984,11 @@ export default class ParamProvenanceBridge {
     }
 
     /**
+     * @param {BookmarkableParamEntry} entry
      * @param {ParamValuePointExpand} storedValue
      * @returns {import("@genome-spy/core/data/dataReadout.js").Datum | undefined}
      */
-    #resolveExpansionOriginDatum(storedValue) {
+    #resolveExpansionOriginDatum(entry, storedValue) {
         const origin = storedValue.origin;
 
         const originView = resolveViewSelector(this.#root, origin.view);
@@ -1009,7 +1018,7 @@ export default class ParamProvenanceBridge {
                 );
                 return;
             case "readoutNotCompleted":
-                this.#scheduleReapply(originResolution.readout);
+                this.#scheduleReapply(originResolution.readout, entry);
                 return;
             case "invalidOriginKeyTuple":
                 this.#warnOrigin("the expansion origin key tuple is invalid.");
@@ -1047,24 +1056,33 @@ export default class ParamProvenanceBridge {
         }
     }
 
-    /**
-     * Re-applies provenance once data collection completes.
-     *
-     * @param {import("@genome-spy/core/data/dataReadout.js").DataReadout} readout
-     */
-    #scheduleReapply(readout) {
-        if (this.#pendingReadouts.has(readout)) {
-            return;
-        }
+    #cancelRetries() {
+        for (const wait of this.#pendingReadouts.values()) wait.unsubscribe();
+        this.#pendingReadouts.clear();
+    }
 
-        this.#pendingReadouts.add(readout);
-        const unsubscribe = readout.observeOutcome(() => {
-            if (!readout.isPublicationReady()) return;
-            this.#pendingReadouts.delete(readout);
-            unsubscribe();
-            this.#applyProvenanceEntries(this.#getPresentEntries());
-        });
-        this.#disposers.push(unsubscribe);
+    /**
+     * Retrying a record lookup must not restart the filter that produced its rows.
+     * An interval origin can change the filter itself, so rerun both phases then.
+     * @param {DataReadout} readout
+     * @param {BookmarkableParamEntry} [entry]
+     */
+    #scheduleReapply(readout, entry) {
+        let wait = this.#pendingReadouts.get(readout);
+        if (!wait) {
+            const entries = this.#getPresentEntries();
+            const unsubscribe = readout.observeOutcome(() => {
+                if (!readout.isPublicationReady()) return;
+                unsubscribe();
+                this.#pendingReadouts.delete(readout);
+                if (entries === this.#getPresentEntries())
+                    this.#applyProvenanceEntries(entries, wait.keys);
+            });
+            wait = { keys: [], unsubscribe };
+            this.#pendingReadouts.set(readout, wait);
+        }
+        if (entry) wait.keys?.push(makeParamSelectorKey(entry.selector));
+        else wait.keys = undefined;
     }
 
     /**
