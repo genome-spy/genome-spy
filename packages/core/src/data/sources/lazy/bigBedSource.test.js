@@ -557,6 +557,15 @@ describe("BigBedSource", () => {
                             },
                         },
                     },
+                    // Only one of these columns exists in each file.
+                    transform: [
+                        {
+                            type: "regexFold",
+                            columnRegex: "^(name|n)$",
+                            asKey: "field",
+                            asValue: "value",
+                        },
+                    ],
                     mark: "point",
                     encoding: {
                         x: {
@@ -590,7 +599,12 @@ describe("BigBedSource", () => {
                 ["chr2", "A"],
                 ["chr2", "B"],
             ]);
-            expect(rows[0].name).toBe("feature A");
+            expect(rows.map((row) => [row.field, row.value])).toEqual([
+                ["name", "feature A"],
+                ["n", 2],
+                ["name", "feature A"],
+                ["n", 2],
+            ]);
             expect(rows[0]).not.toHaveProperty("scores");
             expect(rows[1].scores).toEqual([42, 7]);
             expect(source.paramRuntime.getValue("stats")).toMatchObject({
@@ -651,11 +665,10 @@ describe("BigBedSource", () => {
             })
         );
         featuresByUrl.set("B.bb#chr1", [{ start: 91, end: 92, rest: "0.5" }]);
-        // The widened start column must survive the next chunk.
         featuresByUrl.set("A.bb#chr2", [{ start: -1, end: 4, rest: "+12" }]);
         featuresByUrl.set("B.bb#chr2", [{ start: 5, end: 6, rest: "." }]);
 
-        const { block } = await reader.read(
+        const result = await reader.read(
             files.map((file) => file.id),
             {
                 regions: [
@@ -665,9 +678,20 @@ describe("BigBedSource", () => {
             },
             { signal: new AbortController().signal }
         );
-        assert("columns" in block);
-        expect(block.columns.score).toBeInstanceOf(Float64Array);
-        expect(Array.from(materializeRows([block]))).toMatchObject([
+        assert("files" in result);
+        const blocks = result.files.map((batch) => {
+            assert("block" in batch);
+            return batch.block;
+        });
+        const [a, b, nextA, nextB] = result.files;
+        expect(a.file).not.toBe(b.file);
+        expect(nextA.file).toBe(a.file);
+        expect(nextB.file).toBe(b.file);
+        for (const block of blocks) {
+            if (block.length)
+                expect(block.columns.score).toBeInstanceOf(Float64Array);
+        }
+        expect(Array.from(materializeRows(blocks))).toMatchObject([
             { chrom: "chr1", sample: "B", chromStart: 91, score: 0.5 },
             { chrom: "chr2", sample: "A", chromStart: -1, score: 12 },
             { chrom: "chr2", sample: "B", chromStart: 5, score: NaN },
@@ -699,7 +723,7 @@ describe("BigBedSource", () => {
                 { signal: new AbortController().signal }
             );
         featuresByUrl.set(url, [{ start: 1, end: 3, rest: "same" }]);
-        expect((await read()).block.length).toBe(1);
+        expect((await read()).rowCount).toBe(1);
         featuresByUrl.get(url).push({ start: 4, end: 8, rest: "different" });
         await expect(read()).rejects.toThrow(
             'Descriptor field "name" conflicts'

@@ -14,13 +14,12 @@ import { markDenseColumn } from "../../columnar/fields.js";
 /** @typedef {Pick<import("@gmod/bbi").Feature, "start" | "end" | "rest">} Feature */
 /** @typedef {{file:Parser, chrom: string, features: Feature[]}} FeatureChunk */
 /** @typedef {import("../urlDescriptor.js").UrlDescriptor["fields"]} DescriptorFields */
-/** @typedef {import("./intervalUrlSource.js").CoordinateColumn | unknown[]} ColumnBuffer */
+/** @typedef {Float64Array | unknown[]} ColumnBuffer */
 
 /** @typedef {{regions: import("../../../genome/genome.js").DiscreteChromosomeInterval[]}} WindowRequest */
-/** @typedef {{block:import("./singleAxisLazySource.js").WindowBlock}} WindowResult */
+/** @typedef {{rowCount:number} & (import("../sourcePublication.js").FileResult | {block:import("../sourcePublication.js").ResidentBlock})} WindowResult */
 /**
  * @typedef {object} ScalarLayout
- * @prop {string} key Includes field order, conversions and descriptor keys.
  * @prop {string[]} names
  * @prop {FieldKind[]} kinds
  * @prop {[string, import("../../../spec/channel.js").Scalar][]} metadata
@@ -43,6 +42,7 @@ export function createBigBedReader() {
             return {
                 file: {
                     bbi,
+                    batch: { type: /** @type {const} */ ("file") },
                     ...createParser(parser, fields, fieldCount, !!autoSql),
                 },
                 header: {},
@@ -70,14 +70,26 @@ export function createBigBedReader() {
             await beginProcessing?.();
             signal.throwIfAborted();
 
-            return { block: parseWindow(chunks) };
+            // Preserve region-major order and reuse one file identity across
+            // regions so schema-dependent transforms see each descriptor.
+            const batches =
+                files.length === 1
+                    ? [{ file: files[0].batch, block: parseWindow(chunks) }]
+                    : chunks.map((chunk) => ({
+                          file: chunk.file.batch,
+                          block: parseWindow([chunk]),
+                      }));
+            return {
+                files: batches,
+                rowCount: batches.reduce((n, b) => n + b.block.length, 0),
+            };
         },
     });
 }
 
 /**
  * Keep interval coordinates exact when the reader returns a value outside uint32.
- * @param {ColumnBuffer} column
+ * @param {import("./intervalUrlSource.js").CoordinateColumn} column
  * @param {number} index
  * @param {number} value
  */
@@ -90,8 +102,7 @@ function writeCoordinate(column, index, value) {
 }
 
 /**
- * Scalar records keep their literal strand and numeric coordinates, even
- * when another file in the same window requires sparse row packing.
+ * Scalar records keep their literal strand and numeric coordinates.
  *
  * @param {import("@gmod/bed").default} parser
  * @param {DescriptorFields} fields
@@ -120,7 +131,6 @@ export function createParser(parser, fields, fieldCount, hasAutoSql) {
 
     const scalar = kinds.length === tail.length;
 
-    // Only compatible, collision-free layouts can share a dense block.
     // The row attacher checks overlapping descriptor values on emitted rows.
     const keys = Object.keys(fields ?? {});
     const all = ["chrom", "chromStart", "chromEnd", ...names, ...keys];
@@ -129,8 +139,7 @@ export function createParser(parser, fields, fieldCount, hasAutoSql) {
         new Set(all).size === all.length &&
         !all.some((name) => name in Object.prototype)
     ) {
-        const key = JSON.stringify([names, kinds, keys]);
-        return { key, names, kinds, metadata: Object.entries(fields ?? {}) };
+        return { names, kinds, metadata: Object.entries(fields ?? {}) };
     }
 
     const attach = createDescriptorFieldAttacher(fields);
@@ -230,7 +239,7 @@ function writeMixed(line, buffers, row, kinds) {
 }
 
 /**
- * @param {FeatureChunk[]} chunks
+ * @param {FeatureChunk[]} chunks Regions from one descriptor in request order.
  * @returns {import("../../columnar/table.js").Block}
  */
 export function parseWindow(chunks) {
@@ -240,98 +249,57 @@ export function parseWindow(chunks) {
     );
     if (!length) return { length, columns: {} };
 
-    const first = chunks[0].file;
-    const dense =
-        "key" in first &&
-        chunks.every(({ file }) => "key" in file && file.key === first.key);
-
-    /** @type {ReturnType<typeof createIndexer<string>>} */
-    const codes = createIndexer();
-    let chrom;
-    if (dense) {
-        for (const chunk of chunks) codes(chunk.chrom);
-        chrom = allocateDictionaryColumn(length, codes.domain());
-    }
-
-    /** @type {Record<string, ColumnBuffer>} */
-    const columns = Object.create(null);
-    /** @type {Record<string, number>} */
-    const present = Object.create(null);
-
-    // Only compatible files can share typed buffers. For mixed schemas
-    // allocate fields on first use and leave holes for absent values.
-    /** @param {string} name @param {number} count */
-    function plain(name, count) {
-        if (!dense) present[name] = (present[name] ?? 0) + count;
-        return /** @type {unknown[]} */ (columns[name] ??= new Array(length));
-    }
-
-    /** @param {string} name @param {number} count */
-    function coordinate(name, count) {
-        return dense
-            ? (columns[name] ??= new Uint32Array(length))
-            : plain(name, count);
-    }
-
-    let index = 0;
-    for (const { file, chrom: label, features } of chunks) {
-        const count = features.length;
-        if (!count) continue;
-        if ("parseLine" in file) {
+    const file = chunks[0].file;
+    if ("parseLine" in file) {
+        // Row parsers can omit fields. Leave holes for absent values.
+        /** @type {Record<string, unknown[]>} */
+        const columns = Object.create(null);
+        let index = 0;
+        for (const { chrom, features } of chunks) {
             for (const feature of features) {
-                const row = file.parseLine(label, feature);
-                for (const key of Object.keys(row))
-                    plain(key, 1)[index] = row[key];
+                const row = file.parseLine(chrom, feature);
+                for (const key of Object.keys(row)) {
+                    (columns[key] ??= new Array(length))[index] = row[key];
+                }
                 index++;
             }
-            continue;
         }
+        return { length, columns };
+    }
 
-        const endIndex = index + count;
-        if (chrom) {
-            const code = codes(label);
-            if (code) chrom.codes.fill(code, index, endIndex);
-        } else {
-            plain("chrom", count).fill(label, index, endIndex);
-        }
+    const { names, kinds, metadata } = file;
+    const codes = createIndexer();
+    for (const chunk of chunks) codes(chunk.chrom);
+    const chrom = allocateDictionaryColumn(length, codes.domain());
+    /** @type {import("./intervalUrlSource.js").CoordinateColumn} */
+    let starts = new Uint32Array(length);
+    /** @type {import("./intervalUrlSource.js").CoordinateColumn} */
+    let ends = new Uint32Array(length);
+    const buffers = kinds.map((kind) =>
+        kind === "number" ? new Float64Array(length) : new Array(length)
+    );
+    const numeric = buffers.every((buffer) => buffer instanceof Float64Array);
 
-        let starts = coordinate("chromStart", count);
-        let ends = coordinate("chromEnd", count);
-        const { names, kinds } = file;
-        const buffers = names.map((name, i) =>
-            dense && kinds[i] === "number"
-                ? (columns[name] ??= new Float64Array(length))
-                : plain(name, count)
-        );
-        const numeric = buffers.every(
-            (buffer) => buffer instanceof Float64Array
-        );
-
-        for (const [name, value] of file.metadata)
-            plain(name, count).fill(value, index, endIndex);
-
-        for (const { start, end, rest } of features) {
-            // Keep plain arrays out of the hot typed coordinate writes in V8.
-            if (dense) {
-                starts = writeCoordinate(starts, index, start);
-                ends = writeCoordinate(ends, index, end);
-            } else {
-                starts[index] = start;
-                ends[index] = end;
-            }
-
+    let index = 0;
+    for (const chunk of chunks) {
+        const code = codes(chunk.chrom);
+        if (code) chrom.codes.fill(code, index, index + chunk.features.length);
+        for (const { start, end, rest } of chunk.features) {
+            starts = writeCoordinate(starts, index, start);
+            ends = writeCoordinate(ends, index, end);
             if (numeric) writeNumbers(rest, buffers, index);
             else writeMixed(rest, buffers, index, kinds);
             index++;
         }
-        columns.chromStart = starts;
-        columns.chromEnd = ends;
     }
 
-    for (const name of Object.keys(columns)) {
-        if (dense || present[name] === length) markDenseColumn(columns[name]);
-    }
-    return { length, columns: chrom ? { chrom, ...columns } : columns };
+    /** @type {Record<string, import("../../columnar/table.js").Column>} */
+    const columns = { chrom, chromStart: starts, chromEnd: ends };
+    for (let i = 0; i < names.length; i++) columns[names[i]] = buffers[i];
+    for (const [name, value] of metadata)
+        columns[name] = new Array(length).fill(value);
+    for (const column of Object.values(columns)) markDenseColumn(column);
+    return { length, columns };
 }
 
 async function loadBigBedModules() {
