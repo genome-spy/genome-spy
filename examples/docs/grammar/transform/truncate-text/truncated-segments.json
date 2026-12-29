@@ -1,0 +1,102 @@
+{
+  "description": [
+    "Truncated segment labels",
+    "Zoom and pan to fit each label to the visible part of its segment."
+  ],
+
+  "config": { "style": { "label": { "size": 14 } } },
+
+  "data": {
+    "values": [
+      {
+        "start": 4,
+        "end": 42,
+        "text": "Lorem ipsum dolor sit amet, consectetur adipiscing elit."
+      },
+      {
+        "start": 18,
+        "end": 89,
+        "text": "Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
+      },
+      {
+        "start": 55,
+        "end": 72,
+        "text": "Ut enim ad minim veniam, quis nostrud exercitation."
+      },
+      {
+        "start": 8,
+        "end": 96,
+        "text": "Duis aute irure dolor in reprehenderit in voluptate."
+      },
+      {
+        "start": 33,
+        "end": 39,
+        "text": "Excepteur sint occaecat cupidatat non proident."
+      },
+      {
+        "start": 36,
+        "end": 82,
+        "text": "Sunt in culpa qui officia deserunt mollit anim id est laborum."
+      }
+    ]
+  },
+
+  "encoding": {
+    "x": {
+      "field": "start",
+      "type": "quantitative",
+      "scale": { "domain": [0, 100], "zoom": true },
+      "axis": { "title": null }
+    },
+    "y": {
+      "field": "start",
+      "type": "nominal",
+      "scale": { "padding": 0.2 },
+      "axis": null
+    }
+  },
+
+  "layer": [
+    {
+      "mark": { "type": "rect", "color": "#eaeaea" },
+      "encoding": { "x2": { "field": "end" } }
+    },
+    {
+      "params": [{ "name": "visible", "expr": "domain('x')" }],
+      "transform": [
+        {
+          "type": "formula",
+          "expr": "max(datum.start, visible[0])",
+          "as": "left"
+        },
+        {
+          "type": "formula",
+          "expr": "min(datum.end, visible[1])",
+          "as": "right"
+        },
+        {
+          "type": "formula",
+          "expr": "(datum.left + datum.right) / 2",
+          "as": "center"
+        },
+        {
+          "type": "formula",
+          "expr": "width * (datum.right - datum.left) / span(visible) - 10",
+          "as": "availableWidth"
+        },
+        {
+          "type": "truncateText",
+          "field": "text",
+          "limit": "availableWidth",
+          "style": "label",
+          "as": "label"
+        }
+      ],
+      "mark": { "type": "text", "style": "label", "tooltip": null },
+      "encoding": {
+        "x": { "field": "center", "type": "quantitative" },
+        "text": { "field": "label" }
+      }
+    }
+  ]
+}

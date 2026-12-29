@@ -169,14 +169,15 @@ test("truncates each line from the original as style size and limit change", asy
     }
 });
 
-test("wraps a nested field before filtering, truncating and measuring", async () => {
+test("wraps and truncates labels using per-row widths across a filter", async () => {
     const description = "MM MMMMMMMM";
     const { view } = await createHeadlessEngine({
         config: { style: { caption: { size: 10 } } },
         data: {
             values: [
-                { meta: { description: null } },
-                { meta: { description } },
+                { meta: { description: null, width: 35 } },
+                { meta: { description, width: 35 } },
+                { meta: { description, width: 200 } },
             ],
         },
         transform: [
@@ -184,14 +185,14 @@ test("wraps a nested field before filtering, truncating and measuring", async ()
                 type: "wrapText",
                 field: "meta.description",
                 as: "label",
-                limit: 35,
+                limit: "meta.width",
                 style: "caption",
             },
             { type: "filter", expr: "datum.label !== ''" },
             {
                 type: "truncateText",
                 field: "label",
-                limit: 35,
+                limit: "meta.width",
                 style: "caption",
                 ellipsis: "…",
             },
@@ -206,25 +207,29 @@ test("wraps a nested field before filtering, truncating and measuring", async ()
     });
     onTestFinished(() => view.disposeSubtree());
     const rows = Array.from(view.getDataReadout().getData());
-    expect(rows).toHaveLength(1);
+    expect(rows).toHaveLength(2);
+    expect(rows[1].label).toBe(description);
     expect(rows[0].meta.description).toBe(description);
     expect(rows[0].label).toMatch(/^MM\nM+…$/);
     expect(rows[0].pixels).toBeLessThanOrEqual(35);
 });
 
-test("rejects a nonfinite wrap limit", async () => {
-    await expect(
-        createHeadlessEngine({
-            data: { values: [{ label: "hello" }] },
-            transform: [
-                {
-                    type: "wrapText",
-                    field: "label",
-                    fontSize: 12,
-                    limit: { expr: "1 / 0" },
-                },
-            ],
-            mark: "point",
-        })
-    ).rejects.toThrow(/finite limit/);
-});
+test.each([{ expr: "1 / 0" }, "pixels"])(
+    "rejects a nonfinite wrap limit %j",
+    async (limit) => {
+        await expect(
+            createHeadlessEngine({
+                data: { values: [{ label: "hello", pixels: null }] },
+                transform: [
+                    {
+                        type: "wrapText",
+                        field: "label",
+                        fontSize: 12,
+                        limit,
+                    },
+                ],
+                mark: "point",
+            })
+        ).rejects.toThrow(/finite limit/);
+    }
+);

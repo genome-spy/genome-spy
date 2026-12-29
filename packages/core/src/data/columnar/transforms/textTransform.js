@@ -1,7 +1,7 @@
 import { physicalIndex, rowCount } from "../block.js";
 import { bindScalar } from "../expressions/scalar.js";
 import derivedFields from "../derivedFields.js";
-import { fieldPath } from "../fields.js";
+import { bindField, fieldPath } from "../fields.js";
 import { mapBlockField } from "../mapBlockField.js";
 import { truncateText } from "../../../fonts/truncateText.js";
 import { wrapText } from "../../../fonts/wrapText.js";
@@ -26,23 +26,35 @@ export function createTextTransform(
     const path = locate(field, "field");
 
     const size = bindScalar(fontSize, compile);
-    const width = bindScalar(limit, compile);
+    const limitPath =
+        typeof limit === "string" ? locate(limit, "limit") : undefined;
+    const width = bindScalar(
+        typeof limit === "string" ? undefined : limit,
+        compile
+    );
 
     return {
         name: spec.type,
-        ...derivedFields([as], [path[0]]),
+        ...derivedFields([as], limitPath ? [path[0], limitPath[0]] : [path[0]]),
         parameters: [...new Set([...size.parameters, ...width.parameters])],
         run(table, values) {
-            const pixels = width.read(values);
+            const sharedWidth = width.read(values);
             const font = size.read(values);
-            if (wrap && !Number.isFinite(pixels)) {
+            if (wrap && !limitPath && !Number.isFinite(sharedWidth)) {
                 throw new Error("wrapText requires a finite limit.");
             }
 
             return mapBlockField(table, path, as, (block, read) => {
+                const readWidth = limitPath && bindField(block, limitPath);
                 const output = new Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
+                    const pixels = readWidth ? readWidth(row) : sharedWidth;
+                    if (readWidth && !Number.isFinite(pixels)) {
+                        throw new Error(
+                            `${spec.type} requires a finite limit in field "${limit}".`
+                        );
+                    }
                     const text = String(read(row) ?? "");
                     output[row] =
                         text && fit(text, pixels, measure, font, ellipsis);

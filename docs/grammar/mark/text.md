@@ -42,6 +42,9 @@ text on the top. Try to zoom and pan to see how they behave!
 
 EXAMPLE examples/docs/grammar/mark/text/ranged-text.json height=250
 
+To keep the font size fixed, you can
+[truncate segment labels](../transform/truncate-text.md#truncated-segment-labels).
+
 ### Sequence logo
 
 The example below demonstrates the use of the `logoLetters`, `squeeze`, and
