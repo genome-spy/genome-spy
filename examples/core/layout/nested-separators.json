@@ -1,0 +1,77 @@
+{
+  "description": [
+    "Separator spans in nested stacks",
+    "Toggle the widest label. Compare the left endpoints of the three separators and the position of the overlaid label."
+  ],
+
+  "params": [
+    {
+      "name": "showOverview",
+      "value": true,
+      "bind": { "input": "checkbox", "name": "Show overview" }
+    }
+  ],
+  "data": { "url": "data/sincos.csv" },
+  "encoding": {
+    "x": { "field": "x", "type": "quantitative", "axis": null },
+    "y": { "field": "sin", "type": "quantitative", "axis": null }
+  },
+
+  "width": 440,
+  "spacing": 20,
+  "separator": { "color": "#36547a" },
+
+  "vconcat": [
+    {
+      "visible": { "expr": "showOverview" },
+      "title": { "text": "Sampled waveform overview", "style": "track-title" },
+      "height": 54,
+      "mark": { "type": "point", "size": 28, "color": "#36547a" }
+    },
+
+    {
+      "spacing": 20,
+      "separator": { "color": "#087f80" },
+      "vconcat": [
+        {
+          "title": { "text": "Amplitude", "style": "track-title" },
+          "height": 72,
+          "mark": { "type": "point", "color": "#087f80" },
+          "encoding": {
+            "y": {
+              "field": "sin",
+              "type": "quantitative",
+              "axis": { "title": null, "minExtent": 36 }
+            }
+          }
+        },
+
+        {
+          "spacing": 20,
+          "separator": { "color": "#8656a0" },
+          "vconcat": [
+            {
+              "title": { "text": "Sine", "style": "track-title" },
+              "height": 54,
+              "mark": { "type": "point", "size": 28, "color": "#8656a0" }
+            },
+
+            {
+              "title": { "text": "Cosine", "style": "overlay-title" },
+              "height": 72,
+              "mark": { "type": "point", "size": 28, "color": "#8656a0" },
+              "encoding": {
+                "y": {
+                  "field": "cos",
+                  "type": "quantitative",
+                  "scale": { "domain": [-1, 2] },
+                  "axis": null
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
