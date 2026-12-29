@@ -53,6 +53,13 @@ omit absent parts before inserting breaks.
   the full addition for top, middle or bottom/alphabetic respectively.
   The widest displayed line sets width. Project the block once for rotation.
   Preserve each backend's existing one-line metrics and placement.
+
+  Share only the extra baseline span across height calculations. Title and
+  axis overhang add it to the provider's measured height. Range fitting,
+  axis overlap and legend rows add it to nominal font size where they already
+  use that size. For example, headless font height at 12 px is about 10.9 px.
+  With two lines, overhang uses 10.9 + 14.4 px and nominal fitting uses
+  12 + 14.4 px. A single line adds zero in both cases.
 - Keep `logoLetters` a single-cell mode. Reject multiline logo input clearly
   at text preparation. Preserve ordinary multi-character logo behavior.
 
@@ -145,7 +152,21 @@ both reservation and child placement when geometry changes. Existing ordinary
 child offsets are computed at construction. Bind after required scales exist,
 retain the labeled plot's parameter scope and dispose subscriptions with the
 view. Paint changes must not trigger measurement. Preserve #1109's plot size
-expressions and test for reflow loops.
+expressions that settle, including a label showing the plot width.
+
+Treat unstable size-dependent reservations as unsupported. For example, a top
+title that adds a line above 100 px of plot height can reduce that height below
+100 px and immediately remove the line. A new reflow from a title listener can
+escape both the grid constraint loop and the canvas size check. During a
+layout update, settle changes to the rounded title reservation within a bounded
+pass loop owned by the layout caller. Reuse the existing canvas settlement
+budget for live layout. A title change during arrangement must mark that pass
+dirty instead of independently scheduling another frame. Stop when reservations
+are stable. On exhaustion report the affected title and fail the layout.
+Keep this local to layout, with no expression dependency solver. Verify a
+threshold-crossing example terminates with a diagnostic, a stable width label
+still updates on resize, and a later external resize starts a fresh update.
+Exercise the same policy for headless arrangement and temporary export sizes.
 
 Leave grid allocation, nested margin propagation, scrolling, aligned separators
 and standalone SampleView fallback with the existing owners. Preserve facet
@@ -161,14 +182,24 @@ header batching and restrictions on margin frames.
    clipping and same-capacity buffer transitions in a browser. Document newline
    semantics, the logo restriction and migration for existing embedded breaks.
 2. **Guide layout.** `feat(core): size axes and legends for multiline labels`
-   Add optional `asHeight` to `measureText` only when needed. Use per-label
-   dimensions in `view/axisView.js` and `kernels/axisLabels.js` for overlap,
+   Keep the public width transform unchanged. Derive extra baseline span
+   from the displayed label after truncation in the existing guide kernels.
+   Pass an internal numeric column only if repeated reads warrant it.
+   Use per-label dimensions in `view/axisView.js` and
+   `data/columnar/kernels/axisLabels.js` for overlap,
    flushing and maximum projected extent. Keep title fitting and auto-extent
-   growth rules. In `view/legendView.js` and `kernels/legendLabelLayout.js`
+   growth rules. In `view/legendView.js` and
+   `data/columnar/kernels/legendLabelLayout.js`
    measure titles and gradient labels and pack rows by the larger of symbol
-   and label heights, including selection targets. Verify rotated mixed-height
-   ticks, selectable legend rows, gradient allocation and batched facet headers.
-   Document the transform extension and guide examples. Since guides generate
+   and nominal label heights including the extra span. For multiline symbol
+   legends, propagate the maximum packed bottom edge (`entryY + entryHeight`)
+   through `getMeasuredLabels` into both `getLegendExtent` and
+   `getStackedLegendParallelSize`. The last center plus half a font size
+   misses the lower line. Keep gradient measurement separate. Verify a final
+   two-line row fits and its lower line selects the right entry. Check rotated
+   mixed-height ticks, gradient allocation, batched facet headers and unchanged
+   single-line placement, including oversized legend symbols.
+   Document guide examples. Since guides generate
    ordinary marks, complete both milestones before releasing newline semantics.
 
 Run the [nested track example](../../examples/docs/grammar/title/margin-titles.json)
@@ -191,8 +222,6 @@ Review release impact and add the Core changeset with implementation.
 - Keep `limit` for truncation. Automatic wrapping changes height as available
   width changes. Axes, legends and nested plots may then alter that same width.
   Explore an independently fixed wrapping width first in a separate project.
-  Likewise, a dimension-dependent title expression can oscillate if it changes
-  its own reservation. Decide how to constrain such cases before expanding them.
 - Styled spans require run metrics, font changes and interaction semantics.
   Keep them separate. Removing explicit breaks should touch text and guide
   consumers only, leaving scale resolution, column storage and grid logic intact.
