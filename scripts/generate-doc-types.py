@@ -40,7 +40,7 @@ MANUAL_DOCUMENTATION: dict[str, tuple[str, str | None]] = {
     "LinkConfig": ("grammar/mark/link.md", "Properties"),
     "ScaleConfig": ("grammar/config.md", "Scale defaults"),
     "RangeConfig": ("grammar/config.md", "Scale defaults"),
-    "StyleConfig": ("grammar/config.md", "Theme, Config, and Style"),
+    "StyleConfig": ("grammar/config.md", "Named styles and resets"),
     "UrlData": ("grammar/data/eager/index.md", "URL Data"),
     "InlineData": ("grammar/data/eager/index.md", "Inline Data"),
     "NamedData": ("grammar/data/eager/index.md", "Named Data"),

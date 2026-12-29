@@ -59,6 +59,13 @@ export const INTERNAL_DEFAULT_CONFIG = {
         ...AXIS_STYLE_DEFAULTS,
         ...LEGEND_STYLE_DEFAULTS,
         ...ARROW_STYLE_DEFAULTS,
+        separator: {
+            size: 1,
+            color: "#ccc",
+            opacity: 1,
+            strokeDash: [4, 4],
+            strokeCap: "butt",
+        },
         "selection-brush": {
             fill: "#808080",
             fillOpacity: 0.05,

@@ -371,6 +371,22 @@ describe("flat surround", () => {
         expect(spec).toEqual(original);
     });
 
+    test("concat defaults leave the gaps on surround sides alone", async () => {
+        const { view } = await init({
+            ...fixture(),
+            config: { concat: { spacing: 0, separator: true } },
+        });
+        arrange(view);
+        expect(
+            plot(view, "topLabels").coords.y - plot(view, "totals").coords.y2
+        ).toBe(10);
+        expect(
+            view
+                .getDescendants()
+                .some((child) => child.name?.startsWith("separator"))
+        ).toBe(false);
+    });
+
     test("constant-coordinate tracks cannot navigate or declare axes against the center's perpendicular scale", async () => {
         const { view } = await init(fixture());
         const right = plot(view, "rightLabels");

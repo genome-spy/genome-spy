@@ -1,17 +1,10 @@
+import { normalizeStyle } from "../../config/styleUtils.js";
 import UnitView from "../unitView.js";
 import { markViewAsNonAddressable } from "../viewSelectors.js";
 
 /**
  * @typedef {"horizontal" | "vertical"} SeparatorDirection
  */
-
-const DEFAULT_SEPARATOR_PROPS = Object.freeze({
-    size: 1,
-    color: "#ccc",
-    opacity: 1,
-    strokeDash: [4, 4],
-    strokeCap: "butt",
-});
 
 /**
  * Draws separator rules for a single direction in a grid layout.
@@ -51,11 +44,9 @@ export default class SeparatorView {
         getName,
     }) {
         this.#direction = direction;
-        this.#includePlotMargin = props.includePlotMargin ?? true;
-        this.#zindex = props.zindex ?? 0;
-        const markProps = { ...props };
-        delete markProps.includePlotMargin;
-        delete markProps.zindex;
+        const { includePlotMargin, zindex, ...markProps } = props;
+        this.#includePlotMargin = includePlotMargin ?? true;
+        this.#zindex = zindex ?? 0;
         this.#view = new UnitView(
             createSeparatorSpec(markProps),
             context,
@@ -137,27 +128,6 @@ export default class SeparatorView {
 }
 
 /**
- * @param {import("../../spec/view.js").SeparatorProps | boolean | undefined} separator
- * @returns {import("../../spec/view.js").SeparatorProps | null}
- */
-export function resolveSeparatorProps(separator) {
-    if (!separator) {
-        return null;
-    }
-
-    const props =
-        separator === true
-            ? { ...DEFAULT_SEPARATOR_PROPS }
-            : { ...DEFAULT_SEPARATOR_PROPS, ...separator };
-
-    if (props.strokeDash === DEFAULT_SEPARATOR_PROPS.strokeDash) {
-        props.strokeDash = DEFAULT_SEPARATOR_PROPS.strokeDash.slice();
-    }
-
-    return props;
-}
-
-/**
  * @param {Omit<import("../../spec/view.js").SeparatorProps, "includePlotMargin">} props
  * @returns {import("../../spec/view.js").UnitSpec}
  */
@@ -171,6 +141,7 @@ function createSeparatorSpec(props) {
         mark: {
             ...props,
             type: "rule",
+            style: ["separator", ...normalizeStyle(props.style)],
             clip: props.clip ?? false,
             tooltip: null,
         },

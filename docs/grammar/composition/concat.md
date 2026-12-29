@@ -45,6 +45,29 @@ the separator between the two signal tracks reaches as far left as the one
 above them. This also works without titles. Reserved group titles, legends
 and neighboring panels limit how far the rules extend.
 
+Set spacing and enable separators for all three layouts with `config.concat`.
+The built-in `separator` style draws a dashed gray line. For example, to put
+a solid line between adjacent plots, set `strokeDash` to `null` in
+`config.style.separator`.
+
+```json
+{
+  "config": {
+    "concat": {
+      "spacing": 0,
+      "separator": { "zindex": 1 }
+    },
+    "style": {
+      "separator": { "strokeDash": null }
+    }
+  }
+}
+```
+
+On an individual layout, `separator: { style: "emphasis", color: "gray" }`
+applies the named style after `separator` and overrides its color. Set
+`separator: false` to hide the lines for that layout.
+
 ## Child sizing
 
 The concatenation operators mimic the behavior of the CSS
