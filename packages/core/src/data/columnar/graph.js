@@ -26,7 +26,8 @@ import { snapshot } from "./collector.js";
 /** @typedef {{kind: "source", result: Result | Resident, boundary?: DeferredWork}} Source */
 /** @typedef {{value: unknown}} ParameterValue */
 /** @typedef {{revision: number, parameters: ParameterValue[]}} PendingReplay */
-/** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, projection?: Demand, parameters: [string, Handle][], sides: [string, Handle][], deferred?: {pending?: PendingReplay}, cache?: {dependencies: unknown[], result: Result}}} Transform */
+/** @typedef {{pending?: PendingReplay}} ReplayState */
+/** @typedef {{kind: "transform", primary: Handle, boundary?: DeferredWork, operator: Operator, projection?: Demand, parameters: [string, Handle][], sides: [string, Handle][], deferred?: ReplayState, cache?: {dependencies: unknown[], result: Result}}} Transform */
 /** @typedef {{progress?: Set<Handle>, work?: Map<Handle, WorkChange>, results: Map<Handle, Result>, revision: number, replayRequests?: ReadonlyMap<Handle, number>, suspendedEndpoints?: ReadonlySet<Handle>, replays: Map<Handle, number | null>}} Evaluation */
 
 /**
@@ -87,7 +88,7 @@ export class Graph {
     /** @type {Map<Handle, {result: Result, state: ValueState}>} */
     #outputs = new Map();
 
-    /** @type {Map<Handle, {input: Handle, fields?: () => FieldDemand, result: Result, state: CollectorState, progress?: boolean}>} */
+    /** @type {Map<Handle, {input: Handle, fields?: () => FieldDemand, result: Result, state: CollectorState, delays?: ReplayState[], progress?: boolean}>} */
     #collectors = new Map();
 
     #revision = 0;
@@ -95,6 +96,7 @@ export class Graph {
     // Skip value dependency validation in graphs that never opt in.
     #usesDeferredWork = false;
     #hasProjections = false;
+    #hasDebounce = false;
 
     /** @type {boolean} */
     #projectCollectors;
@@ -160,6 +162,7 @@ export class Graph {
 
         this.#hasProjections ||=
             !!this.#projectionFor(operator).generatedFields;
+        this.#hasDebounce ||= deferReplay;
         const handle = Symbol(operator.name);
         this.#relations.set(handle, {
             kind: "transform",
@@ -273,7 +276,21 @@ export class Graph {
     collect(input, name, fields) {
         this.#requireInput(input);
         const handle = Symbol(name);
+
+        // Debounce retains displayable inputs for downstream computation.
+        // Only strict readers need to wait, so track delays at the collector.
+        /** @type {ReplayState[] | undefined} */
+        let delays;
+        if (this.#hasDebounce) {
+            for (const dependency of this.#dependencies(input, "lineage")) {
+                const node = this.#relations.get(dependency);
+                if (node.kind === "transform" && node.deferred)
+                    (delays ??= []).push(node.deferred);
+            }
+        }
+
         this.#collectors.set(handle, {
+            delays,
             input,
             fields,
             result: pending,
@@ -568,11 +585,12 @@ export class Graph {
         for (const [handle, endpoint] of this.#collectors) {
             if (suspendedEndpoints?.has(handle)) continue;
             const result = this.#evaluate(endpoint.input, evaluation);
-            // Returning to the displayed window can change readiness alone.
-            if (evaluation.progress || endpoint.progress) {
+            // Readiness can change while the displayed snapshot stays the same.
+            if (evaluation.progress || endpoint.progress || endpoint.delays) {
                 const provisional =
                     result.status === "ready" &&
-                    !!evaluation.progress?.has(endpoint.input);
+                    (evaluation.progress?.has(endpoint.input) ||
+                        !!endpoint.delays?.some((delay) => delay.pending));
                 if (provisional !== !!endpoint.progress)
                     (progress ??= new Map()).set(handle, provisional);
             }
