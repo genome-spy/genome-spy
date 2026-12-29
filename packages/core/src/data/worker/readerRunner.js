@@ -3,7 +3,8 @@ import { packSourceFile } from "../sources/sourcePublication.js";
 import { downloadProgressInterval } from "../sources/downloadProgress.js";
 
 /** @typedef {import("../sources/lazy/windowReader.js").ReaderType} ReaderType */
-/** @typedef {import("../sources/lazy/windowReader.js").WindowReader<unknown,unknown,{block:import("../sources/lazy/singleAxisLazySource.js").WindowBlock}|{tiles:unknown}|{files:readonly import("../sources/sourcePublication.js").SourceFile[]}|undefined>} Reader */
+/** @typedef {import("../sources/lazy/windowReader.js").WindowSelector} WindowSelector */
+/** @typedef {import("../sources/lazy/windowReader.js").WindowReader<unknown,unknown,{block:import("../sources/lazy/singleAxisLazySource.js").WindowBlock,select?:WindowSelector}|{tiles:unknown}|{files:readonly import("../sources/sourcePublication.js").SourceFile[]}|undefined>} Reader */
 /** @typedef {import("../sources/urlDescriptor.js").UrlDescriptor} Descriptor */
 /** @typedef {import("../sources/downloadProgress.js").Activity} Activity */
 /** @typedef {import("../sources/urlFiles.js").UrlRequest|{type:"sequence",sequence:import("../sources/sequence.js").Sequence}} Load */
@@ -56,7 +57,7 @@ async function loadReader(format) {
  * File opens outlive viewport requests. Accept cancellation while the reader
  * is awaiting I/O and keep the synchronous table runner independently usable.
  * @param {(reply:ReaderReply) => void} send
- * @param {(id:number,blocks:import("../columnar/table.js").Block[], metadata:object)=>void} publish
+ * @param {(id:number,blocks:import("../columnar/table.js").Block[], metadata:object, select?:WindowSelector)=>void} publish
  */
 export function createReaderProcessor(send, publish) {
     // A multi-file source can open all its descriptors concurrently.
@@ -132,10 +133,10 @@ export function createReaderProcessor(send, publish) {
                 publish(id, files.map(packSourceFile), metadata);
                 return;
             }
-            const { block, ...metadata } = result;
+            const { block, select, ...metadata } = result;
             if (!("columns" in block))
                 throw Error("Reader must provide local columns.");
-            publish(id, [block], metadata);
+            publish(id, [block], metadata, select);
         } catch (error) {
             if (!reads.get(id)?.signal.aborted)
                 send({ reader: id, error, errorPhase: error.errorPhase });

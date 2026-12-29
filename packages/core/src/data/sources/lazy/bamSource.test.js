@@ -400,6 +400,68 @@ describe("BamSource", () => {
         expect(source.getLoadedDomain()).toEqual([100, 300]);
     });
 
+    test("selects covered reads before debounce and cancels superseded windows", async () => {
+        vi.useFakeTimers();
+        useBamRecord();
+        const [record] = records;
+        // The middle two cross or sit on the left edge. The others touch
+        // the interval without overlapping it.
+        records = [
+            [50, 100],
+            [90, 101],
+            [100, 100],
+            [200, 202],
+        ].map(([start, end]) =>
+            Object.assign(Object.create(record), { start, end })
+        );
+        const view = createViewStub(300);
+        const source = new BamSource(
+            {
+                type: "bam",
+                url: { expr: "bamUrl" },
+                indexUrl: { expr: "baiUrl" },
+                windowSize: { expr: "windowSize" },
+                debounceMode: "window",
+            },
+            /** @type {any} */ (view)
+        );
+        onTestFinished(() => source.dispose());
+        const readout = readoutForSource(source);
+        const starts = () => Array.from(readout.getData(), (row) => row.start);
+        await source.requestWindow([0, 300], 300);
+        source.onDomainChanged([90, 120]);
+        view.setWindowSize(100);
+        await view.paramRuntime.whenPropagated();
+        expect(source.getLoadedDomain()).toEqual([0, 200]);
+        source.onDomainChanged([110, 120]);
+        expect(source.getLoadedDomain()).toEqual([100, 200]);
+        expect(starts()).toEqual([90, 100]);
+
+        source.onDomainChanged([295, 305]);
+        expect(source.getLoadedDomain()).toEqual([100, 200]);
+        source.onDomainChanged([220, 230]);
+        await vi.runAllTimersAsync();
+        expect(requestedIntervals).toHaveLength(1);
+        expect(starts()).toEqual([200]);
+
+        // A pending wider request can cover the new viewport too. Returning
+        // to an already cached bin must still supersede it.
+        const pending = source.requestWindow([200, 400], 100);
+        source.onDomainChanged([220, 230]);
+        await pending;
+        expect(requestedIntervals).toHaveLength(1);
+
+        view.setWindowSize(300);
+        await view.paramRuntime.whenPropagated();
+        expect(starts()).toEqual([50, 90, 100, 200]);
+        records = [];
+        view.setIndexUrl("replacement.bai");
+        await view.paramRuntime.whenPropagated();
+        await vi.runAllTimersAsync();
+        expect(openedFiles.at(-1).bai).toContain("replacement.bai");
+        expect(starts()).toEqual([]);
+    });
+
     test("publishes owned BAM values including unavailable and missing fields", async () => {
         const qualities = Uint8Array.of(30, 31, 32, 255);
         /** @type {Record<string, string | number>} */
@@ -903,6 +965,68 @@ describe("BamSource", () => {
             expect(row).toMatchObject({ chrom: "chr1", start: 100, ...output });
         }
     );
+
+    test("reuses the resident BAM block across detail windows until a cache miss", async () => {
+        useBamRecord();
+        const [record] = records;
+        records.push(
+            Object.assign(Object.create(record), { start: 210, end: 212 })
+        );
+        const { factory } = workerFixture();
+        const { view } = await createHeadlessEngine(
+            {
+                assembly: "hg38",
+                execution: "worker",
+                params: [{ name: "size", value: 300 }],
+                data: {
+                    lazy: {
+                        type: "bam",
+                        url: "reads.bam",
+                        windowSize: { expr: "size" },
+                        debounce: 0,
+                    },
+                },
+                transform: [
+                    {
+                        type: "project",
+                        fields: ["chrom", "start", "end", "md", "seq", "cigar"],
+                    },
+                    { type: "alignmentMismatches" },
+                ],
+                mark: "point",
+                encoding: {
+                    x: {
+                        type: "locus",
+                        chrom: "chrom",
+                        pos: "start",
+                        scale: { domain: [100, 120] },
+                    },
+                },
+            },
+            { contextOptions: { dataflowWorkerFactory: factory } }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        const source = /** @type {BamSource} */ (view.getDataSource());
+        const readout = view.getDataReadout();
+        const starts = () => Array.from(readout.getData(), (row) => row.start);
+        await source.requestWindow([0, 300], 300);
+        await vi.waitFor(() => expect(starts()).toEqual([100, 210]));
+        view.paramRuntime.setValue("size", 100);
+        view.paramRuntime.flushNow();
+        await vi.waitFor(() => expect(starts()).toEqual([100]));
+        source.onDomainChanged([220, 230]);
+        await vi.waitFor(() => expect(starts()).toEqual([210]));
+        expect(requestedIntervals).toHaveLength(1);
+
+        records = [];
+        source.onDomainChanged([320, 330]);
+        expect(starts()).toEqual([210]);
+        await vi.waitFor(() => expect(starts()).toEqual([]));
+        expect(requestedIntervals.at(-1)).toMatchObject({
+            start: 300,
+            end: 400,
+        });
+    });
 
     test("runs BAM projection and CIGAR expansion in the reader worker", async () => {
         const decoded = useBamRecord();

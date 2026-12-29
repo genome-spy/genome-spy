@@ -1,4 +1,5 @@
 /** @typedef {import("../urlDescriptor.js").UrlDescriptor} Descriptor */
+/** @typedef {(interval:readonly number[])=>import("../../columnar/table.js").Block} WindowSelector */
 /** @typedef {{signal:AbortSignal,isCurrent?:()=>boolean} & Partial<import("./intervalUrlSource.js").WindowProgress>} WindowContext */
 /** @typedef {"bam" | "bigbed" | "bigwig" | "figwig" | "tabix" | "gff3" | "vcf" | "hic" | "higlass"} ReaderType */
 

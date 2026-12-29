@@ -2,6 +2,7 @@ import { createReaderProcessor } from "./readerRunner.js";
 import { createTableProcessor } from "./tableRunner.js";
 
 /** @typedef {import("../columnar/table.js").Block} Block */
+/** @typedef {import("../sources/lazy/windowReader.js").WindowSelector} WindowSelector */
 /** @typedef {{type:"accept", reader:number, file?:import("../../types/flowBatch.js").FileBatch, loadedDomain?:readonly number[]}} Acceptance */
 /** @typedef {Acceptance | import("./readerRunner.js").ReaderMessage | import("./tableRunner.js").TableMessage} WorkerInput */
 
@@ -13,13 +14,17 @@ import { createTableProcessor } from "./tableRunner.js";
  */
 export function createWorkerProcessor(send) {
     const compute = createTableProcessor();
-    /** @type {{id:number,blocks:Block[]}} */
+    /** @type {{id:number,blocks:Block[],select?:WindowSelector}} */
     let candidate;
+
+    /** Retain the selector across dispatches, including during a replacement read.
+     * @type {{id:number,select:WindowSelector} | undefined} */
+    let cached;
 
     /** @type {{id:number,table:import("../columnar/table.js").Table}} */
     let accepted;
-    const read = createReaderProcessor(send, (id, blocks, metadata) => {
-        candidate = { id, blocks };
+    const read = createReaderProcessor(send, (id, blocks, metadata, select) => {
+        candidate = { id, blocks, select };
         send({
             reader: id,
             resident: metadata,
@@ -31,10 +36,18 @@ export function createWorkerProcessor(send) {
     return (data) => {
         if ("reader" in data) {
             if (data.type === "accept") {
-                if (candidate?.id !== data.reader)
-                    throw Error("Missing resident input.");
-                const { blocks } = candidate;
                 const { file, loadedDomain } = data;
+                let blocks;
+                if (cached?.id === data.reader && loadedDomain) {
+                    blocks = [cached.select(loadedDomain)];
+                } else {
+                    if (candidate?.id !== data.reader)
+                        throw Error("Missing resident input.");
+                    const { id, select } = candidate;
+                    cached = select && { id, select };
+                    blocks = candidate.blocks;
+                    candidate = undefined;
+                }
                 if (file) {
                     if (blocks.length !== 1)
                         throw Error("Expected one block for a file override.");
@@ -45,7 +58,6 @@ export function createWorkerProcessor(send) {
                     id: data.reader,
                     table: [{ key: null, metadata, blocks }],
                 };
-                candidate = undefined;
             } else {
                 // Cancellation can arrive after the reply entered the host queue.
                 if (

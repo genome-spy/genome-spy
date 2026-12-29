@@ -22,7 +22,7 @@ import SingleAxisLazySource from "./singleAxisLazySource.js";
 
 /** @typedef {Uint32Array | Float64Array} CoordinateColumn */
 /** @typedef {import("../downloadProgress.js").Activity} Activity */
-/** @template D @typedef {{interval: number[], data: D, windowSize?: number}} LoadedWindow */
+/** @template D @typedef {{interval: number[], data: D, windowSize?: number, select?:(interval:number[])=>D}} LoadedWindow */
 
 /**
  * @typedef {object} WindowProgress
@@ -71,6 +71,10 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     /** @type {number | undefined} */
     #lastWindowSize;
 
+    /** Physical coverage may outlive several narrower publications.
+     * @type {{interval:number[], windowSize?:number, select:(interval:number[])=>D, handles:H[]} | undefined} */
+    #cached;
+
     /** @type {number[] | undefined} */
     #lastDomain;
 
@@ -100,6 +104,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
     constructor(view, channel) {
         super(view, channel);
         this.registerDisposer(() => {
+            this.#cached = undefined;
             this.#abortController.abort();
             this.#disposalPromise = this.#disposeHandles();
             // Synchronous finalization may have no caller awaiting cleanup.
@@ -205,22 +210,25 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         this.#options = options;
 
         let handleDomain = this.onDomainChanged.bind(this);
+        let cancel;
         const wait = () => withoutExprRef(this.params.debounce);
         const mode = this.params.debounceMode;
         if (mode == "domain") {
             const debounced = debounce(handleDomain, wait, false);
             handleDomain = debounced;
-            this.registerDisposer(() => debounced.cancel());
+            cancel = debounced.cancel;
         } else if (mode == "window") {
             const request = debounce(this.#debouncedRequest, wait, false);
             this.#debouncedRequest = request;
-            this.registerDisposer(() => request.cancel());
+            cancel = request.cancel;
         } else {
             throw new Error("Invalid debounceMode: " + mode);
         }
 
+        this.registerDisposer(cancel);
         this.onDomainChanged = (/** @type {number[]} */ domain) => {
             this.#lastDomain = domain;
+            if (this.#cached && this.#selectCached(domain, cancel)) return;
             if (this.#pendingCovers && !this.#pendingCovers(domain)) {
                 // The worker can still be processing the last accepted window.
                 this.#abortRead();
@@ -228,6 +236,42 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
             }
             handleDomain(domain);
         };
+    }
+
+    /**
+     * Publish before the domain debounce so detail transforms never see the
+     * full overview on a covered zoom. Only network reads need to wait.
+     * @param {number[]} domain
+     * @param {()=>void} cancel
+     */
+    #selectCached(domain, cancel) {
+        const size = this.#getWindowSizeForDomain(domain);
+        if (size === undefined || !Number.isInteger(size)) return false;
+        const cached = this.#cached;
+        // Keep the usual two-bin retention while viewing the original
+        // resolution. A finer resolution must converge to its exact bounds.
+        const last = this._lastLoadedDomain;
+        const interval = resolveWindow(
+            domain,
+            size,
+            this.genome.totalSize,
+            size === cached.windowSize ? last : undefined,
+            this.#lastWindowSize
+        );
+        if (!this.covers(interval, cached.interval)) return false;
+
+        cancel();
+        if (this.#pendingCovers) {
+            this.#abortRead();
+            this.#pendingReload = true;
+        }
+        this.#completeSkippedReload();
+        this.#lastWindowSize = size;
+        if (last && last[0] === interval[0] && last[1] === interval[1])
+            return true;
+
+        this.publishWindow(cached.select(interval), interval, cached.handles);
+        return true;
     }
 
     /** @protected */
@@ -248,13 +292,17 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         this.#pendingReload ||= !!this.#pendingCovers || this.#processingWindow;
         this.#abortRead();
         this.#processingWindow = false;
-        this._lastLoadedDomain = undefined;
+        // The domain listener can already have selected this size in the
+        // same parameter transaction. Avoid publishing that selection twice.
+        if (!this.#cached || this.#lastWindowSize !== this.params.windowSize)
+            this._lastLoadedDomain = undefined;
         this.onDomainChanged(
             domain ?? this.#lastDomain ?? this.scaleResolution.getDomain()
         );
     }
 
     invalidateData() {
+        this.#cached = undefined;
         super.invalidateData();
         // Panning retains the published data. Only a change to the backing
         // data invalidates its coverage, even if a replacement read fails.
@@ -311,6 +359,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         this.#processingWindow = false;
         if (error !== undefined) {
             this.#abortRead();
+            this.#cached = undefined;
             this._lastLoadedDomain = undefined;
             this.setLoadingStatus(
                 "error",
@@ -430,6 +479,7 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
         } catch (e) {
             if (signal.aborted) return;
             this.#processingWindow = false;
+            this.#cached = undefined;
             this._lastLoadedDomain = undefined;
             logError(e);
             this.setLoadingStatus(
@@ -632,6 +682,15 @@ export default class IntervalUrlSource extends SingleAxisLazySource {
      * @param {number} [windowSize]
      */
     #publishLoaded(loaded, handles, windowSize) {
+        this.#cached =
+            "select" in loaded && loaded.select
+                ? {
+                      interval: loaded.interval,
+                      windowSize,
+                      select: loaded.select,
+                      handles,
+                  }
+                : undefined;
         const loadedDomain = Array.from(loaded.interval);
         this.#processingWindow = false;
         this._lastLoadedDomain = loadedDomain;
