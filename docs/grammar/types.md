@@ -177,9 +177,17 @@ SCHEMA CompareParams
 
 SCHEMA ComplexDomain
 
+## ConcatConfig
+
+SCHEMA ConcatConfig
+
 ## ConcatSpec
 
 SCHEMA ConcatSpec
+
+## ConfigSpec
+
+SCHEMA ConfigSpec
 
 ## Contig
 
@@ -349,6 +357,10 @@ SCHEMA FilterParams
 
 See the [FilterScoredLabelsParams documentation](transform/filter-scored-labels.md#parameters).
 
+## FilterViewportParams
+
+See the [FilterViewportParams documentation](transform/filter-viewport.md#parameters).
+
 ## FlattenCigarParams
 
 See the [FlattenCigarParams documentation](transform/flatten-cigar.md#parameters).
@@ -368,6 +380,10 @@ See the [FlattenParams documentation](transform/flatten.md#parameters).
 ## FlattenSequenceParams
 
 See the [FlattenSequenceParams documentation](transform/flatten-sequence.md#parameters).
+
+## FoldParams
+
+See the [FoldParams documentation](transform/fold.md#parameters).
 
 ## FontStyle
 
@@ -1071,7 +1087,7 @@ SCHEMA StrokeAlign
 
 ## StyleConfig
 
-See the [StyleConfig documentation](config.md#theme-config-and-style).
+See the [StyleConfig documentation](config.md#named-styles-and-resets).
 
 ## StyledMeasureTextParams
 
@@ -1260,6 +1276,10 @@ SCHEMA ViewOpacityDef
 ## ViewProjection
 
 SCHEMA ViewProjection
+
+## ViewSize
+
+SCHEMA ViewSize
 
 ## ViewSpec
 
