@@ -388,7 +388,7 @@ test("checks constant sort keys across blocks and keeps the remaining key direct
         sort: { field: ["chrom", "start"], order: ["ascending", "descending"] },
     });
     const block = (
-        /** @type {string} */ chrom,
+        /** @type {string | undefined} */ chrom,
         /** @type {number} */ start
     ) => ({
         length: 1,
@@ -400,10 +400,11 @@ test("checks constant sort keys across blocks and keeps the remaining key direct
     const a = block("chr1", 1);
     const b = block("chr1", 3);
     const c = block("chr2", 5);
-    const [same, mixed] = sort.run(
+    const [same, mixed, optional] = sort.run(
         [
             { key: ["same"], blocks: [a, b] },
             { key: ["mixed"], blocks: [c, a, b] },
+            { key: ["optional"], blocks: [block(undefined, 0), a, b] },
         ],
         {},
         {}
@@ -414,6 +415,9 @@ test("checks constant sort keys across blocks and keeps the remaining key direct
     expect(
         Array.from(materializeRows(mixed.blocks), (row) => row.start)
     ).toEqual([3, 1, 5]);
+    expect(
+        Array.from(materializeRows(optional.blocks), (row) => row.start)
+    ).toEqual([0, 3, 1]);
 });
 
 test("retains lexical comparison after constant leading fields", () => {

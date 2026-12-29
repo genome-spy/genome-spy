@@ -46,6 +46,21 @@ test("dictionary gathers distinguish missing rows, padding and explicit undefine
     );
 });
 
+test("combining dictionaries preserves undefined beyond the first code range", () => {
+    // Code 256 would wrap to zero in the first dictionary's byte codes.
+    const small = dictionaryColumn(Uint8Array.of(0), [7]);
+    const labels = Array.from({ length: 256 }, (_, i) => i);
+    const wide = dictionaryColumn(Uint16Array.of(256), [...labels, undefined]);
+    const k = combineColumns(
+        [small, wide],
+        Uint32Array.of(0, 1),
+        Uint32Array.of(0, 0)
+    );
+    expect(
+        Array.from(materializeRows([{ length: 2, columns: { k } }]))
+    ).toStrictEqual([{ k: 7 }, { k: undefined }]);
+});
+
 test("composition reuses leaf identities through interleaving and padding", () => {
     const a = [1, 2];
     const b = [1, 2];

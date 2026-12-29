@@ -91,7 +91,8 @@ export type DictionaryCodes =
     | Uint16Array
     | Int32Array
     | Uint32Array;
-export type DictionaryValue = string | number | boolean | null;
+/** An explicit undefined is a present cell. A cleared validity bit means null. */
+export type DictionaryValue = string | number | boolean | null | undefined;
 export type Dictionary = readonly DictionaryValue[];
 
 export type DictionaryColumn = Readonly<{

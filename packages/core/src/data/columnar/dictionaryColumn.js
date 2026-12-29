@@ -92,73 +92,98 @@ function isCategory(value) {
     return value === null || type === "string" || type === "boolean";
 }
 
+/** @param {unknown} value @returns {value is number | null | undefined} */
+function isOptionalNumber(value) {
+    // Map merges signed zeros.
+    return value == null || (Number.isFinite(value) && !Object.is(value, -0));
+}
+
 /**
- * Booleans are expensive to clone as ordinary array entries even when the
- * serialized values are short. Prefer byte codes for repeated boolean values.
- * Bound total label text for publications. For transfer, compare the cost
- * of the codes with the repeated strings they replace.
- * A prefix buffer avoids allocating a full code lane for early rejections.
+ * Source publications share a row budget across nominated categories and
+ * limit the total label text in each dictionary.
  * @param {readonly unknown[]} values
- * @param {DictionaryBudget & {transfer?: boolean}} budget
- * @returns {DictionaryColumn | undefined}
+ * @param {DictionaryBudget} budget
  */
 export function encodeCategoryColumn(values, budget) {
     const length = values.length;
     if (length < 128 || length > budget.remaining || !isCategory(values[0]))
         return;
 
-    const { transfer } = budget;
-    const maxText = transfer ? Infinity : length;
-    const maxLevels = dictionaryLevelLimit(length);
+    return encodeLabels(
+        values,
+        isCategory,
+        dictionaryLevelLimit(length),
+        budget
+    );
+}
+
+/**
+ * The worker has already ruled out typed storage. Even short strings cost
+ * time to clone, so repetition alone can justify transferring codes.
+ * @param {readonly unknown[]} values
+ */
+export function encodeTransferColumn(values) {
+    // Skip leading nullish values but stop at holes. Every code represents
+    // a present cell, even when its label is undefined.
+    const sample = values.find(
+        (v, row) => v != null || !Object.hasOwn(values, row)
+    );
+    const limit = dictionaryLevelLimit(values.length);
+
+    // Keep optional numbers to one byte per row. Repeated strings may need more.
+    if (typeof sample === "number")
+        return encodeLabels(values, isOptionalNumber, Math.min(256, limit));
+    if (isCategory(sample)) return encodeLabels(values, isCategory, limit);
+}
+
+/**
+ * Assign codes in first-seen order. Return undefined to keep the original
+ * array if any cell is unsuitable or the dictionary exceeds its limits.
+ * @param {readonly unknown[]} values
+ * @param {(value: unknown) => value is DictionaryValue} accept
+ * @param {number} limit
+ * @param {DictionaryBudget} [budget]
+ */
+function encodeLabels(values, accept, limit, budget) {
+    const length = values.length;
+    const maxText = budget ? length : Infinity;
     // Let an all-unique column hit the level cap before allocating full codes.
-    const prefixLength = Math.min(length, Math.max(512, maxLevels));
+    const prefixLength = Math.min(length, Math.max(512, limit));
     let codes = allocateDictionaryCodes(prefixLength, 0);
-    /** @type {(string | boolean | null)[]} */
-    const dictionary = [];
-    /** @type {Map<string | boolean | null, number>} */
+    /** @type {Map<DictionaryValue, number>} */
     const slots = new Map();
     let textUnits = 0;
-    let repeatedBytes = 0;
 
     let row = 0;
     for (; row < length; row++) {
         const label = values[row];
-        if (!isCategory(label)) break;
-        const labelUnits = typeof label === "string" ? label.length + 1 : 1;
-        if (labelUnits > maxText) break;
+        if (!accept(label)) break;
+        if (label === undefined && !Object.hasOwn(values, row)) break;
+        if (typeof label === "string" && label.length >= maxText) break;
+
         let code = slots.get(label);
         if (code === undefined) {
-            textUnits += labelUnits;
-            if (dictionary.length === maxLevels || textUnits > maxText) break;
-            code = dictionary.length;
+            textUnits += typeof label === "string" ? label.length + 1 : 1;
+            if (slots.size === limit || textUnits > maxText) break;
+            code = slots.size;
             if (code === 256) codes = new Uint16Array(codes);
-            dictionary.push(label);
             slots.set(label, code);
-        } else if (transfer) {
-            // Each distinct label is sent once either way. Estimate one byte
-            // per code unit plus a tag for each occurrence we can omit.
-            repeatedBytes += labelUnits;
         }
         if (row === prefixLength) {
-            const full = allocateDictionaryCodes(length, dictionary.length);
+            const full = allocateDictionaryCodes(length, slots.size);
             full.set(codes);
             codes = full;
         }
         codes[row] = code;
     }
 
-    budget.remaining -= Math.min(row + 1, length);
+    // Charge through the first rejected cell so later columns can use the rest.
+    if (budget) budget.remaining -= Math.min(row + 1, length);
     if (row !== length) return;
-    if (transfer && repeatedBytes <= codes.byteLength) {
-        // A single flag in a wide string dictionary cannot justify wider codes.
-        const flags =
-            (slots.has(false) || slots.has(true)) &&
-            dictionary.every((label) => typeof label !== "string");
-        if (!flags) return;
-    }
 
-    const column = dictionaryColumn(codes, Object.freeze(dictionary));
-    // Every level was observed in first-encounter order during encoding.
+    // Map insertion order gives both the codebook and the full physical domain.
+    const dictionary = Object.freeze(Array.from(slots.keys()));
+    const column = dictionaryColumn(codes, dictionary);
     physicalDomains.set(column, dictionary);
     return column;
 }
@@ -245,7 +270,8 @@ export function gatherDictionaryColumn(sources, rows, slots) {
         } else {
             if (
                 source.dictionary !== dictionary &&
-                !Object.is(source.dictionary[code], dictionary[code])
+                (code >= dictionary.length ||
+                    !Object.is(source.dictionary[code], dictionary[code]))
             )
                 return;
             codes[i] = code;
