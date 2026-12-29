@@ -1,4 +1,5 @@
 /** @import { ExprRef } from "@genome-spy/core/spec/parameter.js" */
+/** @import { UnitSpec, LayerSpec } from "@genome-spy/core/spec/view.js" */
 
 import { checkUrl, trackTitle } from "./shared.js";
 
@@ -11,6 +12,7 @@ import { checkUrl, trackTitle } from "./shared.js";
  * @property {string | ExprRef} [negativeColor] Color for scores below zero. Defaults to the bar color.
  * @property {[number, number]} [domain] Fixed score limits including zero.
  * Omit to fit the visible intervals as the user navigates.
+ * @property {boolean} [overflow] Mark scores outside the displayed range. Defaults to true for fixed domains and false for autoscaling.
  */
 
 /**
@@ -18,9 +20,17 @@ import { checkUrl, trackTitle } from "./shared.js";
  * assembly and can share a locus scale and axis across several signals.
  *
  * @param {SignalOptions} options
- * @returns {import("@genome-spy/core/spec/view.js").UnitSpec}
+ * @returns {UnitSpec | LayerSpec}
  */
-export function signal({ url, title, height, color, negativeColor, domain }) {
+export function signal({
+    url,
+    title,
+    height,
+    color,
+    negativeColor,
+    domain,
+    overflow = domain !== undefined,
+}) {
     checkUrl(url, "BigWig");
     if (
         domain &&
@@ -35,7 +45,7 @@ export function signal({ url, title, height, color, negativeColor, domain }) {
         );
     }
 
-    /** @type {import("@genome-spy/core/spec/view.js").UnitSpec} */
+    /** @type {Omit<UnitSpec, "mark">} */
     const view = {
         description:
             "Bars extend from zero to the BigWig score. At broad zoom levels the score can be a mean over bases with data.",
@@ -43,27 +53,38 @@ export function signal({ url, title, height, color, negativeColor, domain }) {
         view: { style: ["track", "signal-track"] },
         ...(height !== undefined && { height }),
         data: { lazy: { type: "bigwig", url } },
-        mark: { type: "rect", style: "track-signal", clip: true },
         encoding: {
-            // Use both ends of each interval. Adjacent records need not touch.
+            // Align bars and caps with interval edges, not base centers.
             x: {
                 chrom: "chrom",
                 pos: "start",
                 type: "locus",
+                band: 0,
                 axis: { title: null },
             },
-            x2: { chrom: "chrom", pos: "end" },
+            x2: { chrom: "chrom", pos: "end", band: 0 },
 
             // Anchor both signs at the same baseline. Fixed limits are exact
             // so that equal heights remain comparable across tracks.
             y: {
                 field: "score",
                 type: "quantitative",
-                scale: domain
-                    ? { domain, nice: false }
-                    : { domain: { source: "viewport" }, zero: true },
+                scale: {
+                    ...(domain
+                        ? { domain, nice: false }
+                        : { domain: { source: "viewport" }, zero: true }),
+                    // Project outlying scores to the plot edges for the caps.
+                    ...(overflow && { clamp: true }),
+                },
                 axis: { title: null, style: "signal-axis" },
             },
+        },
+    };
+
+    /** @type {UnitSpec} */
+    const bars = {
+        mark: { type: "rect", style: "track-signal", clip: true },
+        encoding: {
             y2: { datum: 0 },
 
             // Core supplies the genomic interval from x and x2.
@@ -78,7 +99,7 @@ export function signal({ url, title, height, color, negativeColor, domain }) {
 
     // Leave the color channel free for the theme unless the caller sets it.
     if (negativeColor !== undefined) {
-        view.encoding.color = {
+        bars.encoding.color = {
             field: "score",
             type: "quantitative",
             scale: {
@@ -89,7 +110,52 @@ export function signal({ url, title, height, color, negativeColor, domain }) {
             legend: null,
         };
     } else if (color !== undefined) {
-        view.encoding.color = { value: color };
+        bars.encoding.color = { value: color };
     }
-    return view;
+
+    if (!overflow) {
+        return {
+            ...view,
+            mark: bars.mark,
+            encoding: { ...view.encoding, ...bars.encoding },
+        };
+    }
+
+    // Share positions and the score scale. Only the bars span to zero.
+    return {
+        ...view,
+        layer: [
+            bars,
+            {
+                mark: {
+                    type: "rule",
+                    style: "signal-overflow",
+                    clip: true,
+                    tooltip: null,
+                },
+                encoding: {
+                    // Keep both limits transparent. Fade to full opacity
+                    // over 1% of the current score span beyond each edge.
+                    opacity: {
+                        field: "score",
+                        type: "quantitative",
+                        scale: {
+                            type: "linear",
+                            domain: [
+                                { expr: "lerp(domain('y'), -0.01)" },
+                                { expr: "domain('y')[0]" },
+                                { expr: "domain('y')[1]" },
+                                { expr: "lerp(domain('y'), 1.01)" },
+                            ],
+                            range: [1, 0, 0, 1],
+                            clamp: true,
+                            zero: false,
+                            nice: false,
+                        },
+                        legend: null,
+                    },
+                },
+            },
+        ],
+    };
 }

@@ -13,28 +13,33 @@ import { signal } from "./signal.js";
  * Substitute decoded intervals so this exercises the generated view offline.
  * @param {number[]} scores
  * @param {[number, number]} [domain]
+ * @param {boolean} [overflow]
  */
-async function renderSignal(scores, domain) {
+async function renderSignal(scores, domain, overflow) {
     const spec = signal({
         url: "example.bw",
         domain,
+        overflow,
         color: "#008877",
         negativeColor: "#dd6633",
     });
-    const { view } = await createHeadlessEngine({
-        ...JSON.parse(JSON.stringify(spec)),
-        name: "signal",
-        assembly: "hg38",
-        scales: { x: { type: "locus", domain: [0, 100] } },
-        data: {
-            values: scores.map((score, i) => ({
-                chrom: "chr1",
-                start: i * 30,
-                end: i * 30 + 20,
-                score,
-            })),
+    const { view } = await createHeadlessEngine(
+        {
+            ...JSON.parse(JSON.stringify(spec)),
+            name: "signal",
+            assembly: "hg38",
+            scales: { x: { type: "locus", domain: [0, 100] } },
+            data: {
+                values: scores.map((score, i) => ({
+                    chrom: "chr1",
+                    start: i * 30,
+                    end: i * 30 + 20,
+                    score,
+                })),
+            },
         },
-    });
+        { contextOptions: { baseConfig: resolveCoreBaseConfig(tracksTheme) } }
+    );
     try {
         const { svg, warnings } = createSvg({
             viewRoot: view,
@@ -52,7 +57,15 @@ async function renderSignal(scores, domain) {
                 fill: rect.getAttribute("fill"),
             })
         );
-        return { bars, limits: view.getScaleResolution("y").getDomain() };
+        const caps = Array.from(
+            svg.querySelectorAll('[data-mark-type="rule"] line'),
+            (line) => ({
+                x: +line.getAttribute("x1"),
+                y: +line.getAttribute("y1"),
+                opacity: +line.getAttribute("stroke-opacity"),
+            })
+        );
+        return { bars, caps, limits: view.getScaleResolution("y").getDomain() };
     } finally {
         view.disposeSubtree();
     }
@@ -67,6 +80,20 @@ test("signed scores meet at zero and retain gaps after a JSON round trip", async
     expect(below.y).toBeCloseTo(above.y + above.height, 0);
     expect(above.height).toBeCloseTo(2 * below.height, 0);
     expect(below.x + below.width).toBeLessThan(above.x);
+});
+
+test("overflow caps fade in over 1% of the displayed score span", async () => {
+    const { bars, caps } = await renderSignal([-3, -2, 4, 5], [-2, 4]);
+    expect(caps.map((cap) => cap.opacity)).toEqual([1, 0, 0, 1]);
+    expect(caps.map((cap) => cap.y)).toEqual([120, 120, 0, 0]);
+    caps.forEach((cap, i) => expect(cap.x).toBeCloseTo(bars[i].x, 0));
+
+    // The same excess produces a fainter cap over a wider domain.
+    const narrow = await renderSignal([-0.5, 100, 100.5], [0, 100]);
+    expect(narrow.caps.map((cap) => cap.opacity)).toEqual([0.5, 0, 0.5]);
+    const wide = await renderSignal([-0.5, 100.5], [-100, 100]);
+    expect(wide.caps.map((cap) => cap.opacity)).toEqual([0, 0.25]);
+    expect((await renderSignal([5], [0, 4], false)).caps).toEqual([]);
 });
 
 test("viewport scaling includes the zero baseline for negative scores", async () => {

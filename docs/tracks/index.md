@@ -245,9 +245,11 @@ await frames.visibility.setOverride(false);
 ## Compare signals at the same locus
 
 The following example opens at the beta-globin locus. Drag to pan or zoom
-in to inspect individual intervals. GC content uses a fixed percentage
-scale. The other tracks rescale to the visible data. Orange bars mark
-negative phyloP scores.
+in to inspect individual intervals. H3K27ac rescales to the visible data.
+GC content and phyloP use fixed limits. Dark red bars mark negative phyloP
+scores. Magenta caps mark scores outside the displayed range. They fade
+in over 1% of the displayed score span beyond each limit. A GC window
+at exactly 100% has no cap.
 
 SNIPPET tracks/signal.js
 
@@ -274,7 +276,9 @@ SNIPPET tracks/signal-options.md.inc
 
 Remote BigWig and BigBed servers must allow cross-origin byte-range requests. For
 [viewport autoscaling](../grammar/scale.md#viewport-autoscaling), omit
-`domain`.
+`domain`. Set `overflow: false` to hide the caps on a fixed scale. To restyle
+them, set `color` and `size` in `config.style["signal-overflow"]`. The plot
+clips half of each rule, so a size of 6 leaves 3 pixels visible.
 
 For live edits, `height`, `color` and `negativeColor` also accept
 [expression references](../grammar/parameters.md). Assign each added view

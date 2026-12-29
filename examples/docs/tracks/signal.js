@@ -16,9 +16,10 @@ export const signals = [
     },
     {
         title: "470-way phyloP",
+        domain: [-4.5, 7.5],
         url: ucsc + "/goldenPath/hg38/phyloP470way/hg38.phyloP470way.bw",
-        color: "#168575",
-        negativeColor: "#d76b36",
+        color: "#3c3c8c",
+        negativeColor: "#8c3c3c",
     },
 ];
 

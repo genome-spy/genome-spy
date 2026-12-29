@@ -8,6 +8,8 @@ export const tracksTheme = {
         // Keep tracks responsive even when a chart theme sets a fixed width.
         track: { width: "container" },
         "signal-track": { height: 76 },
+        // Half of the centered rule is clipped at the plot edge.
+        "signal-overflow": { color: "#ff00ff", size: 6, minLength: 1 },
         "signal-axis": { grid: true, tickCount: 3 },
         "dense-track": { height: 16 },
         "sequence-track": { height: 20 },

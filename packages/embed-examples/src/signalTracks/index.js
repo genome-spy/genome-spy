@@ -233,7 +233,7 @@ async function insert(
 }
 
 /** @param {SignalSettings} settings
- * @returns {import("@genome-spy/core/spec/view.js").UnitSpec} */
+ * @returns {ReturnType<typeof signal>} */
 function editableSignal(settings) {
     const { color, negativeColor, height } = settings;
     return {
