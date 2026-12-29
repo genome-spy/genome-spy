@@ -177,12 +177,13 @@ export interface SeparatorProps extends Omit<RuleProps, "type">, ZIndexProps {
     zindex?: number;
 
     /**
-     * Whether separators extend into the plot margin (axes/padding) around
-     * the grid.
+     * Use `true` for the local grid including its plot margins or `false`
+     * for the plot area alone. With `"aligned"`, rules reach the available
+     * outer edges of nested rows or columns, up to reserved group guides.
      *
      * __Default value:__ `true`
      */
-    includePlotMargin?: boolean;
+    includePlotMargin?: boolean | "aligned";
 }
 
 export interface ViewSpecBase extends ResolveSpec {

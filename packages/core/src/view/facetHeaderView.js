@@ -9,7 +9,7 @@ import {
     createTitleTextMark,
     getTitleCoords,
     getTitleOffsets,
-    getTitleOrientMetadata,
+    getTitleAnchor,
     getTitleOverhang,
     resolveTitleSpec,
 } from "./titleView.js";
@@ -81,6 +81,11 @@ export default class FacetHeaderView extends UnitView {
                 ...config,
             }
         );
+        if (titleSpec?.frame === "margin") {
+            throw new Error(
+                "Facet headers and dimension titles do not support the margin frame."
+            );
+        }
         if (
             titleSpec &&
             !["left", "right", "top", "bottom"].includes(titleSpec.orient)
@@ -169,7 +174,7 @@ export default class FacetHeaderView extends UnitView {
                 : grid.hasRowFacet
                   ? grid.colIndices
                   : layouts.map((_, index) => [index]);
-        const { xy } = getTitleOrientMetadata(this.titleSpec);
+        const xy = getTitleAnchor(this.titleSpec);
         const offsets = getTitleOffsets(this.titleSpec, this.context);
         const side = this.titleSpec.orient;
         const gap =

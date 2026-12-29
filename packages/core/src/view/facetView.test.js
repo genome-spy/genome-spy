@@ -536,3 +536,21 @@ test.each([
         ).toEqual(visible);
     }
 );
+
+test("keeps the margin frame out of facet headers and dimension titles", async () => {
+    const config = {
+        style: { outside: { frame: /** @type {const} */ ("margin") } },
+    };
+    for (const field of [
+        { header: { style: "outside" } },
+        { title: { text: "Groups", style: "outside" } },
+    ]) {
+        await expect(
+            initialize({
+                config,
+                columns: undefined,
+                facet: { row: { field: "g", ...field } },
+            })
+        ).rejects.toThrow(/margin frame/);
+    }
+});

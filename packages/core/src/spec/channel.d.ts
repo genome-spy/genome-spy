@@ -112,7 +112,6 @@ export interface FacetHeader extends Pick<
     | "style"
     | "orient"
     | "anchor"
-    | "frame"
     | "offset"
     | "reserve"
     | "zindex"
@@ -127,6 +126,8 @@ export interface FacetHeader extends Pick<
     | "fontStyle"
     | "fontWeight"
 > {
+    frame?: "group" | "bounds";
+
     /**
      * Whether category labels are shown. Hidden labels reserve no space.
      *

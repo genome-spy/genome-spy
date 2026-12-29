@@ -1146,7 +1146,9 @@ export default class GridView extends ContainerView {
                 )) {
                     addFootprint(child.view, legend.placementBounds);
                 }
-                if (child.title) {
+                if (child.title?.titleSpec.frame === "margin") {
+                    addFootprint(child.view, child.title.placementBounds);
+                } else if (child.title) {
                     for (const coords of edgeBands(
                         child.title.placementBounds,
                         child.title.getOverhang()
@@ -1495,6 +1497,10 @@ export default class GridView extends ContainerView {
         const layout = this.#prepareGridLayout(coords, devicePixelRatio);
         const { columnLayout, rowLayout, grid } = layout;
         coords = layout.coords;
+        const inherited = options.outerMargin ?? Padding.zero();
+        // Shared axes are measured once outside the grid but drawn next
+        // to the plots. Shared legends remain outside the available area.
+        const axes = Object.values(this.#sharedAxes);
         context.pushView(this, coords);
 
         /** @param {number} x */
@@ -1509,8 +1515,10 @@ export default class GridView extends ContainerView {
             const { view } = gridChild;
 
             const [col, row] = grid.getCellCoords(i);
-            const colLocSize = columnLayout.coords[this.getViewSlot(col)];
-            const rowLocSize = rowLayout.coords[this.getViewSlot(row)];
+            const x = this.getViewSlot(col);
+            const y = this.getViewSlot(row);
+            const colLocSize = columnLayout.coords[x];
+            const rowLocSize = rowLayout.coords[y];
 
             const overhang = gridChild.getViewOverhang();
             const plotHeight =
@@ -1580,9 +1588,52 @@ export default class GridView extends ContainerView {
             gridChild.coords = viewportCoords;
             gridChild.plotCoords = viewCoords;
 
+            // Each plot slot has a reservation on either side. Only an
+            // unsplit dimension can borrow space from the enclosing grid.
+            const sharedAxes = getOuterAxes(axes, col, row, grid);
+            let marginBounds;
+            let nestedMargin;
+            const marginTitle = gridChild.title?.titleSpec.frame === "margin";
+            if (marginTitle || view instanceof GridView) {
+                const rows = rowLayout.coords;
+                const cols = columnLayout.coords;
+                const available = new Padding(
+                    rows[y - 1].size + (grid.nRows === 1 ? inherited.top : 0),
+                    cols[x + 1].size + (grid.nCols === 1 ? inherited.right : 0),
+                    rows[y + 1].size +
+                        (grid.nRows === 1 ? inherited.bottom : 0),
+                    cols[x - 1].size + (grid.nCols === 1 ? inherited.left : 0)
+                )
+                    .add(getGuideOverhang(sharedAxes, {}))
+                    .subtract(view.getPadding())
+                    .subtract(overhang);
+                if (marginTitle) {
+                    marginBounds = viewportCoords.expand(available);
+                }
+                if (view instanceof GridView) {
+                    // Transfer only unused space. The nested layout deducts
+                    // its own shared guides before extending the free sides.
+                    const occupied = gridChild.getOverhang();
+                    const inner = view.getGridOverhang();
+                    /** @param {"left"|"right"|"top"|"bottom"} side */
+                    const spare = (side) =>
+                        view.spec.overhang?.[side] !== false &&
+                        occupied[side] === inner[side]
+                            ? Math.max(0, available[side])
+                            : 0;
+                    nestedMargin = new Padding(
+                        spare("top"),
+                        spare("right"),
+                        spare("bottom"),
+                        spare("left")
+                    );
+                }
+            }
+
             layoutItems.push({
-                col,
-                row,
+                marginBounds,
+                nestedMargin,
+                sharedAxes,
                 viewportCoords,
                 viewCoords,
                 containerCoords: coords,
@@ -1607,19 +1658,31 @@ export default class GridView extends ContainerView {
                 continue;
             }
 
+            let bounds = coords;
+            if (separator.aligned) {
+                const margin = inherited.add(
+                    getGuideOverhang(this.#getSharedAxesByOrient(), {})
+                );
+                // Extend along the rule only. Gap positions stay local.
+                bounds = coords.expand(
+                    direction === "vertical"
+                        ? margin.getVertical()
+                        : margin.getHorizontal()
+                );
+            }
             separator.update(
                 direction === "vertical"
                     ? columnLayout.coords
                     : rowLayout.coords,
                 direction === "vertical" ? grid.nCols : grid.nRows,
-                coords,
+                bounds,
                 (index) => this.getViewSlot(index),
                 gridOverhang
             );
             queueDecoration(
                 separator.getZindex(),
                 DECORATION_ORDER.separator,
-                () => separator.arrange(context, coords, options)
+                () => separator.arrange(context, bounds, options)
             );
         }
 
@@ -1648,13 +1711,7 @@ export default class GridView extends ContainerView {
         }
 
         for (const item of layoutItems) {
-            const { gridChild, viewportCoords, col, row } = item;
-            const sharedAxes = getOuterAxes(
-                Object.values(this.#sharedAxes),
-                col,
-                row,
-                grid
-            );
+            const { gridChild, viewportCoords, sharedAxes } = item;
             const clippedDecorations = queueGridChild(
                 context,
                 item,

@@ -1,0 +1,66 @@
+{
+  "description": [
+    "Side titles and unequal axis widths",
+    "The longest title belongs to a row without an axis. Compare its left edge with the short titles beside the two numeric axes."
+  ],
+
+  "data": {
+    "values": [
+      { "start": 2, "end": 10, "reads": 35000, "score": 3 },
+      { "start": 11, "end": 18, "reads": 85000, "score": 5 },
+      { "start": 20, "end": 27, "reads": 64000, "score": 8 },
+      { "start": 33, "end": 42, "reads": 25000, "score": 1 },
+      { "start": 48, "end": 55, "reads": 91000, "score": 7 },
+      { "start": 58, "end": 64, "reads": 74000, "score": 6 }
+    ]
+  },
+
+  "width": 440,
+  "spacing": 16,
+  "config": {
+    "style": { "track-title": { "frame": "margin", "align": "left", "fontWeight": "bold" } }
+  },
+  "encoding": {
+    "x": { "field": "start", "type": "quantitative", "axis": null },
+    "x2": { "field": "end" }
+  },
+
+  "vconcat": [
+    {
+      "title": {
+        "text": "Candidate regulatory regions",
+        "style": "track-title"
+      },
+      "height": 18,
+      "mark": { "type": "rect", "color": "#6256a0" }
+    },
+
+    {
+      "title": { "text": "Reads", "subtitle": "Mapped reads", "style": "track-title" },
+      "height": 76,
+      "mark": { "type": "rect", "color": "#087f80" },
+      "encoding": {
+        "y": {
+          "field": "reads",
+          "type": "quantitative",
+          "axis": { "title": null, "format": ",d", "minExtent": 72 }
+        },
+        "y2": { "datum": 0 }
+      }
+    },
+
+    {
+      "title": { "text": "Score", "style": "track-title" },
+      "height": 76,
+      "mark": { "type": "rect", "color": "#326eb0" },
+      "encoding": {
+        "y": {
+          "field": "score",
+          "type": "quantitative",
+          "axis": { "title": null }
+        },
+        "y2": { "datum": 0 }
+      }
+    }
+  ]
+}

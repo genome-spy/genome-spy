@@ -866,27 +866,37 @@ export default class GridChild {
      * @param {Rectangle} viewportCoords
      * @param {import("../../types/rendering.js").RenderingOptions} options
      * @param {GridChild["axes"]} [axes]
+     * @param {Rectangle} [marginBounds]
      */
-    arrangeTitle(context, viewportCoords, options, axes = this.axes) {
-        if (this.title) {
-            const { titleSpec } = this.title;
-            const plotCoords =
-                titleSpec.frame === "bounds"
-                    ? viewportCoords
-                    : this.view.getTitlePlotCoords(
-                          viewportCoords,
-                          context.getDevicePixelRatio()
-                      );
-            this.title.arrange(
-                context,
-                getTitleCoords(
-                    plotCoords,
-                    viewportCoords.expand(getGuideOverhang(axes, this.legends)),
-                    titleSpec
-                ),
-                options
-            );
+    arrangeTitle(
+        context,
+        viewportCoords,
+        options,
+        axes = this.axes,
+        marginBounds
+    ) {
+        if (!this.title) return;
+
+        const { titleSpec } = this.title;
+        const plot =
+            titleSpec.frame === "bounds"
+                ? viewportCoords
+                : this.view.getTitlePlotCoords(
+                      viewportCoords,
+                      context.getDevicePixelRatio()
+                  );
+        const guides = viewportCoords.expand(
+            getGuideOverhang(axes, this.legends)
+        );
+        // A standalone child (e.g. SampleView) has only its own reserved margin.
+        if (titleSpec.frame === "margin" && !marginBounds) {
+            marginBounds = guides.expand(this.title.getOverhang());
         }
+        this.title.arrange(
+            context,
+            getTitleCoords(plot, guides, titleSpec, marginBounds),
+            options
+        );
     }
 
     /** @param {GridChild["axes"]} [axes] */

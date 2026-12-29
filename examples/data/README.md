@@ -47,3 +47,9 @@ between 0 and 1, rounded to three decimal places. Node positions were
 precomputed from the connected graph with NetworkX 3.7's weighted
 Fruchterman–Reingold layout (`spring_layout`, seed 657, 1,000 iterations), then
 uniformly scaled and centered within `[0.06, 0.94]`.
+
+## Simulated chromatin profiles
+
+`chromatin.csv` contains 400 consecutive 100 bp bins. The `start` and `end`
+columns give positions in kilobases. The simulated ATAC-seq read counts and
+H3K27ac fold enrichment use narrow and broad peaks at the same sites.

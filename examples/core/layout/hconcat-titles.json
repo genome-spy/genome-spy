@@ -1,0 +1,132 @@
+{
+  "description": [
+    "Top and bottom titles across columns",
+    "Each row repeats the same three distributions. Compare title blocks and separator endpoints when only the first plot has an external axis and the last title has a subtitle."
+  ],
+
+  "data": {
+    "values": [
+      { "bin": 1, "a": 3, "b": 1, "c": 2 },
+      { "bin": 2, "a": 6, "b": 2, "c": 4 },
+      { "bin": 3, "a": 8, "b": 4, "c": 7 },
+      { "bin": 4, "a": 4, "b": 8, "c": 8 },
+      { "bin": 5, "a": 2, "b": 7, "c": 7 },
+      { "bin": 6, "a": 1, "b": 3, "c": 4 }
+    ]
+  },
+
+  "config": { "title": { "frame": "margin" } },
+  "spacing": 30,
+  "encoding": {
+    "x": { "field": "bin", "type": "ordinal", "axis": null },
+    "y2": { "datum": 0 }
+  },
+
+  "vconcat": [
+    {
+      "spacing": 20,
+      "separator": { "includePlotMargin": "aligned" },
+      "hconcat": [
+        {
+          "title": { "text": "Early", "orient": "top" },
+          "width": 150,
+          "height": 72,
+          "mark": { "type": "rect", "color": "#087f80" },
+          "encoding": {
+            "x": {
+              "field": "bin",
+              "type": "ordinal",
+              "axis": {
+                "orient": "top",
+                "labelAngle": 0,
+                "title": "Sample",
+                "minExtent": 48
+              }
+            },
+            "y": { "field": "a", "type": "quantitative", "axis": null }
+          }
+        },
+
+        {
+          "spacing": 20,
+          "separator": { "includePlotMargin": "aligned" },
+          "hconcat": [
+            {
+              "title": { "text": "Late", "orient": "top" },
+              "width": 150,
+              "height": 72,
+              "mark": { "type": "rect", "color": "#326eb0" },
+              "encoding": {
+                "y": { "field": "b", "type": "quantitative", "axis": null }
+              }
+            },
+
+            {
+              "title": {
+                "text": "Broad",
+                "subtitle": "Samples 3 to 5",
+                "orient": "top"
+              },
+              "width": 150,
+              "height": 72,
+              "mark": { "type": "rect", "color": "#6256a0" },
+              "encoding": {
+                "y": { "field": "c", "type": "quantitative", "axis": null }
+              }
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "spacing": 20,
+      "separator": { "includePlotMargin": "aligned" },
+      "hconcat": [
+        {
+          "title": { "text": "Early", "orient": "bottom" },
+          "width": 150,
+          "height": 72,
+          "mark": { "type": "rect", "color": "#087f80" },
+          "encoding": {
+            "x": {
+              "field": "bin",
+              "type": "ordinal",
+              "axis": {
+                "orient": "bottom",
+                "labelAngle": 0,
+                "title": "Sample",
+                "minExtent": 48
+              }
+            },
+            "y": { "field": "a", "type": "quantitative", "axis": null }
+          }
+        },
+
+        {
+          "title": { "text": "Late", "orient": "bottom" },
+          "width": 150,
+          "height": 72,
+          "mark": { "type": "rect", "color": "#326eb0" },
+          "encoding": {
+            "y": { "field": "b", "type": "quantitative", "axis": null }
+          }
+        },
+
+        {
+          "title": {
+            "text": "Broad",
+            "subtitle": "Samples 3 to 5",
+            "orient": "bottom"
+          },
+          "width": 150,
+          "height": 72,
+          "mark": { "type": "rect", "color": "#6256a0" },
+          "encoding": {
+            "y": { "field": "c", "type": "quantitative", "axis": null }
+          }
+        }
+      ]
+    }
+  ]
+}

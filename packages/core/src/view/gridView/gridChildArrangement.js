@@ -14,6 +14,8 @@ import {
  * @typedef {object} GridChildPlacement
  * @prop {import("./gridChild.js").default} gridChild
  * @prop {import("../layout/rectangle.js").default} containerCoords
+ * @prop {import("../layout/rectangle.js").default} [marginBounds]
+ * @prop {import("../layout/padding.js").default} [nestedMargin]
  * @prop {import("../layout/rectangle.js").default} viewportCoords
  * @prop {import("../layout/rectangle.js").default} viewCoords
  * @prop {import("./gridChild.js").default["axes"]} [axes] Axes drawn for this placement.
@@ -138,7 +140,7 @@ export function createGridArrangement() {
  * @param {GridChildPlacement} item
  * @param {import("../../types/rendering.js").RenderingOptions} options
  * @param {ReturnType<typeof createGridArrangement>} queue
- * @param {import("./gridChild.js").default["axes"]} [legendAxes]
+ * @param {import("./gridChild.js").default["axes"]} [outerAxes]
  * @returns {boolean} Whether clipping raises the default guide z-index.
  */
 export function queueGridChild(
@@ -146,7 +148,7 @@ export function queueGridChild(
     item,
     options,
     queue,
-    legendAxes = item.axes ?? item.gridChild.axes
+    outerAxes = item.axes ?? item.gridChild.axes
 ) {
     const {
         gridChild,
@@ -213,10 +215,13 @@ export function queueGridChild(
             clipped
                 ? {
                       ...options,
+                      outerMargin: undefined,
                       clipRect: childClip?.rect,
                       clip: childClip,
                   }
-                : options
+                : item.nestedMargin || options.outerMargin
+                  ? { ...options, outerMargin: item.nestedMargin }
+                  : options
         );
 
     queue.queueContent(view.getZindex(), arrangeContent);
@@ -287,7 +292,7 @@ export function queueGridChild(
 
     arrangeLocalLegends(
         gridChild.legends,
-        legendAxes,
+        outerAxes,
         viewportCoords,
         context,
         options,
@@ -320,7 +325,14 @@ export function queueGridChild(
         queueDecoration(
             gridChild.getTitleZindex(),
             DECORATION_ORDER.title,
-            () => gridChild.arrangeTitle(context, viewportCoords, options, axes)
+            () =>
+                gridChild.arrangeTitle(
+                    context,
+                    viewportCoords,
+                    options,
+                    title.titleSpec.frame === "margin" ? outerAxes : axes,
+                    item.marginBounds
+                )
         );
     }
 

@@ -20,7 +20,7 @@ export default class SeparatorView {
     /** @type {SeparatorDirection} */
     #direction;
 
-    /** @type {boolean} */
+    /** @type {import("../../spec/view.js").SeparatorProps["includePlotMargin"]} */
     #includePlotMargin;
 
     /** @type {UnitView} */
@@ -76,6 +76,10 @@ export default class SeparatorView {
      */
     get view() {
         return this.#view;
+    }
+
+    get aligned() {
+        return this.#includePlotMargin === "aligned";
     }
 
     getZindex() {

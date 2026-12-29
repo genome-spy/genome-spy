@@ -360,3 +360,14 @@ describe("title config precedence", () => {
         ).toEqual(Padding.zero());
     });
 });
+
+test.each([{ angle: 90 }, { reserve: false }, { offset: -1 }, { limit: -2 }])(
+    "validates margin placement after style resolution (%o)",
+    (style) => {
+        expect(() =>
+            createTitleView({ text: "Invalid", style: "custom" }, [
+                { style: { custom: { frame: "margin", ...style } } },
+            ])
+        ).toThrow(/Margin titles/);
+    }
+);

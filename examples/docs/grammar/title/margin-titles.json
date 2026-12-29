@@ -1,0 +1,80 @@
+{
+  "description": [
+    "Aligned genomic track titles",
+    "Simulated regulatory elements and chromatin profiles share a 40 kb window. The longest title uses space occupied by axis labels in the other tracks."
+  ],
+
+  "config": {
+    "title": {
+      "frame": "margin",
+      "orient": "left",
+      "fontSize": 15,
+      "fontWeight": "bold",
+      "color": "#24364b",
+      "subtitleFontSize": 12,
+      "subtitleColor": "#586c82",
+      "subtitlePadding": 5
+    }
+  },
+
+  "encoding": {
+    "x": { "field": "start", "type": "quantitative", "axis": null },
+    "x2": { "field": "end" }
+  },
+
+  "spacing": 24,
+  "separator": { "includePlotMargin": "aligned", "color": "#bdccda" },
+
+  "vconcat": [
+    {
+      "title": "Regulatory elements",
+      "height": 18,
+      "data": {
+        "values": [
+          { "start": 3.6, "end": 4.8 },
+          { "start": 6.9, "end": 8.4 },
+          { "start": 8.7, "end": 9.6 },
+          { "start": 13.5, "end": 14.6 },
+          { "start": 20.4, "end": 21.9 },
+          { "start": 22.1, "end": 23 },
+          { "start": 25.6, "end": 26.8 },
+          { "start": 31.5, "end": 33.6 },
+          { "start": 36.1, "end": 37.3 }
+        ]
+      },
+      "mark": { "type": "rect", "color": "#8a60b4", "cornerRadius": 3 }
+    },
+
+    {
+      "data": { "url": "data/chromatin.csv" },
+      "spacing": 24,
+      "separator": { "includePlotMargin": "aligned", "color": "#bdccda" },
+      "encoding": { "y2": { "datum": 0 } },
+
+      "vconcat": [
+        {
+          "title": { "text": "ATAC-seq", "subtitle": "Read count" },
+          "height": 86,
+          "mark": { "type": "rect", "color": "#09877f" },
+          "encoding": {
+            "y": { "field": "atac", "type": "quantitative", "axis": { "title": null } }
+          }
+        },
+
+        {
+          "title": { "text": "H3K27ac", "subtitle": "Fold enrichment" },
+          "height": 86,
+          "mark": { "type": "rect", "color": "#416dc1" },
+          "encoding": {
+            "x": {
+              "field": "start",
+              "type": "quantitative",
+              "axis": { "title": "Position (kb)", "offset": 6 }
+            },
+            "y": { "field": "h3k27ac", "type": "quantitative", "axis": { "title": null } }
+          }
+        }
+      ]
+    }
+  ]
+}
