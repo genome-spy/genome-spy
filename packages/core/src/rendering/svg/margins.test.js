@@ -142,3 +142,125 @@ test("a whole facet can have a margin title", async () => {
     expect(draw().textContent).toContain("Both");
     expect(blocks()[0].x).toBe(0);
 });
+
+/** @param {SVGSVGElement} svg */
+function rules(svg) {
+    return Array.from(svg.querySelectorAll("line"), (line) =>
+        ["x1", "y1", "x2", "y2"].map((key) => +line.getAttribute(key))
+    );
+}
+
+test("aligned horizontal rules span untitled stacks and follow visible rows", async () => {
+    const { view, draw } = await layout({
+        params: [{ name: "show", value: true }],
+        spacing: 10,
+        separator: { includePlotMargin: "aligned" },
+        vconcat: [
+            {
+                visible: { expr: "show" },
+                mark: "point",
+                height: 40,
+                title: { orient: "left", text: "Long heading", angle: 0 },
+            },
+            {
+                vconcat: [
+                    { mark: "point", height: 40 },
+                    { mark: "point", height: 40 },
+                ],
+                spacing: 10,
+                separator: { includePlotMargin: "aligned" },
+            },
+        ],
+    });
+    expect(rules(draw())).toEqual([
+        [0, 45, 520, 45],
+        [0, 95, 520, 95],
+    ]);
+    view.paramRuntime.setValue("show", false);
+    expect(rules(draw())).toEqual([[0, 45, 520, 45]]);
+});
+
+test("aligned vertical rules stop before group titles and preserve the gap midpoint", async () => {
+    const { view, draw } = await layout({
+        params: [{ name: "show", value: true }],
+        hconcat: [
+            {
+                mark: "point",
+                width: 50,
+                visible: { expr: "show" },
+                title: { text: "Outer", offset: 60 },
+            },
+            {
+                hconcat: [
+                    { mark: "point", width: 50 },
+                    { mark: "point", width: 50 },
+                ],
+                spacing: 10,
+                separator: { includePlotMargin: "aligned" },
+            },
+            {
+                title: "Protected",
+                hconcat: [
+                    { mark: "point", width: 50 },
+                    { mark: "point", width: 50 },
+                ],
+                spacing: 10,
+                separator: { includePlotMargin: "aligned" },
+            },
+        ],
+        spacing: 10,
+    });
+    const [free, protectedRule] = rules(draw());
+    expect(free).toEqual([115, 360, 115, 0]);
+    expect(protectedRule[3]).toBeGreaterThan(0);
+    expect(rules(draw(600))).toEqual([free, protectedRule]);
+    view.paramRuntime.setValue("show", false);
+    expect(rules(draw())[0]).toEqual([55, 360, 55, 0]);
+});
+
+test("aligned rules stay in their column while boolean modes keep local extents", async () => {
+    const { draw } = await layout({
+        hconcat: [
+            { width: 100, mark: "point" },
+            {
+                vconcat: [
+                    {
+                        mark: "point",
+                        height: 30,
+                        title: {
+                            orient: "left",
+                            text: "A wide parent",
+                            angle: 0,
+                        },
+                    },
+                    .../** @type {const} */ ([false, true, "aligned"]).map(
+                        (includePlotMargin) => ({
+                            separator: { includePlotMargin },
+                            spacing: 10,
+                            vconcat: [
+                                {
+                                    mark: /** @type {const} */ ("point"),
+                                    height: 30,
+                                    title: {
+                                        orient: /** @type {const} */ ("left"),
+                                        text: "A",
+                                    },
+                                },
+                                {
+                                    mark: /** @type {const} */ ("point"),
+                                    height: 30,
+                                },
+                            ],
+                        })
+                    ),
+                ],
+            },
+        ],
+        spacing: 20,
+    });
+    const [plot, local, aligned] = rules(draw());
+    expect(plot[0]).toBeGreaterThan(local[0]);
+    expect(local[0]).toBeGreaterThan(aligned[0]);
+    expect(aligned[0]).toBe(120);
+    expect(aligned[2]).toBe(520);
+});

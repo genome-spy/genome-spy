@@ -35,7 +35,9 @@ You can draw separators between child views using the `separator` property.
 Separators are centered within the spacing gaps and do not affect layout. Use
 `true` to enable the defaults or provide a [`rule` mark](../mark/rule.md) style
 object. Use `includePlotMargin: false` to keep the separators inside the plot
-area.
+area. The default, `true`, includes the local grid margins. Set
+`includePlotMargin: "aligned"` on nested grids to extend rules to the common
+outer edge. Rules stop at reserved group titles, guides and neighboring panels.
 
 EXAMPLE examples/docs/grammar/composition/concat/concat-separators.json height=280
 

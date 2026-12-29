@@ -25,7 +25,7 @@
   "vconcat": [
     {
       "spacing": 20,
-      "separator": true,
+      "separator": { "includePlotMargin": "aligned" },
       "hconcat": [
         {
           "title": { "text": "Early", "orient": "top" },
@@ -49,7 +49,7 @@
 
         {
           "spacing": 20,
-          "separator": true,
+          "separator": { "includePlotMargin": "aligned" },
           "hconcat": [
             {
               "title": { "text": "Late", "orient": "top" },
@@ -81,7 +81,7 @@
 
     {
       "spacing": 20,
-      "separator": true,
+      "separator": { "includePlotMargin": "aligned" },
       "hconcat": [
         {
           "title": { "text": "Early", "orient": "bottom" },

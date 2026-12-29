@@ -19,7 +19,7 @@
 
   "width": 440,
   "spacing": 20,
-  "separator": { "color": "#36547a" },
+  "separator": { "includePlotMargin": "aligned", "color": "#36547a" },
 
   "vconcat": [
     {
@@ -31,7 +31,7 @@
 
     {
       "spacing": 20,
-      "separator": { "color": "#087f80" },
+      "separator": { "includePlotMargin": "aligned", "color": "#087f80" },
       "vconcat": [
         {
           "title": { "text": "Amplitude", "style": "track-title" },
@@ -48,7 +48,7 @@
 
         {
           "spacing": 20,
-          "separator": { "color": "#8656a0" },
+          "separator": { "includePlotMargin": "aligned", "color": "#8656a0" },
           "vconcat": [
             {
               "title": { "text": "Sine", "style": "track-title" },

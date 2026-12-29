@@ -1670,19 +1670,20 @@ export default class GridView extends ContainerView {
                 continue;
             }
 
+            const bounds = separator.getBounds(coords, aligned);
             separator.update(
                 direction === "vertical"
                     ? columnLayout.coords
                     : rowLayout.coords,
                 direction === "vertical" ? grid.nCols : grid.nRows,
-                coords,
+                bounds,
                 (index) => this.getViewSlot(index),
                 gridOverhang
             );
             queueDecoration(
                 separator.getZindex(),
                 DECORATION_ORDER.separator,
-                () => separator.arrange(context, coords, options)
+                () => separator.arrange(context, bounds, options)
             );
         }
 
