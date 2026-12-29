@@ -61,7 +61,7 @@ test("captures brushed transformed records before analysis and limits only compl
     const collector = unit.getDataReadout();
     const before = structuredClone(Array.from(collector.getData()));
     const revision = collector.dataRevision;
-    const markRevision = unit.mark.getEncodedDataRevision();
+    const markRevision = unit.mark.getRenderingRevision("configuration");
     const listener = vi.fn();
     const stop = collector.observe(listener);
     const render = vi.spyOn(root.context.animator, "requestRender");
@@ -88,7 +88,7 @@ test("captures brushed transformed records before analysis and limits only compl
     await root.paramRuntime.whenPropagated();
     expect(Array.from(collector.getData())).toEqual(before);
     expect(collector.dataRevision).toBe(revision);
-    expect(unit.mark.getEncodedDataRevision()).toBe(markRevision);
+    expect(unit.mark.getRenderingRevision("configuration")).toBe(markRevision);
     expect(listener).not.toHaveBeenCalled();
     expect(render).not.toHaveBeenCalled();
     stop();

@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import { wrapText } from "../../../fonts/wrapText.js";
 import BmFontManager from "./bmFontManager.js";
 
 describe("BmFontManager", () => {
@@ -11,6 +12,15 @@ describe("BmFontManager", () => {
         );
         expect(manager.getFont("sans-serif")).toBe(manager.getDefaultFont());
         expect(manager.getDefaultFont().bitmapUrl).toBeUndefined();
+    });
+
+    test("wraps at exact glyph widths and restarts after each break", () => {
+        const { measureWidth } = new BmFontManager().requestFont({});
+        const size = 13.5;
+        const limit = measureWidth("AV AV", size);
+        expect(
+            wrapText("AV AV AV AV\r\nAV AV AV", limit, measureWidth, size)
+        ).toBe("AV AV\nAV AV\nAV AV\nAV");
     });
 
     test("handles early bitmap rejection while preserving readiness failure", async () => {

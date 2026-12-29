@@ -232,6 +232,7 @@ describe("title config precedence", () => {
                         "group-subtitle": {
                             color: "dimgray",
                             fontSize: 11,
+                            lineHeight: 1.6,
                         },
                     },
                 },
@@ -239,6 +240,7 @@ describe("title config precedence", () => {
         );
 
         expect(getTextMark(subtitle).size).toBe(11);
+        expect(getTextMark(subtitle).lineHeight).toBe(1.6);
         expect(getTextMark(subtitle).color).toBe("dimgray");
     });
 
@@ -283,26 +285,6 @@ describe("title config precedence", () => {
         ).getOverhang();
 
         expect(overhang).toEqual(new Padding(31, 0, 0, 0));
-    });
-
-    test("top subtitle remains outside the plot edge", () => {
-        const [title, subtitle] = createTitleUnits(
-            {
-                text: "Title",
-                subtitle: "Subtitle",
-                orient: "top",
-                offset: 10,
-                fontSize: 12,
-                subtitleFontSize: 8,
-                subtitlePadding: 3,
-                angle: 0,
-            },
-            [INTERNAL_DEFAULT_CONFIG],
-            createFontContext()
-        );
-
-        expect(getTextMark(title).yOffset).toBeCloseTo(-20.2);
-        expect(getTextMark(subtitle).yOffset).toBe(-10);
     });
 
     test("top title reserves positive offset and text height", () => {

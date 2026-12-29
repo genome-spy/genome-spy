@@ -1,8 +1,8 @@
 in mediump vec2 vertexCoord;
 in lowp vec2 textureCoord;
 
-// Width of the text (all letters)
-in float width;
+// Width and extra baseline span. Scalar buffers supply zero for the second component.
+in vec2 width;
 
 out vec2 vTexCoord;
 out vec2 vUnitPos;
@@ -78,10 +78,8 @@ RangeResult positionInsideRange(float a, float b, float width, float padding,
     return RangeResult(pos, scale);
 }
 
-vec2 calculateRotatedDimensions(float width, mat2 rotationMatrix) {
-    vec2 a = abs(rotationMatrix * vec2(width / 2.0, 0.5));
-    vec2 b = abs(rotationMatrix * vec2(width / 2.0, -0.5));
-    return vec2(max(a.x, b.x), max(a.y, b.y)) * 2.0;
+vec2 calculateRotatedDimensions(vec2 extent, mat2 rotationMatrix) {
+    return abs(rotationMatrix[0]) * extent.x + abs(rotationMatrix[1]) * (1.0 + extent.y);
 }
 
 /** Needed when using ranged text */

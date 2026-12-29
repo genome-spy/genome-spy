@@ -1,16 +1,15 @@
-import {
-    truncateText,
-    DEFAULT_ELLIPSIS,
-} from "../data/columnar/kernels/truncateText.js";
-import { refreshMeasurements } from "./layout/measure.js";
+import { truncateText } from "../fonts/truncateText.js";
+import { requestReflow } from "./layout/measure.js";
 import ContainerView from "./containerView.js";
 import UnitView from "./unitView.js";
 import { isString } from "vega-util";
 import { activateExprRefProps, isExprRef } from "../paramRuntime/exprRef.js";
 import {
+    LINE_ADVANCE,
+    labelSpan,
+    firstLineOffset,
     getProjectedTextExtent,
     measureText,
-    requestFont,
 } from "../fonts/textMetrics.js";
 import Padding from "./layout/padding.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
@@ -106,6 +105,7 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
         resolved.subtitleColor ??= style.color;
         resolved.subtitleFont ??= style.font;
         resolved.subtitleFontSize ??= style.fontSize;
+        resolved.subtitleLineHeight ??= style.lineHeight;
         resolved.subtitleFontStyle ??= style.fontStyle;
         resolved.subtitleFontWeight ??= style.fontWeight;
     }
@@ -143,10 +143,13 @@ function isSideTitle(spec) {
  * @param {Title} spec
  * @param {boolean} subtitle
  */
-function lineStyle(spec, subtitle) {
+function blockStyle(spec, subtitle) {
     return {
         text: subtitle ? spec.subtitle : spec.text,
         size: subtitle ? spec.subtitleFontSize : spec.fontSize,
+        lineHeight:
+            (subtitle ? spec.subtitleLineHeight : spec.lineHeight) ??
+            LINE_ADVANCE,
         color: subtitle ? spec.subtitleColor : spec.color,
         font: subtitle ? spec.subtitleFont : spec.font,
         fontStyle: subtitle ? spec.subtitleFontStyle : spec.fontStyle,
@@ -155,16 +158,15 @@ function lineStyle(spec, subtitle) {
 }
 
 /**
- * Ordinary titles use the original expression and default size for estimates.
- * Margin titles resolve both properties before fitting the line.
+ * Measure the full block, fitting individual margin lines to the available width.
  * @param {Title} spec
  * @param {FontContext} context
  * @param {boolean} subtitle
  * @param {number} [width]
  */
-function measureLine(spec, context, subtitle, width = Infinity) {
-    const style = lineStyle(spec, subtitle);
-    const font = requestFont(context.textMetrics, style);
+function measureBlock(spec, context, subtitle, width = Infinity) {
+    const style = blockStyle(spec, subtitle);
+    const font = context.textMetrics.requestFont(style);
     const size = isExprRef(style.size) ? undefined : style.size;
     const pixels = size ?? (subtitle ? 11 : 12);
     const text = isExprRef(style.text)
@@ -173,15 +175,12 @@ function measureLine(spec, context, subtitle, width = Infinity) {
     const limit = Math.min(spec.limit ?? Infinity, width);
     const label =
         spec.frame === "margin" && Number.isFinite(limit)
-            ? truncateText(
-                  text,
-                  limit,
-                  font.measureWidth.bind(font),
-                  pixels,
-                  DEFAULT_ELLIPSIS
-              )
+            ? truncateText(text, limit, font.measureWidth.bind(font), pixels)
             : text;
-    return { label, ...measureText(font, label, pixels) };
+    const lineHeight = isExprRef(style.lineHeight)
+        ? undefined
+        : style.lineHeight;
+    return { label, ...measureText(font, label, pixels, lineHeight) };
 }
 
 /**
@@ -189,12 +188,48 @@ function measureLine(spec, context, subtitle, width = Infinity) {
  * @param {FontContext} context
  * @param {boolean} subtitle
  */
-function lineExtent(spec, context, subtitle) {
+function blockExtent(spec, context, subtitle) {
     return getProjectedTextExtent(
-        measureLine(spec, context, subtitle),
+        measureBlock(spec, context, subtitle),
         isExprRef(spec.angle) ? 0 : (spec.angle ?? 0),
         isSideTitle(spec) ? "horizontal" : "vertical"
     );
+}
+
+/** @template {Title} T @param {import("./view.js").default} view @param {T} spec */
+export function activateTitleLayout(view, spec) {
+    // Paint stays reactive on the marks without invalidating layout.
+    const { color, subtitleColor, ...layout } = spec;
+    return Object.assign(
+        activateExprRefProps(
+            view.paramRuntime,
+            layout,
+            () => requestReflow(view),
+            (dispose) => view.registerDisposer(dispose)
+        ),
+        { color, subtitleColor }
+    );
+}
+
+/** Project the extra lines that would otherwise grow into the plot.
+ * @param {Title} spec @param {boolean} subtitle */
+function inwardSpan(spec, subtitle) {
+    if (spec.reserve === false || spec.offset < 0) return 0;
+    const { text, size, lineHeight } = blockStyle(spec, subtitle);
+    const span = labelSpan(
+        text,
+        Number(size),
+        isExprRef(lineHeight) ? undefined : lineHeight
+    );
+    if (!span) return 0;
+    const angle = (Number(spec.angle ?? 0) * Math.PI) / 180;
+    const direction = isSideTitle(spec) ? -Math.sin(angle) : Math.cos(angle);
+    const inward =
+        spec.orient === "top" || spec.orient === "left"
+            ? direction
+            : -direction;
+    const first = firstLineOffset(spec.baseline, span);
+    return Math.max(first * inward, (first + span) * inward);
 }
 
 /**
@@ -207,10 +242,10 @@ export function getTitleOffsets(spec, context, subtitle = false) {
     const { orient } = spec;
     if (!orient || orient === "none") return { xOffset: 0, yOffset: 0 };
     const before = orient === "top" || orient === "left";
-    let distance = spec.offset;
+    let distance = spec.offset + inwardSpan(spec, subtitle);
     if (spec.subtitle && before !== subtitle) {
         distance +=
-            lineExtent(spec, context, !subtitle) + (spec.subtitlePadding ?? 0);
+            blockExtent(spec, context, !subtitle) + (spec.subtitlePadding ?? 0);
     }
     const offset = before ? -distance : distance;
     return isSideTitle(spec)
@@ -233,9 +268,9 @@ export function getTitleOverhang(spec, context, extentFraction = 1) {
     ) {
         return Padding.zero();
     }
-    let extent = lineExtent(spec, context, false);
+    let extent = blockExtent(spec, context, false);
     if (spec.subtitle) {
-        const second = lineExtent(spec, context, true);
+        const second = blockExtent(spec, context, true);
         // Side margins stack vertically, so both lines share the same width.
         extent =
             spec.frame === "margin" && isSideTitle(spec)
@@ -243,27 +278,29 @@ export function getTitleOverhang(spec, context, extentFraction = 1) {
                 : extent + (spec.subtitlePadding ?? 0) + second;
     }
     return Padding.createFromRecord({
-        [spec.orient]: Math.ceil(extent * extentFraction + (spec.offset ?? 0)),
+        [spec.orient]: Math.ceil(
+            extent * extentFraction +
+                (spec.offset ?? 0) +
+                (extentFraction < 1 ? inwardSpan(spec, false) : 0)
+        ),
     });
 }
 
 /**
  * @param {Title} spec
  * @param {{ x: number, y: number }} xy
- * @param {{ xOffset: number, yOffset: number }} offsets
  * @param {boolean} subtitle
  * @returns {import("../spec/mark.js").TextProps}
  */
-export function createTitleTextMark(spec, xy, offsets, subtitle) {
+export function createTitleTextMark(spec, xy, subtitle) {
     return {
         type: "text",
         tooltip: null,
         clip: false,
 
         ...xy,
-        ...offsets,
 
-        ...lineStyle(spec, subtitle),
+        ...blockStyle(spec, subtitle),
         align: spec.align ?? ANCHOR_TO_ALIGN[spec.anchor ?? "middle"],
         angle: spec.angle,
         baseline: spec.baseline,
@@ -274,10 +311,9 @@ export function createTitleTextMark(spec, xy, offsets, subtitle) {
 
 /**
  * @param {Title} spec
- * @param {FontContext} context
  * @returns {import("../spec/view.js").UnitSpec[]}
  */
-function createTitleUnitSpecs(spec, context) {
+function createTitleUnitSpecs(spec) {
     const { align, baseline } = spec;
     const margin = spec.frame === "margin";
     const xy = margin
@@ -290,12 +326,7 @@ function createTitleUnitSpecs(spec, context) {
     const names = spec.subtitle ? ["title", "subtitle"] : ["title"];
     return names.map((name) => {
         const subtitle = name === "subtitle";
-        const offsets = margin
-            ? { xOffset: 0, yOffset: 0 }
-            : getTitleOffsets(spec, context, subtitle);
-        const mark = createTitleTextMark(spec, xy, offsets, subtitle);
-        // Register asynchronous fonts before the first layout.
-        requestFont(context.textMetrics, mark);
+        const mark = createTitleTextMark(spec, xy, subtitle);
         if (!margin) return { name, data: { values: [{}] }, mark };
 
         // Publish the fitted string only after the plot width is known.
@@ -401,27 +432,16 @@ export default class TitleView extends ContainerView {
      * @param {import("./view.js").ViewOptions} [options]
      */
     constructor(titleSpec, context, layoutParent, dataParent, name, options) {
-        const childSpecs = createTitleUnitSpecs(titleSpec, context);
+        const childSpecs = createTitleUnitSpecs(titleSpec);
         const spec = /** @type {import("../spec/view.js").LayerSpec} */ ({
             layer: [],
         });
         // Layout expressions refer to the labeled plot, never the text box.
-        const margin = titleSpec.frame === "margin";
-        if (margin) options = { ...options, layoutSizeParams: "inherit" };
-        super(spec, context, layoutParent, dataParent, name, options);
-        if (margin) {
-            // Paint stays reactive on the marks without invalidating layout.
-            const { color, subtitleColor, ...layout } = titleSpec;
-            this.titleSpec = Object.assign(
-                activateExprRefProps(this.paramRuntime, layout, () => {
-                    refreshMeasurements();
-                    context.requestLayoutReflow();
-                }),
-                { color, subtitleColor }
-            );
-        } else {
-            this.titleSpec = titleSpec;
-        }
+        super(spec, context, layoutParent, dataParent, name, {
+            ...options,
+            layoutSizeParams: "inherit",
+        });
+        this.titleSpec = titleSpec;
         markViewAsNonAddressable(this, { skipSubtree: true });
         markViewAsChrome(this, { skipSubtree: true });
 
@@ -433,7 +453,7 @@ export default class TitleView extends ContainerView {
                     this,
                     dataParent,
                     name + "-" + (unitSpec.name ?? index),
-                    margin ? { layoutSizeParams: "inherit" } : undefined
+                    { layoutSizeParams: "inherit" }
                 )
         );
     }
@@ -443,6 +463,11 @@ export default class TitleView extends ContainerView {
      */
     *[Symbol.iterator]() {
         yield* this.#children;
+    }
+
+    configurePostScaleParams() {
+        super.configurePostScaleParams();
+        this.titleSpec = activateTitleLayout(this, this.titleSpec);
     }
 
     getOverhang() {
@@ -465,7 +490,7 @@ export default class TitleView extends ContainerView {
             let height = 0;
             lines = this.#children.map((_, i) => {
                 if (i && (!height || !spec.subtitle)) return;
-                const line = measureLine(
+                const line = measureBlock(
                     spec,
                     this.context,
                     i === 1,
@@ -488,7 +513,7 @@ export default class TitleView extends ContainerView {
         super.arrange(context, coords, options);
         context.pushView(this, coords);
         for (const [i, child] of this.#children.entries()) {
-            let bounds = coords;
+            let bounds;
             if (lines) {
                 const line = lines[i];
                 if (!line?.label) continue;
@@ -496,10 +521,22 @@ export default class TitleView extends ContainerView {
                     /** @type {import("../data/sources/inlineSource.js").default} */ (
                         child.getDataSource()
                     );
-                source?.updateDynamicData([{ label: line.label }]);
+                // Initial loading can replace data published by an earlier layout.
+                if (source && child.getDataReadout().completed) {
+                    const [current] = child.getDataReadout().getData();
+                    if (current?.label !== line.label)
+                        source.updateDynamicData([{ label: line.label }]);
+                }
                 bounds = coords
                     .translate(0, line.top)
                     .modify({ height: line.height });
+            } else {
+                const { xOffset, yOffset } = getTitleOffsets(
+                    spec,
+                    this.context,
+                    i === 1
+                );
+                bounds = coords.translate(xOffset, yOffset);
             }
             child.arrange(context, bounds, options);
         }

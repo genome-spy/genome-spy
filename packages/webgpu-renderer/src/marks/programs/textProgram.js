@@ -838,6 +838,7 @@ fn fs_main(in: VSOut) -> @location(0) vec4<f32> {
  * @prop {unknown} [font]
  * @prop {unknown} [fontSize]
  * @prop {unknown} [lineHeight]
+ * @prop {import("../../index.js").TextMarkOptions["multiline"]} [multiline]
  * @prop {unknown} [letterSpacing]
  * @prop {unknown} [logoLetters]
  * @prop {[number, number, number, number]} [viewport]
@@ -855,6 +856,7 @@ function normalizeTextConfig({
     font,
     fontSize,
     lineHeight,
+    multiline,
     letterSpacing,
 } = {}) {
     /** @type {Record<string, ChannelConfigInput | TextStringChannelConfigInput>} */
@@ -884,6 +886,7 @@ function normalizeTextConfig({
     const textLayout = buildResolvedTextLayout(strings, font, effects, {
         fontSize,
         lineHeight,
+        multiline,
         letterSpacing,
     });
     return {
@@ -908,6 +911,7 @@ function normalizeTextConfig({
 function buildResolvedTextLayout(strings, font, effects, config) {
     const options = {
         fontSize: typeof config.fontSize === "number" ? config.fontSize : 12,
+        multiline: config.multiline,
         lineHeight:
             typeof config.lineHeight === "number" ? config.lineHeight : 1,
         letterSpacing:

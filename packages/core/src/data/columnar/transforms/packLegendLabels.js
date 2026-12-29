@@ -1,3 +1,4 @@
+import { labelSpan } from "../../../fonts/textMetrics.js";
 import { mapFacetColumns } from "../facetColumns.js";
 import { fieldPath } from "../fields.js";
 import { layoutLegendLabels } from "../kernels/legendLabelLayout.js";
@@ -8,6 +9,8 @@ export function createPackLegendLabels(spec, compile, locate = fieldPath) {
     /** @param {string | number} value @param {string} property */
     const dimension = (value, property) =>
         typeof value === "string" ? locate(value, property) : value;
+    const label =
+        spec.label === undefined ? undefined : locate(spec.label, "label");
     const width = dimension(spec.labelWidth ?? 0, "labelWidth");
     const size = dimension(spec.symbolSize ?? 100, "symbolSize");
     const stroke = dimension(spec.symbolStrokeWidth ?? 0, "symbolStrokeWidth");
@@ -31,7 +34,11 @@ export function createPackLegendLabels(spec, compile, locate = fieldPath) {
                     reader(width),
                     reader(size),
                     reader(stroke),
-                    yExtent
+                    yExtent,
+                    label &&
+                        numeric(label, 1, (value) =>
+                            labelSpan(value, spec.fontSize ?? 10)
+                        )
                 );
             });
         },

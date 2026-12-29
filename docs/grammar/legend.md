@@ -6,6 +6,9 @@ legends from encoding channels in the same spirit as Vega-Lite.
 
 ## Symbol legends
 
+Use `\n` in category names or legend titles to start a new line. Each row
+accommodates its tallest label or symbol.
+
 Discrete encodings, such as nominal `color`, `fill`, `stroke`, and `shape`,
 create symbol legends. Quantitative encodings on symbol-like channels such as
 `size`, `opacity`, and `strokeWidth` show representative values.

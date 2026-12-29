@@ -12,6 +12,12 @@ plus `fill`, `color`, `fillOpacity`, `opacity`, `text`, `size`, and `angle`.
 The `fill` property or channel controls the text color. `color` remains an alias;
 an explicit `fill` takes precedence.
 
+## Multiple lines
+
+Insert `\n` for an explicit line break, as in `"text": "TP53\n17p13.1"`.
+[wrapText](../transform/wrap-text.md) wraps words to fit a width, and
+[truncateText](../transform/truncate-text.md) shortens each line.
+
 ## Properties
 
 SCHEMA TextProps

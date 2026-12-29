@@ -49,13 +49,15 @@ describe("TextMark", () => {
             const mark = textView.mark;
             expect(mark.encoders.text({})).toBe("10");
 
-            const revision = mark.getEncodedDataRevision();
+            const revision = mark.getRenderingRevision("configuration");
             view.getScaleResolution("x").getScale().domain([0, 2]);
             await view.paramRuntime.whenPropagated();
 
             expect(mark.encoders.text({})).toBe("2");
             // Both text and logoLetters change, each with one subscription.
-            expect(mark.getEncodedDataRevision()).toBe(revision + 2);
+            expect(mark.getRenderingRevision("configuration")).toBe(
+                revision + 2
+            );
         } finally {
             view.disposeSubtree();
         }
@@ -76,17 +78,18 @@ describe("TextMark", () => {
 
         const initialization = initializeColumnarViewData(view);
 
-        const revision = view.mark.getEncodedDataRevision();
+        const revision = view.mark.getRenderingRevision("configuration");
 
         // Layout expressions can update before the source has completed.
         view.paramRuntime.setValue("width", 100);
-        expect(view.mark.getEncodedDataRevision()).toBe(revision);
+        expect(view.mark.getRenderingRevision("configuration")).toBe(revision);
 
         await initialization;
-        const revisionAfterDataPropagation = view.mark.getEncodedDataRevision();
+        const revisionAfterDataPropagation =
+            view.mark.getRenderingRevision("configuration");
         view.paramRuntime.setValue("width", 200);
 
-        expect(view.mark.getEncodedDataRevision()).toBe(
+        expect(view.mark.getRenderingRevision("configuration")).toBe(
             revisionAfterDataPropagation + 1
         );
     });
@@ -101,12 +104,14 @@ describe("TextMark", () => {
             {}
         );
         await initializeColumnarViewData(view);
-        const revision = view.mark.getEncodedDataRevision();
+        const revision = view.mark.getRenderingRevision("configuration");
         const requestRender = vi.spyOn(view.context.animator, "requestRender");
 
         view.paramRuntime.setValue("width", 200);
 
-        expect(view.mark.getEncodedDataRevision()).toBe(revision + 1);
+        expect(view.mark.getRenderingRevision("configuration")).toBe(
+            revision + 1
+        );
         expect(requestRender).toHaveBeenCalled();
     });
 
@@ -128,11 +133,13 @@ describe("TextMark", () => {
         );
 
         await initializeColumnarViewData(view);
-        const revision = view.mark.getEncodedDataRevision();
+        const revision = view.mark.getRenderingRevision("configuration");
 
         view.paramRuntime.setValue("logo", true);
 
-        expect(view.mark.getEncodedDataRevision()).toBe(revision + 1);
+        expect(view.mark.getRenderingRevision("configuration")).toBe(
+            revision + 1
+        );
     });
 
     test("resolves fitToBand expressions only during initialization", async () => {

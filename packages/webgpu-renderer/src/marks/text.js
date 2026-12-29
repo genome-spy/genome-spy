@@ -2,25 +2,26 @@ import TextProgram from "./programs/textProgram.js";
 import { isTrueTypeFont } from "../fonts/outlineTextLayout.js";
 import { resolveTextEffectFlags } from "./programs/textRenderItems.js";
 
-/** @type {WeakMap<object, object[]>} */
-const outlineProgramKeys = new WeakMap();
+/** @type {WeakMap<object, number>} */
+const fontIds = new WeakMap();
+let nextFontId = 0;
 
 /** @param {import("../index.d.ts").MarkConfig<"text">} config */
 function getOutlineProgramKey(config) {
     if (!isTrueTypeFont(config.font)) {
         throw new TypeError("Text marks require a TrueType outline font.");
     }
-    const font = config.font;
-    const effectFlags = resolveTextEffectFlags(config.channels);
-    if (effectFlags === 0) {
-        return font;
+    const { font, channels, multiline } = config;
+    let id = fontIds.get(font);
+    if (id === undefined) {
+        id = nextFontId++;
+        fontIds.set(font, id);
     }
-    let keys = outlineProgramKeys.get(font);
-    if (!keys) {
-        keys = [{}, {}, {}, {}];
-        outlineProgramKeys.set(font, keys);
-    }
-    return keys[effectFlags];
+    // Layout is baked into the glyphs. Do not retain a key per slider value.
+    const key = `${id}:${resolveTextEffectFlags(channels)}`;
+    return multiline
+        ? `${key}:${multiline.advance}:${multiline.align}:${multiline.baseline}`
+        : key;
 }
 
 /**

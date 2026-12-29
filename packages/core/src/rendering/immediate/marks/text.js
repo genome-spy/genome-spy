@@ -1,5 +1,12 @@
+import {
+    textLines,
+    extraHeight,
+    firstLineOffset,
+    measureWidth,
+} from "../../../fonts/textMetrics.js";
+import { measureLogoInkBounds } from "../../nativeTextMetrics.js";
 import { createMarkRowReader } from "../markData.js";
-import { isMarkClamped } from "../../../marks/markUtils.js";
+import { getTextLineHeight, isMarkClamped } from "../../../marks/markUtils.js";
 import { format } from "d3-format";
 import { isString } from "vega-util";
 import { intersectsBounds, isOutsideBounds } from "../bounds.js";
@@ -14,6 +21,7 @@ import {
 export function resolveTextProperties(mark) {
     const props = mark.properties;
     return {
+        lineHeight: getTextLineHeight(mark),
         align: resolveMarkProperty(mark, props.align),
         baseline: resolveMarkProperty(mark, props.baseline),
         logoLetters: resolveMarkProperty(mark, props.logoLetters),
@@ -31,6 +39,8 @@ export function resolveTextProperties(mark) {
  * @typedef {object} TextInstance
  * @prop {object} datum
  * @prop {string} text
+ * @prop {string[] | undefined} lines
+ * @prop {number} firstLineY
  * @prop {number} x
  * @prop {number} y
  * @prop {number} size
@@ -51,7 +61,7 @@ export function resolveTextProperties(mark) {
  *
  * @param {import("../../../marks/text.js").default} mark
  * @param {ReturnType<typeof resolveTextProperties>} properties
- * @param {import("../markData.js").MarkRows & {coords: import("../../../view/layout/rectangle.js").default, visibleBounds: import("../bounds.js").RenderBounds, anchorCullBounds: import("../bounds.js").RenderBounds, fontMeasurement: import("../../../fonts/textMetrics.js").FontMeasurement, measureLogoInkBounds: (text: string) => import("../../nativeTextMetrics.js").NativeInkBounds | null}} options
+ * @param {import("../markData.js").MarkRows & {coords: import("../../../view/layout/rectangle.js").default, visibleBounds: import("../bounds.js").RenderBounds, anchorCullBounds: import("../bounds.js").RenderBounds, textMetrics?: import("../../../fonts/textMetrics.js").TextMetricsProvider}} options
  * @param {(instance: TextInstance) => void} visitor
  */
 export function visitTextInstances(mark, properties, options, visitor) {
@@ -66,6 +76,8 @@ export function visitTextInstances(mark, properties, options, visitor) {
     if (firstDatum === undefined) {
         return 0;
     }
+    const metrics = options.textMetrics ?? mark.unitView.context.textMetrics;
+    const font = metrics.requestFont(mark.properties);
     const constantSize = encoders.size.constant
         ? encodeNumber(encoders.size, firstDatum)
         : 0;
@@ -102,6 +114,8 @@ export function visitTextInstances(mark, properties, options, visitor) {
     const instance = {
         datum: {},
         text: "",
+        lines: undefined,
+        firstLineY: 0,
         x: 0,
         y: 0,
         size: 0,
@@ -127,6 +141,7 @@ export function visitTextInstances(mark, properties, options, visitor) {
         if (!text) {
             continue;
         }
+        const lines = textLines(text, properties.logoLetters);
         projectXRange(datum, xRange);
         projectYRange(datum, yRange);
         if (
@@ -175,7 +190,7 @@ export function visitTextInstances(mark, properties, options, visitor) {
             ) {
                 continue;
             }
-            const inkBounds = options.measureLogoInkBounds(text);
+            const inkBounds = measureLogoInkBounds(font, text);
             if (!inkBounds) {
                 continue;
             }
@@ -199,8 +214,9 @@ export function visitTextInstances(mark, properties, options, visitor) {
             continue;
         }
 
-        const measuredWidth = options.fontMeasurement.measureWidth(text, size);
-        getRotatedSize(measuredWidth, size, angle, rotatedSize);
+        const measuredWidth = measureWidth(font, lines ?? text, size);
+        const span = extraHeight(lines, size, properties.lineHeight);
+        getRotatedSize(measuredWidth, size + span, angle, rotatedSize);
         if (hasX2 || hasY2) {
             fixRangeAlign(align, baseline, angle, rangeAlign);
         } else {
@@ -248,7 +264,7 @@ export function visitTextInstances(mark, properties, options, visitor) {
             }
             fadeOpacity = linearstep(3 / size, 6 / size, scale);
         }
-        const scaledSize = size * scale;
+        const scaledSize = (size + span) * scale;
         const scaledWidth = measuredWidth * scale;
         setTextBoundsQuad(
             boundsQuad,
@@ -270,6 +286,8 @@ export function visitTextInstances(mark, properties, options, visitor) {
         instance.text = text;
         instance.x = x;
         instance.y = y;
+        instance.lines = lines;
+        instance.firstLineY = firstLineOffset(baseline, span);
         instance.size = size;
         instance.width = scaledWidth;
         instance.angle = angle;

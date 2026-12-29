@@ -131,6 +131,11 @@ export function createTrueTypeFont(source) {
         return glyph;
     }
 
+    // Pair positioning depends only on the two glyph IDs in a static font.
+    // Bound the working set even for large alphabets and long-lived fonts.
+    /** @type {Map<number, ReturnType<typeof font.getPairAdjustment>>} */
+    const pairs = new Map();
+
     const capHeight =
         font.getGlyph("H".codePointAt(0)).bounds?.yMax ?? font.ascender;
     return Object.freeze({
@@ -141,7 +146,17 @@ export function createTrueTypeFont(source) {
         capHeight,
         glyphCount: font.glyphCount,
         getGlyph,
-        getPairAdjustment: font.getPairAdjustment,
+        /** @param {number} left @param {number} right */
+        getPairAdjustment(left, right) {
+            const key = left * font.glyphCount + right;
+            let adjustment = pairs.get(key);
+            if (!adjustment) {
+                if (pairs.size === 4096) pairs.clear();
+                adjustment = Object.freeze(font.getPairAdjustment(left, right));
+                pairs.set(key, adjustment);
+            }
+            return adjustment;
+        },
     });
 }
 
@@ -180,8 +195,10 @@ export function loadTrueTypeFont(url) {
  * @param {ReturnType<typeof createTrueTypeFont>} font
  * @param {string} text
  * @param {number} fontSize
+ * @param {{ length?: number, width?: number, lastGlyphId?: number }} [prefix] Growing single-line prefix only.
  */
-export function measureTrueTypeTextWidth(font, text, fontSize) {
+export function measureTrueTypeTextWidth(font, text, fontSize, prefix) {
+    if (prefix) return measureTrueTypeLineWidth(font, text, fontSize, prefix);
     let width = 0;
     for (const line of text.split("\n")) {
         width = Math.max(width, measureTrueTypeLineWidth(font, line, fontSize));

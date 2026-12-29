@@ -1061,6 +1061,14 @@ See the [SizeDef documentation](composition/concat.md#sizedef).
 
 See the [SizedMeasureTextParams documentation](transform/measure-text.md#with-an-explicit-size-only).
 
+## SizedTruncateTextParams
+
+See the [SizedTruncateTextParams documentation](transform/truncate-text.md#with-an-explicit-size-only).
+
+## SizedWrapTextParams
+
+See the [SizedWrapTextParams documentation](transform/wrap-text.md#with-an-explicit-size-only).
+
 ## SortOrder
 
 SCHEMA SortOrder
@@ -1092,6 +1100,14 @@ See the [StyleConfig documentation](config.md#named-styles-and-resets).
 ## StyledMeasureTextParams
 
 See the [StyledMeasureTextParams documentation](transform/measure-text.md).
+
+## StyledTruncateTextParams
+
+See the [StyledTruncateTextParams documentation](transform/truncate-text.md).
+
+## StyledWrapTextParams
+
+See the [StyledWrapTextParams documentation](transform/wrap-text.md).
 
 ## SurroundPlotSpec
 
@@ -1308,6 +1324,10 @@ SCHEMA WindowOp
 ## WindowParams
 
 See the [WindowParams documentation](transform/window.md#parameters).
+
+## WrapTextParams
+
+SCHEMA WrapTextParams
 
 ## ZoomParams
 

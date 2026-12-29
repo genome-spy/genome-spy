@@ -32,11 +32,11 @@ export function createLayoutResult(
     coords,
     { devicePixelRatio = 1, renderingOptions = {} } = {}
 ) {
-    const recorder = new LayoutRecorder(devicePixelRatio);
-    withMeasurements(() =>
-        viewRoot.arrange(recorder, coords, renderingOptions)
-    );
-    return recorder.complete();
+    return withMeasurements(() => {
+        const recorder = new LayoutRecorder(devicePixelRatio);
+        viewRoot.arrange(recorder, coords, renderingOptions);
+        return recorder.complete();
+    }, viewRoot.context);
 }
 
 /**

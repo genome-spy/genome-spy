@@ -1,9 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-    getProjectedTextExtent,
-    measureText,
-    requestFont,
-} from "./textMetrics.js";
+import { getProjectedTextExtent, measureText } from "./textMetrics.js";
 
 function createMeasurement() {
     return /** @type {import("./textMetrics.js").FontMeasurement} */ ({
@@ -15,41 +11,11 @@ function createMeasurement() {
     });
 }
 
-function createProvider() {
-    return /** @type {import("./textMetrics.js").TextMetricsProvider} */ ({
-        requestFont: (config) => Object.assign(createMeasurement(), { config }),
-        waitUntilReady: async () => undefined,
-    });
-}
-
 describe("textMetrics", () => {
-    test("requests the font manager default when no family is configured", () => {
-        const font = requestFont(createProvider(), {});
-
-        expect(font).toMatchObject({ config: {} });
-    });
-
-    test("requests configured weight from default family", () => {
-        const font = requestFont(createProvider(), {
-            fontWeight: "bold",
-        });
-
-        expect(font).toMatchObject({ config: { fontWeight: "bold" } });
-    });
-
-    test("requests configured font properties", () => {
-        const font = requestFont(createProvider(), {
-            font: "Lato",
-            fontStyle: "italic",
-            fontWeight: "bold",
-        });
-
-        expect(font).toMatchObject({
-            config: {
-                font: "Lato",
-                fontStyle: "italic",
-                fontWeight: "bold",
-            },
+    test("uses the widest line and preserves empty and trailing lines", () => {
+        expect(measureText(createMeasurement(), "ABC\r\n\nD\r", 10)).toEqual({
+            width: 30,
+            height: 45,
         });
     });
 

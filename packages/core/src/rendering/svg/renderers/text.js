@@ -15,7 +15,6 @@ import {
     getNativeBaselineOffset,
     normalizeFontWeight,
 } from "../../nativeText.js";
-import { requestLogoInkBounds } from "../../nativeTextMetrics.js";
 
 /**
  * @param {import("../../../marks/mark.js").default} baseMark
@@ -26,19 +25,8 @@ export function renderTextSvg(baseMark, options) {
         baseMark
     );
     const props = mark.properties;
-    const textMetrics =
-        options.textMetrics ?? mark.unitView.context.textMetrics;
-    const fontMeasurement = textMetrics.requestFont(props);
-    const measureLogoInkBounds = requestLogoInkBounds(textMetrics, props);
     const properties = resolveTextProperties(mark);
-    const {
-        coords,
-        data,
-        group,
-        viewOpacity,
-        visibleBounds,
-        anchorCullBounds,
-    } = options;
+    const { group, viewOpacity } = options;
     const encoders =
         /** @type {Record<string, import("../../../types/encoder.js").Encoder>} */ (
             mark.encoders
@@ -71,90 +59,29 @@ export function renderTextSvg(baseMark, options) {
     );
     group.setAttribute("text-anchor", textAnchors[properties.align]);
 
-    const edgeFade = {
-        top: {
-            width: resolveMarkProperty(mark, props.viewportEdgeFadeWidthTop),
-            distance: resolveMarkProperty(
-                mark,
-                props.viewportEdgeFadeDistanceTop
-            ),
-        },
-        right: {
-            width: resolveMarkProperty(mark, props.viewportEdgeFadeWidthRight),
-            distance: resolveMarkProperty(
-                mark,
-                props.viewportEdgeFadeDistanceRight
-            ),
-        },
-        bottom: {
-            width: resolveMarkProperty(mark, props.viewportEdgeFadeWidthBottom),
-            distance: resolveMarkProperty(
-                mark,
-                props.viewportEdgeFadeDistanceBottom
-            ),
-        },
-        left: {
-            width: resolveMarkProperty(mark, props.viewportEdgeFadeWidthLeft),
-            distance: resolveMarkProperty(
-                mark,
-                props.viewportEdgeFadeDistanceLeft
-            ),
-        },
-    };
+    /** @param {"Top" | "Right" | "Bottom" | "Left"} side */
+    const edgeFade = (side) => ({
+        width: resolveMarkProperty(mark, props[`viewportEdgeFadeWidth${side}`]),
+        distance: resolveMarkProperty(
+            mark,
+            props[`viewportEdgeFadeDistance${side}`]
+        ),
+    });
 
     const instanceCount = visitTextInstances(
         mark,
         properties,
-        {
-            coords,
-            data,
-            visibleBounds,
-            anchorCullBounds,
-            fontMeasurement,
-            measureLogoInkBounds,
-        },
+        options,
         (instance) => {
             if (options.countOnly) {
                 return;
             }
-            if (instance.logoTransform) {
-                if (instance.multiCharacterLogo) {
-                    options.warn(
-                        "SVG export stretches multi-character logo text as a single glyph cell."
-                    );
-                }
-                const transforms = [
-                    `translate(${formatSvgNumber(instance.x)} ${formatSvgNumber(instance.y)})`,
-                ];
-                if (instance.angle) {
-                    transforms.push(
-                        `rotate(${formatSvgNumber(instance.angle)})`
-                    );
-                }
-                if (instance.dx || instance.dy) {
-                    transforms.push(
-                        `translate(${formatSvgNumber(instance.dx)} ${formatSvgNumber(instance.dy)})`
-                    );
-                }
-                transforms.push(
-                    `scale(${formatSvgNumber(instance.logoTransform.scaleX)} ${formatSvgNumber(instance.logoTransform.scaleY)})`
+            const { logoTransform: logo, lines, size } = instance;
+            if (instance.multiCharacterLogo) {
+                options.warn(
+                    "SVG export stretches multi-character logo text as a single glyph cell."
                 );
-                transforms.push(
-                    `translate(${formatSvgNumber(-instance.logoTransform.originX)} ${formatSvgNumber(-instance.logoTransform.originY)})`
-                );
-                const text = createSvgElement("text", {
-                    x: 0,
-                    y: 0,
-                    "text-anchor": "start",
-                    transform: transforms.join(" "),
-                    ...encodeStyles(instance.datum),
-                    "font-size": instance.size,
-                });
-                text.textContent = instance.text;
-                group.appendChild(text);
-                return;
             }
-
             const transforms = [
                 `translate(${formatSvgNumber(instance.x)} ${formatSvgNumber(instance.y)})`,
             ];
@@ -166,28 +93,55 @@ export function renderTextSvg(baseMark, options) {
                     `translate(${formatSvgNumber(instance.dx)} ${formatSvgNumber(instance.dy)})`
                 );
             }
-            if (instance.scale != 1) {
+            const attributes = encodeStyles(instance.datum);
+            if (logo) {
+                transforms.push(
+                    `scale(${formatSvgNumber(logo.scaleX)} ${formatSvgNumber(logo.scaleY)})`,
+                    `translate(${formatSvgNumber(-logo.originX)} ${formatSvgNumber(-logo.originY)})`
+                );
+                attributes["text-anchor"] = "start";
+                attributes["font-size"] = size;
+            } else if (instance.scale !== 1) {
                 transforms.push(`scale(${formatSvgNumber(instance.scale)})`);
             }
+            if (instance.fadeOpacity !== 1)
+                attributes.opacity = formatSvgUnitless(instance.fadeOpacity);
+            const baseline = logo
+                ? 0
+                : getNativeBaselineOffset(properties.baseline, size);
+            if (!lines && !logo) attributes.dy = formatSvgNumber(baseline);
+
             const text = createSvgElement("text", {
                 x: 0,
                 y: 0,
-                dy: formatSvgNumber(
-                    getNativeBaselineOffset(properties.baseline, instance.size)
-                ),
-                ...encodeStyles(instance.datum),
-                ...(instance.fadeOpacity == 1
-                    ? {}
-                    : { opacity: formatSvgUnitless(instance.fadeOpacity) }),
+                ...attributes,
                 transform: transforms.join(" "),
             });
-            text.textContent = instance.text;
+            if (lines) {
+                text.setAttribute("aria-label", lines.join(" "));
+                text.setAttribute("style", "white-space: pre");
+                let y = instance.firstLineY + baseline;
+                for (const line of lines) {
+                    const span = createSvgElement("tspan", {
+                        x: 0,
+                        y: formatSvgNumber(y),
+                    });
+                    span.textContent = line;
+                    text.appendChild(span);
+                    y += size * properties.lineHeight;
+                }
+            } else text.textContent = instance.text;
             group.appendChild(text);
         }
     );
 
     if (!options.countOnly && group.childElementCount > 0) {
-        const edgeFadeMaskUrl = options.getViewportEdgeFadeMaskUrl(edgeFade);
+        const edgeFadeMaskUrl = options.getViewportEdgeFadeMaskUrl({
+            top: edgeFade("Top"),
+            right: edgeFade("Right"),
+            bottom: edgeFade("Bottom"),
+            left: edgeFade("Left"),
+        });
         if (edgeFadeMaskUrl) {
             group.setAttribute("mask", edgeFadeMaskUrl);
         }

@@ -123,6 +123,47 @@ async function settleLayout(root, context) {
 }
 
 describe("Legend extent measurement", () => {
+    test.each([
+        { title: null, expected: 34 },
+        { title: "A\nB\nC\nD", expected: 46 },
+    ])(
+        "fits stacked rows and side title $title",
+        async ({ title, expected }) => {
+            const context = createBroadcastingTestViewContext();
+            const root = await createAndInitializeRoot(
+                {
+                    config: {
+                        legend: {
+                            disable: false,
+                            labelFontSize: 10,
+                            titleFontSize: 10,
+                            labelBaseline: "top",
+                            rowPadding: 2,
+                        },
+                    },
+                    data: { values: [{ group: "A" }, { group: "B\nC" }] },
+                    mark: "point",
+                    encoding: {
+                        color: {
+                            field: "group",
+                            type: "nominal",
+                            legend: {
+                                title,
+                                titleOrient: "left",
+                                symbolSize: 16,
+                            },
+                        },
+                    },
+                },
+                context
+            );
+            await settleLayout(root, context);
+            expect(findLegendView(root).getStackedParallelSize()).toBe(
+                expected
+            );
+        }
+    );
+
     test("long symbol labels increase right legend extent after layout", async () => {
         const context = createBroadcastingTestViewContext();
         const root = await createAndInitializeRoot(

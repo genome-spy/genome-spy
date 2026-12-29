@@ -233,7 +233,7 @@ describe("Vertex builders", () => {
         ]);
     });
 
-    test("keeps label attributes and ranges aligned when spaces emit no vertices", () => {
+    test("keeps label attributes and ranges aligned when spaces and breaks emit no vertices", () => {
         const metrics = getMetrics(latoRegular);
         const text = makeEncoder("label");
         text.scale = undefined;
@@ -247,9 +247,10 @@ describe("Vertex builders", () => {
         const builder = new TextVertexBuilder({
             encoders: { x, text },
             attributes: ["x"],
-            numCharacters: 5,
+            numCharacters: 7,
+            formatText: String,
             fontMetrics: metrics,
-            properties: {},
+            properties: { multiline: true, ranged: true },
         });
 
         builder.addReadout(
@@ -258,7 +259,7 @@ describe("Vertex builders", () => {
                     key: ["a"],
                     blocks: [
                         packRows([
-                            { x: 1, label: "A B" },
+                            { x: 1, label: "A B\nD" },
                             { x: 2, label: " " },
                         ]),
                     ],
@@ -271,16 +272,17 @@ describe("Vertex builders", () => {
         );
 
         const { arrays, rangeMap, vertexCount } = builder.toArrays();
-        expect(vertexCount).toBe(18);
-        expect(rangeMap.get(["b"])).toMatchObject({ offset: 12, count: 6 });
+        expect(vertexCount).toBe(24);
+        expect(rangeMap.get(["b"])).toMatchObject({ offset: 18, count: 6 });
         expect(rangeMap.get(["b"]).xIndex(2 ** 32, 2 ** 32 + 4)).toEqual([
-            12, 18,
+            18, 24,
         ]);
-        expect(arrays.width.data[11]).toBeCloseTo(metrics.measureWidth("A B"));
+        expect(arrays.width.data[35]).toBeCloseTo(1.2);
+        expect(arrays.width.data[34]).toBeCloseTo(metrics.measureWidth("A B"));
         expect(
             arrays.vertexCoord.data[12] - arrays.vertexCoord.data[0]
         ).toBeCloseTo(metrics.measureWidth("A "));
-        expect(arrays.attr_x.data.slice(32, 36)).toEqual(
+        expect(arrays.attr_x.data.slice(44, 48)).toEqual(
             Uint32Array.of(2 ** 20, 3, 2 ** 20, 3)
         );
     });

@@ -293,3 +293,152 @@ test.each(/** @type {const} */ (["left", "top"]))(
         expect(start()).toBe(before);
     }
 );
+
+test.each(/** @type {const} */ (["middle", "alphabetic"]))(
+    "stacks reactive heading lines above a subtitle with %s baseline",
+    async (baseline) => {
+        const { view, draw, blocks } = await layout({
+            params: [
+                { name: "heading", value: "A" },
+                { name: "leading", value: 1.2 },
+            ],
+            vconcat: [
+                {
+                    ...point,
+                    title: {
+                        text: { expr: "heading" },
+                        lineHeight: { expr: "leading" },
+                        subtitle: "detail",
+                        baseline,
+                        fontSize: 10,
+                        subtitleFontSize: 10,
+                        subtitlePadding: 3,
+                    },
+                },
+            ],
+        });
+        const first = draw();
+        const before = blocks()[0].y;
+        expect(first.querySelectorAll("text")).toHaveLength(2);
+        view.paramRuntime.setValue("heading", "ABC\r\n\nD");
+        const svg = draw();
+        expect(blocks()[0].y - before).toBeCloseTo(24);
+        const [title, subtitle] = Array.from(svg.querySelectorAll("text"));
+        expect(Array.from(title.children, (t) => t.textContent)).toEqual([
+            "ABC",
+            "",
+            "D",
+        ]);
+        expect(title.getAttribute("aria-label")).toBe("ABC  D");
+        const offsets = Array.from(title.children, (t) =>
+            Number(t.getAttribute("y"))
+        );
+        expect(offsets[2] - offsets[0]).toBe(24);
+        const y = (/** @type {Element} */ el) =>
+            Number(el.getAttribute("transform").split(" ")[1].split(")")[0]);
+        expect(y(subtitle) - y(title)).toBeCloseTo(
+            12.075 + (baseline === "middle" ? 12 : 0),
+            1
+        );
+
+        view.paramRuntime.setValue("leading", 2);
+        const lines = draw().querySelectorAll("tspan");
+        expect(
+            Number(lines[2].getAttribute("y")) -
+                Number(lines[0].getAttribute("y"))
+        ).toBeCloseTo(40);
+        expect(blocks()[0].y - before).toBeCloseTo(40);
+    }
+);
+
+test("adjusts the margin for the subtitle's own spacing", async () => {
+    const { view, draw, blocks } = await layout({
+        params: [{ name: "leading", value: 1 }],
+        vconcat: [
+            {
+                ...point,
+                title: {
+                    frame: "margin",
+                    text: "Heading",
+                    subtitle: "A\nB",
+                    subtitleFontSize: 12,
+                    subtitleLineHeight: { expr: "leading" },
+                },
+            },
+        ],
+    });
+    draw();
+    const before = blocks()[0].height;
+    view.paramRuntime.setValue("leading", 2);
+    const svg = draw();
+    const spans = svg.querySelectorAll("tspan");
+    expect(
+        Number(spans[1].getAttribute("y")) - Number(spans[0].getAttribute("y"))
+    ).toBeCloseTo(24);
+    expect(blocks()[0].height - before).toBeCloseTo(12);
+});
+
+test("fits each line and hides the entire subtitle on short tracks", async () => {
+    const { draw } = await layout({
+        vconcat: [
+            {
+                ...point,
+                height: 30,
+                title: {
+                    frame: "margin",
+                    orient: "left",
+                    limit: 48,
+                    fontSize: 10,
+                    text: "Short\nA very long heading",
+                    subtitle: "Detail\nMore",
+                },
+            },
+        ],
+    });
+    const svg = draw();
+    expect(
+        Array.from(svg.querySelectorAll("tspan"), (t) => t.textContent)
+    ).toEqual(["Short", expect.stringMatching(/\.\.\.$/)]);
+    expect(svg.querySelectorAll("text")).toHaveLength(1);
+});
+
+test("rejects a title that repeatedly changes its own available height", async () => {
+    const { draw } = await layout({
+        vconcat: [
+            {
+                ...point,
+                height: { grow: 1 },
+                title: {
+                    fontSize: 20,
+                    text: { expr: "height > 320 ? 'A\\nB' : 'A'" },
+                },
+            },
+        ],
+    });
+    expect(() => draw()).toThrow(/did not settle/);
+});
+
+test("uses the current plot width on the first draw and after each resize", async () => {
+    const { draw } = await layout({
+        width: "container",
+        height: 100,
+        data: { values: [{ label: "MMMM MMMM" }] },
+        config: { style: { caption: { size: 20 } } },
+        transform: [
+            {
+                type: "wrapText",
+                field: "label",
+                style: "caption",
+                limit: { expr: "width - 16" },
+            },
+        ],
+        mark: { type: "text", style: "caption" },
+        encoding: { text: { field: "label" } },
+    });
+    const lines = () =>
+        Array.from(draw(110).querySelectorAll("tspan"), (t) => t.textContent);
+    expect(lines()).toEqual(["MMMM", "MMMM"]);
+    expect(draw(240).querySelector("text").textContent).toBe("MMMM MMMM");
+    expect(draw(12).textContent).not.toContain("MMMM");
+    expect(lines()).toEqual(["MMMM", "MMMM"]);
+});

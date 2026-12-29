@@ -1,4 +1,5 @@
-import { isString } from "vega-util";
+import { getTextLineHeight } from "../../../marks/markUtils.js";
+import { LINE_BREAK } from "../../../fonts/textMetrics.js";
 import { format } from "d3-format";
 import {
     drawBufferInfo,
@@ -159,21 +160,18 @@ export default class WebGLTextMark extends WebGLMark {
             ? this.unitView.paramRuntime.evaluateAndGet(props.logoLetters)
             : props.logoLetters;
 
-        // Count the total number of characters to that we can pre-allocate a typed array
-        const accessor = this.encoders.text; // accessor or constant value
+        // Count and emit the same formatted strings, including after scaling.
+        const accessor = this.encoders.text;
+        // D3 also accepts strings, including for its character format.
+        const formatText =
+            "format" in encoding.text
+                ? /** @type {(value: import("../../../spec/channel.js").Scalar) => string} */ (
+                      format(encoding.text.format)
+                  )
+                : (/** @type {unknown} */ value) =>
+                      value === null ? "" : String(value);
         let charCount = 0;
-        /** @type {function(any):any} */
-        const numberFormat =
-            "format" in encoding.text ? format(encoding.text.format) : (d) => d;
-        /** @param {import("../../../spec/channel.js").Scalar} raw */
-        const length = (raw) => {
-            const value = numberFormat(raw);
-            return isString(value)
-                ? value.length
-                : value === null
-                  ? 0
-                  : ("" + value).length;
-        };
+        let multiline = false;
         const snapshot = getGeometrySnapshot(readout);
         /** @type {Map<import("../../../data/columnar/table.js").Block, import("../gl/dataToVertices.js").BlockText>} */
         const textByBlock = new Map();
@@ -185,7 +183,9 @@ export default class WebGLTextMark extends WebGLMark {
                 const read = bindGeometryText(block, accessor, record);
                 textByBlock.set(block, { record, read });
                 for (let i = 0; i < count; i++) {
-                    charCount += length(read(physicalIndex(block, i)));
+                    const text = formatText(read(physicalIndex(block, i)));
+                    charCount += text.length;
+                    multiline ||= LINE_BREAK.test(text);
                 }
             }
         }
@@ -197,8 +197,12 @@ export default class WebGLTextMark extends WebGLMark {
                 align: props.align,
                 baseline: props.baseline,
                 logoLetters,
+                lineHeight: getTextLineHeight(this.mark),
+                multiline,
+                ranged: !!(this.encoders.x2 || this.encoders.y2),
             },
             fontMetrics: this.font.metrics,
+            formatText,
             numCharacters: charCount,
         });
 
@@ -207,6 +211,13 @@ export default class WebGLTextMark extends WebGLMark {
         const vertexData = builder.toArrays();
         this.rangeMap.migrateEntries(vertexData.rangeMap);
 
+        // Capacity alone does not detect a change of vertex layout.
+        if (
+            this.bufferInfo &&
+            this.bufferInfo.attribs.width.numComponents !==
+                vertexData.arrays.width.numComponents
+        )
+            this.deleteGraphicsData();
         this.updateBufferInfo(vertexData);
     }
 

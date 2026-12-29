@@ -90,6 +90,26 @@ describe("ASCII TrueType adaptation", () => {
         });
     });
 
+    test("extends measured prefixes without losing kerning or rescanning glyphs", () => {
+        const font = createTrueTypeFont(readFileSync(DEFAULT_FONT));
+        let visits = 0;
+        const counted = {
+            ...font,
+            /** @param {string | number} value */
+            getGlyph(value) {
+                visits++;
+                return font.getGlyph(value);
+            },
+        };
+        const prefix = {};
+        for (const text of ["A", "AV", "AV 🧬", "AV 🧬 To"]) {
+            expect(measureTrueTypeTextWidth(counted, text, 17, prefix)).toBe(
+                measureTrueTypeTextWidth(font, text, 17)
+            );
+        }
+        expect(visits).toBe(7);
+    });
+
     test("deduplicates asynchronous loading by exact URL", async () => {
         const bytes = readFileSync(DEFAULT_FONT);
         const originalFetch = globalThis.fetch;

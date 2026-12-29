@@ -1,0 +1,70 @@
+{
+  "description": [
+    "Word wrapping and line spacing",
+    "Adjust the font size and line height to see how much text fits in the plot."
+  ],
+
+  "name": "Typography",
+  "padding": 16,
+
+  "params": [
+    {
+      "name": "fontSize",
+      "value": 24,
+      "bind": {
+        "input": "range",
+        "name": "Font size",
+        "min": 6,
+        "max": 80,
+        "step": 1
+      }
+    },
+    {
+      "name": "lineHeight",
+      "value": 1.2,
+      "bind": {
+        "input": "range",
+        "name": "Line height",
+        "min": 1,
+        "max": 2.5,
+        "step": 0.1
+      }
+    }
+  ],
+
+  "config": {
+    "style": { "body": { "size": { "expr": "fontSize" } } }
+  },
+
+  "data": {
+    "url": "data/lorem-ipsum.txt",
+    "format": { "type": "tsv", "columns": ["text"] }
+  },
+
+  "transform": [
+    {
+      "type": "wrapText",
+      "field": "text",
+      "style": "body",
+      "limit": { "expr": "width" }
+    },
+    {
+      "type": "formula",
+      "expr": "join(slice(split(datum.text, '\\n'), 0, 1 + floor((height - fontSize) / (lineHeight * fontSize))), '\\n')",
+      "as": "visible"
+    }
+  ],
+
+  "mark": {
+    "type": "text",
+    "style": "body",
+    "lineHeight": { "expr": "lineHeight" },
+    "align": "left",
+    "baseline": "top",
+    "x": 0,
+    "y": 1,
+    "clip": true,
+    "tooltip": null
+  },
+  "encoding": { "text": { "field": "visible" } }
+}

@@ -19,11 +19,11 @@ import {
     createMeasureText,
     createPackLegendLabels,
     createSample,
-    createTruncateText,
+    createTextTransform,
     createValues,
 } from "./columnar/index.js";
 import { compileExpression } from "../paramRuntime/expressionCompiler.js";
-import { requestFont } from "../fonts/textMetrics.js";
+import { measureWidth, textLines } from "../fonts/textMetrics.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import { isSelfLookup } from "./transforms/auxiliaryData.js";
@@ -265,16 +265,20 @@ function createOperator(
         case "displace2d":
             return bindDisplace2D(spec, compile, view, refs, locate);
         case "measureText":
+        case "wrapText":
         case "truncateText": {
-            const params =
-                spec.type === "measureText"
-                    ? resolveMeasureText(spec, view)
-                    : spec;
-            const font = requestFont(view.context.textMetrics, params);
+            const params = resolveTextTypography(spec, view);
+            const font = view.context.textMetrics.requestFont(params);
             const measure = font.measureWidth.bind(font);
             return params.type === "measureText"
-                ? createMeasureText(params, measure, compile, locate)
-                : createTruncateText(params, measure, locate);
+                ? createMeasureText(
+                      params,
+                      (text, size) =>
+                          measureWidth(font, textLines(text) ?? text, size),
+                      compile,
+                      locate
+                  )
+                : createTextTransform(params, measure, compile, locate);
         }
         case "packLegendLabels":
             return createPackLegendLabels(spec, compile, locate);
@@ -298,10 +302,10 @@ function createOperator(
 /**
  * Resolve typography in the transform's scope. Keep size expressions intact
  * so the operator can subscribe to their parameters.
- * @param {import("../spec/transform.js").MeasureTextParams} params
+ * @param {import("../spec/transform.js").MeasureTextParams | import("../spec/transform.js").TruncateTextParams | import("../spec/transform.js").WrapTextParams} params
  * @param {import("../view/view.js").default} view
  */
-function resolveMeasureText({ style, ...spec }, view) {
+function resolveTextTypography({ style, ...spec }, view) {
     const text =
         style === undefined
             ? undefined

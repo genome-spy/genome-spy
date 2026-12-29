@@ -41,11 +41,16 @@ export function createTrueTypeFont(
 
 export function loadTrueTypeFont(url: string | URL): Promise<TrueTypeFont>;
 
-/** Measures advance width using the renderer's pair-adjustment rules. */
+/**
+ * Measures advance width using the renderer's pair-adjustment rules.
+ * For growing prefixes of a single line, pass the same initially empty
+ * object on each call. Start a new object for each line or font.
+ */
 export function measureTrueTypeTextWidth(
     font: TrueTypeFont,
     text: string,
-    fontSize: number
+    fontSize: number,
+    prefix?: { length?: number; width?: number; lastGlyphId?: number }
 ): number;
 
 /** Internal outline-conversion helper retained for focused tests. */

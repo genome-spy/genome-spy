@@ -1064,10 +1064,11 @@ export interface SampleParams extends TransformParamsBase {
     size?: number | ExprRef;
 }
 
-interface MeasureTextParamsBase extends TransformParamsBase {
-    type: "measureText";
-
-    /** The field that contains the text to measure. */
+interface TextTransformParams {
+    /**
+     * The input field must exist. The transform treats `null` and `undefined`
+     * as empty strings.
+     */
     field: Field;
 
     /**
@@ -1094,24 +1095,20 @@ interface MeasureTextParamsBase extends TransformParamsBase {
      * **Default without `style`:** `"regular"`
      */
     fontWeight?: FontWeight;
-
-    /**
-     * The output field where the measured width is written.
-     */
-    as: string;
 }
 
-export interface SizedMeasureTextParams extends MeasureTextParamsBase {
+interface SizedTextParams extends TextTransformParams {
     style?: never;
 
     /** Font size in pixels. */
     fontSize: number | ExprRef;
 }
 
-export interface StyledMeasureTextParams extends MeasureTextParamsBase {
+interface StyledTextParams extends TextTransformParams {
     /**
-     * Named styles to resolve as for a text mark in the transform's view.
-     * Explicit font properties on the transform take precedence.
+     * One or more named styles from `config.style`. The transform resolves
+     * font settings like a text mark in the same view. Explicit font settings
+     * on the transform override the style. A mark's size encoding has no effect.
      */
     style: string | string[];
 
@@ -1119,66 +1116,90 @@ export interface StyledMeasureTextParams extends MeasureTextParamsBase {
     fontSize?: number | ExprRef;
 }
 
+interface MeasureTextParamsBase extends TransformParamsBase {
+    type: "measureText";
+
+    /**
+     * The output field where the measured width is written.
+     */
+    as: string;
+}
+
+export interface SizedMeasureTextParams
+    extends MeasureTextParamsBase, SizedTextParams {}
+export interface StyledMeasureTextParams
+    extends MeasureTextParamsBase, StyledTextParams {}
+
 export type MeasureTextParams =
     SizedMeasureTextParams | StyledMeasureTextParams;
 
-export interface TruncateTextParams extends TransformParamsBase {
+interface TruncateTextParamsBase extends TransformParamsBase {
     type: "truncateText";
 
     /**
-     * The field that contains the text to be truncated.
+     * Maximum width per line in pixels, including the ellipsis. Omit to keep
+     * the original text. Zero or negative values produce an empty string.
+     * Expressions can depend on view parameters such as `width`, but cannot
+     * reference the current row.
      */
-    field: Field;
-
-    /**
-     * Maximum text width in pixels.
-     */
-    limit?: number;
-
-    /**
-     * The font size in pixels.
-     */
-    fontSize: number;
-
-    /**
-     * The font typeface. Uses the same asynchronously loaded SDF fonts as the
-     * `"text"` mark.
-     *
-     * **Default:** `"Lato"`
-     */
-    font?: string;
-
-    /**
-     * The font style. Valid values: `"normal"` and `"italic"`.
-     *
-     * **Default:** `"normal"`
-     */
-    fontStyle?: FontStyle;
-
-    /**
-     * The font weight.
-     *
-     * **Default:** `"regular"`
-     */
-    fontWeight?: FontWeight;
+    limit?: number | ExprRef;
 
     /**
      * Text appended after truncation.
      *
-     * **Default:** `"..."`.
+     * __Default value:__ `"..."`
      */
     ellipsis?: string;
 
     /**
-     * The output field where the truncated text is written.
+     * Output field for the truncated text. Choose a different name to keep
+     * the original text for tooltips. For nested input, use a flat output name.
      *
-     * **Default:** Same as `field`.
+     * __Default value:__ Same as `field`.
      */
     as?: string;
 }
 
+export interface SizedTruncateTextParams
+    extends TruncateTextParamsBase, SizedTextParams {}
+export interface StyledTruncateTextParams
+    extends TruncateTextParamsBase, StyledTextParams {}
+
+export type TruncateTextParams =
+    SizedTruncateTextParams | StyledTruncateTextParams;
+
+interface WrapTextParamsBase extends TransformParamsBase {
+    type: "wrapText";
+
+    /**
+     * Target width in pixels. The value must be finite. Zero or negative
+     * values produce an empty string. Expressions can depend on view
+     * parameters such as `width`, but cannot reference the current row.
+     */
+    limit: number | ExprRef;
+
+    /**
+     * Output field for the wrapped text. Choose a different name to keep
+     * the original text for tooltips. For nested input, use a flat output name.
+     *
+     * __Default value:__ Same as `field`.
+     */
+    as?: string;
+}
+
+export interface SizedWrapTextParams
+    extends WrapTextParamsBase, SizedTextParams {}
+export interface StyledWrapTextParams
+    extends WrapTextParamsBase, StyledTextParams {}
+
+export type WrapTextParams = SizedWrapTextParams | StyledWrapTextParams;
+
 export interface PackLegendLabelsParams extends TransformParamsBase {
     type: "packLegendLabels";
+
+    /** Field containing the displayed text. Supply it to reserve space for explicit line breaks
+     * and emit the additional height in pixels as `labelSpan`. */
+    label?: Field;
 
     /**
      * The field that contains measured label width in pixels.
@@ -1563,6 +1584,7 @@ export type TransformParams =
     | LinearizeGenomicCoordinateParams
     | MeasureTextParams
     | TruncateTextParams
+    | WrapTextParams
     | PackLegendLabelsParams
     | MergeFacetsParams
     | PileupParams

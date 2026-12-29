@@ -1,11 +1,14 @@
+import {
+    textLines,
+    extraHeight,
+    firstLineOffset,
+    LINE_ADVANCE,
+} from "../../../fonts/textMetrics.js";
 import { InternMap } from "internmap";
 import facetKey from "../../../data/columnar/facetKey.js";
-import { format } from "d3-format";
-import { isString } from "vega-util";
 import { SDF_PADDING } from "../fonts/bmFontMetrics.js";
 import { getEncoderDataAccessor } from "../../../encoder/encoder.js";
 import { getDiscreteRangeMapper } from "../../../encoder/channels.js";
-import { isValueDef } from "../../../encoder/channelDef.js";
 import {
     HIGH_PRECISION_SPLIT_BASE,
     createAttributeNameResolver,
@@ -477,12 +480,14 @@ export class TextVertexBuilder extends QuadVertexBuilder {
      * @param {string[]} object.attributes
      * @param {import("../fonts/bmFontMetrics.js").BMFontMetrics} object.fontMetrics
      * @param {Record<string, any>} object.properties
+     * @param {(value: import("../../../spec/channel.js").Scalar) => string} object.formatText
      * @param {number} object.numCharacters number of characters
      */
     constructor({
         encoders,
         attributes,
         fontMetrics,
+        formatText,
         properties,
         numCharacters,
     }) {
@@ -491,27 +496,18 @@ export class TextVertexBuilder extends QuadVertexBuilder {
         this.metrics = fontMetrics;
         this.properties = properties;
 
-        const channelDef =
-            /** @type {import("../../../spec/channel.js").TextDef} */ (
-                encoders.text.channelDef
-            );
-        /** @type {(value: any) => string} */
-        this.numberFormat =
-            !isValueDef(channelDef) &&
-            "format" in channelDef &&
-            channelDef.format
-                ? format(channelDef.format)
-                : (d) => d;
+        this.formatText = formatText;
 
         this.vertexCoord = new Float32Array(this.allocatedVertices * 2);
         this.textureCoord = new Float32Array(this.allocatedVertices * 2);
-        this.width = new Float32Array(this.allocatedVertices);
+        const numComponents = properties.multiline && properties.ranged ? 2 : 1;
+        this.width = new Float32Array(this.allocatedVertices * numComponents);
         this.arrays.vertexCoord = { data: this.vertexCoord, numComponents: 2 };
         this.arrays.textureCoord = {
             data: this.textureCoord,
             numComponents: 2,
         };
-        this.arrays.width = { data: this.width, numComponents: 1 };
+        this.arrays.width = { data: this.width, numComponents };
     }
 
     /** @type {GeometryBuilder["writeRange"]} */
@@ -537,20 +533,11 @@ export class TextVertexBuilder extends QuadVertexBuilder {
             // alphabetic
         }
 
-        for (let i = 0; i < length; i++) {
-            const value = this.numberFormat(readText(i));
-            const str = isString(value)
-                ? value
-                : value === null
-                  ? ""
-                  : "" + value;
-            if (str.length == 0) continue;
-
-            const start = this.vertexCount;
-
+        /** @param {string} line @param {number} lineY */
+        const writeLine = (line, lineY) => {
             const textWidth = logoLetters
-                ? str.length
-                : this.metrics.measureWidth(str);
+                ? line.length
+                : this.metrics.measureWidth(line);
 
             let x =
                 align == "right"
@@ -560,7 +547,9 @@ export class TextVertexBuilder extends QuadVertexBuilder {
                       : 0;
 
             if (!logoLetters) {
-                const firstChar = this.metrics.getCharByCode(str.charCodeAt(0));
+                const firstChar = this.metrics.getCharByCode(
+                    line.charCodeAt(0)
+                );
                 x -= (firstChar.width - firstChar.xadvance) / base / 2; // TODO: Fix, this is a bit off..
             }
 
@@ -568,8 +557,8 @@ export class TextVertexBuilder extends QuadVertexBuilder {
             let height;
             let normalWidth;
 
-            for (let i = 0; i < str.length; i++) {
-                const c = this.metrics.getCharByCode(str.charCodeAt(i));
+            for (let i = 0; i < line.length; i++) {
+                const c = this.metrics.getCharByCode(line.charCodeAt(i));
 
                 const advance = logoLetters ? 1 : c.xadvance / base;
 
@@ -580,7 +569,7 @@ export class TextVertexBuilder extends QuadVertexBuilder {
 
                 if (!logoLetters) {
                     height = c.height / base;
-                    bottom = -(c.height + c.yoffset + baseline) / base;
+                    bottom = -(c.height + c.yoffset + lineY) / base;
                     normalWidth = c.width / base;
                 } else {
                     normalWidth = (c.width + SDF_PADDING * 2) / c.width;
@@ -609,10 +598,43 @@ export class TextVertexBuilder extends QuadVertexBuilder {
                 this.vertexCount += 6;
                 x += advance;
             }
+            return textWidth;
+        };
 
+        for (let i = 0; i < length; i++) {
+            const str = this.formatText(readText(i));
+            if (str.length == 0) continue;
+
+            const start = this.vertexCount;
+
+            const lines =
+                this.properties.multiline && textLines(str, logoLetters);
+            let blockWidth = 0;
+            let span = 0;
+            if (lines) {
+                const advance = this.properties.lineHeight ?? LINE_ADVANCE;
+                span = extraHeight(lines, 1, advance);
+                let y =
+                    baseline +
+                    firstLineOffset(this.properties.baseline, span) * base;
+                for (const line of lines) {
+                    if (line)
+                        blockWidth = Math.max(blockWidth, writeLine(line, y));
+                    y += advance * base;
+                }
+            } else {
+                blockWidth = writeLine(str, baseline);
+            }
             update(i, start, this.vertexCount);
-            for (let j = start; j < this.vertexCount; j++)
-                this.width[j] = textWidth;
+            if (this.arrays.width.numComponents === 2) {
+                for (let j = start; j < this.vertexCount; j++) {
+                    this.width[2 * j] = blockWidth;
+                    this.width[2 * j + 1] = span;
+                }
+            } else {
+                for (let j = start; j < this.vertexCount; j++)
+                    this.width[j] = blockWidth;
+            }
         }
     }
 }

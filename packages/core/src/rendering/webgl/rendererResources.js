@@ -61,7 +61,6 @@ export function createWebGLMark(mark, glHelper, rendererResources) {
  * @prop {number} dataRevision
  * @prop {number} configurationRevision
  * @prop {number} gapKey
- * @prop {number} encodedDataRevision
  * @prop {Set<import("../../scales/scaleResolution.js").default>} scaleResolutions
  */
 
@@ -302,7 +301,6 @@ export default class WebGLRendererResources {
             readout: undefined,
             dataRevision: -1,
             configurationRevision: -1,
-            encodedDataRevision: -1,
             gapKey: groupingGapKey(mark.encoders),
             scaleResolutions: new Set(),
         };
@@ -469,8 +467,7 @@ export default class WebGLRendererResources {
                 entry.readout !== readout ||
                 entry.dataRevision != readout.dataRevision ||
                 entry.configurationRevision !=
-                    mark.getRenderingRevision("configuration") ||
-                entry.encodedDataRevision != mark.getEncodedDataRevision()
+                    mark.getRenderingRevision("configuration")
             ) {
                 entry.graphics.updateGraphicsData(readout);
                 this.#recordRevisions(entry);
@@ -565,7 +562,6 @@ export default class WebGLRendererResources {
         entry.dataRevision = readout?.dataRevision ?? -1;
         entry.configurationRevision =
             mark.getRenderingRevision("configuration") ?? -1;
-        entry.encodedDataRevision = mark.getEncodedDataRevision();
     }
 
     /** @param {WebGLMarkEntry} entry */

@@ -1,0 +1,30 @@
+{
+  "description": "Wrap a track annotation as the plot width changes.",
+  "config": { "style": { "caption": { "size": 16, "fontWeight": "bold" } } },
+  "data": {
+    "values": [
+      {
+        "description": "Chromatin accessibility in K562 cells measured by ATAC-seq. Peaks indicate regions of open chromatin."
+      }
+    ]
+  },
+  "transform": [
+    {
+      "type": "wrapText",
+      "field": "description",
+      "as": "label",
+      "style": "caption",
+      "limit": { "expr": "width - 16" }
+    }
+  ],
+  "mark": {
+    "type": "text",
+    "style": "caption",
+    "align": "left",
+    "baseline": "top",
+    "x": 0,
+    "y": 1,
+    "dx": 8
+  },
+  "encoding": { "text": { "field": "label" } }
+}

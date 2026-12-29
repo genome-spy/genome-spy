@@ -1,3 +1,5 @@
+import { LINE_ADVANCE } from "../fonts/textMetrics.js";
+import { isExprRef } from "../paramRuntime/exprRef.js";
 import { endpointDirection } from "../view/neighborScale.js";
 import { inheritSpecOrigin, cloneWithSpecOrigin } from "../utils/specOrigin.js";
 import { getSecondaryChannel } from "../encoder/channels.js";
@@ -6,6 +8,21 @@ import {
     isChannelDefWithScale,
     findChannelDefWithScale,
 } from "../encoder/channelDef.js";
+
+/** Resolve once per text geometry update, outside the row loop.
+ * @param {import("./mark.js").default} mark
+ */
+export function getTextLineHeight(mark) {
+    const { lineHeight = LINE_ADVANCE } =
+        /** @type {import("../spec/mark.js").TextProps} */ (mark.properties);
+    const value = isExprRef(lineHeight)
+        ? mark.unitView.paramRuntime.evaluateAndGet(lineHeight)
+        : lineHeight;
+    if (!Number.isFinite(value) || value <= 0) {
+        throw new Error("Text lineHeight must be a positive finite number.");
+    }
+    return value;
+}
 
 export const fillAndStrokeChannels = /** @type {const} */ ([
     "fill",

@@ -7,7 +7,7 @@ import {
     createFilterScoredLabels,
     createMeasureText,
     createPackLegendLabels,
-    createTruncateText,
+    createTextTransform,
     Graph,
     packRows,
 } from "../../core/src/data/columnar/index.js";
@@ -30,7 +30,7 @@ test("measure, truncate and pack a legend from deterministic font metrics", () =
     /** @param {string} label @param {number} [size] */
     const measure = (label, size = 2) => label.length * size;
     const pipeline = columnPipeline([
-        createTruncateText(
+        createTextTransform(
             {
                 type: "truncateText",
                 field: "label",

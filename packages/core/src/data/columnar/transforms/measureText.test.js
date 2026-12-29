@@ -28,7 +28,7 @@ test.each([
                 },
                 data: {
                     values: [
-                        { label: "abc" },
+                        { label: "ab\r\nabc\rA" },
                         { label: null },
                         { label: undefined },
                     ],
@@ -125,4 +125,106 @@ test("a shared text style repacks labels when its size changes", async () => {
     await view.paramRuntime.whenPropagated();
     expect(unit.mark.encoders.size({})).toBe(12);
     expect(lanes()).toEqual([0, 1]);
+});
+
+test("truncates each line from the original as style size and limit change", async () => {
+    const label = "MMMMMM\nM";
+    const { view } = await createHeadlessEngine({
+        config: { style: { caption: { size: { expr: "labelSize" } } } },
+        params: [
+            { name: "labelSize", value: 10 },
+            { name: "space", value: 25 },
+        ],
+        data: { values: [{ label }] },
+        transform: [
+            {
+                type: "truncateText",
+                field: "label",
+                as: "source",
+                fontSize: 10,
+            },
+            {
+                type: "truncateText",
+                field: "label",
+                style: "caption",
+                limit: { expr: "space" },
+                ellipsis: "…",
+            },
+        ],
+        mark: "point",
+    });
+    onTestFinished(() => view.disposeSubtree());
+    const row = () => Array.from(view.getDataReadout().getData())[0];
+    expect(row().source).toBe(label);
+    expect(row().label).toMatch(/^M+…\nM$/);
+
+    for (const [name, value, expected] of /** @type {const} */ ([
+        ["space", 0, ""],
+        ["space", 80, label],
+        ["labelSize", 100, "…\n…"],
+    ])) {
+        view.paramRuntime.setValue(name, value);
+        await view.paramRuntime.whenPropagated();
+        expect(row().label).toBe(expected);
+    }
+});
+
+test("wraps a nested field before filtering, truncating and measuring", async () => {
+    const description = "MM MMMMMMMM";
+    const { view } = await createHeadlessEngine({
+        config: { style: { caption: { size: 10 } } },
+        data: {
+            values: [
+                { meta: { description: null } },
+                { meta: { description } },
+            ],
+        },
+        transform: [
+            {
+                type: "wrapText",
+                field: "meta.description",
+                as: "label",
+                limit: 35,
+                style: "caption",
+            },
+            { type: "filter", expr: "datum.label !== ''" },
+            {
+                type: "truncateText",
+                field: "label",
+                limit: 35,
+                style: "caption",
+                ellipsis: "…",
+            },
+            {
+                type: "measureText",
+                field: "label",
+                as: "pixels",
+                style: "caption",
+            },
+        ],
+        mark: "point",
+    });
+    onTestFinished(() => view.disposeSubtree());
+    const rows = Array.from(view.getDataReadout().getData());
+    expect(rows).toHaveLength(1);
+    expect(rows[0].meta.description).toBe(description);
+    expect(rows[0].label).toMatch(/^MM\nM+…$/);
+    expect(rows[0].pixels).toBeLessThanOrEqual(35);
+});
+
+test("rejects a nonfinite wrap limit", async () => {
+    await expect(
+        createHeadlessEngine({
+            data: { values: [{ label: "hello" }] },
+            transform: [
+                {
+                    type: "wrapText",
+                    field: "label",
+                    fontSize: 12,
+                    limit: { expr: "1 / 0" },
+                },
+            ],
+            mark: "point",
+        })
+    ).rejects.toThrow(/finite limit/);
 });

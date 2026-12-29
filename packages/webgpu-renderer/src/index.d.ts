@@ -1105,6 +1105,8 @@ export type TextLayout = {
 };
 
 export type TextMarkOptions = {
+    /** Line advance in ems and fractional horizontal and vertical alignment within a block. */
+    multiline?: { advance: number; align: number; baseline: number };
     font?: import("./fonts/trueTypeFont.js").TrueTypeFont;
     fontSize?: number;
     lineHeight?: number;

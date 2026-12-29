@@ -1,3 +1,4 @@
+import { textLines, firstLineOffset } from "../../fonts/textMetrics.js";
 import { series } from "@genome-spy/webgpu-renderer/series";
 import { finiteNumber } from "../../encoder/accessor.js";
 import {
@@ -7,6 +8,7 @@ import {
     readIndexValue,
     readUnsignedInteger,
 } from "./webGpuSeries.js";
+import { getTextLineHeight } from "../../marks/markUtils.js";
 import { pointStrokeAlign } from "../../marks/point.js";
 import RasterMark from "../../marks/raster.js";
 import { readNumericRasterCell } from "../../data/rasterTile.js";
@@ -1403,6 +1405,11 @@ function createTextConfig(mark, data, coords) {
             fillOpacity: createNumericChannel(mark, "fillOpacity", data),
         },
         font: outlineFont,
+        multiline: {
+            advance: getTextLineHeight(mark),
+            align: mapProperty(mark, "align", ALIGN_CODES) / 2,
+            baseline: -firstLineOffset(textProperties.baseline, 1),
+        },
         viewport,
         viewportEdgeFadeWidth: readNumericPropertyVector(
             mark,
@@ -2117,10 +2124,12 @@ function createTextChannel(mark, data) {
             ? numberFormat(channelDef.format)
             : (/** @type {any} */ d) => d;
     const accessor = encoder.branches[0].accessor;
+    const logo = !!readProperty(mark, "logoLetters");
     /** @param {Scalar} raw */
     const stringify = (raw) => {
         const value = formatValue(raw);
-        return value == null ? "" : String(value);
+        const text = value == null ? "" : String(value);
+        return textLines(text, logo)?.join("\n") ?? text;
     };
     if (encoder.constant) {
         return { value: stringify(encoder(emptyDatum)) };

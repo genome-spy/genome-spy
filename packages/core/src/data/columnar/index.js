@@ -36,7 +36,7 @@ export { createCross } from "./transforms/cross.js";
 export { createCoordinateLookup } from "./transforms/coordinateLookup.js";
 export { createDendrogram } from "./transforms/dendrogram.js";
 export { createMeasureText } from "./transforms/measureText.js";
-export { createTruncateText } from "./transforms/truncateText.js";
+export { createTextTransform } from "./transforms/textTransform.js";
 export { createPackLegendLabels } from "./transforms/packLegendLabels.js";
 export {
     createFilterViewport,

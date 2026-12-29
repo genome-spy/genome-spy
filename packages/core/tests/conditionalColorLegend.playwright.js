@@ -41,7 +41,7 @@ for (const renderer of ["webgl", "webgpu"]) {
                 {
                     data: {
                         values: [
-                            { x: 1, y: 2, organ: "A" },
+                            { x: 1, y: 2, organ: "A\nsecond" },
                             { x: 3, y: 2, organ: "B" },
                         ],
                     },
@@ -60,8 +60,8 @@ for (const renderer of ["webgl", "webgpu"]) {
                     scales: {
                         color: {
                             type: "ordinal",
-                            domain: ["A", "B"],
-                            range: ["red", "blue"],
+                            domain: ["B", "A\nsecond"],
+                            range: ["blue", "red"],
                         },
                     },
                     legends: { color: { title: "Organ" } },
@@ -140,11 +140,17 @@ for (const renderer of ["webgl", "webgpu"]) {
             };
 
             globalThis.legendTest = { api, capture, before: await capture() };
-            const { x, y } = root.findDescendantByName("entries").layoutCoords;
+            // Hit the lower line of the final legend entry.
+            const entries = root.findDescendantByName("entries");
+            const { x, y } = entries.layoutCoords;
+            const last = Array.from(entries.getDataReadout().getData()).at(-1);
             const canvas = globalThis.document
                 .querySelector("canvas")
                 .getBoundingClientRect();
-            return { x: canvas.left + x + 3, y: canvas.top + y + 6 };
+            return {
+                x: canvas.left + x + 3,
+                y: canvas.top + y + last.entryY + last.entryHeight - 4,
+            };
         }, renderer);
 
         await page.mouse.click(legendEntry.x, legendEntry.y);
@@ -157,7 +163,7 @@ for (const renderer of ["webgl", "webgpu"]) {
                             .getValue().values
                 )
             )
-            .toEqual([["A"]]);
+            .toEqual([["A\nsecond"]]);
 
         const result = await page.evaluate(async () => {
             const { api, capture, before } = globalThis.legendTest;

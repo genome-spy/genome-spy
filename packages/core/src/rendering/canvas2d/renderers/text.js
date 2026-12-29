@@ -12,7 +12,6 @@ import {
     createNativeFontFamily,
     normalizeFontWeight,
 } from "../../nativeText.js";
-import { requestLogoInkBounds } from "../../nativeTextMetrics.js";
 
 /**
  * @param {import("../../../marks/mark.js").default} baseMark
@@ -23,10 +22,6 @@ export function renderTextCanvas(baseMark, options) {
         baseMark
     );
     const props = mark.properties;
-    const textMetrics =
-        options.textMetrics ?? mark.unitView.context.textMetrics;
-    const fontMeasurement = textMetrics.requestFont(props);
-    const measureLogoInkBounds = requestLogoInkBounds(textMetrics, props);
     const properties = resolveTextProperties(mark);
     const context = options.context;
     const encoders =
@@ -58,70 +53,61 @@ export function renderTextCanvas(baseMark, options) {
         context.textBaseline = textBaseline;
     }
 
-    return visitTextInstances(
-        mark,
-        properties,
-        { ...options, fontMeasurement, measureLogoInkBounds },
-        (instance) => {
-            if (instance.multiCharacterLogo) {
-                options.warn(
-                    "Canvas2D stretches multi-character logo text as a single glyph cell."
-                );
-            }
-            const fill =
-                constantFill ?? toPaintString(encoders.fill(instance.datum));
-            const opacity =
-                encodeNumber(encoders.opacity, instance.datum) *
-                encodeNumber(encoders.fillOpacity, instance.datum) *
-                options.viewOpacity *
-                instance.fadeOpacity;
-            if (fill == "none" || opacity <= 0) {
-                return;
-            }
-            if (fillStyle != fill) {
-                context.fillStyle = fill;
-                fillStyle = fill;
-            }
-            context.globalAlpha = opacity;
-            if (fontSize != instance.size) {
-                context.font = `${fontPrefix}${instance.size}px ${fontFamily}`;
-                fontSize = instance.size;
-            }
-
-            if (instance.logoTransform) {
-                context.save();
-                context.translate(instance.x, instance.y);
-                context.rotate((instance.angle * Math.PI) / 180);
-                context.translate(instance.dx, instance.dy);
-                context.scale(
-                    instance.logoTransform.scaleX,
-                    instance.logoTransform.scaleY
-                );
-                context.translate(
-                    -instance.logoTransform.originX,
-                    -instance.logoTransform.originY
-                );
-                context.textAlign = "left";
-                context.textBaseline = "alphabetic";
-                context.fillText(instance.text, 0, 0);
-                context.restore();
-            } else {
-                if (instance.angle || instance.scale != 1) {
-                    context.save();
-                    context.translate(instance.x, instance.y);
-                    context.rotate((instance.angle * Math.PI) / 180);
-                    context.translate(instance.dx, instance.dy);
-                    context.scale(instance.scale, instance.scale);
-                    context.fillText(instance.text, 0, 0);
-                    context.restore();
-                } else {
-                    context.fillText(
-                        instance.text,
-                        instance.x + instance.dx,
-                        instance.y + instance.dy
-                    );
-                }
-            }
+    return visitTextInstances(mark, properties, options, (instance) => {
+        if (instance.multiCharacterLogo) {
+            options.warn(
+                "Canvas2D stretches multi-character logo text as a single glyph cell."
+            );
         }
-    );
+        const fill =
+            constantFill ?? toPaintString(encoders.fill(instance.datum));
+        const opacity =
+            encodeNumber(encoders.opacity, instance.datum) *
+            encodeNumber(encoders.fillOpacity, instance.datum) *
+            options.viewOpacity *
+            instance.fadeOpacity;
+        if (fill == "none" || opacity <= 0) {
+            return;
+        }
+        if (fillStyle != fill) {
+            context.fillStyle = fill;
+            fillStyle = fill;
+        }
+        context.globalAlpha = opacity;
+        if (fontSize != instance.size) {
+            context.font = `${fontPrefix}${instance.size}px ${fontFamily}`;
+            fontSize = instance.size;
+        }
+
+        const { logoTransform: logo, lines, angle, scale, text } = instance;
+        if (!logo && !lines && !angle && scale === 1) {
+            context.fillText(
+                text,
+                instance.x + instance.dx,
+                instance.y + instance.dy
+            );
+            return;
+        }
+
+        context.save();
+        context.translate(instance.x, instance.y);
+        context.rotate((angle * Math.PI) / 180);
+        context.translate(instance.dx, instance.dy);
+        if (logo) {
+            context.scale(logo.scaleX, logo.scaleY);
+            context.translate(-logo.originX, -logo.originY);
+            context.textAlign = "left";
+            context.textBaseline = "alphabetic";
+        } else if (scale !== 1) {
+            context.scale(scale, scale);
+        }
+        if (lines) {
+            let lineY = instance.firstLineY;
+            for (const line of lines) {
+                context.fillText(line, 0, lineY);
+                lineY += instance.size * properties.lineHeight;
+            }
+        } else context.fillText(text, 0, 0);
+        context.restore();
+    });
 }

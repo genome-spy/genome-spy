@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import NativeTextMetricsProvider, {
-    requestLogoInkBounds,
+    measureLogoInkBounds,
 } from "./nativeTextMetrics.js";
 
 /** @param {FontFaceSet} [fontFaceSet] */
@@ -87,15 +87,15 @@ describe("NativeTextMetricsProvider", () => {
 
     test("caches fixed-size ASCII logo ink bounds", () => {
         const { provider, measureText } = createFixture();
-        const measureInkBounds = requestLogoInkBounds(provider, {});
+        const font = provider.requestFont({});
 
-        expect(measureInkBounds("A")).toEqual({
+        expect(measureLogoInkBounds(font, "A")).toEqual({
             xMin: -1,
             xMax: 9,
             yMin: -7,
             yMax: 2,
         });
-        expect(measureInkBounds("A")).toEqual({
+        expect(measureLogoInkBounds(font, "A")).toEqual({
             xMin: -1,
             xMax: 9,
             yMin: -7,
@@ -107,12 +107,12 @@ describe("NativeTextMetricsProvider", () => {
 
     test("does not cache non-ASCII or multi-character logo bounds", () => {
         const { provider, measureText } = createFixture();
-        const measureInkBounds = requestLogoInkBounds(provider, {});
+        const font = provider.requestFont({});
 
-        measureInkBounds("Å");
-        measureInkBounds("Å");
-        measureInkBounds("AC");
-        measureInkBounds("AC");
+        measureLogoInkBounds(font, "Å");
+        measureLogoInkBounds(font, "Å");
+        measureLogoInkBounds(font, "AC");
+        measureLogoInkBounds(font, "AC");
 
         expect(measureText).toHaveBeenCalledTimes(4);
     });
@@ -126,10 +126,10 @@ describe("NativeTextMetricsProvider", () => {
             actualBoundingBoxLeft: 0,
             actualBoundingBoxRight: 0,
         });
-        const measureInkBounds = requestLogoInkBounds(provider, {});
+        const font = provider.requestFont({});
 
-        expect(measureInkBounds(" ")).toBeNull();
-        expect(measureInkBounds(" ")).toBeNull();
+        expect(measureLogoInkBounds(font, " ")).toBeNull();
+        expect(measureLogoInkBounds(font, " ")).toBeNull();
         expect(measureText).toHaveBeenCalledOnce();
     });
 });

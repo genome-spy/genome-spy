@@ -123,6 +123,7 @@ export interface FacetHeader extends Pick<
     | "color"
     | "font"
     | "fontSize"
+    | "lineHeight"
     | "fontStyle"
     | "fontWeight"
 > {

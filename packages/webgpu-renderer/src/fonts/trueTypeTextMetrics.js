@@ -1,49 +1,28 @@
 /**
- * Returns the total advance adjustment contributed by a glyph pair.
- *
- * @param {import("./trueTypeFont.js").TrueTypeFont} font
- * @param {number} leftGlyphId
- * @param {number} rightGlyphId
- */
-export function getPairAdvanceAdjustment(font, leftGlyphId, rightGlyphId) {
-    const pair = font.getPairAdjustment(leftGlyphId, rightGlyphId);
-    return pair.firstAdvance + pair.secondAdvance;
-}
-
-/**
  * Measures one logical line without constructing glyph geometry.
  *
  * @param {import("./trueTypeFont.js").TrueTypeFont} font
  * @param {string} text
  * @param {number} fontSize
- * @param {number} [letterSpacing]
+ * @param {{ length?: number, width?: number, lastGlyphId?: number }} [prefix]
  */
-export function measureTrueTypeLineWidth(
-    font,
-    text,
-    fontSize,
-    letterSpacing = 0
-) {
-    let widthUnits = 0;
-    let previousGlyph;
-    let glyphCount = 0;
-
-    for (const character of text) {
+export function measureTrueTypeLineWidth(font, text, fontSize, prefix) {
+    let width = prefix?.width ?? 0;
+    let previous = prefix?.lastGlyphId;
+    for (const character of prefix ? text.slice(prefix.length) : text) {
         const glyph = font.getGlyph(character);
-        widthUnits += glyph.advanceWidth;
-        if (previousGlyph) {
-            widthUnits += getPairAdvanceAdjustment(
-                font,
-                previousGlyph.glyphId,
-                glyph.glyphId
-            );
+        width += glyph.advanceWidth;
+        if (previous !== undefined) {
+            const pair = font.getPairAdjustment(previous, glyph.glyphId);
+            width += pair.firstAdvance + pair.secondAdvance;
         }
-        previousGlyph = glyph;
-        glyphCount++;
+        previous = glyph.glyphId;
     }
 
-    return (
-        (widthUnits * fontSize) / font.unitsPerEm +
-        Math.max(0, glyphCount - 1) * letterSpacing
-    );
+    if (prefix) {
+        prefix.length = text.length;
+        prefix.width = width;
+        prefix.lastGlyphId = previous;
+    }
+    return (width * fontSize) / font.unitsPerEm;
 }

@@ -49,12 +49,13 @@ export default class OutlineTextMetricsProvider {
             });
             const retainedEntry = entry;
             entry.measurement = {
-                measureWidth: (text, size) =>
+                measureWidth: (text, size, prefix) =>
                     retainedEntry.outlineFont
                         ? measureTrueTypeTextWidth(
                               retainedEntry.outlineFont,
                               text,
-                              size
+                              size,
+                              prefix
                           )
                         : provisional.measureWidth(text, size),
                 getHeight: (size) =>

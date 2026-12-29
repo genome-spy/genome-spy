@@ -6,6 +6,7 @@ import Padding from "./layout/padding.js";
 import Rectangle from "./layout/rectangle.js";
 import { FACET_HEADER_SIZE } from "./facetLayout.js";
 import {
+    activateTitleLayout,
     createTitleTextMark,
     getTitleCoords,
     getTitleOffsets,
@@ -35,6 +36,7 @@ export const FACET_HEADER_PROPERTIES = new Set([
     "color",
     "font",
     "fontSize",
+    "lineHeight",
     "fontStyle",
     "fontWeight",
 ]);
@@ -132,6 +134,11 @@ export default class FacetHeaderView extends UnitView {
         }
     }
 
+    configurePostScaleParams() {
+        super.configurePostScaleParams();
+        this.titleSpec = activateTitleLayout(this, this.titleSpec);
+    }
+
     /**
      * @param {import("../spec/channel.js").Scalar[]} values
      * @returns {Padding}
@@ -175,7 +182,6 @@ export default class FacetHeaderView extends UnitView {
                   ? grid.colIndices
                   : layouts.map((_, index) => [index]);
         const xy = getTitleAnchor(this.titleSpec);
-        const offsets = getTitleOffsets(this.titleSpec, this.context);
         const side = this.titleSpec.orient;
         const gap =
             this.titleSpec.reserve !== false && this.titleSpec.offset >= 0
@@ -200,6 +206,13 @@ export default class FacetHeaderView extends UnitView {
                     this.titleSpec
                 );
                 const cell = layouts[indices[0]].cell;
+                const text = this.formatLabel(
+                    orient === "row" ? cell.facetId[0] : cell.facetId.at(-1)
+                );
+                const offsets = getTitleOffsets(
+                    { ...this.titleSpec, text },
+                    this.context
+                );
                 return {
                     x:
                         (frame.x +
@@ -214,9 +227,7 @@ export default class FacetHeaderView extends UnitView {
                             offsets.yOffset -
                             coords.y) /
                             coords.height,
-                    text: this.formatLabel(
-                        orient === "row" ? cell.facetId[0] : cell.facetId.at(-1)
-                    ),
+                    text,
                 };
             })
         );
@@ -261,12 +272,7 @@ function createHeaderSpec(titleSpec) {
         resolve: {
             scale: { x: "excluded", y: "excluded" },
         },
-        mark: createTitleTextMark(
-            titleSpec,
-            { x: 0, y: 0 },
-            { xOffset: 0, yOffset: 0 },
-            false
-        ),
+        mark: createTitleTextMark(titleSpec, { x: 0, y: 0 }, false),
         encoding: {
             x: { field: "x", type: "quantitative", scale: null },
             y: { field: "y", type: "quantitative", scale: null },
