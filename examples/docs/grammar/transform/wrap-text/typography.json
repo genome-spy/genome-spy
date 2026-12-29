@@ -1,7 +1,7 @@
 {
   "description": [
-    "Responsive Lorem ipsum",
-    "Resize the window or adjust font size and line height in the Typography settings."
+    "Word wrapping and line spacing",
+    "Adjust the font size and line height to see how much text fits in the plot."
   ],
 
   "name": "Typography",

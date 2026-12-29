@@ -39,6 +39,15 @@ such as `label`. Null and undefined values become empty strings. The input
 field must exist. Format numbers before wrapping and omit `format` on the
 text encoding so it displays the resulting string directly.
 
+## Font size and line height
+
+Try the sliders below. Changing the font size moves the line breaks because
+`wrapText` and the text mark share the same style. Changing `lineHeight`
+adjusts the spacing between lines. The final `formula` keeps only the
+complete lines that fit in the plot.
+
+EXAMPLE examples/docs/grammar/transform/wrap-text/typography.json height=400
+
 ## Parameters
 
 SCHEMA StyledWrapTextParams field as limit font fontStyle fontWeight description

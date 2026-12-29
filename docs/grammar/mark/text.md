@@ -26,6 +26,7 @@ Set `lineHeight` to a positive multiple of the font size. The default is
 `1.2`. For example, a 20 px label with `"lineHeight": 1.5` has 30 px between
 baselines. You can also use an expression such as `{ "expr": "leading" }`
 to adjust spacing without changing where the words wrap.
+[Try changing the font size and line height](../transform/wrap-text.md#font-size-and-line-height).
 
 Blank lines count, and long lines do not wrap automatically. Ranged text scales
 the block as a unit. Sequence logos require a single line.
