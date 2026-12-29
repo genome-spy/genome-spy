@@ -92,7 +92,7 @@
           "as": "label"
         }
       ],
-      "mark": { "type": "text", "style": "label" },
+      "mark": { "type": "text", "style": "label", "tooltip": null },
       "encoding": {
         "x": { "field": "center", "type": "quantitative" },
         "text": { "field": "label" }

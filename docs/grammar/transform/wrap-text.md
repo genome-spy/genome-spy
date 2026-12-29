@@ -25,7 +25,7 @@ final `formula` keeps only complete lines that fit.
 EXAMPLE examples/docs/grammar/transform/wrap-text/typography.json height=400
 
 For a different width per row, set `limit` to a field name, as in the
-[segment label example](../mark/text.md#truncated-segment-labels).
+[segment label example](./truncate-text.md#truncated-segment-labels).
 
 ## Parameters
 
