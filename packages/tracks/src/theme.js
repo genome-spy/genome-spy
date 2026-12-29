@@ -19,6 +19,8 @@ export const tracksTheme = {
         "sequence-label": { color: "#151515" },
         "translation-label": { color: "#151515" },
         "translation-codon": { stroke: "#C0C0C0" },
+        // Keep strand chevrons stationary as transcript endpoints move.
+        "gene-transcript": { headAnchor: "viewport" },
         "track-label": { size: 12 },
         "zoom-hint": { opacity: 0.7 },
     },
