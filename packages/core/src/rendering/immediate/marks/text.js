@@ -212,9 +212,8 @@ export function visitTextInstances(mark, properties, options, visitor) {
 
         const measuredWidth = measureWidth(
             options.fontMeasurement,
-            text,
-            size,
-            lines
+            lines ?? text,
+            size
         );
         const span = extraHeight(lines, size);
         getRotatedSize(measuredWidth, size + span, angle, rotatedSize);

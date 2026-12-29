@@ -1552,7 +1552,8 @@ export default class LegendView extends ContainerView {
 
     getStackedParallelSize() {
         const measuredLabels =
-            this.#measuredLabels ?? getMeasuredLabels(this.#labelViews);
+            this.#measuredLabels ??
+            getMeasuredLabels(this.#labelViews, this.legendProps);
 
         return (
             getStackedLegendParallelSize(
@@ -1600,7 +1601,10 @@ export default class LegendView extends ContainerView {
     }
 
     #updateAutoExtent() {
-        const measuredLabels = getMeasuredLabels(this.#labelViews);
+        const measuredLabels = getMeasuredLabels(
+            this.#labelViews,
+            this.legendProps
+        );
         if (measuredLabels === undefined) {
             return;
         }
@@ -1715,22 +1719,23 @@ export default class LegendView extends ContainerView {
  * @typedef {object} MeasuredLabels
  * @prop {number} maxWidth
  * @prop {number} maxX
- * @prop {number} maxY
- * @prop {number} bottom
+ * @prop {number} height
  * @prop {number} extra
  */
 
 /**
  * @param {UnitView[]} labelViews
+ * @param {LegendConfig} legend
  * @returns {MeasuredLabels | undefined}
  */
-function getMeasuredLabels(labelViews) {
+function getMeasuredLabels(labelViews, legend) {
+    if (!labelViews.length) return;
+    const size = legend.labelFontSize ?? 10;
     let maxWidth = 0;
     let maxX = 0;
     let maxY = 0;
-    let bottom = 0,
-        extra = 0;
-    let completed = false;
+    let bottom = 0;
+    let extra = 0;
 
     for (const labelsView of labelViews) {
         const readout = labelsView.getDataReadout();
@@ -1738,36 +1743,30 @@ function getMeasuredLabels(labelViews) {
             return undefined;
         }
 
-        completed = true;
         readout.visitData((datum) => {
-            maxWidth = Math.max(
-                maxWidth,
-                Number(datum[LABEL_WIDTH_FIELD]) || 0
-            );
-            maxX = Math.max(
-                maxX,
-                (Number(datum.labelX) || 0) +
-                    (Number(datum[LABEL_WIDTH_FIELD]) || 0)
-            );
-            extra = Math.max(extra, labelSpan(datum.label, 1));
-            if (datum.entryHeight !== undefined)
+            const width = Number(datum[LABEL_WIDTH_FIELD]) || 0;
+            maxWidth = Math.max(maxWidth, width);
+            maxX = Math.max(maxX, (Number(datum.labelX) || 0) + width);
+            if (datum.entryHeight === undefined) {
+                extra = Math.max(extra, labelSpan(datum.label, size));
+            } else {
+                extra = Math.max(extra, Number(datum.labelSpan));
                 bottom = Math.max(
                     bottom,
                     Number(datum.entryY) + Number(datum.entryHeight)
                 );
-            maxY = Math.max(maxY, Number(datum.labelY) || 0);
+                maxY = Math.max(maxY, Number(datum.labelY));
+            }
         });
     }
 
-    return completed
-        ? {
-              maxWidth: Math.ceil(maxWidth),
-              maxX: Math.ceil(maxX),
-              maxY: Math.ceil(maxY),
-              bottom,
-              extra,
-          }
-        : undefined;
+    return {
+        maxWidth: Math.ceil(maxWidth),
+        maxX: Math.ceil(maxX),
+        // Preserve the established single-line allocation for oversized symbols.
+        height: extra ? bottom : Math.ceil(maxY) + size / 2,
+        extra,
+    };
 }
 
 /**
@@ -1778,13 +1777,11 @@ function getMeasuredLabels(labelViews) {
  */
 function getLegendExtent(legend, type, measuredLabels, context) {
     const horizontal = isHorizontalLegend(legend);
-    const sideTitle = isSideTitle(legend);
-    const minimum = getMinimumLegendExtent(type, legend);
     const labelOffset = legend.labelOffset ?? 4;
     const bodyExtent = horizontal
         ? type == "gradient"
-            ? minimum + measuredLabels.extra * (legend.labelFontSize ?? 10)
-            : packedHeight(measuredLabels, legend)
+            ? getMinimumLegendExtent(type, legend) + measuredLabels.extra
+            : measuredLabels.height
         : type == "gradient"
           ? (legend.gradientThickness ?? DEFAULT_GRADIENT_THICKNESS) +
             getGradientBorderOutset(legend) +
@@ -1796,23 +1793,7 @@ function getLegendExtent(legend, type, measuredLabels, context) {
                 (legend.symbolStrokeWidth ?? 1.5) +
                 labelOffset +
                 measuredLabels.maxWidth;
-    const titleExtent = legend.title
-        ? horizontal
-            ? getTitleHeight(legend) +
-              (sideTitle ? 0 : (legend.titlePadding ?? 5))
-            : getTitleWidth(legend, context) +
-              (sideTitle ? (legend.titlePadding ?? 5) : 0)
-        : 0;
-    const combined =
-        horizontal !== sideTitle
-            ? bodyExtent + titleExtent
-            : Math.max(bodyExtent, titleExtent);
-
-    return Math.ceil(
-        horizontal
-            ? Math.max(minimum, combined)
-            : Math.max(minimum, combined, titleExtent)
-    );
+    return Math.ceil(withTitle(legend, context, !horizontal, bodyExtent));
 }
 
 /**
@@ -1837,37 +1818,35 @@ function getMinimumLegendExtent(type, legend) {
  * @param {import("../types/viewContext.js").default} context
  */
 function getStackedLegendParallelSize(legend, type, measuredLabels, context) {
-    const sideTitle = isSideTitle(legend);
     const horizontal = isHorizontalLegend(legend);
-    const adjacent = horizontal === sideTitle;
-    const titleExtent = legend.title
-        ? (horizontal
-              ? getTitleWidth(legend, context)
-              : getTitleHeight(legend)) +
-          (adjacent ? (legend.titlePadding ?? 5) : 0)
-        : 0;
-    const combine = (/** @type {number} */ bodyExtent) =>
-        adjacent
-            ? Math.ceil(titleExtent + bodyExtent)
-            : Math.ceil(Math.max(titleExtent, bodyExtent));
-
-    if (type == "gradient") {
-        return combine(
-            (legend.gradientLength ?? DEFAULT_GRADIENT_LEGEND_LENGTH) +
-                getGradientBorderOutset(legend)
-        );
-    } else if (measuredLabels) {
-        const bodyExtent = horizontal
-            ? measuredLabels.maxX
-            : packedHeight(measuredLabels, legend);
-
-        return combine(bodyExtent);
-    } else {
-        return combine(
-            Math.sqrt(legend.symbolSize ?? 100) +
+    const body =
+        type === "gradient"
+            ? (legend.gradientLength ?? DEFAULT_GRADIENT_LEGEND_LENGTH) +
+              getGradientBorderOutset(legend)
+            : !measuredLabels
+              ? Math.sqrt(legend.symbolSize ?? 100) +
                 (legend.symbolStrokeWidth ?? 1.5)
-        );
-    }
+              : horizontal
+                ? measuredLabels.maxX
+                : measuredLabels.height;
+    return Math.ceil(withTitle(legend, context, horizontal, body));
+}
+
+/**
+ * Add the title and gap along the stacking axis, share space across it.
+ * @param {LegendConfig} legend
+ * @param {import("../types/viewContext.js").default} context
+ * @param {boolean} width
+ * @param {number} body
+ */
+function withTitle(legend, context, width, body) {
+    if (!legend.title) return body;
+    const title = width
+        ? getTitleWidth(legend, context)
+        : getTitleHeight(legend);
+    return width === isSideTitle(legend)
+        ? body + title + (legend.titlePadding ?? 5)
+        : Math.max(body, title);
 }
 
 /**
@@ -1900,12 +1879,4 @@ function getTitleWidth(legend, context) {
 function getTitleHeight(legend) {
     const size = legend.titleFontSize ?? 11;
     return size + labelSpan(legend.title, size);
-}
-
-/** Preserve existing single-line allocation even for oversized symbols.
- * @param {MeasuredLabels} labels @param {LegendConfig} legend */
-function packedHeight(labels, legend) {
-    return labels.extra
-        ? labels.bottom
-        : labels.maxY + (legend.labelFontSize ?? 10) / 2;
 }

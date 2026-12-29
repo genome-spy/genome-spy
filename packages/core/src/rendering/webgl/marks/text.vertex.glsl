@@ -79,9 +79,7 @@ RangeResult positionInsideRange(float a, float b, float width, float padding,
 }
 
 vec2 calculateRotatedDimensions(vec2 extent, mat2 rotationMatrix) {
-    vec2 a = abs(rotationMatrix * vec2(extent.x, 1.0 + extent.y) * 0.5);
-    vec2 b = abs(rotationMatrix * vec2(extent.x, -1.0 - extent.y) * 0.5);
-    return vec2(max(a.x, b.x), max(a.y, b.y)) * 2.0;
+    return abs(rotationMatrix[0]) * extent.x + abs(rotationMatrix[1]) * (1.0 + extent.y);
 }
 
 /** Needed when using ranged text */

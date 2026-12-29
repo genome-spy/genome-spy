@@ -34,7 +34,7 @@ export function requestFont(provider, config) {
 export function measureText(measurement, text, fontSize) {
     const lines = textLines(text);
     return {
-        width: measureWidth(measurement, text, fontSize, lines),
+        width: measureWidth(measurement, lines ?? text, fontSize),
         height: measurement.getHeight(fontSize) + extraHeight(lines, fontSize),
     };
 }
@@ -57,10 +57,11 @@ export function getProjectedTextExtent(size, angle, direction) {
 }
 
 export const LINE_ADVANCE = 1.2;
+export const LINE_BREAK = /[\r\n]/;
 
 /** Keep the common case free of arrays. @param {string} text @param {boolean} [logo] */
 export function textLines(text, logo = false) {
-    if (!/[\r\n]/.test(text)) return;
+    if (!LINE_BREAK.test(text)) return;
     if (logo)
         throw new Error("Multiline text is unsupported with logoLetters.");
     return text.split(/\r\n?|\n/);
@@ -76,11 +77,11 @@ export function firstLineOffset(baseline, span) {
     return baseline === "top" ? 0 : baseline === "middle" ? -span / 2 : -span;
 }
 
-/** @param {FontMeasurement} font @param {string} text @param {number} size @param {string[] | undefined} lines */
-export function measureWidth(font, text, size, lines) {
-    if (!lines) return font.measureWidth(text, size);
+/** @param {FontMeasurement} font @param {string | string[]} text @param {number} size */
+export function measureWidth(font, text, size) {
+    if (!Array.isArray(text)) return font.measureWidth(text, size);
     let width = 0;
-    for (const line of lines)
+    for (const line of text)
         width = Math.max(width, font.measureWidth(line, size));
     return width;
 }

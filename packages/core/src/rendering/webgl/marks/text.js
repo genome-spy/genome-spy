@@ -1,3 +1,4 @@
+import { LINE_BREAK } from "../../../fonts/textMetrics.js";
 import { isString } from "vega-util";
 import { format } from "d3-format";
 import {
@@ -170,13 +171,10 @@ export default class WebGLTextMark extends WebGLMark {
         /** @param {import("../../../spec/channel.js").Scalar} raw */
         const length = (raw) => {
             const value = numberFormat(raw);
-            if (!multiline && isString(value) && /[\r\n]/.test(value))
-                multiline = true;
-            return isString(value)
-                ? value.length
-                : value === null
-                  ? 0
-                  : ("" + value).length;
+            if (!isString(value))
+                return value === null ? 0 : String(value).length;
+            multiline ||= LINE_BREAK.test(value);
+            return value.length;
         };
         const snapshot = getGeometrySnapshot(readout);
         /** @type {Map<import("../../../data/columnar/table.js").Block, import("../gl/dataToVertices.js").BlockText>} */

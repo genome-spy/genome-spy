@@ -6,7 +6,8 @@ import {
 
 for (const renderer of ["webgl", "webgpu", "canvas"]) {
     test(
-        "picks one ranged label across line count changes in " + renderer,
+        "picks one rotated ranged label across line count changes in " +
+            renderer,
         async ({ playwright, baseURL }) => {
             const browser = await launchRendererBrowser(playwright, renderer);
             try {
@@ -27,6 +28,7 @@ for (const renderer of ["webgl", "webgpu", "canvas"]) {
                             x: 0,
                             x2: 1,
                             size: 30,
+                            angle: 90,
                             clip: true,
                         },
                         encoding: { text: { field: "label" } },
@@ -39,8 +41,8 @@ for (const renderer of ["webgl", "webgpu", "canvas"]) {
                             view: "labels",
                         });
                         const labels = [];
-                        for (const y of multiline ? [25, 75] : [50]) {
-                            const result = await marks.pick({ x: 70, y });
+                        for (const x of multiline ? [45, 95] : [70]) {
+                            const result = await marks.pick({ x, y: 50 });
                             labels.push(
                                 result.status === "hit"
                                     ? result.hit.datum.label
@@ -69,3 +71,33 @@ for (const renderer of ["webgl", "webgpu", "canvas"]) {
         }
     );
 }
+
+test("exports margin labels after browser data initialization", async ({
+    page,
+    baseURL,
+}) => {
+    await page.goto(baseURL);
+    await page.setContent('<div id="host"></div>');
+    await page.evaluate(launchBrowserFixture, {
+        spec: {
+            vconcat: [
+                {
+                    height: 90,
+                    title: {
+                        frame: "margin",
+                        orient: "left",
+                        text: "ATAC",
+                        subtitle: "Read count\nK562 cells",
+                    },
+                    mark: "point",
+                    data: { values: [{}] },
+                },
+            ],
+        },
+    });
+    const svg = await page.evaluate(async () => {
+        const { blob } = await globalThis.browserFixture.imageExport.svg();
+        return blob.text();
+    });
+    expect(svg).toContain('aria-label="Read count K562 cells"');
+});

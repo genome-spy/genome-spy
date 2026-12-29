@@ -271,12 +271,7 @@ function createHeaderSpec(titleSpec) {
         resolve: {
             scale: { x: "excluded", y: "excluded" },
         },
-        mark: createTitleTextMark(
-            titleSpec,
-            { x: 0, y: 0 },
-            { xOffset: 0, yOffset: 0 },
-            false
-        ),
+        mark: createTitleTextMark(titleSpec, { x: 0, y: 0 }, false),
         encoding: {
             x: { field: "x", type: "quantitative", scale: null },
             y: { field: "y", type: "quantitative", scale: null },

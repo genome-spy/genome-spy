@@ -33,3 +33,25 @@
   from splitting checks and typed-array fills in WebGL geometry emission.
   Detect breaks while counting characters and reuse the per-line writer.
   Single-line geometry retained the original 48 MB across three attributes.
+
+## Trimming and verification
+
+- Both milestones are complete. Shared the two legend dimension calculations,
+  removed unused mark offsets, simplified shader rotation and removed a stale
+  margin label cache. Browser startup could reload the original blank row after
+  an early arrangement. Compare the fitted value with the completed readout.
+- Verified resize, scroll, visibility changes and SVG export in the nested
+  genomic example using the example CSV and an added subtitle line. The
+  horizontal example runs in the SVG suite. Browser tests pick rotated ranged
+  text on all three interactive renderers and verify startup export.
+- A temporary WebGL browser check with 100,000 four-character ranged labels
+  uploaded 76.8 MB of vertex attributes, or 86.4 MB with breaks in 1% of rows.
+  Eight immediate zoom changes uploaded no additional vertex attributes in
+  either case. The isolated writer comparison after tuning took roughly
+  4.7 ms originally, 6.1 ms for single lines and 8.4 ms mixed. These are local
+  samples excluding counting and uploads. They do not establish frame rates.
+- Kept the optional label field on the packing transform to supply the measured
+  span to generated legend labels. Removing multiline support would also
+  remove that field and the optional WebGPU layout settings. No changes were
+  needed to scalar storage or selection identity. Automatic wrapping, adjustable
+  spacing and rich text remain deferred.

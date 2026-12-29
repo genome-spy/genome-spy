@@ -276,7 +276,7 @@ function createOperator(
                 ? createMeasureText(
                       params,
                       (text, size) =>
-                          measureWidth(font, text, size, textLines(text)),
+                          measureWidth(font, textLines(text) ?? text, size),
                       compile,
                       locate
                   )

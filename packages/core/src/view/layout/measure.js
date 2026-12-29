@@ -50,6 +50,7 @@ let pass;
  * @param {import("../view.js").default} view
  */
 export function requestReflow(view) {
+    refreshMeasurements();
     if (pass?.context === view.context) pass.changed = view.name;
     else view.context.requestLayoutReflow();
 }

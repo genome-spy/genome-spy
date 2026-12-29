@@ -1,5 +1,5 @@
 import { truncateText, DEFAULT_ELLIPSIS } from "../fonts/truncateText.js";
-import { requestReflow, refreshMeasurements } from "./layout/measure.js";
+import { requestReflow } from "./layout/measure.js";
 import ContainerView from "./containerView.js";
 import UnitView from "./unitView.js";
 import { isString } from "vega-util";
@@ -232,10 +232,7 @@ export function activateTitleLayout(view, spec) {
         activateExprRefProps(
             view.paramRuntime,
             layout,
-            () => {
-                refreshMeasurements();
-                requestReflow(view);
-            },
+            () => requestReflow(view),
             (dispose) => view.registerDisposer(dispose)
         ),
         { color, subtitleColor }
@@ -316,18 +313,16 @@ export function getTitleOverhang(spec, context, extentFraction = 1) {
 /**
  * @param {Title} spec
  * @param {{ x: number, y: number }} xy
- * @param {{ xOffset: number, yOffset: number }} offsets
  * @param {boolean} subtitle
  * @returns {import("../spec/mark.js").TextProps}
  */
-export function createTitleTextMark(spec, xy, offsets, subtitle) {
+export function createTitleTextMark(spec, xy, subtitle) {
     return {
         type: "text",
         tooltip: null,
         clip: false,
 
         ...xy,
-        ...offsets,
 
         ...blockStyle(spec, subtitle),
         align: spec.align ?? ANCHOR_TO_ALIGN[spec.anchor ?? "middle"],
@@ -356,12 +351,7 @@ function createTitleUnitSpecs(spec, context) {
     const names = spec.subtitle ? ["title", "subtitle"] : ["title"];
     return names.map((name) => {
         const subtitle = name === "subtitle";
-        const mark = createTitleTextMark(
-            spec,
-            xy,
-            { xOffset: 0, yOffset: 0 },
-            subtitle
-        );
+        const mark = createTitleTextMark(spec, xy, subtitle);
         // Register asynchronous fonts before the first layout.
         requestFont(context.textMetrics, mark);
         if (!margin) return { name, data: { values: [{}] }, mark };
@@ -502,8 +492,6 @@ export default class TitleView extends ContainerView {
         yield* this.#children;
     }
 
-    #labels = ["", ""];
-
     configurePostScaleParams() {
         super.configurePostScaleParams();
         this.titleSpec = activateTitleLayout(this, this.titleSpec);
@@ -560,9 +548,11 @@ export default class TitleView extends ContainerView {
                     /** @type {import("../data/sources/inlineSource.js").default} */ (
                         child.getDataSource()
                     );
-                if (source && line.label !== this.#labels[i]) {
-                    source.updateDynamicData([{ label: line.label }]);
-                    this.#labels[i] = line.label;
+                // Initial loading can replace data published by an earlier layout.
+                if (source && child.getDataReadout().completed) {
+                    const [current] = child.getDataReadout().getData();
+                    if (current?.label !== line.label)
+                        source.updateDynamicData([{ label: line.label }]);
                 }
                 bounds = coords
                     .translate(0, line.top)
