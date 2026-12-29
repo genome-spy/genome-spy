@@ -6,7 +6,7 @@ import { refreshMeasurements } from "./layout/measure.js";
 import ContainerView from "./containerView.js";
 import UnitView from "./unitView.js";
 import { isString } from "vega-util";
-import { isExprRef } from "../paramRuntime/exprRef.js";
+import { activateExprRefProps, isExprRef } from "../paramRuntime/exprRef.js";
 import {
     getProjectedTextExtent,
     measureText,
@@ -18,6 +18,9 @@ import {
     getConfiguredStyleConfig,
     getConfiguredTitleConfig,
 } from "../config/titleConfig.js";
+
+/** @typedef {import("../spec/title.js").Title} Title */
+/** @typedef {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} FontContext */
 
 /** @type {Record<import("../spec/title.js").TitleAnchor, number>} */
 const ANCHORS = {
@@ -38,7 +41,7 @@ const DEFAULT_SUBTITLE_STYLE = "group-subtitle";
 
 /**
  * @param {import("../spec/config.js").StyleConfig} styleConfig
- * @returns {Partial<import("../spec/title.js").Title>}
+ * @returns {Partial<Title>}
  */
 function subtitleStyleToTitleConfig(styleConfig) {
     return pickDefined({
@@ -52,7 +55,7 @@ function subtitleStyleToTitleConfig(styleConfig) {
 
 /**
  * @param {import("../spec/config.js").TitleConfig} titleConfig
- * @returns {Partial<import("../spec/title.js").Title>}
+ * @returns {Partial<Title>}
  */
 function pickSubtitleTitleConfig(titleConfig) {
     return pickDefined({
@@ -66,7 +69,7 @@ function pickSubtitleTitleConfig(titleConfig) {
 }
 
 /**
- * @param {Partial<import("../spec/title.js").Title>} config
+ * @param {Partial<Title>} config
  */
 function pickDefined(config) {
     return Object.fromEntries(
@@ -75,50 +78,36 @@ function pickDefined(config) {
 }
 
 /**
- * @param {import("../spec/title.js").Title} spec
+ * @param {Title} spec
  */
-export function getTitleOrientMetadata(spec) {
-    /** @type {Partial<import("../spec/title.js").Title>} */
-    let orientConfig = {};
-    let xy = { x: 0, y: 0 };
-
-    const anchorPos = ANCHORS[spec.anchor ?? "middle"];
-
+export function getTitleAnchor(spec) {
+    const pos = ANCHORS[spec.anchor ?? "middle"];
     switch (spec.orient) {
         case "top":
-            xy = { x: anchorPos, y: 1 };
-            orientConfig = { baseline: "alphabetic", angle: 0 };
-            break;
+            return { x: pos, y: 1 };
         case "right":
-            xy = { x: 1, y: 1 - anchorPos };
-            orientConfig = { baseline: "alphabetic", angle: 90 };
-            break;
+            return { x: 1, y: 1 - pos };
         case "bottom":
-            xy = { x: anchorPos, y: 0 };
-            orientConfig = { baseline: "top", angle: 0 };
-            break;
+            return { x: pos, y: 0 };
         case "left":
-            xy = { x: 0, y: anchorPos };
-            orientConfig = { baseline: "alphabetic", angle: -90 };
-            break;
+            return { x: 0, y: pos };
         default:
+            return { x: 0, y: 0 };
     }
-
-    return { orientConfig, xy };
 }
 
 /**
- * @param {string | import("../spec/title.js").Title} title
+ * @param {string | Title} title
  * @param {import("../spec/config.js").GenomeSpyConfig[]} [configScopes]
- * @param {Partial<import("../spec/title.js").Title>} [defaults]
- * @returns {import("../spec/title.js").Title}
+ * @param {Partial<Title>} [defaults]
+ * @returns {Title}
  */
 export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
     if (!title) {
         return;
     }
 
-    /** @type {import("../spec/title.js").Title} */
+    /** @type {Title} */
     const titleSpec = isString(title) ? { text: title } : title;
 
     if (!titleSpec.text) {
@@ -164,242 +153,131 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
         return resolved;
     }
 
-    const { orientConfig } = getTitleOrientMetadata(resolved);
-    return { ...titleConfig, ...orientConfig, ...overrides };
-}
-
-/**
- * @param {import("../spec/title.js").Title} spec
- * @param {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} context
- * @returns {{ xOffset: number, yOffset: number }}
- */
-export function getTitleOffsets(spec, context) {
-    const subtitleSpacing = spec.subtitle
-        ? getSubtitleTextPerpendicularExtent(spec, context) +
-          (spec.subtitlePadding ?? 0)
-        : 0;
-    const distance =
-        spec.offset +
-        (isTitleOutsideSubtitle(spec.orient) ? subtitleSpacing : 0);
-
-    return getOrientOffset(spec.orient, distance);
-}
-
-/**
- * @param {import("../spec/title.js").Title} spec
- * @param {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} context
- * @returns {{ xOffset: number, yOffset: number }}
- */
-function getSubtitleOffsets(spec, context) {
-    const spacing =
-        getTitleTextPerpendicularExtent(spec, context) +
-        (spec.subtitlePadding ?? 0);
-    const distance =
-        spec.offset + (isTitleOutsideSubtitle(spec.orient) ? 0 : spacing);
-
-    return getOrientOffset(spec.orient, distance);
-}
-
-/**
- * @param {import("../spec/title.js").TitleOrient} orient
- */
-function isTitleOutsideSubtitle(orient) {
-    switch (orient) {
-        case "top":
-        case "left":
-            return true;
-        case "right":
-        case "bottom":
-            return false;
-        default:
-            return false;
-    }
-}
-
-/**
- * @param {import("../spec/title.js").TitleOrient} orient
- * @param {number} distance
- * @returns {{ xOffset: number, yOffset: number }}
- */
-function getOrientOffset(orient, distance) {
-    const offsets = { xOffset: 0, yOffset: 0 };
-    switch (orient) {
-        case "top":
-            offsets.yOffset = -distance;
-            break;
-        case "right":
-            offsets.xOffset = distance;
-            break;
-        case "bottom":
-            offsets.yOffset = distance;
-            break;
-        case "left":
-            offsets.xOffset = -distance;
-            break;
-        default:
-    }
-    return offsets;
-}
-
-/**
- * @param {import("../spec/title.js").Title | undefined} spec
- * @param {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} context
- */
-function requestTitleFont(spec, context) {
-    return requestFont(context.textMetrics, spec ?? {});
-}
-
-/**
- * @param {import("../spec/title.js").Title} spec
- * @param {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} context
- */
-function requestSubtitleFont(spec, context) {
-    return requestFont(context.textMetrics, getSubtitleFontConfig(spec));
-}
-
-/**
- * Requests title fonts so asynchronous font loading is registered before
- * layout uses title metrics.
- *
- * @param {import("../spec/title.js").Title} spec
- * @param {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} context
- */
-function requestTitleFonts(spec, context) {
-    requestTitleFont(spec, context);
-    if (spec.subtitle) {
-        requestSubtitleFont(spec, context);
-    }
-}
-
-/**
- * @param {import("../spec/title.js").Title} spec
- * @param {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} context
- * @param {number} [extentFraction] Use half the extent for text centered on both local axes.
- * @returns {Padding}
- */
-export function getTitleOverhang(spec, context, extentFraction = 1) {
-    if (
-        !spec ||
-        spec.reserve === false ||
-        spec.orient == "none" ||
-        spec.offset < 0
-    ) {
-        return Padding.zero();
-    }
-
-    const extent = getTitlePerpendicularExtent(spec, context);
-    const reserved = Math.ceil(
-        extent * extentFraction + Math.max(spec.offset ?? 0, 0)
-    );
-
-    switch (spec.orient) {
-        case "top":
-            return new Padding(reserved, 0, 0, 0);
-        case "right":
-            return new Padding(0, reserved, 0, 0);
-        case "bottom":
-            return new Padding(0, 0, reserved, 0);
-        case "left":
-            return new Padding(0, 0, 0, reserved);
-        default:
-            return Padding.zero();
-    }
-}
-
-/**
- * @param {import("../spec/title.js").Title} spec
- * @param {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} context
- */
-function getTitlePerpendicularExtent(spec, context) {
-    const titleExtent = getTitleTextPerpendicularExtent(spec, context);
-    if (!spec.subtitle) {
-        return titleExtent;
-    }
-
-    const subtitleExtent = getSubtitleTextPerpendicularExtent(spec, context);
-
-    return titleExtent + (spec.subtitlePadding ?? 0) + subtitleExtent;
-}
-
-/**
- * @param {import("../spec/title.js").Title} spec
- * @param {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} context
- */
-function getTitleTextPerpendicularExtent(spec, context) {
-    const measurement = requestTitleFont(spec, context);
-    const fontSize = getFontSize(spec.fontSize, 12);
-
-    return getTextPerpendicularExtent(spec, spec.text, measurement, fontSize);
-}
-
-/**
- * @param {import("../spec/title.js").Title} spec
- * @param {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} context
- */
-function getSubtitleTextPerpendicularExtent(spec, context) {
-    const measurement = requestSubtitleFont(spec, context);
-    const fontSize = getFontSize(spec.subtitleFontSize, 11);
-
-    return getTextPerpendicularExtent(
-        spec,
-        spec.subtitle,
-        measurement,
-        fontSize
-    );
-}
-
-/**
- * @param {number | import("../spec/parameter.js").ExprRef | undefined} fontSize
- * @param {number} fallback
- */
-function getFontSize(fontSize, fallback) {
-    return isExprRef(fontSize) ? fallback : (fontSize ?? fallback);
-}
-
-/**
- * @param {import("../spec/title.js").Title} spec
- * @param {string | import("../spec/parameter.js").ExprRef} text
- * @param {import("../fonts/textMetrics.js").FontMeasurement} measurement
- * @param {number} fontSize
- */
-function getTextPerpendicularExtent(spec, text, measurement, fontSize) {
-    const angle = isExprRef(spec.angle) ? 0 : (spec.angle ?? 0);
-    const direction =
-        spec.orient == "top" || spec.orient == "bottom"
-            ? "vertical"
-            : "horizontal";
-
-    return getProjectedTextExtent(
-        measureTextValue(text, measurement, fontSize),
-        angle,
-        direction
-    );
-}
-
-/**
- * @param {import("../spec/title.js").Title} spec
- * @returns {import("../fonts/textMetrics.js").FontConfig}
- */
-function getSubtitleFontConfig(spec) {
+    const { orient } = resolved;
+    if (!orient) return resolved;
     return {
-        font: spec.subtitleFont,
-        fontStyle: spec.subtitleFontStyle,
-        fontWeight: spec.subtitleFontWeight,
+        ...titleConfig,
+        angle: orient === "left" ? -90 : orient === "right" ? 90 : 0,
+        baseline: orient === "bottom" ? "top" : "alphabetic",
+        ...overrides,
+    };
+}
+
+/** @param {Title} spec */
+function isSideTitle(spec) {
+    return spec.orient === "left" || spec.orient === "right";
+}
+
+/**
+ * @param {Title} spec
+ * @param {boolean} subtitle
+ */
+function lineStyle(spec, subtitle) {
+    return {
+        text: subtitle ? spec.subtitle : spec.text,
+        size: subtitle ? spec.subtitleFontSize : spec.fontSize,
+        color: subtitle ? spec.subtitleColor : spec.color,
+        font: subtitle ? spec.subtitleFont : spec.font,
+        fontStyle: subtitle ? spec.subtitleFontStyle : spec.fontStyle,
+        fontWeight: subtitle ? spec.subtitleFontWeight : spec.fontWeight,
     };
 }
 
 /**
- * @param {string | import("../spec/parameter.js").ExprRef} text
- * @param {import("../fonts/textMetrics.js").FontMeasurement} measurement
- * @param {number} fontSize
+ * Ordinary titles use the original expression and default size for estimates.
+ * Margin titles resolve both properties before fitting the line.
+ * @param {Title} spec
+ * @param {FontContext} context
+ * @param {boolean} subtitle
+ * @param {number} [width]
  */
-function measureTextValue(text, measurement, fontSize) {
-    const value = typeof text == "string" ? text : String(text.expr);
-    return measureText(measurement, value, fontSize);
+function measureLine(spec, context, subtitle, width = Infinity) {
+    const style = lineStyle(spec, subtitle);
+    const font = requestFont(context.textMetrics, style);
+    const size = isExprRef(style.size) ? undefined : style.size;
+    const pixels = size ?? (subtitle ? 11 : 12);
+    const text = isExprRef(style.text)
+        ? style.text.expr
+        : String(style.text ?? "");
+    const limit = Math.min(spec.limit ?? Infinity, width);
+    const label =
+        spec.frame === "margin" && Number.isFinite(limit)
+            ? truncateText(
+                  text,
+                  limit,
+                  font.measureWidth.bind(font),
+                  pixels,
+                  DEFAULT_ELLIPSIS
+              )
+            : text;
+    return { label, ...measureText(font, label, pixels) };
 }
 
 /**
- * @param {import("../spec/title.js").Title} spec
+ * @param {Title} spec
+ * @param {FontContext} context
+ * @param {boolean} subtitle
+ */
+function lineExtent(spec, context, subtitle) {
+    return getProjectedTextExtent(
+        measureLine(spec, context, subtitle),
+        isExprRef(spec.angle) ? 0 : (spec.angle ?? 0),
+        isSideTitle(spec) ? "horizontal" : "vertical"
+    );
+}
+
+/**
+ * Only the outer line needs to clear the other line and the gap between them.
+ * @param {Title} spec
+ * @param {FontContext} context
+ * @param {boolean} [subtitle]
+ */
+export function getTitleOffsets(spec, context, subtitle = false) {
+    const { orient } = spec;
+    if (!orient || orient === "none") return { xOffset: 0, yOffset: 0 };
+    const before = orient === "top" || orient === "left";
+    let distance = spec.offset;
+    if (spec.subtitle && before !== subtitle) {
+        distance +=
+            lineExtent(spec, context, !subtitle) + (spec.subtitlePadding ?? 0);
+    }
+    const offset = before ? -distance : distance;
+    return isSideTitle(spec)
+        ? { xOffset: offset, yOffset: 0 }
+        : { xOffset: 0, yOffset: offset };
+}
+
+/**
+ * @param {Title} spec
+ * @param {FontContext} context
+ * @param {number} [extentFraction] Use half the extent for centered facet headers.
+ */
+export function getTitleOverhang(spec, context, extentFraction = 1) {
+    if (
+        !spec ||
+        !spec.orient ||
+        spec.reserve === false ||
+        spec.orient === "none" ||
+        spec.offset < 0
+    ) {
+        return Padding.zero();
+    }
+    let extent = lineExtent(spec, context, false);
+    if (spec.subtitle) {
+        const second = lineExtent(spec, context, true);
+        // Side margins stack vertically, so both lines share the same width.
+        extent =
+            spec.frame === "margin" && isSideTitle(spec)
+                ? Math.max(extent, second)
+                : extent + (spec.subtitlePadding ?? 0) + second;
+    }
+    return Padding.createFromRecord({
+        [spec.orient]: Math.ceil(extent * extentFraction + (spec.offset ?? 0)),
+    });
+}
+
+/**
+ * @param {Title} spec
  * @param {{ x: number, y: number }} xy
  * @param {{ xOffset: number, yOffset: number }} offsets
  * @param {boolean} subtitle
@@ -414,24 +292,18 @@ export function createTitleTextMark(spec, xy, offsets, subtitle) {
         ...xy,
         ...offsets,
 
-        text: subtitle ? spec.subtitle : spec.text,
-
+        ...lineStyle(spec, subtitle),
         align: spec.align ?? ANCHOR_TO_ALIGN[spec.anchor ?? "middle"],
         angle: spec.angle,
         baseline: spec.baseline,
         dx: spec.dx,
         dy: spec.dy,
-        color: subtitle ? spec.subtitleColor : spec.color,
-        font: subtitle ? spec.subtitleFont : spec.font,
-        size: subtitle ? spec.subtitleFontSize : spec.fontSize,
-        fontStyle: subtitle ? spec.subtitleFontStyle : spec.fontStyle,
-        fontWeight: subtitle ? spec.subtitleFontWeight : spec.fontWeight,
     };
 }
 
 /**
- * @param {import("../spec/title.js").Title} spec
- * @param {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} context
+ * @param {Title} spec
+ * @param {FontContext} context
  * @returns {import("../spec/view.js").UnitSpec[]}
  */
 function createTitleUnitSpecs(spec, context) {
@@ -442,17 +314,17 @@ function createTitleUnitSpecs(spec, context) {
               x: align === "left" ? 0 : align === "right" ? 1 : 0.5,
               y: baseline === "top" ? 1 : baseline === "middle" ? 0.5 : 0,
           }
-        : getTitleOrientMetadata(spec).xy;
+        : getTitleAnchor(spec);
 
     const names = spec.subtitle ? ["title", "subtitle"] : ["title"];
     return names.map((name) => {
         const subtitle = name === "subtitle";
         const offsets = margin
             ? { xOffset: 0, yOffset: 0 }
-            : subtitle
-              ? getSubtitleOffsets(spec, context)
-              : getTitleOffsets(spec, context);
+            : getTitleOffsets(spec, context, subtitle);
         const mark = createTitleTextMark(spec, xy, offsets, subtitle);
+        // Register asynchronous fonts before the first layout.
+        requestFont(context.textMetrics, mark);
         if (!margin) return { name, data: { values: [{}] }, mark };
 
         // Publish the fitted string only after the plot width is known.
@@ -472,7 +344,7 @@ function createTitleUnitSpecs(spec, context) {
  *
  * @param {import("./layout/rectangle.js").default} viewportCoords
  * @param {import("./layout/rectangle.js").default} guideCoords
- * @param {import("../spec/title.js").Title} titleSpec
+ * @param {Title} titleSpec
  * @param {import("./layout/rectangle.js").default} [outer]
  */
 export function getTitleCoords(viewportCoords, guideCoords, titleSpec, outer) {
@@ -480,7 +352,7 @@ export function getTitleCoords(viewportCoords, guideCoords, titleSpec, outer) {
         const gap = titleSpec.offset ?? 0;
         // Use relative offsets to preserve the live scroll translation.
         const { orient } = titleSpec;
-        if (orient === "left" || orient === "right") {
+        if (isSideTitle(titleSpec)) {
             const x = orient === "left" ? outer.x : guideCoords.x2 + gap;
             const end = orient === "left" ? guideCoords.x - gap : outer.x2;
             return viewportCoords
@@ -493,23 +365,16 @@ export function getTitleCoords(viewportCoords, guideCoords, titleSpec, outer) {
             .translate(0, y - viewportCoords.y)
             .modify({ height: Math.max(0, end - y) });
     }
-    const frame = titleSpec.frame ?? "group";
-    if (titleSpec.reserve === false) {
-        return frame == "bounds" ? guideCoords : viewportCoords;
-    } else if (frame == "bounds") {
-        return guideCoords;
-    }
-
-    switch (titleSpec.orient) {
-        case "top":
-        case "bottom":
-            return viewportCoords.withVerticalSpan(guideCoords);
-        case "left":
-        case "right":
-            return guideCoords.withVerticalSpan(viewportCoords);
-        default:
-            return viewportCoords;
-    }
+    if (titleSpec.frame === "bounds") return guideCoords;
+    if (
+        titleSpec.reserve === false ||
+        !titleSpec.orient ||
+        titleSpec.orient === "none"
+    )
+        return viewportCoords;
+    return isSideTitle(titleSpec)
+        ? guideCoords.withVerticalSpan(viewportCoords)
+        : viewportCoords.withVerticalSpan(guideCoords);
 }
 
 /**
@@ -521,11 +386,11 @@ export default class TitleView extends ContainerView {
     /** @type {UnitView[]} */
     #children;
 
-    /** @type {import("../spec/title.js").Title} */
+    /** @type {Title} */
     titleSpec;
 
     /**
-     * @param {string | import("../spec/title.js").Title} title
+     * @param {string | Title} title
      * @param {import("../spec/config.js").GenomeSpyConfig[]} configScopes
      * @param {import("../types/viewContext.js").default} context
      * @param {ContainerView} layoutParent
@@ -557,7 +422,7 @@ export default class TitleView extends ContainerView {
     }
 
     /**
-     * @param {import("../spec/title.js").Title} titleSpec
+     * @param {Title} titleSpec
      * @param {import("../types/viewContext.js").default} context
      * @param {ContainerView} layoutParent
      * @param {import("./view.js").default} dataParent
@@ -565,8 +430,6 @@ export default class TitleView extends ContainerView {
      * @param {import("./view.js").ViewOptions} [options]
      */
     constructor(titleSpec, context, layoutParent, dataParent, name, options) {
-        requestTitleFonts(titleSpec, context);
-
         const childSpecs = createTitleUnitSpecs(titleSpec, context);
         const spec = /** @type {import("../spec/view.js").LayerSpec} */ ({
             layer: [],
@@ -575,21 +438,18 @@ export default class TitleView extends ContainerView {
         const margin = titleSpec.frame === "margin";
         if (margin) options = { ...options, layoutSizeParams: "inherit" };
         super(spec, context, layoutParent, dataParent, name, options);
-        this.titleSpec = titleSpec;
         if (margin) {
-            for (const value of [
-                titleSpec.text,
-                titleSpec.subtitle,
-                titleSpec.fontSize,
-                titleSpec.subtitleFontSize,
-            ]) {
-                if (isExprRef(value)) {
-                    this.paramRuntime.watchExpression(value, () => {
-                        refreshMeasurements();
-                        context.requestLayoutReflow();
-                    });
-                }
-            }
+            // Paint stays reactive on the marks without invalidating layout.
+            const { color, subtitleColor, ...layout } = titleSpec;
+            this.titleSpec = Object.assign(
+                activateExprRefProps(this.paramRuntime, layout, () => {
+                    refreshMeasurements();
+                    context.requestLayoutReflow();
+                }),
+                { color, subtitleColor }
+            );
+        } else {
+            this.titleSpec = titleSpec;
         }
         markViewAsNonAddressable(this, { skipSubtree: true });
         markViewAsChrome(this, { skipSubtree: true });
@@ -614,55 +474,7 @@ export default class TitleView extends ContainerView {
         yield* this.#children;
     }
 
-    /** @param {import("./layout/rectangle.js").default} [area] */
-    #measureBlock(area) {
-        const spec = this.titleSpec;
-        const limit = Math.min(spec.limit ?? Infinity, area?.width ?? Infinity);
-        let width = 0;
-        let height = 0;
-        const lines = this.#children.map((child, i) => {
-            const font = i
-                ? requestSubtitleFont(spec, this.context)
-                : requestTitleFont(spec, this.context);
-            const size = i ? spec.subtitleFontSize : spec.fontSize;
-            const source = i ? spec.subtitle : spec.text;
-            const pixels = isExprRef(size)
-                ? +this.paramRuntime.evaluateAndGet(size)
-                : (size ?? (i ? 11 : 12));
-            const value = isExprRef(source)
-                ? this.paramRuntime.evaluateAndGet(source)
-                : source;
-            const top = i ? height + (spec.subtitlePadding ?? 0) : 0;
-            const lineHeight = font.getHeight(pixels);
-            if (area && ((i && !height) || top + lineHeight > area.height)) {
-                return { child, label: "", top, height: 0 };
-            }
-            const label = truncateText(
-                String(value ?? ""),
-                limit,
-                font.measureWidth.bind(font),
-                pixels,
-                DEFAULT_ELLIPSIS
-            );
-            width = Math.max(width, font.measureWidth(label, pixels));
-            height = top + lineHeight;
-            return { child, label, top, height: lineHeight };
-        });
-        return { lines, width, height };
-    }
-
     getOverhang() {
-        if (this.titleSpec.frame === "margin") {
-            const { orient, offset } = this.titleSpec;
-            const block = this.#measureBlock();
-            const size =
-                orient === "left" || orient === "right"
-                    ? block.width
-                    : block.height;
-            return Padding.createFromRecord({
-                [orient]: Math.ceil(size + (offset ?? 0)),
-            });
-        }
         return getTitleOverhang(this.titleSpec, this.context);
     }
 
@@ -675,37 +487,50 @@ export default class TitleView extends ContainerView {
         if (!this.isConfiguredVisible()) {
             return;
         }
-        if (this.titleSpec.frame === "margin") {
-            const { width, height, lines } = this.#measureBlock(coords);
-            const { xy } = getTitleOrientMetadata(this.titleSpec);
-            const bounds = coords
+        const spec = this.titleSpec;
+        let lines;
+        if (spec.frame === "margin") {
+            let width = 0;
+            let height = 0;
+            lines = this.#children.map((_, i) => {
+                if (i && (!height || !spec.subtitle)) return;
+                const line = measureLine(
+                    spec,
+                    this.context,
+                    i === 1,
+                    coords.width
+                );
+                const top = i ? height + (spec.subtitlePadding ?? 0) : 0;
+                if (top + line.height > coords.height) return;
+                width = Math.max(width, line.width);
+                height = top + line.height;
+                return { ...line, top };
+            });
+            const xy = getTitleAnchor(spec);
+            coords = coords
                 .translate(
                     xy.x * (coords.width - width),
                     (1 - xy.y) * (coords.height - height)
                 )
                 .modify({ width, height });
-            super.arrange(context, bounds, options);
-            context.pushView(this, bounds);
-            for (const { child, label, top, height } of lines) {
+        }
+        super.arrange(context, coords, options);
+        context.pushView(this, coords);
+        for (const [i, child] of this.#children.entries()) {
+            let bounds = coords;
+            if (lines) {
+                const line = lines[i];
+                if (!line?.label) continue;
                 const source =
                     /** @type {import("../data/sources/inlineSource.js").default} */ (
                         child.getDataSource()
                     );
-                source?.updateDynamicData(label ? [{ label }] : []);
-                child.arrange(
-                    context,
-                    bounds.translate(0, top).modify({ height }),
-                    options
-                );
+                source?.updateDynamicData([{ label: line.label }]);
+                bounds = coords
+                    .translate(0, line.top)
+                    .modify({ height: line.height });
             }
-            context.popView(this);
-            return;
-        }
-        super.arrange(context, coords, options);
-
-        context.pushView(this, coords);
-        for (const child of this.#children) {
-            child.arrange(context, coords, options);
+            child.arrange(context, bounds, options);
         }
         context.popView(this);
     }

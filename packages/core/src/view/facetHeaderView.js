@@ -9,7 +9,7 @@ import {
     createTitleTextMark,
     getTitleCoords,
     getTitleOffsets,
-    getTitleOrientMetadata,
+    getTitleAnchor,
     getTitleOverhang,
     resolveTitleSpec,
 } from "./titleView.js";
@@ -174,7 +174,7 @@ export default class FacetHeaderView extends UnitView {
                 : grid.hasRowFacet
                   ? grid.colIndices
                   : layouts.map((_, index) => [index]);
-        const { xy } = getTitleOrientMetadata(this.titleSpec);
+        const xy = getTitleAnchor(this.titleSpec);
         const offsets = getTitleOffsets(this.titleSpec, this.context);
         const side = this.titleSpec.orient;
         const gap =

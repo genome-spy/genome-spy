@@ -39,3 +39,12 @@ Reused the existing orientation metadata to anchor the block. Shared the
 unit-spec construction for both title paths and folded vertical fitting into
 measurement. The three regenerated WebGL PNGs were byte-identical after
 the trim. The 591 focused tests, Core type check and changed-file lint passed.
+
+## Second simplification
+
+Unified line styles, measurement, offsets and overhang calculations across
+ordinary and margin titles. Margin text and font sizes now use Core's expression
+property activation. The marks still handle paint changes independently.
+The SVG suite retains all 13 cases and uses the standard Core theme resolver.
+The 591 tests, TypeScript and lint passed. WebGL reproduced the three PNGs
+byte for byte and Canvas rendered five title examples.

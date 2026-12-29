@@ -1,28 +1,28 @@
 // @vitest-environment jsdom
 
 import { expect, test, onTestFinished } from "vitest";
-import { INTERNAL_DEFAULT_CONFIG } from "../../config/defaultConfig.js";
-import { resolveBaseConfig } from "../../config/resolveConfig.js";
-import {
-    DEFAULT_THEME_NAME,
-    resolveThemeSelection,
-} from "../../config/themes.js";
+import { resolveCoreBaseConfig } from "../../config/resolveConfig.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { createSvg } from "./index.js";
 
 import TitleView from "../../view/titleView.js";
 import horizontal from "../../../../../examples/core/layout/hconcat-titles.json" with { type: "json" };
 
-const baseConfig = resolveBaseConfig({
-    defaultConfig: INTERNAL_DEFAULT_CONFIG,
-    builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
+const point = /** @type {const} */ ({ mark: "point" });
+const alignedRules = /** @type {const} */ ({
+    spacing: 10,
+    separator: { includePlotMargin: "aligned" },
 });
 
 /** @param {import("../../spec/root.js").RootSpec} spec */
 async function layout(spec) {
     const { view } = await createHeadlessEngine(
-        { padding: 0, data: { values: [{}] }, ...spec },
-        { contextOptions: { baseConfig } }
+        {
+            padding: 0,
+            data: { values: [{}] },
+            ...spec,
+        },
+        { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
     );
     onTestFinished(() => view.disposeSubtree());
     const draw = (logicalWidth = 520) =>
@@ -38,11 +38,12 @@ async function layout(spec) {
 test.each(/** @type {const} */ (["left", "right"]))(
     "aligns nested %s blocks outside unequal local axes",
     async (orient) => {
+        const title = { text: "A", subtitle: "A considerably longer subtitle" };
+        const row = { ...point, height: 60 };
         /** @type {import("../../spec/view.js").UnitSpec} */
         const short = {
+            ...row,
             title: "B",
-            height: 60,
-            mark: "point",
             encoding: {
                 y: {
                     field: "n",
@@ -55,17 +56,7 @@ test.each(/** @type {const} */ (["left", "right"]))(
             padding: 7,
             data: { values: [{ n: 10000 }] },
             config: { title: { frame: "margin", orient } },
-            vconcat: [
-                {
-                    title: {
-                        text: "A",
-                        subtitle: "A considerably longer subtitle",
-                    },
-                    mark: "point",
-                    height: 60,
-                },
-                { vconcat: [{ vconcat: [short] }] },
-            ],
+            vconcat: [{ ...row, title }, { vconcat: [{ vconcat: [short] }] }],
         });
         const svg = draw();
         const [a, b] = blocks();
@@ -73,11 +64,11 @@ test.each(/** @type {const} */ (["left", "right"]))(
         expect(orient === "left" ? [a.x, b.x] : [a.x2, b.x2]).toEqual(
             orient === "left" ? [7, 7] : [513, 513]
         );
-        expect(svg.textContent).toContain("A considerably longer subtitle");
+        expect(svg.textContent).toContain(title.subtitle);
     }
 );
 
-test("aligns top and bottom blocks with subtitles on the inside and outside respectively", async () => {
+test("aligns top and bottom edges of complete title blocks", async () => {
     const { draw, blocks } = await layout(
         /** @type {import("../../spec/root.js").RootSpec} */ (horizontal)
     );
@@ -89,31 +80,21 @@ test("aligns top and bottom blocks with subtitles on the inside and outside resp
 });
 
 test("fits reactive titles to the plot on resize without losing the source text", async () => {
+    const value = "An initially very long title";
     const { view, draw } = await layout({
-        params: [{ name: "heading", value: "An initially very long title" }],
+        params: [{ name: "heading", value }],
+        config: { title: { frame: "margin", limit: 120 } },
         vconcat: [
-            {
-                name: "plot",
-                mark: "point",
-                title: {
-                    text: { expr: "heading" },
-                    frame: "margin",
-                    limit: 120,
-                },
-            },
+            { ...point, name: "plot", title: { text: { expr: "heading" } } },
         ],
     });
+    const plot = view.getDescendants().find((v) => v.name === "plot");
     const narrow = draw(55).querySelector("text").textContent;
     expect(narrow).toMatch(/\.\.\.$/);
     const wide = draw().querySelector("text").textContent;
     expect(wide.length).toBeGreaterThan(narrow.length);
     expect(wide).toMatch(/\.\.\.$/);
-    expect(
-        view
-            .getDescendants()
-            .find((v) => v.name === "plot")
-            .getTitleText()
-    ).toBe("An initially very long title");
+    expect(plot.getTitleText()).toBe(value);
     view.paramRuntime.setValue("heading", "New");
     expect(draw().querySelector("text").textContent).toBe("New");
 });
@@ -141,25 +122,17 @@ function rules(svg) {
 }
 
 test("aligned horizontal rules span untitled stacks and follow visible rows", async () => {
+    const row = { ...point, height: 40 };
     const { view, draw } = await layout({
         params: [{ name: "show", value: true }],
-        spacing: 10,
-        separator: { includePlotMargin: "aligned" },
+        ...alignedRules,
         vconcat: [
             {
+                ...row,
                 visible: { expr: "show" },
-                mark: "point",
-                height: 40,
                 title: { orient: "left", text: "Long heading", angle: 0 },
             },
-            {
-                vconcat: [
-                    { mark: "point", height: 40 },
-                    { mark: "point", height: 40 },
-                ],
-                spacing: 10,
-                separator: { includePlotMargin: "aligned" },
-            },
+            { ...alignedRules, vconcat: [{ ...row }, { ...row }] },
         ],
     });
     expect(rules(draw())).toEqual([
@@ -171,34 +144,23 @@ test("aligned horizontal rules span untitled stacks and follow visible rows", as
 });
 
 test("aligned vertical rules stop before group titles and preserve the gap midpoint", async () => {
+    const column = { ...point, width: 50 };
+    const pair = () => ({
+        ...alignedRules,
+        hconcat: [{ ...column }, { ...column }],
+    });
     const { view, draw } = await layout({
         params: [{ name: "show", value: true }],
+        spacing: 10,
         hconcat: [
             {
-                mark: "point",
-                width: 50,
+                ...column,
                 visible: { expr: "show" },
                 title: { text: "Outer", offset: 60 },
             },
-            {
-                hconcat: [
-                    { mark: "point", width: 50 },
-                    { mark: "point", width: 50 },
-                ],
-                spacing: 10,
-                separator: { includePlotMargin: "aligned" },
-            },
-            {
-                title: "Protected",
-                hconcat: [
-                    { mark: "point", width: 50 },
-                    { mark: "point", width: 50 },
-                ],
-                spacing: 10,
-                separator: { includePlotMargin: "aligned" },
-            },
+            pair(),
+            { title: "Protected", ...pair() },
         ],
-        spacing: 10,
     });
     const [free, protectedRule] = rules(draw());
     expect(free).toEqual([115, 360, 115, 0]);
@@ -209,7 +171,7 @@ test("aligned vertical rules stop before group titles and preserve the gap midpo
 });
 
 test("aligned rules stay in their column while boolean modes keep local extents", async () => {
-    const row = { mark: /** @type {const} */ ("point"), height: 30 };
+    const row = { ...point, height: 30 };
     /** @param {boolean | "aligned"} includePlotMargin
      * @returns {import("../../spec/view.js").VConcatSpec} */
     const stack = (includePlotMargin) => ({
@@ -217,19 +179,17 @@ test("aligned rules stay in their column while boolean modes keep local extents"
         spacing: 10,
         vconcat: [{ ...row, title: { orient: "left", text: "A" } }, { ...row }],
     });
+    const title = /** @type {const} */ ({
+        orient: "left",
+        text: "A wide parent",
+        angle: 0,
+    });
     const { draw } = await layout({
         hconcat: [
-            { width: 100, mark: "point" },
+            { ...point, width: 100 },
             {
                 vconcat: [
-                    {
-                        ...row,
-                        title: {
-                            orient: "left",
-                            text: "A wide parent",
-                            angle: 0,
-                        },
-                    },
+                    { ...row, title },
                     stack(false),
                     stack(true),
                     stack("aligned"),
@@ -246,28 +206,28 @@ test("aligned rules stay in their column while boolean modes keep local extents"
 });
 
 test("nested titles and separators extend beyond a shared axis", async () => {
-    const { draw, blocks } = await layout({
-        data: { values: [{ n: 2 }] },
+    /** @type {import("../../spec/view.js").VConcatSpec} */
+    const shared = {
+        ...alignedRules,
+        resolve: { axis: { y: "shared" }, scale: { y: "shared" } },
+        encoding: {
+            y: {
+                field: "n",
+                type: "quantitative",
+                axis: { minExtent: 60, title: null },
+            },
+        },
         vconcat: [
             {
-                resolve: { axis: { y: "shared" }, scale: { y: "shared" } },
-                encoding: {
-                    y: {
-                        field: "n",
-                        type: "quantitative",
-                        axis: { minExtent: 60, title: null },
-                    },
-                },
-                separator: { includePlotMargin: "aligned" },
-                vconcat: [
-                    {
-                        mark: "point",
-                        title: { text: "One", orient: "left", frame: "margin" },
-                    },
-                    { mark: "point" },
-                ],
+                ...point,
+                title: { text: "One", orient: "left", frame: "margin" },
             },
+            { ...point },
         ],
+    };
+    const { draw, blocks } = await layout({
+        data: { values: [{ n: 2 }] },
+        vconcat: [shared],
     });
     const svg = draw();
     const [title] = blocks();
@@ -280,22 +240,15 @@ test("nested titles and separators extend beyond a shared axis", async () => {
 });
 
 test("uses fixed plot slots and suppresses text in collapsed margins", async () => {
+    const row = { ...point, width: 120, height: 18 };
     const { draw, blocks } = await layout({
         config: { title: { frame: "margin" } },
         vconcat: [
             {
-                mark: "point",
-                width: 120,
-                height: 18,
+                ...row,
                 title: { text: "Right", orient: "right", subtitle: "Detail" },
             },
-            {
-                mark: "point",
-                width: 120,
-                height: 50,
-                title: "Hidden",
-                overhang: { top: false },
-            },
+            { ...row, title: "Hidden", overhang: { top: false } },
         ],
     });
     const svg = draw();
@@ -305,13 +258,9 @@ test("uses fixed plot slots and suppresses text in collapsed margins", async () 
 });
 
 test("size expressions read the plot dimensions, including after a resize", async () => {
+    const text = { expr: "'width: '+width" };
     const { draw } = await layout({
-        vconcat: [
-            {
-                mark: "point",
-                title: { frame: "margin", text: { expr: "'width: '+width" } },
-            },
-        ],
+        vconcat: [{ ...point, title: { frame: "margin", text } }],
     });
     expect(draw().querySelector("text").textContent).toBe("width: 520");
     expect(draw(360).querySelector("text").textContent).toBe("width: 360");
@@ -320,11 +269,7 @@ test("size expressions read the plot dimensions, including after a resize", asyn
 test.each(/** @type {const} */ (["left", "top"]))(
     "updates the %s margin on insertion and removal",
     async (orient) => {
-        const unit = {
-            name: "initial",
-            mark: /** @type {const} */ ("point"),
-            title: "A",
-        };
+        const unit = { ...point, name: "initial", title: "A" };
         const { view, draw } = await layout({
             config: { title: { orient, frame: "margin" } },
             ...(orient === "left" ? { vconcat: [unit] } : { hconcat: [unit] }),
