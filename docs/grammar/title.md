@@ -53,6 +53,15 @@ The `frame` property controls the reference frame used for the title anchor:
 
 - `"group"` anchors the title along the plot area.
 - `"bounds"` anchors the title along the full reserved area of the view.
+- `"margin"` lines up horizontal title blocks at the outer edge of a row or
+  column, including nested stacks. Each plot can use the space up to its own
+  guides. The `offset` sets the minimum gap.
+
+Margin titles require `reserve: true`, zero rotation and a nonnegative offset.
+On the left, use `anchor: "end"` to start at the top. On the right, use
+`anchor: "start"`. The subtitle sits below the heading and is hidden when
+the row is too short. Set `limit` to truncate each line to a pixel width.
+Top and bottom titles also fit the width of the plot.
 
 Overlay titles commonly use `reserve: false` and `frame: "group"` so that the
 title is positioned relative to the plot area but does not reserve extra space.

@@ -81,6 +81,11 @@ export default class FacetHeaderView extends UnitView {
                 ...config,
             }
         );
+        if (titleSpec?.frame === "margin") {
+            throw new Error(
+                "Facet headers and dimension titles do not support the margin frame."
+            );
+        }
         if (
             titleSpec &&
             !["left", "right", "top", "bottom"].includes(titleSpec.orient)

@@ -14,7 +14,7 @@ import { ZIndexProps } from "./decoration.js";
 
 export type TitleOrient = "none" | "left" | "right" | "top" | "bottom";
 export type TitleAnchor = null | "start" | "middle" | "end";
-export type TitleFrame = "bounds" | "group";
+export type TitleFrame = "bounds" | "group" | "margin";
 
 export interface Title extends ZIndexProps {
     /**
@@ -41,10 +41,20 @@ export interface Title extends ZIndexProps {
      * The reference frame for the title anchor. `"group"` anchors the title
      * along the plot area. `"bounds"` anchors the title along the full bounds,
      * including axes, legends, and other reserved space.
+     * `"margin"` aligns a horizontal title block to the outer edge of the
+     * allocated margin. It requires a reserved title, zero rotation and a
+     * nonnegative offset. The offset sets the minimum gap to the guides.
      *
      * __Default value:__ `"group"`
      */
     frame?: TitleFrame;
+
+    /**
+     * Maximum width in pixels of each line in a margin title. Longer text
+     * ends in an ellipsis. Top and bottom titles also fit the plot width.
+     * @minimum 0
+     */
+    limit?: number;
 
     /**
      * The orthogonal offset in pixels by which to displace the title group from its position along the edge of the chart.

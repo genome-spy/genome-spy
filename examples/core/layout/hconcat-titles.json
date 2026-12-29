@@ -15,6 +15,7 @@
     ]
   },
 
+  "config": { "title": { "frame": "margin" } },
   "spacing": 30,
   "encoding": {
     "x": { "field": "bin", "type": "ordinal", "axis": null },

@@ -28,6 +28,9 @@ export interface PlacementRenderingOptions {
 }
 
 export interface RenderingOptions {
+    /** Available outer edges for a nested grid's decorations only. */
+    alignedBounds?: Rectangle;
+
     /** Physical placement of a locally horizontal unit/layer subtree. */
     rotationFrame?: Rectangle;
 

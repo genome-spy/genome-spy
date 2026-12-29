@@ -1,3 +1,8 @@
+import {
+    truncateText,
+    DEFAULT_ELLIPSIS,
+} from "../data/columnar/kernels/truncateText.js";
+import { refreshMeasurements } from "./layout/measure.js";
 import ContainerView from "./containerView.js";
 import UnitView from "./unitView.js";
 import { isString } from "vega-util";
@@ -143,6 +148,24 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
 
     if (preliminarySpec.orient == "none") {
         return;
+    }
+
+    if (preliminarySpec.frame === "margin") {
+        const { angle, offset, reserve, orient, limit } = preliminarySpec;
+        if (angle || offset < 0 || reserve === false || limit < 0) {
+            throw new Error(
+                "Margin titles require zero rotation, reserved space and nonnegative offset and limit."
+            );
+        }
+        return {
+            ...preliminarySpec,
+            angle: 0,
+            align:
+                preliminarySpec.align ??
+                (orient === "left" || orient === "right"
+                    ? orient
+                    : ANCHOR_TO_ALIGN[preliminarySpec.anchor ?? "middle"]),
+        };
     }
 
     const { orientConfig } = getTitleOrientMetadata(preliminarySpec);
@@ -426,6 +449,30 @@ export function createTitleTextMark(spec, xy, offsets, subtitle) {
  */
 function createTitleUnitSpecs(titleSpec, context) {
     const { xy } = getTitleOrientMetadata(titleSpec);
+    if (titleSpec.frame === "margin") {
+        const { align, baseline } = titleSpec;
+        const position = {
+            x: align === "left" ? 0 : align === "right" ? 1 : 0.5,
+            y: baseline === "top" ? 1 : baseline === "middle" ? 0.5 : 0,
+        };
+        return (titleSpec.subtitle ? ["title", "subtitle"] : ["title"]).map(
+            (name) => {
+                const mark = createTitleTextMark(
+                    titleSpec,
+                    position,
+                    { xOffset: 0, yOffset: 0 },
+                    name === "subtitle"
+                );
+                delete mark.text;
+                return {
+                    name,
+                    data: { values: [{ label: "" }] },
+                    mark,
+                    encoding: { text: { field: "label" } },
+                };
+            }
+        );
+    }
     const specs = [
         {
             name: "title",
@@ -462,8 +509,34 @@ function createTitleUnitSpecs(titleSpec, context) {
  * @param {import("./layout/rectangle.js").default} viewportCoords
  * @param {import("./layout/rectangle.js").default} guideCoords
  * @param {import("../spec/title.js").Title} titleSpec
+ * @param {import("./layout/rectangle.js").default} [outer]
  */
-export function getTitleCoords(viewportCoords, guideCoords, titleSpec) {
+export function getTitleCoords(viewportCoords, guideCoords, titleSpec, outer) {
+    if (titleSpec.frame === "margin") {
+        const gap = titleSpec.offset ?? 0;
+        switch (titleSpec.orient) {
+            case "left":
+                return viewportCoords.modify({
+                    x: outer.x,
+                    width: Math.max(0, guideCoords.x - gap - outer.x),
+                });
+            case "right":
+                return viewportCoords.modify({
+                    x: guideCoords.x2 + gap,
+                    width: Math.max(0, outer.x2 - guideCoords.x2 - gap),
+                });
+            case "top":
+                return viewportCoords.modify({
+                    y: outer.y,
+                    height: Math.max(0, guideCoords.y - gap - outer.y),
+                });
+            case "bottom":
+                return viewportCoords.modify({
+                    y: guideCoords.y2 + gap,
+                    height: Math.max(0, outer.y2 - guideCoords.y2 - gap),
+                });
+        }
+    }
     const frame = titleSpec.frame ?? "group";
     if (titleSpec.reserve === false) {
         return frame == "bounds" ? guideCoords : viewportCoords;
@@ -544,6 +617,21 @@ export default class TitleView extends ContainerView {
         });
         super(spec, context, layoutParent, dataParent, name, options);
         this.titleSpec = titleSpec;
+        if (titleSpec.frame === "margin") {
+            for (const value of [
+                titleSpec.text,
+                titleSpec.subtitle,
+                titleSpec.fontSize,
+                titleSpec.subtitleFontSize,
+            ]) {
+                if (isExprRef(value)) {
+                    this.paramRuntime.watchExpression(value, () => {
+                        refreshMeasurements();
+                        context.requestLayoutReflow();
+                    });
+                }
+            }
+        }
         markViewAsNonAddressable(this, { skipSubtree: true });
         markViewAsChrome(this, { skipSubtree: true });
 
@@ -566,7 +654,52 @@ export default class TitleView extends ContainerView {
         yield* this.#children;
     }
 
+    /** @param {number} [width] */
+    #measureBlock(width = Infinity) {
+        const spec = this.titleSpec;
+        const limit = Math.min(spec.limit ?? Infinity, width);
+        const lines = this.#children.map((child, i) => {
+            const font = i
+                ? requestSubtitleFont(spec, this.context)
+                : requestTitleFont(spec, this.context);
+            const size = i ? spec.subtitleFontSize : spec.fontSize;
+            const source = i ? spec.subtitle : spec.text;
+            const pixels = isExprRef(size)
+                ? +this.paramRuntime.evaluateAndGet(size)
+                : (size ?? (i ? 11 : 12));
+            const value = isExprRef(source)
+                ? this.paramRuntime.evaluateAndGet(source)
+                : source;
+            const label = truncateText(
+                String(value ?? ""),
+                limit,
+                font.measureWidth,
+                pixels,
+                DEFAULT_ELLIPSIS
+            );
+            return { child, label, ...measureText(font, label, pixels) };
+        });
+        return {
+            lines,
+            width: Math.max(...lines.map((line) => line.width)),
+            height:
+                lines[0].height +
+                (lines[1] ? lines[1].height + (spec.subtitlePadding ?? 0) : 0),
+        };
+    }
+
     getOverhang() {
+        if (this.titleSpec.frame === "margin") {
+            const { orient, offset } = this.titleSpec;
+            const block = this.#measureBlock();
+            const size =
+                orient === "left" || orient === "right"
+                    ? block.width
+                    : block.height;
+            return Padding.createFromRecord({
+                [orient]: Math.ceil(size + (offset ?? 0)),
+            });
+        }
         return getTitleOverhang(this.titleSpec, this.context);
     }
 
@@ -577,6 +710,50 @@ export default class TitleView extends ContainerView {
      */
     arrange(context, coords, options = {}) {
         if (!this.isConfiguredVisible()) {
+            return;
+        }
+        if (this.titleSpec.frame === "margin") {
+            const { orient, anchor, subtitlePadding } = this.titleSpec;
+            const block = this.#measureBlock(coords.width);
+            const [heading, subtitle] = block.lines;
+            if (subtitle && block.height > coords.height) {
+                subtitle.label = "";
+                block.height = heading.height;
+                block.width = heading.width;
+            }
+            const pos = ANCHORS[anchor ?? "middle"];
+            const x = orient === "left" ? 0 : orient === "right" ? 1 : pos;
+            const y =
+                orient === "top"
+                    ? 0
+                    : orient === "bottom"
+                      ? 1
+                      : orient === "left"
+                        ? 1 - pos
+                        : pos;
+            const bounds = coords.modify({
+                x: coords.x + x * (coords.width - block.width),
+                y: coords.y + y * (coords.height - block.height),
+                width: block.width,
+                height: block.height,
+            });
+            super.arrange(context, bounds, options);
+            context.pushView(this, bounds);
+            let top = bounds.y;
+            for (const { child, label, height } of block.lines) {
+                const source =
+                    /** @type {import("../data/sources/inlineSource.js").default} */ (
+                        child.getDataSource()
+                    );
+                source?.updateDynamicData(label ? [{ label }] : []);
+                child.arrange(
+                    context,
+                    bounds.modify({ y: top, height }),
+                    options
+                );
+                top += height + (subtitlePadding ?? 0);
+            }
+            context.popView(this);
             return;
         }
         super.arrange(context, coords, options);

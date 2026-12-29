@@ -14,6 +14,8 @@ import {
  * @typedef {object} GridChildPlacement
  * @prop {import("./gridChild.js").default} gridChild
  * @prop {import("../layout/rectangle.js").default} containerCoords
+ * @prop {import("../layout/rectangle.js").default} [marginBounds]
+ * @prop {import("../layout/rectangle.js").default} [nestedBounds]
  * @prop {import("../layout/rectangle.js").default} viewportCoords
  * @prop {import("../layout/rectangle.js").default} viewCoords
  * @prop {import("./gridChild.js").default["axes"]} [axes] Axes drawn for this placement.
@@ -213,10 +215,13 @@ export function queueGridChild(
             clipped
                 ? {
                       ...options,
+                      alignedBounds: undefined,
                       clipRect: childClip?.rect,
                       clip: childClip,
                   }
-                : options
+                : item.nestedBounds || options.alignedBounds
+                  ? { ...options, alignedBounds: item.nestedBounds }
+                  : options
         );
 
     queue.queueContent(view.getZindex(), arrangeContent);
@@ -320,7 +325,14 @@ export function queueGridChild(
         queueDecoration(
             gridChild.getTitleZindex(),
             DECORATION_ORDER.title,
-            () => gridChild.arrangeTitle(context, viewportCoords, options, axes)
+            () =>
+                gridChild.arrangeTitle(
+                    context,
+                    viewportCoords,
+                    options,
+                    axes,
+                    item.marginBounds
+                )
         );
     }
 

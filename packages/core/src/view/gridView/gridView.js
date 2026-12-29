@@ -1146,7 +1146,9 @@ export default class GridView extends ContainerView {
                 )) {
                     addFootprint(child.view, legend.placementBounds);
                 }
-                if (child.title) {
+                if (child.title?.titleSpec.frame === "margin") {
+                    addFootprint(child.view, child.title.placementBounds);
+                } else if (child.title) {
                     for (const coords of edgeBands(
                         child.title.placementBounds,
                         child.title.getOverhang()
@@ -1495,6 +1497,7 @@ export default class GridView extends ContainerView {
         const layout = this.#prepareGridLayout(coords, devicePixelRatio);
         const { columnLayout, rowLayout, grid } = layout;
         coords = layout.coords;
+        const aligned = options.alignedBounds ?? coords;
         context.pushView(this, coords);
 
         /** @param {number} x */
@@ -1580,7 +1583,67 @@ export default class GridView extends ContainerView {
             gridChild.coords = viewportCoords;
             gridChild.plotCoords = viewCoords;
 
+            // Each plot slot has a reservation on either side. Only an
+            // unsplit dimension can borrow space from the enclosing grid.
+            let marginBounds;
+            let nestedBounds;
+            if (
+                gridChild.title?.titleSpec.frame === "margin" ||
+                view instanceof GridView
+            ) {
+                const x = this.getViewSlot(col);
+                const y = this.getViewSlot(row);
+                const padding = view.getPadding();
+                const extra = new Padding(
+                    rowLayout.coords[y - 1].size - padding.top - overhang.top,
+                    columnLayout.coords[x + 1].size -
+                        padding.right -
+                        overhang.right,
+                    rowLayout.coords[y + 1].size -
+                        padding.bottom -
+                        overhang.bottom,
+                    columnLayout.coords[x - 1].size -
+                        padding.left -
+                        overhang.left
+                );
+                const available = viewportCoords.expand(extra);
+                marginBounds = Rectangle.create(
+                    grid.nCols === 1 ? aligned.x + padding.left : available.x,
+                    grid.nRows === 1 ? aligned.y + padding.top : available.y,
+                    grid.nCols === 1
+                        ? aligned.width - padding.width
+                        : available.width,
+                    grid.nRows === 1
+                        ? aligned.height - padding.height
+                        : available.height
+                );
+                if (view instanceof GridView) {
+                    // A group's own guides, title or structural panels own
+                    // their edge. Descendants must stay inside it.
+                    const occupied = gridChild.getOverhang();
+                    const inner = view.getGridOverhang();
+                    /** @param {"left"|"right"|"top"|"bottom"} side */
+                    const free = (side) =>
+                        view.spec.overhang?.[side] !== false &&
+                        occupied[side] === inner[side];
+                    nestedBounds = viewportCoords.expand(
+                        new Padding(
+                            free("top") ? viewportCoords.y - marginBounds.y : 0,
+                            free("right")
+                                ? marginBounds.x2 - viewportCoords.x2
+                                : 0,
+                            free("bottom")
+                                ? marginBounds.y2 - viewportCoords.y2
+                                : 0,
+                            free("left") ? viewportCoords.x - marginBounds.x : 0
+                        )
+                    );
+                }
+            }
+
             layoutItems.push({
+                marginBounds,
+                nestedBounds,
                 col,
                 row,
                 viewportCoords,

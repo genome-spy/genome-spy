@@ -866,8 +866,15 @@ export default class GridChild {
      * @param {Rectangle} viewportCoords
      * @param {import("../../types/rendering.js").RenderingOptions} options
      * @param {GridChild["axes"]} [axes]
+     * @param {Rectangle} [marginBounds]
      */
-    arrangeTitle(context, viewportCoords, options, axes = this.axes) {
+    arrangeTitle(
+        context,
+        viewportCoords,
+        options,
+        axes = this.axes,
+        marginBounds
+    ) {
         if (this.title) {
             const { titleSpec } = this.title;
             const plotCoords =
@@ -882,7 +889,8 @@ export default class GridChild {
                 getTitleCoords(
                     plotCoords,
                     viewportCoords.expand(getGuideOverhang(axes, this.legends)),
-                    titleSpec
+                    titleSpec,
+                    marginBounds
                 ),
                 options
             );

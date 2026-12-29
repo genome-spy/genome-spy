@@ -184,6 +184,11 @@ export default class FacetView extends ContainerView {
                     this.getConfigScopes(),
                     { orient: channel === "row" ? "left" : "top" }
                 );
+                if (titleSpec?.frame === "margin") {
+                    throw new Error(
+                        "Facet headers and dimension titles do not support the margin frame."
+                    );
+                }
                 if (titleSpec) {
                     this.#fieldTitles.push(
                         new TitleView(
@@ -386,6 +391,9 @@ export default class FacetView extends ContainerView {
                 context,
                 {
                     gridChild: this.#gridChild,
+                    marginBounds: layout.viewportCoords
+                        .translateBy(coords)
+                        .shrink(this.child.getPadding()),
                     containerCoords: coords,
                     viewportCoords: childCoords,
                     viewCoords: childCoords,
