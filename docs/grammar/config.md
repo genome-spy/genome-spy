@@ -90,8 +90,7 @@ nested view or at an import site.
 The second object changes the point opacity to 0.8 and keeps the size at 80.
 GenomeSpy merges the objects from left to right into a single configuration
 for that view. Nested objects merge property by property. Later entries
-replace entire arrays, including lists of style names. At an import, the
-imported root's configuration takes precedence over the import site.
+replace entire arrays, including lists of style names.
 
 ## Reactive colors
 
@@ -164,9 +163,11 @@ background options.
 Config can appear in the root spec, in any view, and at an import site. Scopes
 are merged from outermost to innermost, so the closest scope wins.
 
-For imports, import-site config is merged before the imported spec's own root
-config. This allows imported tracks to stay self-contained while still fitting
-their host visualization.
+At an [import site](./import.md#import-site-config), `config` overrides
+matching properties in the imported root's `config` for that instance.
+Either side can supply an object or an array. GenomeSpy resolves each
+array first, then merges the two configurations into one scope. Views
+inside the import can still set their own defaults.
 
 Explicit local properties still override resolved defaults. For example,
 `mark.color` or `encoding.x.axis.tickColor` wins over inherited config.
@@ -181,9 +182,9 @@ The effective order is:
 4. root `theme`
 5. root `config`
 6. ancestor view `config`
-7. import-site `config`
-8. imported root `config`
-9. local view `config`
+7. imported root `config`
+8. import-site `config`
+9. `config` on views inside the import
 10. explicit local properties
 
 ## Mark defaults

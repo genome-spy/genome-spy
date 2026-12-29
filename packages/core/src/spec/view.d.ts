@@ -774,12 +774,9 @@ export interface ImportSpec {
     visible?: boolean | ExprRef;
 
     /**
-     * Configures defaults for the imported subtree at the import site.
-     *
-     * This config is merged before the imported spec's own root-level `config`,
-     * so imported specs can remain self-contained and override import-site
-     * defaults where needed.
-     * An array merges defaults from left to right into one object.
+     * Overrides matching properties in the imported root's `config` for this
+     * instance. Other defaults are preserved. An array merges from left to
+     * right before the overrides are applied.
      */
     config?: ConfigSpec;
 

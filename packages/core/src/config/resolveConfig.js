@@ -37,8 +37,8 @@ export function normalizeConfig(config) {
 }
 
 /**
- * Merges import-site config with imported root config.
- * Imported config has higher precedence.
+ * Apply import-site overrides to the imported root's defaults.
+ * Normalize each side separately so each array represents one config.
  *
  * @param {import("../spec/config.js").ConfigSpec} [importConfig]
  * @param {import("../spec/config.js").ConfigSpec} [importedConfig]
@@ -51,8 +51,8 @@ export function resolveImportedSpecConfig(importConfig, importedConfig) {
 
     return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
         mergeConfigScopes([
-            normalizeConfig(importConfig),
             normalizeConfig(importedConfig),
+            normalizeConfig(importConfig),
         ])
     );
 }
