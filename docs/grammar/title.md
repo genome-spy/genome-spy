@@ -26,48 +26,52 @@ EXAMPLE examples/docs/grammar/title/basic-title.json height=240
 
 ## Placement
 
-The `orient` property controls the side of the plot area where the title is
-placed. Supported orientations are:
+Choose the side of the plot with `orient` and the position along that side
+with `anchor`. Above and below the plot, `start` is on the left. Beside the
+plot, the direction depends on the side. To place a title at the top of
+the left margin, set `anchor: "end"`. On the right, set `anchor: "start"`.
 
-- `top`
-- `right`
-- `bottom`
-- `left`
-- `none`
-
-The `anchor` property controls the title position along that side. For example,
-with `orient: "top"`, `anchor: "start"` places the title near the left edge,
-`"middle"` centers it, and `"end"` places it near the right edge.
+![Title anchors run left to right above and below the plot, upwards on the left and downwards on the right.](../img/title-anchors.svg)
 
 ## Reserved and overlay titles
 
-By default, titles reserve layout space on the side indicated by `orient`.
-Reserved titles are placed outside axes, legends, and other guide space on the
-same side.
+By default, titles reserve space outside the axes and legends on their side
+of the plot. The `frame` determines where the title is anchored.
 
-Set `reserve` to `false` when the title should render without affecting layout.
-This enables overlay-style layouts where the title can overlap nearby content or
-the plot area.
+- `"group"` uses the plot area.
+- `"bounds"` includes the axes, legends and other reserved space.
+- [`"margin"`](#margin-titles) aligns titles at the outer edge of a row or column.
 
-The `frame` property controls the reference frame used for the title anchor:
+For an overlay, set `reserve: false` and leave `frame` at its default,
+`"group"`. The title can overlap the plot without changing its size.
 
-- `"group"` anchors the title along the plot area.
-- `"bounds"` anchors the title along the full reserved area of the view.
-- `"margin"` lines up horizontal title blocks at the outer edge of a row or
-  column, including nested stacks. Each plot can use the space up to its own
-  guides. The `offset` sets the minimum gap.
+## Margin titles
 
-Margin titles require `reserve: true`, zero rotation and a nonnegative offset.
-On the left, use `anchor: "end"` to start at the top. On the right, use
-`anchor: "start"`. The subtitle sits below the heading and is hidden when
-the row is too short. A side title still reserves the width of both lines
-so changing a row's height keeps the plots aligned. If the heading alone
-cannot fit vertically, the entire block is hidden.
-Set `limit` to truncate each line to a pixel width.
-Top and bottom titles also fit the width of the plot.
+Set `frame: "margin"` to line up track titles even when the axes have
+different widths. In this example, **Regulatory elements** uses the space
+above the numeric axis labels. Each row needs room for its own title, gap
+and axis. The widest combination sets the margin for the whole stack.
 
-Overlay titles commonly use `reserve: false` and `frame: "group"` so that the
-title is positioned relative to the plot area but does not reserve extra space.
+EXAMPLE examples/docs/grammar/title/margin-titles.json spechidden
+
+The heading and subtitle form a single horizontal block. `anchor` positions
+the block along the plot edge. `align` positions the two lines within it.
+For example, changing `align` to `"right"` lines up the right ends of
+**ATAC-seq** and **Read count**.
+
+The same layout works above or below plots in a horizontal stack. A bottom
+title with a subtitle moves up so the last lines stay aligned.
+[Aligned separators](./composition/concat.md#separators) can extend to
+the same edge across nested stacks.
+
+A margin title reserves space and requires zero rotation. Its `offset`
+sets the minimum gap to the guides. Set `limit` to shorten long labels
+with an ellipsis. Top and bottom labels also fit the plot width.
+
+If a row is too short, the subtitle disappears first, then the heading.
+The side margin still accounts for both lines so resizing a row keeps
+the plots aligned. A whole facet can have a margin title. Facet headers
+and dimension titles support only `"group"` and `"bounds"`.
 
 ## Subtitles
 

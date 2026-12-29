@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="580" height="250" viewBox="0 0 580 250" role="img" aria-labelledby="title description">
+  <title id="title">Title anchor directions</title>
+  <desc id="description">Start to end runs left to right above and below the plot, bottom to top on the left, and top to bottom on the right. Middle is centered on each edge.</desc>
+  <style>
+    text { font: 16px system-ui, sans-serif; fill: #334155; text-anchor: middle; }
+    .label { font: 15px ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .horizontal { fill: #2d6aaa; }
+    .vertical { fill: #956018; }
+    .guide { fill: none; stroke-width: 1.5; stroke-dasharray: 4 4; }
+  </style>
+  <defs>
+    <g id="horizontal">
+      <rect x="114" y="-17" width="352" height="34" rx="4" fill="#e8f1fc" stroke="#2d6aaa"/>
+      <text class="label horizontal" x="152" y="5">start</text>
+      <text class="label horizontal" x="290" y="5">middle</text>
+      <text class="label horizontal" x="436" y="5">end</text>
+      <path d="M190 0H245m-6 -5 6 5-6 5M335 0H390m-6 -5 6 5-6 5" fill="none" stroke="#2d6aaa" stroke-width="1.5"/>
+    </g>
+    <g id="vertical">
+      <rect x="-42" y="60" width="84" height="130" rx="4" fill="#fff0dd" stroke="#b37a26"/>
+      <text class="label vertical" y="130">middle</text>
+    </g>
+    <path id="down" d="M0 89V109m-5 -6 5 6 5-6M0 141V161m-5 -6 5 6 5-6" fill="none" stroke="#b37a26" stroke-width="1.5"/>
+  </defs>
+
+  <rect width="580" height="250" fill="white"/>
+  <path class="guide" stroke="#2d6aaa" d="M114 25V225M466 25V225"/>
+  <path class="guide" stroke="#b37a26" d="M55 60H525M55 190H525"/>
+  <rect x="114" y="60" width="352" height="130" rx="4" fill="#e9edf2" stroke="#64748b" stroke-width="1.5"/>
+  <text x="290" y="131">Plot area</text>
+
+  <use href="#horizontal" y="25"/>
+  <use href="#horizontal" y="225"/>
+  <use href="#vertical" x="55"/>
+  <use href="#vertical" x="525"/>
+  <use href="#down" x="525"/>
+  <use href="#down" transform="translate(55 250) scale(1 -1)"/>
+  <text class="label vertical" x="55" y="81">end</text>
+  <text class="label vertical" x="55" y="180">start</text>
+  <text class="label vertical" x="525" y="81">start</text>
+  <text class="label vertical" x="525" y="180">end</text>
+</svg>

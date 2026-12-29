@@ -35,11 +35,15 @@ You can draw separators between child views using the `separator` property.
 Separators are centered within the spacing gaps and do not affect layout. Use
 `true` to enable the defaults or provide a [`rule` mark](../mark/rule.md) style
 object. Use `includePlotMargin: false` to keep the separators inside the plot
-area. The default, `true`, includes the local grid margins. Set
-`includePlotMargin: "aligned"` on nested grids to extend rules to the common
-outer edge. Rules stop at reserved group titles, guides and neighboring panels.
+area. The default, `true`, includes the local grid margins.
 
 EXAMPLE examples/docs/grammar/composition/concat/concat-separators.json height=280
+
+In nested stacks, set `includePlotMargin: "aligned"` on each separator to
+extend the rules to a common outer edge. In the [margin titles example](../title.md#margin-titles),
+the separator between the two signal tracks reaches as far left as the one
+above them. This also works without titles. Reserved group titles, legends
+and neighboring panels limit how far the rules extend.
 
 ## Child sizing
 
