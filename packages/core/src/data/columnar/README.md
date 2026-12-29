@@ -37,10 +37,11 @@ selected rows in order, including repeats. Treat published buffers as immutable.
 | Read an authored field, including a nested path          | Resolve `locate(field, property, index)` once in the factory. Bind [`bindField(block, path)`](fields.js) once per block. Pass it physical indices.                                   |
 | Read an optional, literal column name                    | Use [`getColumn`](fields.js) with [`bindCellReader`](nestedColumns.js). Use `hasCell` when an absent cell differs from a present `undefined`.                                        |
 | Read a literal option or a row-independent expression    | Use [`bindScalar`](expressions/scalar.js) in the factory. Declare the returned `parameters` and call `read(values)` inside `run`.                                                    |
-| Keep the same blocks and change their columns            | Use [`mapBlocks`](block.js). [Project](transforms/project.js) reuses columns through `requireColumn`.                                                                                |
+| Keep the same blocks and change their columns            | Use [`mapBlocks`](block.js). [Project](transforms/project.js) borrows complete columns through `borrowColumn`.                                                                       |
 | Compute a numeric result for each row across a facet     | Use [`mapFacetColumns`](facetColumns.js). It handles file boundaries, sparse selections and repeated rows. See the [worked example](#a-running-total-across-blocks).                 |
 | Emit zero or more rows per input row                     | Use [`expandBlock`](transforms/expandBlock.js). Emit values in output-name order and let the helper gather inherited fields. See [FlattenDelimited](transforms/flattenDelimited.js). |
-| Reorder or drop rows                                     | Use [`orderedOutput`](blockRows.js) with an upper bound on the row count. Call `add(block, physicalRow)`, then `finish()`. See [AxisLabelLayout](transforms/axisLabelLayout.js).     |
+| Keep a subsequence within each block                     | Write physical indices in visit order and call [`finishFilter`](block.js). See [Filter](transforms/filter.js).                                                                       |
+| Reorder rows across blocks                               | Use [`orderedOutput`](blockRows.js) with an upper bound on the row count. Call `add(block, physicalRow)`, then `finish()`. See [AxisLabelLayout](transforms/axisLabelLayout.js).     |
 | Store and select row references                          | Use [`blockRows`, `bindBlockRowField` and `selectBlockRuns`](blockRows.js). [Sample](transforms/sample.js) keeps only the selected references.                                       |
 | Give distinct values consecutive IDs in first-seen order | Use [`createIndexer`](../../utils/indexer.js). Call the indexer with a value to get its ID and `domain()` to list the values in ID order.                                            |
 | Group by one or more keys in first-seen order            | Use [`partitionRows`](kernels/partitionRows.js). Wrap key readers with `internDates` to group equal dates while keeping numeric timestamps distinct.                                 |
@@ -83,8 +84,11 @@ back to the bound reader when it returns `undefined`.
 Reuse untouched columns and retain the file identity. For corresponding facets
 whose row order stays the same, [`preserveOrdering`](ordering.js) can transfer
 ordering guarantees. Pass all overwritten roots in `writtenFields` so downstream
-sorts cannot rely on stale keys. For a filter that keeps a subsequence, pass
-`filtered: true`.
+sorts cannot rely on stale keys.
+
+For a filter that only drops rows, pass `filtered: true` to `preserveOrdering`.
+Dropping row 0 from `[2, 0, 1, 2]` leaves `[2, 1, 2]`. Keep both visits to
+row 2. Sorting or reversing rows can invalidate the input order.
 
 ### Missing numeric values
 
@@ -189,6 +193,11 @@ facet index, to publish previously computed positions.
    [Placement](../worker/placement.js) checks branches and selection filters
    before loading. Keep steps that need host services on the host unless the
    recipe supplies those inputs.
+
+   [Selection-only replies](../worker/selection.js) require the same facets and
+   blocks in the same order. Indices must still address the host's original
+   physical rows. [`passThrough`](derivedFields.js) describes field demand and
+   makes no promises about row storage.
 
 ## Adding a data source
 
