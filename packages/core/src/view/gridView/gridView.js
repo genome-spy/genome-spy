@@ -241,12 +241,17 @@ export default class GridView extends ContainerView {
         super(spec, context, layoutParent, dataParent, name, options);
         this.spec = spec;
 
-        // Surround layouts share this grid implementation but own their gaps.
-        const concat = isAnyConcatSpec(spec) ? spec : undefined;
-        const defaults =
-            concat && !isInChromeSubtree(this)
-                ? this.getConfigScopes().map((scope) => scope.concat)
-                : [];
+        // Generated grids implement other layouts and own their gaps.
+        const concat =
+            isAnyConcatSpec(spec) &&
+            !this.options.surroundSide &&
+            !this.options.rotatedRoot &&
+            !isInChromeSubtree(this)
+                ? spec
+                : undefined;
+        const defaults = concat
+            ? this.getConfigScopes().map((scope) => scope.concat)
+            : [];
         /** @type {import("../../spec/view.js").ConcatConfig} */
         const layout = mergeConfigScopes([
             ...defaults,
