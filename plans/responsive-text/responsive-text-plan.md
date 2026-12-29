@@ -1,12 +1,17 @@
 # Responsive text transforms
 
-Ship in the same PR as
+Implemented in the same PR as
 [explicit multiline text](../multiline-text/multiline-text-plan.md). A
 container-sized annotation should reflow as the plot narrows and recover its
 original wording as it widens. Authors should be able to share typography across
 the mark, wrapping, truncation and measurement.
 
-## Proposed contract
+Both delivery milestones are complete. See the [journal](journal.md) for
+benchmark results, review findings and the final module names. The measurements
+favored reusing glyph advances and kerning over caching whole labels. Native
+providers continue to measure complete candidates to preserve shaping.
+
+## Contract
 
 ```json
 {

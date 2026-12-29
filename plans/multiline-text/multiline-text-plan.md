@@ -1,6 +1,6 @@
 # Explicit multiline text
 
-Proposed for Core on top of [margin titles in #1109](https://github.com/genome-spy/genome-spy/pull/1109).
+Implemented in Core on top of [margin titles in #1109](https://github.com/genome-spy/genome-spy/pull/1109).
 A narrow genome track should accommodate a descriptive heading and subtitle
 without forcing all tracks to reserve the width of an unbroken sentence.
 Keep the line breaks under the author's control.
@@ -212,11 +212,18 @@ workload before and after, then mix in sparse multiline labels. Require unchange
 single-line attribute storage and no per-frame retained geometry rebuild.
 Review release impact and add the Core changeset with implementation.
 
+## Final scope
+
+Both milestones and configurable line height are complete. See the
+[implementation journal](journal.md) for review outcomes and the cost of
+building WebGL geometry. The [responsive text plan](../responsive-text/responsive-text-plan.md)
+and [measurement results](../responsive-text/journal.md) cover the separate
+wrapping transform and reactive truncation. After integrating the new style
+resolution on master, the group-subtitle style supplies a fallback line height
+when a title has no subtitle-specific override.
+
 ## Deferred decisions
 
-- Evaluate the default advance on real tracks. If needed, add positive unitless
-  `lineHeight` and `subtitleLineHeight` through existing style and theme scopes.
-  Avoid duplicating options on every guide before demand is clear.
 - Keep arrays, custom delimiters and guide formatting expressions outside this
   change. Literal array sugar could normalize at ingress if justified.
 - Keep `limit` for truncation. Automatic wrapping changes height as available

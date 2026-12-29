@@ -53,8 +53,9 @@
 - Kept the optional label field on the packing transform to supply the measured
   span to generated legend labels. Removing multiline support would also
   remove that field and the optional WebGPU layout settings. No changes were
-  needed to scalar storage or selection identity. Automatic wrapping, adjustable
-  spacing and rich text remain deferred.
+  needed to scalar storage or selection identity. The follow-up added
+  adjustable spacing and a wrapping transform. Automatic guide wrapping
+  and rich text remain outside the scope of this PR.
 
 ## Second simplification pass
 
