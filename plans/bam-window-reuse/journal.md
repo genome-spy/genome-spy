@@ -76,3 +76,26 @@ avoided eight requests and reduced MD parses from 638 to 138. All plot pixels
 matched after zoom and pan. One screenshot differed by 51 pixels in the controls
 below the plot. The subsequent uncached pan took 377 ms and 398 ms respectively,
 with the same download tradeoff as above.
+
+## Final verification
+
+The final refactor keeps the selector with the accepted worker input. Each
+dispatch consumes its table, and the next acceptance can select from the same
+original block. The domain and window debounce modes share cancellation. The 310
+focused lazy source and worker tests passed.
+
+Repeated the Chrome workload above against 563729381 (A) with the final code at
+58074e945 (C) in order ACCAAC. All settled zoom and pan screenshots matched
+pixel for pixel. Median zoom time to final draw fell from 1,102 to 716 ms. The
+branch avoided all eight extra BAM requests and reduced MD parses from 638
+to 138. Worker compute fell from 376 to 229 ms. The two layers expanded 102,068
+events instead of 278,404. Transfers fell from 27.16 to 10.45 MB.
+
+The following uncached pan made 11 requests instead of four and fetched 5.89 MB
+instead of 4.75 MB. Median time to final draw rose from 385 to 393 ms. Together
+the zoom and pan fetched 5.89 MB instead of 8.32 MB.
+
+An isolated BigBed trial also matched fresh reads on single-file scalar data.
+Preserving ordered file batches for multiple files would require extending the
+selector contract. We discarded the trial because we have no representative
+BigBed workload that frequently shrinks its window. Only BAM opts into reuse.
