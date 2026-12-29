@@ -1,11 +1,12 @@
-# Aligned titles in nested vertical stacks
+# Aligned margin titles and separators in nested grids
 
 ## Goal and scope
 
-Give horizontal titles a common left edge while letting each row use the
-available width up to its own axis or legend. Keep the plot aligned across
-nested vertical stacks. Let horizontal separators reach the same outer edge even
-in rows without titles. Both behaviors are opt-in.
+Align horizontal title blocks along any of the four outer edges of a row or
+column. Each plot can use the space up to its own axis or legend. Preserve plot
+alignment across nested vertical and horizontal stacks. Let separators span the
+available outer bounds even when the children have no titles. Title alignment
+and separator extension are independent opt-ins.
 
 The first consumer is a genome browser, but the layout belongs to Core and
 should work for any stack of charts. The mockup illustrates a possibility. It
@@ -32,20 +33,20 @@ geometry relationships in tests so font changes do not break them.
 ### Proposed grammar
 
 - Extend [Title](../../packages/core/src/spec/title.d.ts) with an opt-in
-  `frame: "margin"` for reserved, unrotated left titles. The frame is the
-  available rectangle outside local guides. Align text within that rectangle.
-  Inherit the plot's vertical span. With a left title, `anchor: "end"` selects
-  the top edge. Use `align: "left"`, `baseline: "top"` and `angle: 0` for the
-  illustrated layout. Keep `offset` as the minimum gap to the guides. Validate
-  unsupported combinations explicitly, including non-reserving titles and
-  negative offsets. Do not change the meaning of `group` or `bounds`, or infer
-  new behavior from angle alone.
-- Extend [SeparatorProps](../../packages/core/src/spec/view.d.ts) independently.
-  Candidate spelling is `includePlotMargin: "aligned"`. Preserve the existing
-  boolean defaults and semantics. For horizontal separators this extends the
-  start to the inherited edge and keeps the existing right endpoint. Define this
-  initially for vertical stacks. Vertical rules retain their local full span,
-  including in a mixed grid.
+  `frame: "margin"` for reserved, unrotated titles on any side. In this frame
+  default to `angle: 0` even on the left and right. Validate unsupported
+  combinations after resolving styles, including rotation, negative offsets and
+  `reserve: false`. Leave `group`, `bounds` and overlay behavior unchanged.
+- Keep `anchor` along the plot edge with its existing direction. For example,
+  `anchor: "end"` selects the top of a left edge and the bottom of a right edge.
+  For top and bottom, `anchor: "start"` selects the left. Preserve `align` and
+  `baseline` for text placement within the block. The outer edge positions the
+  complete block. Keep `offset` as a minimum gap to the guides, even when the
+  opposite panel leaves more room.
+- Extend [SeparatorProps](../../packages/core/src/spec/view.d.ts) with a
+  proposed `includePlotMargin: "aligned"`. Horizontal rules use the available
+  left and right edges. Vertical rules use the top and bottom edges. Keep both
+  boolean modes and the default unchanged.
 - Use named title styles and each concat's own `separator` property. On this
   branch [GridView](../../packages/core/src/view/gridView/gridView.js) reads
   separators directly from specs. Integrate with concat theme defaults
@@ -64,49 +65,67 @@ geometry relationships in tests so font changes do not break them.
 
 ### Arrangement and ownership
 
-1. Measure the wider of the heading and subtitle and add the guide gap. Reuse
-   font metrics and the existing
+Use a single rectangle per placement. Each side defines a strip between the
+usable outer boundary and the local exterior guides. Its parallel extent follows
+the plot, keeping corners free. Preserve the current maximum of each child's
+combined requirements independently on each side.
+
+| Title side | Common boundary | Space reserved beyond the guides |
+| ---------- | --------------- | -------------------------------- |
+| Left       | Column left     | Block width plus gap             |
+| Right      | Column right    | Block width plus gap             |
+| Top        | Row top         | Block height plus gap            |
+| Bottom     | Row bottom      | Block height plus gap            |
+
+1. Measure the heading and optional subtitle as one horizontal text block. Its
+   width is the larger displayed width. Its height is the sum of the text
+   heights plus subtitle padding when present. Keep the subtitle below the
+   heading on all sides. Align the bottom of a bottom block to the outer edge,
+   so a subtitle moves its heading up. Reuse font metrics and the
    [truncation helper](../../packages/core/src/data/columnar/kernels/truncateText.js).
-   An optional pixel `limit` caps the displayed width of each string without
-   forcing a fixed column width. Keep the full text for search, tooltips, SVG
-   metadata and App view settings.
-2. During arrangement use the outer usable left edge of the column, after root
-   padding and shared outer decorations. Carry that coordinate through the
-   existing
+   A pixel `limit` caps each string's width. For top and bottom, fit text to the
+   allocated plot width without widening the plot. Preserve the full strings for
+   search, tooltips, SVG metadata and App view settings.
+2. Derive the available rectangle from the allocated row and column slots after
+   root padding and shared guides. Pass it through the existing
    [grid child placement](../../packages/core/src/view/gridView/gridChildArrangement.js)
-   path per placement. Keep it independent of title presence. Derive it from
-   allocated rectangles before arranging descendants. Avoid walking parents,
-   storing global coordinates or depending on decoration draw order.
-3. Pass unused space through a nested stack when the child exports the same
-   horizontal plot interval and has an unobstructed left margin. Adding an
-   untitled single-column wrapper must be neutral. Honor explicit padding. A
-   reserved group title or outside group guide owns its strip. Start the
-   descendants and their separators inside it. A top or overlay title does not
-   consume left space. An inside axis consumes no external width. Start a local
-   scope at independent columns, a suppressed left overhang, a clipping viewport
-   or structural panels that interrupt the margin. Respect scroll clips, shared
-   axes and legend reservations exactly once. Never extend through a neighboring
-   panel or borrow space across a facet.
+   path independently of title presence. Derive coordinates before arranging
+   descendants. Avoid parent walks, global state and dependencies on draw order.
+3. Propagate bounds independently by dimension. A single column (`vconcat`) can
+   inherit left and right edges when its plots share the horizontal interval. A
+   single row (`hconcat`) can inherit top and bottom edges when its plots share
+   the vertical interval. An undecorated one-cell wrapper preserves both. At a
+   split, use each column's own horizontal bounds or each row's own vertical
+   bounds. Derive this from the layout slots so an equivalent grid behaves the
+   same. Never borrow a neighbor's space.
+
+   Apply padding and reserved group decorations only on the affected sides. For
+   example, a group's left title protects its strip from descendants and their
+   horizontal separators without blocking top alignment. Overlay titles and
+   inside axes consume no external space. Stop inheritance on a side blocked by
+   suppressed overhang, a clipping viewport, an independent facet or structural
+   panel. Honor scroll clips and shared guides exactly once.
+
 4. [GridChild.arrangeTitle](../../packages/core/src/view/gridView/gridChild.js)
-   knows the viewport and local guide bounds. The title region ends at the local
-   guide edge minus the gap. Start from the allocated column after GridView has
-   deducted shared guides. Subtract only the local exterior guides in GridChild.
-   Never deduct the shared axis again. Clamp available width to zero. Use the
-   region directly in [TitleView](../../packages/core/src/view/titleView.js) for
-   margin layout, avoiding a second application of legacy offsets. Keep the full
-   region separate from its text content so future leading and trailing marks
-   can consume insets. No icon properties or actions now.
+   knows the viewport and local guide bounds. Subtract local exterior guides and
+   the gap from the appropriate side. Exclude shared guides already deducted by
+   GridView. Clamp negative dimensions to zero. Use the region directly in
+   [TitleView](../../packages/core/src/view/titleView.js) for margin layout,
+   avoiding a second application of legacy offsets. Keep the full region
+   separate from its text content so future leading and trailing marks can
+   consume insets. No icon properties or actions now.
 5. Give [SeparatorView](../../packages/core/src/view/gridView/separatorView.js)
-   the extended horizontal span for both coordinate normalization and
-   arrangement. Keep the row gap midpoint, clipping policy, ordering and
-   visibility logic intact. Leave plot rectangles, scales, backgrounds and
-   scroll extents alone. In `GridView.getLayoutFootprints()`, record the actual
-   margin block directly. The legacy `edgeBands` calculation adds overhang to
-   the anchor frame and would count an allocated block twice. Check surround
-   corner reuse and hit routing with this distinction. Preserve existing chrome
-   identity, picking exclusions and disposal. Future interactive decorations
-   would need input routing beyond the child's local bounds. The current text
-   remains noninteractive.
+   the extended span along the rule for coordinate normalization and
+   arrangement. Keep the perpendicular coordinate at the local gap midpoint.
+   Preserve clipping policy, ordering and visibility logic. Leave plot
+   rectangles, scales, backgrounds and scroll extents alone. In
+   `GridView.getLayoutFootprints()`, record the actual margin block directly.
+   The legacy `edgeBands` calculation adds overhang to the anchor frame and
+   would count an allocated block twice. Check surround corner reuse and hit
+   routing with this distinction. Preserve existing chrome identity, picking
+   exclusions and disposal. Future interactive decorations would need input
+   routing beyond the child's local bounds. The current text remains
+   noninteractive.
 
 ### Precedents and tradeoffs
 
@@ -126,46 +145,48 @@ ordinary grid sizing and backend code intact.
 
 ## Delivery and acceptance
 
-1. **Aligned left titles.** Add the opt-in frame, measurement and placement
-   support together with subtitle stacking, truncation and correct footprint
-   reporting. Measure the combined height including subtitle padding. Test a
-   subtitle wider than the heading and a long title with a width limit. Update
-   `examples/core/layout/margin-titles.json` from its current baseline to use
-   the option. Verify the long-title/short-axis case, fixed and growing plot
-   widths, flat versus nested stacks, local and shared axes, and a wrapper with
-   padding. Check legacy side, rotated, bounds and overlay title snapshots.
-   Update specification JSDoc, schema and the Core changeset. Tentative commit
-   `feat(core): align side titles within the available plot margin`.
-2. **Separators.** Reuse the placement edge independently of titles. Enable the
-   option in `examples/core/layout/nested-separators.json`. Check two nesting
-   levels, a titled group, a title-free group, hidden rows, and an adjacent
-   column. Assert matching left endpoints and unchanged vertical positions in
-   SVG. Check both legacy boolean settings. Update the option reference and
-   changeset. Tentative commit
-   `feat(core): extend nested separators to the aligned margin`.
+1. **Margin titles.** Add the frame for all four sides with scalar subtitle
+   stacking, truncation and accurate footprints. Update the title examples
+   below. Exercise a subtitle wider than the heading, unequal axis sizes, a
+   constrained width and fixed and growing plot dimensions. Check right
+   alignment with a wider right axis in another row. Compare flat and nested
+   stacks, local and shared guides, padding and a neutral wrapper. Verify legacy
+   side, rotated, bounds and overlay snapshots. Update specification JSDoc,
+   schema and the Core changeset. Tentative commit
+   `feat(core): align title blocks within available plot margins`.
+2. **Separators.** Reuse the rectangle independently of titles. Enable aligned
+   separators in both nested examples. Cover hidden rows and columns, group
+   titles, title-free groups and an adjacent panel. In SVG verify both endpoints
+   and the unchanged gap midpoint for each orientation. Check both legacy
+   boolean settings. Update the option reference and changeset. Tentative commit
+   `feat(core): extend nested separators to aligned margins`.
 
-The two offline examples use the current grammar. Update their sibling
+The three offline examples use the current grammar. Update their sibling
 screenshots when enabling the options. In the
 [nested example](../../examples/core/layout/nested-separators.json), headless
 SVG at 640 px currently gives left endpoints of 0, 63 and 132 px, then 0 and 69
 px with the overview hidden. Enabling aligned separators should give a common
 start in both states. In the
 [title example](../../examples/core/layout/margin-titles.json), align the title
-starts without moving the plot or changing its width.
+starts without moving the plot or changing its width. In the
+[horizontal example](../../examples/core/layout/hconcat-titles.json), compare a
+nested top row with a flat bottom row. Align the tops of the upper blocks and
+the bottoms of the lower blocks, including the subtitle. The two vertical rules
+in the upper row should reach the same top edge. Keep both rows' plot heights
+and axis positions unchanged.
 
-Keep both examples independent of the tracks branch. Defer docs examples to a
-later decision. At integration, run the focused grid, title, layout and shared
-example suites. Inspect SVG geometry and the two examples in WebGL at narrow and
-wide sizes. Check Canvas2D and WebGPU with the same placements where available.
-Compare `title_bounds.json`, `grid/complex_grid_layout_separators.json` and
-`grid/scrollable_viewport.json`. Toggle visibility, resize, insert and remove
-the widest row. Expect no stale positions, extra scale domains or changed legacy
+Keep all three examples independent of the tracks branch. Defer docs examples to
+a later decision. At integration, run the focused grid, title, layout and shared
+example suites. Inspect SVG geometry and all three examples in WebGL at narrow
+and wide sizes. Check Canvas2D and WebGPU with the same placements where
+available. Compare `title_bounds.json`,
+`grid/complex_grid_layout_separators.json` and `grid/scrollable_viewport.json`.
+Toggle visibility, resize, insert and remove the widest row and tallest column
+header. Expect no stale positions, extra scale domains or changed legacy
 placements.
 
 ## Open decisions and risks
 
-- Decide whether to support other sides in the first public API. The motivating
-  case only needs the left. Do not promise symmetry without geometry tests.
 - Decide how to fit a block taller than its row. Prefer keeping explicit row
   heights and hiding the subtitle when it cannot fit.
 - Check dynamic expression measurement and late font availability. Measure
