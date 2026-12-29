@@ -1,3 +1,4 @@
+import { mergeConfigScopes } from "./mergeConfig.js";
 import { describe, expect, test } from "vitest";
 import { INTERNAL_DEFAULT_CONFIG } from "./defaultConfig.js";
 import {
@@ -8,13 +9,15 @@ import { getBuiltInThemeBackground, resolveThemeSelection } from "./themes.js";
 
 describe("resolveConfig", () => {
     test("resolves base config from defaults and theme", () => {
-        const base = resolveBaseConfig({
-            defaultConfig: INTERNAL_DEFAULT_CONFIG,
-            theme: {
-                mark: { color: "tomato" },
-                point: { size: 200 },
-            },
-        });
+        const base = mergeConfigScopes(
+            resolveBaseConfig({
+                defaultConfig: INTERNAL_DEFAULT_CONFIG,
+                theme: {
+                    mark: { color: "tomato" },
+                    point: { size: 200 },
+                },
+            })
+        );
 
         expect(base.mark.color).toBe("tomato");
         expect(base.point.size).toBe(200);
@@ -22,15 +25,17 @@ describe("resolveConfig", () => {
     });
 
     test("built-in theme is merged before user theme", () => {
-        const base = resolveBaseConfig({
-            defaultConfig: INTERNAL_DEFAULT_CONFIG,
-            builtInTheme: {
-                mark: { color: "steelblue" },
-            },
-            theme: {
-                mark: { color: "tomato" },
-            },
-        });
+        const base = mergeConfigScopes(
+            resolveBaseConfig({
+                defaultConfig: INTERNAL_DEFAULT_CONFIG,
+                builtInTheme: {
+                    mark: { color: "steelblue" },
+                },
+                theme: {
+                    mark: { color: "tomato" },
+                },
+            })
+        );
 
         expect(base.mark.color).toBe("tomato");
     });

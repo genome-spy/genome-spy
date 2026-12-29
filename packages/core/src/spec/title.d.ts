@@ -28,7 +28,8 @@ export interface Title extends ZIndexProps {
     subtitle?: string | ExprRef;
 
     /**
-     * A mark style property to apply to the title text mark. If not specified, a default style of `"group-title"` is applied.
+     * Named styles to apply after the title defaults. If neither the title
+     * nor `config.title` selects a style, GenomeSpy uses `"group-title"`.
      */
     style?: string | string[];
 

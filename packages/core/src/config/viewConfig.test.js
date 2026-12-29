@@ -47,30 +47,58 @@ describe("viewConfig", () => {
         expect(background.strokeWidth).toBe(2);
     });
 
-    test("explicit view style augments implicit cell style", () => {
-        const background = getConfiguredViewBackground(
-            [
-                {
-                    style: {
-                        cell: {
-                            fill: "oldlace",
-                            stroke: "gray",
-                        },
-                        emphasis: {
-                            stroke: "black",
-                            strokeOpacity: 0.6,
-                        },
+    test("explicit names follow local cell defaults and inherit scoped dependencies", () => {
+        const scopes = [
+            {
+                style: {
+                    cell: { fill: "oldlace" },
+                    accent: { stroke: "black" },
+                    panel: { style: "accent" },
+                },
+            },
+            {
+                view: { fill: "mintcream" },
+                style: {
+                    cell: { stroke: "gray" },
+                    accent: { strokeOpacity: 0.6 },
+                },
+            },
+        ];
+        expect(
+            getConfiguredViewBackground(scopes, { style: "panel" })
+        ).toMatchObject({
+            fill: "mintcream",
+            stroke: "black",
+            strokeOpacity: 0.6,
+        });
+    });
+
+    test("a local cell preset replaces its inherited references", () => {
+        const background = getConfiguredViewBackground([
+            {
+                style: {
+                    cell: { style: "dark", strokeWidth: 2 },
+                    dark: { fill: "black" },
+                },
+            },
+            {
+                view: { stroke: "red" },
+                style: {
+                    cell: { style: "border" },
+                    border: {
+                        stroke: "gray",
+                        strokeWidth: 1,
+                        fillOpacity: 0.1,
                     },
                 },
-            ],
-            {
-                style: "emphasis",
-            }
-        );
-
-        expect(background.fill).toBe("oldlace");
-        expect(background.stroke).toBe("black");
-        expect(background.strokeOpacity).toBe(0.6);
+            },
+            { view: { fillOpacity: 0.5 } },
+        ]);
+        expect(background).toEqual({
+            strokeWidth: 2,
+            stroke: "gray",
+            fillOpacity: 0.5,
+        });
     });
 
     test("explicit view properties override style and config defaults", () => {

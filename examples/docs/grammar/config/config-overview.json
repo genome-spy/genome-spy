@@ -1,28 +1,17 @@
 {
-  "description": "Configuration overview example.",
-
-  "view": {
-    "style": "cell"
-  },
-
-  "config": {
-    "point": {
-      "filled": false,
-      "size": 50
-    },
-    "axisQuantitative": {
-      "grid": true
-    },
-    "style": {
-      "cell": {
-        "stroke": "#d0d0d0",
-        "strokeWidth": 1
-      }
-    }
-  },
+  "description": "Set point and axis defaults and frame the plot",
 
   "data": { "url": "data/sincos.csv" },
 
+  "config": {
+    "point": { "filled": false, "size": 50 },
+    "axisQuantitative": { "grid": true },
+    "style": {
+      "framed": { "stroke": "#d0d0d0", "strokeWidth": 1 }
+    }
+  },
+
+  "view": { "style": "framed" },
   "mark": "point",
 
   "encoding": {

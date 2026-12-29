@@ -1100,16 +1100,19 @@ describe("Step sizing and domain updates", () => {
             config: [
                 {
                     view: { discreteHeight: 100 },
-                    style: { row: { height: 15, width: 90 } },
+                    style: {
+                        row: { style: "dimensions" },
+                        dimensions: { height: 15, width: 90 },
+                    },
                 },
-                { style: { row: { height: { expr: "rowHeight" } } } },
+                { style: { dimensions: { height: { expr: "rowHeight" } } } },
             ],
             data: { values: [{}] },
             vconcat: [
                 { name: "styled", view: { style: "row" }, mark: "point" },
                 {
                     name: "fixed",
-                    config: [{ style: { row: { width: 60 } } }],
+                    config: [{ style: { dimensions: { width: 60 } } }],
                     view: { style: "row" },
                     height: 12,
                     mark: "point",

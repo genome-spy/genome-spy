@@ -1,5 +1,5 @@
 import { mergeConfigScopes } from "./mergeConfig.js";
-import { normalizeStyle } from "./styleUtils.js";
+import { getStyleLayers } from "./styleUtils.js";
 
 /**
  * @param {import("../spec/config.js").GenomeSpyConfig[]} scopes
@@ -7,23 +7,27 @@ import { normalizeStyle } from "./styleUtils.js";
  * @returns {import("../spec/view.js").ViewBackground}
  */
 export function getConfiguredViewBackground(scopes, explicitViewBackground) {
-    // Mirrors Vega-Lite behavior: view backgrounds use the implicit "cell"
-    // style, and explicit view.style entries augment it.
-    const styles = ["cell", ...normalizeStyle(explicitViewBackground?.style)];
+    // Apply the active preset at its declaration. Earlier cell properties
+    // outrank the preset but remain subject to nearer view defaults.
+    const cells = scopes.map((scope) => scope.style?.cell);
+    const active = cells.findLastIndex((cell) => cell?.style !== undefined);
+    const layers = [];
+    for (const [index, scope] of scopes.entries()) {
+        layers.push(scope.view);
+        if (index === active) {
+            const preset = mergeConfigScopes(
+                getStyleLayers(scopes, cells[index].style)
+            );
+            const inherited = mergeConfigScopes(cells.slice(0, index));
+            for (const key of Object.keys(inherited)) delete preset[key];
+            layers.push(preset);
+        }
+        if (cells[index]) layers.push({ ...cells[index], style: undefined });
+    }
 
-    return /** @type {import("../spec/view.js").ViewBackground} */ (
-        mergeConfigScopes(
-            scopes
-                .flatMap((scope) => [
-                    /** @type {Record<string, any> | undefined} */ (scope.view),
-                    ...styles.map(
-                        (styleName) =>
-                            /** @type {Record<string, any> | undefined} */ (
-                                scope.style?.[styleName]
-                            )
-                    ),
-                ])
-                .concat([explicitViewBackground])
-        )
-    );
+    return mergeConfigScopes([
+        ...layers,
+        ...getStyleLayers(scopes, explicitViewBackground?.style),
+        explicitViewBackground,
+    ]);
 }

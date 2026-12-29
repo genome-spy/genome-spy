@@ -238,14 +238,11 @@ export default class View {
             );
         }
 
-        const inheritedScopes = dataParent
+        this.#configScopes = dataParent
             ? dataParent.getConfigScopes()
-            : [context.getBaseConfig()];
+            : context.getBaseConfig().slice();
         const localScope = normalizeConfig(spec.config);
-        this.#configScopes =
-            /** @type {import("../spec/config.js").GenomeSpyConfig[]} */ (
-                [...inheritedScopes, localScope].filter((scope) => !!scope)
-            );
+        if (localScope) this.#configScopes.push(localScope);
 
         if ("view" in spec && spec.view?.style) {
             this.#viewStyle = getConfiguredStyleConfig(

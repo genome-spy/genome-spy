@@ -108,6 +108,8 @@ describe("legendConfig", () => {
             INTERNAL_DEFAULT_CONFIG,
             {
                 legend: { style: "track-bottom-legend" },
+            },
+            {
                 style: {
                     "track-bottom-legend": { orient: "left", spacing: 7 },
                 },
