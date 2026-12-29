@@ -101,3 +101,34 @@ test("exports margin labels after browser data initialization", async ({
     });
     expect(svg).toContain('aria-label="Read count K562 cells"');
 });
+
+test("WebGL applies an explicit empty D3 format before laying out lines", async ({
+    page,
+    baseURL,
+}) => {
+    await page.goto(baseURL);
+    await page.setContent('<div id="host"></div>');
+    await page.evaluate(launchBrowserFixture, {
+        spec: {
+            name: "labels",
+            width: 140,
+            height: 100,
+            padding: 0,
+            data: { values: [{ label: "8\n8" }] },
+            mark: { type: "text", size: 30 },
+            encoding: { text: { field: "label", format: "" } },
+        },
+    });
+    // D3 formats the nonnumeric label as a single centered "NaN".
+    const hits = await page.evaluate(async () => {
+        const { marks } = globalThis.browserFixture.views.get({
+            scope: [],
+            view: "labels",
+        });
+        const result = [];
+        for (const y of [25, 50, 75])
+            result.push((await marks.pick({ x: 70, y })).status === "hit");
+        return result;
+    });
+    expect(hits).toEqual([false, true, false]);
+});

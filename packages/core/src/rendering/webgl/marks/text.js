@@ -163,7 +163,7 @@ export default class WebGLTextMark extends WebGLMark {
         const accessor = this.encoders.text;
         // D3 also accepts strings, including for its character format.
         const formatText =
-            "format" in encoding.text && encoding.text.format
+            "format" in encoding.text
                 ? /** @type {(value: import("../../../spec/channel.js").Scalar) => string} */ (
                       format(encoding.text.format)
                   )
