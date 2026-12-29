@@ -99,11 +99,12 @@ function isOptionalNumber(value) {
 }
 
 /**
- * Use byte codes for repeated flags and optional numbers. Even short values
- * are expensive to clone as ordinary array entries.
- * Bound total label text for publications. For transfer, compare the cost
- * of the codes with the repeated strings they replace.
- * A prefix buffer avoids allocating a full code lane for early rejections.
+ * Assign codes in first-seen order. Return undefined to keep the original
+ * array if any cell is unsuitable or the dictionary would cost too much.
+ *
+ * Source publications share a row budget across candidate columns and limit
+ * the total text in each dictionary. Worker replies instead compare the cost
+ * of transferring codes with cloning repeated array entries.
  * @param {readonly unknown[]} values
  * @param {DictionaryBudget & {transfer?: boolean}} budget
  * @returns {DictionaryColumn | undefined}
@@ -113,7 +114,8 @@ export function encodeCategoryColumn(values, budget) {
     if (length < 128 || length > budget.remaining) return;
 
     // Only the worker tries optional numbers, after ruling out typed storage.
-    // Skip leading nullish cells but stop at holes, which codes cannot represent.
+    // Leading nulls could precede either numbers or categories. A hole ends
+    // the search because every code, even one for undefined, implies presence.
     const { transfer } = budget;
     const sample = transfer
         ? values.find((v, row) => v != null || !Object.hasOwn(values, row))
@@ -124,7 +126,10 @@ export function encodeCategoryColumn(values, budget) {
 
     const maxText = transfer ? Infinity : length;
     const limit = dictionaryLevelLimit(length);
+    // Keep optional numbers to one byte per row. Long repeated strings
+    // can justify wider codes, so let their dictionary grow past 256 labels.
     const maxLevels = numeric ? Math.min(256, limit) : limit;
+
     // Let an all-unique column hit the level cap before allocating full codes.
     const prefixLength = Math.min(length, Math.max(512, maxLevels));
     let codes = allocateDictionaryCodes(prefixLength, 0);
@@ -163,8 +168,13 @@ export function encodeCategoryColumn(values, budget) {
         codes[row] = code;
     }
 
+    // Charge through the first rejected cell so later columns can use the
+    // rest of the scan budget.
     budget.remaining -= Math.min(row + 1, length);
     if (row !== length) return;
+
+    // The byte estimate misses the cost of cloning individual JS values.
+    // Prefer byte codes for optional numbers and flags even without text savings.
     if (transfer && !numeric && repeatedBytes <= codes.byteLength) {
         // A single flag in a wide string dictionary cannot justify wider codes.
         const flags =
