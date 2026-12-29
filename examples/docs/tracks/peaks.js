@@ -1,4 +1,10 @@
-import { bedIntervals, genes, signal, tracksTheme } from "@genome-spy/tracks";
+import {
+    bedIntervals,
+    figureTracksTheme,
+    genes,
+    signal,
+    tracksTheme,
+} from "@genome-spy/tracks";
 import { gencode } from "./genes.js";
 
 // Pooled K562 CTCF ChIP-seq from ENCODE experiment ENCSR000EGM.
@@ -6,7 +12,8 @@ const files = "https://encode-public.s3.amazonaws.com/";
 
 /** @satisfies {import("@genome-spy/tracks").SignalOptions} */
 export const ctcfSignal = {
-    title: "CTCF fold change",
+    title: "CTCF",
+    subtitle: "Fold change over control",
     url:
         files +
         "2020/09/25/694603d6-5903-45ed-b72b-8ac7d6657423/ENCFF682MFJ.bigWig",
@@ -40,14 +47,13 @@ export const ctcfPeaks = {
 
 export const peakStyles = {
     "gene-feature": { color: "#75849c" },
-    "track-interval": { color: "#7fbfb3" },
     "track-summit": { color: "#163c51", thickness: 2 },
 };
 
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */
 const example = {
     assembly: "hg38",
-    config: [tracksTheme, { style: peakStyles }],
+    config: [tracksTheme, figureTracksTheme, { style: peakStyles }],
     scales: {
         x: {
             type: "locus",

@@ -60,6 +60,9 @@ each label. As you zoom, the previous lanes stay in place until the zoom
 pauses. Labels can briefly overlap or move off screen. To fit more isoforms,
 use `genes({ ...gencode, layout: "squish" })`. This hides the labels and
 shortens the lanes. Both layouts keep overlapping transcripts separate.
+For genes and intervals, `laneHeight` sets the distance between row centers
+and `maxHeight` caps the visible height before scrolling starts. Both are in
+pixels. For example, `laneHeight: 24, maxHeight: 120` shows up to five lanes.
 
 Drag vertically to scroll through dense regions. Zoom out past `windowSize`
 to see the zoom hint. Inside that limit, a blank region can mean that the
@@ -223,9 +226,13 @@ GENERATED_EXAMPLE examples/docs/tracks/sequence.json height=auto spechidden
     Both tracks read the same [indexed hg38 FASTA](../grammar/data/lazy/sequence.md#indexed-fasta-example)
     mirrored from UCSC.
 
-With no arguments, both generators inherit [sequence chunks](../grammar/data/lazy/sequence.md)
+With no URL, both generators inherit [sequence chunks](../grammar/data/lazy/sequence.md)
 from their parent. This gives them one reader. Codons can span adjacent chunks
 on the same chromosome. A gap or a chromosome boundary breaks the sequence.
+
+The color scales identify bases and codon classes. To change one color and
+keep the others, pass `sequence({ baseColors: { G: "#ffca62" } })` or
+`translation({ codonColors: { "*": "#ff8080" } })` for stop codons.
 
 To show either track alone, pass the file directly with `sequence({ url })` or
 `translation({ url, format: "twobit" })`. Start with a narrow locus to see
@@ -292,7 +299,7 @@ them default dimensions and label styles, including tracks inserted later.
 When a chart sits alongside a track stack, put `config` on the stack to
 keep the chart's defaults independent.
 
-Both `tracksTheme` and `gridTracksTheme` are ordinary configuration objects.
+Track themes are ordinary configuration objects from `@genome-spy/tracks`.
 Combine them in a [config array](../grammar/config.md#combine-configurations)
 and put your overrides last. The root `theme` still selects a built-in palette.
 This example gives each signal plot a height of 60 px and colors the bars
@@ -307,7 +314,7 @@ await embed(container, {
         {
             style: {
                 "signal-track": { height: 60 },
-                "track-signal": { color: "#38afa2" },
+                "signal-bar": { color: "#38afa2" },
             },
         },
     ],
@@ -319,48 +326,67 @@ that plot. Without `tracksTheme`, plots with no explicit size use Core's
 [view size defaults](../grammar/config.md#view-size-defaults). Packed and
 squished tracks calculate their own height from the visible lanes.
 
-For the compact layout in the signal example, import `gridTracksTheme` from
-`@genome-spy/tracks` and use `config: [tracksTheme, gridTracksTheme]`. Adjacent
-tracks share a solid divider with no gap. The divider and plot borders use the
-same stroke color. Customize the [divider style](../grammar/composition/concat.md#separators)
-with `config.style.separator`.
+### Align titles in the margin
 
-The grid theme switches `signal-axis` from `standard-signal-axis` to the built-in
-[`igv-axis` style](../grammar/axis.md#styling). Only the score limits are
-labeled. Other quantitative plots, the genomic axis and the six reading frames
-keep their usual labels. To use compact signal axes without the dividers and
-place titles inside each plot, supply these overrides.
+The [CTCF example](#compare-peak-calls-with-signal) uses `figureTracksTheme`
+on a light background. Titles align at the left edge, even when the score
+axes have different widths. Dashed dividers span the title column and the
+plots. Use `subtitle` for a unit or sample name.
 
 ```js
-const overrides = {
-    style: {
-        "signal-axis": { style: "igv-axis" },
-        "track-title": { style: "overlay-title" },
-    },
+import { figureTracksTheme, signal, tracksTheme } from "@genome-spy/tracks";
+
+const stack = {
+    config: [tracksTheme, figureTracksTheme],
+    vconcat: [
+        signal({ url: atacUrl, title: "ATAC-seq", subtitle: "Read count" }),
+        signal({
+            url: chipUrl,
+            title: "H3K27ac",
+            subtitle: "Fold enrichment",
+            color: "#416dc1",
+        }),
+    ],
 };
-const stack = { config: [tracksTheme, overrides], vconcat: tracks };
 ```
 
-To keep the grid but restore regular ticks on the signal axes, use
-`config: [tracksTheme, gridTracksTheme, overrides]` and change
-`"igv-axis"` to `"standard-signal-axis"` in the overrides.
+The first signal inherits teal bars. The second explicitly selects blue.
+To adjust all [dividers](../grammar/composition/concat.md#separators),
+override `config.style.separator`.
 
-The editor below includes the selected configuration objects in the exported
-JSON. Open it in Playground without installing the tracks package.
+### Combine layout and axis presets
+
+The [signal example](#compare-signals-at-the-same-locus) uses
+`config: [tracksTheme, gridTracksTheme]`. You can also apply the two parts
+of `gridTracksTheme` independently.
+
+| Add after `tracksTheme` | Effect |
+| --- | --- |
+| `gridTrackLayout` | Join adjacent plots with a solid divider and matching borders. |
+| `compactSignalAxes` | Label only the score limits using the [`igv-axis` style](../grammar/axis.md#styling). |
+| `gridTracksTheme` | Apply both settings. |
+
+For example, `config: [tracksTheme, figureTracksTheme, compactSignalAxes]`
+keeps the aligned titles and dashed dividers while simplifying the signal
+axes. Other quantitative plots, the genomic axis and the six reading frames
+keep their usual labels.
+
+### Style names
 
 | Style | Applies to |
 | --- | --- |
 | `track` | All track plots. The default width fills the container. |
-| `signal-track` | Signal plot height (76 px) |
+| `signal-track` | Signal plot height (76 px by default, 86 px in Figure) |
 | `signal-axis` | Signal axis preset |
 | `standard-signal-axis` | Grid lines and tick count for the default signal axis |
-| `dense-track` | Single-row interval height (16 px) |
+| `dense-track` | Single-row interval height (16 px by default, 18 px in Figure) |
 | `sequence-track` | Reference sequence height (20 px) |
 | `translation-track` | Six reading frames (102 px) or their zoom hint (20 px) |
 | `track-title` | Track titles |
 | `track-label` | Labels beside packed genes and intervals |
 | `zoom-hint` | Messages shown when zoomed out |
-| `track-signal` | Signal bars |
+| `signal-bar` | Signal bars |
+| `signal-overflow` | Caps on bars outside the displayed range |
 | `track-interval` | Interval blocks, connectors and strand arrows |
 | `track-summit` | Summit ticks within intervals. Use `thickness` for the width in pixels. |
 | `gene-feature` | Transcript backbones and exon blocks |
@@ -381,7 +407,7 @@ without affecting the backbone.
 
 An explicit color or color encoding takes precedence over a style. In the
 [signal example](#compare-signals-at-the-same-locus), only GC content uses
-`track-signal` for its color. The [sequence example](#inspect-bases-and-reading-frames)
+`signal-bar` for its color. The [sequence example](#inspect-bases-and-reading-frames)
 sets `translation-codon.headAngle` to shorten the arrowheads. The color
 encodings still distinguish the four bases and highlight starts and stops.
 
@@ -422,7 +448,8 @@ The [scale bar](../grammar/scale.md#responsive-genomic-scale-bars) and
 They share the same locus scale as the generated tracks, so the bar shows
 the genomic distance at the current zoom level.
 
-- Switch **Theme** between **Tracks** and **Tracks + Grid** to compare layouts.
+- Switch **Theme** between **Tracks**, **Tracks + Grid** and
+  [**Tracks + Figure**](/docs/api/embed-examples/signalTracks/?theme=figure) to compare layouts.
   Switching reloads the example and resets the editor.
 - Choose **CTCF peaks** to compare the summit ticks with the K562 signal.
 - Choose **HBB bases** to see how the start codon on the reverse strand
@@ -434,7 +461,8 @@ the genomic distance at the current zoom level.
 
 **Save stack** and **Restore stack** keep your track settings for the session.
 **Generated JSON** includes the current locus, track order, visibility and
-styles. Paste it into Playground to edit the layers directly. The data files
+styles. Signals inherit height and color until you override them in the editor
+or supply a color in a preset. Paste the JSON into Playground to edit the layers directly. The data files
 are still loaded from their original URLs.
 
 ### Add tracks from a UCSC hub

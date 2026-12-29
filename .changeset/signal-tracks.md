@@ -12,9 +12,11 @@ translation independently of the reference sequence. Search a UCSC hub by name
 or metadata and copy a track lookup. The editor checks BigBed fields and warns
 about unsupported filter defaults before adding a track. Inspect BED12 blocks,
 thick ranges and item colors. Switch to Tracks + Grid for adjoining tracks with
-labeled signal limits. Magenta caps fade in as scores exceed the fixed
-display limits. The editor exports the selected layout and style defaults in a
-`config` array that also works in Playground.
+labeled signal limits, or Tracks + Figure for aligned titles, subtitles and
+dashed dividers. Magenta caps fade in as scores exceed the fixed display limits.
+The editor exports the selected layout and style defaults in a `config` array
+that also works in Playground. Signals keep inherited heights and colors until
+you customize them. Interval tracks preserve the shared genomic axis.
 
 The BigBed comparison shows regulatory elements, CTCF peak summits and connected
 transcript blocks together at the α-globin locus. Switch between gene symbols,

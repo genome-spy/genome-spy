@@ -51,11 +51,14 @@ Set `config: tracksTheme` once for the stack to give tracks their default height
 and label sizes. You can select a built-in theme such as `theme: "dark"` at
 the root independently.
 
-Use `config: [tracksTheme, gridTracksTheme]` for adjoining tracks with solid
-dividers and labels at the signal limits. Append your own defaults to override
-individual properties, for example
+For aligned titles and dashed dividers, use `config: [tracksTheme, figureTracksTheme]`.
+Pass `subtitle` alongside `title` for a second line. For adjoining tracks with
+solid dividers and labels at the signal limits, use `config: [tracksTheme, gridTracksTheme]`.
+Append your own defaults to override individual properties, for example
 `config: [tracksTheme, gridTracksTheme, { style: { "signal-track": { height: 60 } } }]`.
 Apply the array to just the track stack to leave neighboring charts unchanged.
+Use `signal-track` for the plot and `signal-bar` for the bars. The latter
+replaces the experimental `track-signal` name.
 
 The generators run synchronously. GenomeSpy fetches data as you navigate. In the
 [GENCODE file hosted by UCSC](https://hgdownload.soe.ucsc.edu/gbdb/hg38/gencode/),

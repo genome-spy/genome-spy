@@ -4,7 +4,15 @@ import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js"
 import "@genome-spy/core/data/sources/lazy/registerCoreLazySources.js";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
-import { tracksTheme, gridTracksTheme } from "./theme.js";
+import TitleView from "@genome-spy/core/view/titleView.js";
+import {
+    tracksTheme,
+    gridTracksTheme,
+    figureTracksTheme,
+    gridTrackLayout,
+    compactSignalAxes,
+} from "./theme.js";
+import { bedIntervals } from "./bedIntervals.js";
 import { translation } from "./sequence.js";
 import { signal } from "./signal.js";
 
@@ -117,7 +125,7 @@ test("signal styles override bar color and title size while keeping the theme's 
                 {
                     style: {
                         "track-title": { fontSize: 17 },
-                        "track-signal": { color: "#135a63" },
+                        "signal-bar": { color: "#135a63" },
                     },
                 },
             ],
@@ -259,9 +267,77 @@ test("the grid theme compacts only signal axes in a mixed visualization", async 
     ]);
     expect(base.score.length).toBeGreaterThan(2);
     expect(base.grid).toBe(true);
+    expect(await renderMixedAxes([tracksTheme, gridTrackLayout])).toEqual(base);
+    expect(await renderMixedAxes([tracksTheme, compactSignalAxes])).toEqual(
+        grid
+    );
     expect(grid).toEqual({ ...base, score: ["0", "100"], grid: false });
     expect(grid.frames).toEqual(["+2", "+1", "+0", "−0", "−1", "−2"]);
     expect(grid.x).toContain("time");
     expect(grid.y).toContain("value");
     for (const axis of [grid.x, grid.y]) expect(axis.length).toBeGreaterThan(3);
+});
+
+test("figure tracks align titles and separators without losing the shared locus axis", async () => {
+    // Replace both remote sources with decoded intervals before rendering.
+    const elements = bedIntervals({
+        title: "Regulatory elements",
+        layout: "dense",
+        url: "regions.bb",
+    });
+    elements.layer[1].data = {
+        values: [{ chrom: "chr1", chromStart: 10, chromEnd: 15 }],
+    };
+    const coverage = signal({
+        title: "ATAC-seq",
+        subtitle: "Read count",
+        url: "reads.bw",
+    });
+    coverage.data = {
+        values: [{ chrom: "chr1", start: 5, end: 25, score: 60 }],
+    };
+    const { view } = await createHeadlessEngine(
+        {
+            assembly: "hg38",
+            padding: 0,
+            config: [tracksTheme, figureTracksTheme],
+            scales: { x: { type: "locus", domain: [0, 100] } },
+            resolve: { scale: { x: "shared" }, axis: { x: "shared" } },
+            vconcat: [elements, { ...coverage, name: "coverage" }],
+        },
+        { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
+    );
+    try {
+        const { svg, warnings } = createSvg({
+            viewRoot: view,
+            logicalWidth: 500,
+            logicalHeight: 220,
+        });
+        expect(warnings).toEqual([]);
+        expect(svg.querySelectorAll('[data-name="axis_bottom"]')).toHaveLength(
+            1
+        );
+        expect(
+            svg.querySelector('[data-name="subtitle"] text').textContent
+        ).toBe("Read count");
+        expect(svg.querySelector('[data-name="grid_lines"] line')).toBeNull();
+        const titles = view
+            .getDescendants()
+            .filter((v) => v instanceof TitleView);
+        expect(titles.map((v) => v.placementBounds.x)).toEqual([0, 0]);
+        const divider = svg.querySelector(
+            '[data-name^="separatorHorizontal"] line'
+        );
+        expect(+divider.getAttribute("x1")).toBe(0);
+        expect(+divider.getAttribute("x2")).toBe(500);
+        expect(
+            divider
+                .closest("[stroke-dasharray]")
+                .getAttribute("stroke-dasharray")
+        ).toBe("4 4");
+        const bar = svg.querySelector('[data-name="coverage"] rect');
+        expect(bar.closest("[fill]").getAttribute("fill")).toBe("#09877f");
+    } finally {
+        view.disposeSubtree();
+    }
 });

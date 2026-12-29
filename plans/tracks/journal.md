@@ -1,5 +1,25 @@
 # Tracks journal
 
+## Figure theme
+
+`figureTracksTheme` uses Core's existing margin titles and aligned separators.
+It targets light figures. The editor adapts the title colors to dark mode.
+The [margin titles example](../../examples/docs/grammar/title/margin-titles.json)
+provided the comparison data and design. With the new style names, the
+browser rendering differed only at the two signal baselines where the
+generator clips its bars. Keep clipping for fixed domains.
+
+The shared axis disappeared whenever an interval track joined the stack.
+The interval generator had suppressed the whole axis to hide a field name.
+It now suppresses just the title. The mixed SVG regression includes both
+intervals and a signal, and verifies the title column and full-width rule.
+
+The generators own the category-to-color mappings and the calculations for
+packed lanes. Existing Core configuration covers the rest. The editor keeps
+unedited signal dimensions and colors in the exported configuration.
+Verified all three presets in Chromium, including the 11-track export,
+editing a signal height and label size, and switching to dark mode.
+
 ## Scoped package defaults
 
 Tracks uses [scoped configuration](https://github.com/genome-spy/genome-spy/pull/1111),

@@ -35,15 +35,51 @@ export const tracksTheme = {
 
 const stroke = { expr: "defaultThemeColors.stroke || 'gray'" };
 
-/**
- * Use `config: [tracksTheme, gridTracksTheme]` for adjoining plots with dividers.
- * @type {import("@genome-spy/core/spec/config.js").GenomeSpyConfig}
- */
-export const gridTracksTheme = {
+/** @type {import("@genome-spy/core/spec/config.js").GenomeSpyConfig} */
+export const gridTrackLayout = {
     view: { stroke, strokeWidth: 1 },
     concat: { spacing: 0, separator: { zindex: 1 } },
+    style: { separator: { color: stroke, strokeDash: null } },
+};
+
+/** @satisfies {import("@genome-spy/core/spec/config.js").GenomeSpyConfig} */
+export const compactSignalAxes = {
+    style: { "signal-axis": { style: "igv-axis" } },
+};
+
+/** Use after tracksTheme for adjoining plots with endpoint labels. */
+export const gridTracksTheme = {
+    ...gridTrackLayout,
+    style: { ...gridTrackLayout.style, ...compactSignalAxes.style },
+};
+
+/**
+ * Aligned margin titles and open axes for figures on a light background.
+ * Apply after tracksTheme on the stack, keeping per-track overrides last.
+ * @satisfies {import("@genome-spy/core/spec/config.js").GenomeSpyConfig}
+ */
+export const figureTracksTheme = {
+    concat: { spacing: 24, separator: { includePlotMargin: "aligned" } },
+    axisX: { offset: 6, grid: false },
     style: {
-        separator: { color: stroke, strokeDash: null },
-        "signal-axis": { style: "igv-axis" },
+        separator: { color: "#bdccda", strokeDash: [4, 4] },
+        "track-title": { style: "figure-title" },
+        "figure-title": {
+            frame: "margin",
+            orient: "left",
+            baseline: "alphabetic",
+            fontSize: 15,
+            fontWeight: "bold",
+            color: "#24364b",
+            subtitleFontSize: 12,
+            subtitleColor: "#586c82",
+            subtitlePadding: 5,
+        },
+        "signal-track": { height: 86 },
+        "signal-axis": { style: "figure-signal-axis" },
+        "figure-signal-axis": { grid: false, tickCount: 3 },
+        "signal-bar": { color: "#09877f" },
+        "dense-track": { height: 18 },
+        "track-interval": { color: "#8a60b4", cornerRadius: 3 },
     },
 };

@@ -4,6 +4,29 @@ import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js"
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { expect, test } from "vitest";
 import example from "../../../examples/docs/tracks/sequence.js";
+import { sequence, translation } from "./sequence.js";
+
+test("a shared sequence reader supports separate base and codon palettes", async () => {
+    const { view } = await createHeadlessEngine({
+        assembly: "hg38",
+        data: { values: [{ chrom: "chr1", start: 0, sequence: "ATGTGA" }] },
+        scales: { x: { type: "locus", domain: [0, 5] } },
+        vconcat: [
+            sequence({ baseColors: { A: "#112233" } }),
+            translation({ codonColors: { "*": "#334455" } }),
+        ],
+    });
+    try {
+        const [bases, codons] = view.children.map((v) =>
+            v.getScaleResolution("color").getScale()
+        );
+        expect(bases("A")).toBe("#112233");
+        expect(bases("C")).toBe("#FF9B9B");
+        expect(codons("*")).toBe("#334455");
+    } finally {
+        view.disposeSubtree();
+    }
+});
 
 test("shared chunks preserve case and translate complete codons in chromosome-local lanes", async () => {
     // Replace the single FASTA reader in the published spec with chunks

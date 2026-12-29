@@ -193,6 +193,22 @@ test("pack reserves space after the transcript while squish reuses the lane", as
     expect(compact.querySelector('[data-name="labels"]')).toBeNull();
 });
 
+test("custom lane height determines content size independently of the scroll cap", async () => {
+    const track = genes({ url: "genes.bb", laneHeight: 24, maxHeight: 32 });
+    track.layer[1].data = { values: [coding, noncoding] };
+    const { view } = await createHeadlessEngine({
+        ...track,
+        assembly: "hg38",
+        scales: { x: { type: "locus", domain: [0, 99] } },
+    });
+    try {
+        expect(view.getSize().height.px).toBe(48);
+        expect(view.getViewportSize().height.px).toBe(32);
+    } finally {
+        view.disposeSubtree();
+    }
+});
+
 test("zoom hint replaces detail beyond the inclusive BigBed window", async () => {
     const atLimit = await renderGenes([coding], 10000);
     expect(atLimit.querySelector('[data-name="zoomHint"] text')).toBeNull();

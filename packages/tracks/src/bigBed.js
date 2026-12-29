@@ -15,10 +15,8 @@ import { checkUrl, formula, trackTitle, zoomHint } from "./shared.js";
  * @param {Pick<LayerSpec, "view" | "height" | "viewportHeight" | "params">} content.size
  * @returns {LayerSpec}
  */
-export function bigBedTrack(
-    { url, title, windowSize = 1000000 },
-    { name, description, detail, size }
-) {
+export function bigBedTrack(options, { name, description, detail, size }) {
+    const { url, windowSize = 1000000 } = options;
     checkUrl(url, "BigBed");
     if (!Number.isSafeInteger(windowSize) || windowSize < 1) {
         throw new Error("windowSize must be a positive number of whole bases.");
@@ -27,7 +25,7 @@ export function bigBedTrack(
     const { params = [], ...dimensions } = size;
     return {
         description,
-        ...trackTitle(title),
+        ...trackTitle(options),
         params: [
             { name: "windowSize", value: windowSize },
             { name: "spanBp", expr: "abs(span(domain('x')))" },
@@ -89,7 +87,17 @@ export function packedBigBed(options, preset, layer) {
         label,
         tieBreaker
     );
-    const step = packed ? 18 : 10;
+    const { laneHeight = packed ? 18 : 10, maxHeight = 180 } = options;
+    if (
+        !Number.isFinite(laneHeight) ||
+        laneHeight <= 0 ||
+        !Number.isFinite(maxHeight) ||
+        maxHeight <= 0
+    ) {
+        throw new Error(
+            "laneHeight and maxHeight must be positive finite numbers."
+        );
+    }
 
     /** @type {LayerSpec} */
     const detail = {
@@ -132,11 +140,11 @@ export function packedBigBed(options, preset, layer) {
                 // Otherwise the hint can be centered far outside the viewport.
                 {
                     name: "contentHeight",
-                    expr: `showDetail ? max(1, span(domain('y'))) * ${step} : 32`,
+                    expr: `showDetail ? max(1, span(domain('y'))) * ${laneHeight} : 32`,
                 },
             ],
             height: { expr: "contentHeight" },
-            viewportHeight: { expr: "min(contentHeight, 180)" },
+            viewportHeight: { expr: `min(contentHeight, ${maxHeight})` },
         },
     });
 }

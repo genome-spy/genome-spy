@@ -10,9 +10,10 @@ export const signals = [
         domain: [0, 100],
     },
     {
-        title: "H3K27ac (blood)",
+        title: "H3K27ac",
+        subtitle: "Blood",
         url: ucsc + "/gbdb/hg38/encode4/regulation/organAve/bloodH3K27ac.bw",
-        color: "#9b59a6",
+        color: "#416dc1",
     },
     {
         title: "470-way phyloP",
@@ -24,7 +25,7 @@ export const signals = [
 ];
 
 // GC content inherits this color. The other signals set their own.
-export const signalStyles = { "track-signal": { color: "#287da1" } };
+export const signalStyles = { "signal-bar": { color: "#287da1" } };
 
 // The stack owns navigation. Each track keeps its own score and color scales.
 /** @satisfies {import("@genome-spy/core/spec/root.js").RootSpec} */

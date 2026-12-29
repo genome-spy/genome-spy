@@ -1,10 +1,10 @@
 /** @import { LayerSpec, MultiscaleSpec } from "@genome-spy/core/spec/view.js" */
-/** @import { ExprRef } from "@genome-spy/core/spec/parameter.js" */
 
 import { embed } from "@genome-spy/core";
 import { formatCoordinates } from "@genome-spy/core/coordinates";
 import {
     bedIntervals,
+    figureTracksTheme,
     genes,
     gridTracksTheme,
     sequence,
@@ -31,8 +31,8 @@ import signalExample, {
 } from "../../../../examples/docs/tracks/signal.js";
 
 /**
- * @typedef {{kind:"signal", url:string, title:string, color:string, negativeColor?:string,
- * height:number, domain?:[number,number], visible:boolean}} SignalSettings
+ * @typedef {{kind:"signal", url:string, title:string, subtitle?:string, color?:string,
+ * negativeColor?:string, height?:number, domain?:[number,number], visible:boolean}} SignalSettings
  * @typedef {(({kind:"genes"} & import("@genome-spy/tracks").GenesOptions)
  * | ({kind:"bedIntervals"} & import("@genome-spy/tracks").BedIntervalsOptions)) & {visible:boolean}} AnnotationSettings
  * @typedef {{kind:"view", title:string, visible:boolean,
@@ -48,16 +48,40 @@ const details = document.querySelector("details");
 const copy = document.getElementById("copy");
 const locus = document.querySelector("output");
 const empty = document.getElementById("empty");
-document.getElementById("theme").onchange = (event) => {
-    document.documentElement.dataset.appearance = input(event).checked
-        ? "dark"
-        : "light";
+const darkMode = /** @type {HTMLInputElement} */ (
+    document.getElementById("theme")
+);
+
+// Layout presets are selected when embedding. The URL also selects the preset
+// for a fresh editor opened from the guide.
+const theme = document.querySelector("select");
+/** @type {Record<string, import("@genome-spy/core/spec/config.js").GenomeSpyConfig[]>} */
+const presetsByTheme = {
+    tracks: [tracksTheme],
+    grid: [tracksTheme, gridTracksTheme],
+    figure: [tracksTheme, figureTracksTheme],
 };
+const selection = new URLSearchParams(location.search).get("theme");
+theme.value =
+    selection && Object.hasOwn(presetsByTheme, selection) ? selection : "grid";
+theme.onchange = () => {
+    location.search = "?theme=" + theme.value;
+};
+const figure = theme.value === "figure";
+const trackDefaults = presetsByTheme[theme.value];
+const defaultBarColor = figure
+    ? figureTracksTheme.style["signal-bar"].color
+    : signalStyles["signal-bar"].color;
+const defaultHeight = figure
+    ? figureTracksTheme.style["signal-track"].height
+    : tracksTheme.style["signal-track"].height;
+const defaultLabelSize = tracksTheme.style["track-label"].size;
 
 // Later insertions also inherit the root styles for labels and gene models.
 const styles = {
     ...peakStyles,
     ...geneStyles,
+    ...(!figure && { ...signalStyles, "track-interval": { color: "#7fbfb3" } }),
 };
 const initialColors = {
     model: styles["gene-feature"].color,
@@ -66,11 +90,29 @@ const initialColors = {
 
 /**
  * Use expressions in the editor and concrete values in the exported spec.
- * @param {number | ExprRef} size
- * @param {string | ExprRef} model
- * @param {string | ExprRef} utr
+ * @param {boolean} editing
  */
-function trackConfig(size, model, utr) {
+function trackConfig(editing) {
+    const size = editing ? { expr: "labelSize" } : labelSize.getValue();
+    const { model, utr } = editing
+        ? {
+              model: { expr: "geneColors.model" },
+              utr: { expr: "geneColors.utr" },
+          }
+        : geneColors.getValue();
+    const title = figureTracksTheme.style["figure-title"];
+    const liveTitle = figure &&
+        editing && {
+            "figure-title": {
+                color: {
+                    expr: `darkMode ? defaultThemeColors.foreground : '${title.color}'`,
+                },
+                subtitleColor: {
+                    expr: `darkMode ? defaultThemeColors.stroke : '${title.subtitleColor}'`,
+                },
+            },
+        };
+
     return [
         ...trackDefaults,
         {
@@ -78,7 +120,8 @@ function trackConfig(size, model, utr) {
             axisY: { minExtent: 52 },
             style: {
                 ...styles,
-                "track-label": { size },
+                ...liveTitle,
+                ...(size !== defaultLabelSize && { "track-label": { size } }),
                 "gene-feature": { color: model },
                 "gene-utr": { color: utr },
             },
@@ -93,30 +136,16 @@ const browser = {
     scales: signalExample.scales,
     resolve: signalExample.resolve,
 };
-// Themes are applied at embed time. Switching reloads the example.
-const theme = document.querySelector("select");
-theme.value =
-    new URLSearchParams(location.search).get("theme") === "tracks"
-        ? "tracks"
-        : "grid";
-theme.onchange = () => {
-    location.search = "?theme=" + theme.value;
-};
-const trackDefaults =
-    theme.value === "tracks" ? [tracksTheme] : [tracksTheme, gridTracksTheme];
 const api = await embed(document.getElementById("chart"), {
     ...browser,
     name: "tracks",
     data: referenceExample.data,
     params: [
+        { name: "darkMode", value: darkMode.checked },
         { name: "geneColors", value: initialColors },
-        { name: "labelSize", value: tracksTheme.style["track-label"].size },
+        { name: "labelSize", value: defaultLabelSize },
     ],
-    config: trackConfig(
-        { expr: "labelSize" },
-        { expr: "geneColors.model" },
-        { expr: "geneColors.utr" }
-    ),
+    config: trackConfig(true),
     vconcat: [],
 });
 const stack = api.views.get({ scope: [], view: "tracks" });
@@ -125,19 +154,28 @@ const genome = api.getScaleResolutionByName("genome");
 const geneColors = api.params.get("geneColors");
 /** @type {import("@genome-spy/core/types/embedApi.js").ParamApi<number>} */
 const labelSize = api.params.get("labelSize");
+
+darkMode.onchange = () => {
+    document.documentElement.dataset.appearance = darkMode.checked
+        ? "dark"
+        : "light";
+    api.params.get("darkMode").setValue(darkMode.checked);
+};
+
 /** @type {Track[]} */
 const tracks = [];
 let nextId = 0;
 
-/** @param {Pick<SignalSettings, "url"|"title"> & Partial<Pick<SignalSettings,"color"|"negativeColor"|"domain">>} preset
+/** @param {Omit<SignalSettings,"kind"|"visible">} preset
  * @returns {SignalSettings} */
 function defaults(preset) {
     return {
         kind: "signal",
         visible: true,
-        color: signalStyles["track-signal"].color,
-        height: tracksTheme.style["signal-track"].height,
         ...preset,
+        // A two-color scale needs an explicit color on both sides of zero.
+        ...(preset.negativeColor &&
+            !preset.color && { color: defaultBarColor }),
     };
 }
 
@@ -181,7 +219,7 @@ const presets = [
     titledView("Six frames", translation()),
     { ...gencode, kind: "genes", layout: "pack", visible: true },
     { ...ccres, kind: "bedIntervals", label: "encodeLabel", visible: true },
-    defaults({ ...ctcfSignal, color: "#23877e" }),
+    defaults(ctcfSignal),
     { ...ctcfPeaks, kind: "bedIntervals", layout: "dense", visible: true },
     ...signals.map(defaults),
 ];
@@ -240,8 +278,8 @@ function editableSignal(settings) {
             height: { expr: "plotHeight" },
         }),
         params: [
-            { name: "barColor", value: color },
-            { name: "plotHeight", value: height },
+            { name: "barColor", value: color ?? defaultBarColor },
+            { name: "plotHeight", value: height ?? defaultHeight },
             ...(negativeColor
                 ? [{ name: "belowColor", value: negativeColor }]
                 : []),
@@ -329,7 +367,11 @@ function colorInput(settings, handle, key) {
     }
     return html`<label>
         ${negative ? "Below 0" : "Color"}
-        <input type="color" .value=${live(settings[key])} @input=${change} />
+        <input
+            type="color"
+            .value=${live(settings[key] ?? defaultBarColor)}
+            @input=${change}
+        />
     </label>`;
 }
 
@@ -370,8 +412,8 @@ function signalControls(s, handle, index) {
                 type="range"
                 min="40"
                 max="200"
-                step="4"
-                .value=${live(String(s.height))}
+                step="2"
+                .value=${live(String(s.height ?? defaultHeight))}
                 @input=${(/** @type {Event} */ event) => {
                     s.height = input(event).valueAsNumber;
                     handle.params.get("plotHeight").setValue(s.height);
@@ -487,9 +529,7 @@ function addCustom(event) {
     const url = String(data.get("url"));
     const title = String(data.get("title")).trim() || "Custom BigWig";
     void edit(async () => {
-        await insert(
-            defaults({ url, title, color: "#287da1", negativeColor: "#d76b36" })
-        );
+        await insert(defaults({ url, title, negativeColor: "#d76b36" }));
         form.reset();
     });
 }
@@ -594,7 +634,6 @@ function update() {
 function showSpec() {
     if (!details.open) return;
     copy.textContent = "Copy JSON";
-    const { model, utr } = geneColors.getValue();
     // Only the plain views without their own data inherit the reference.
     const needsReference = tracks.some(
         ({ settings }) => settings.kind === "view" && !settings.view.data
@@ -602,7 +641,7 @@ function showSpec() {
     const spec = {
         ...browser,
         ...(needsReference && { data: referenceExample.data }),
-        config: trackConfig(labelSize.getValue(), model, utr),
+        config: trackConfig(false),
         scales: {
             x: { ...browser.scales.x, domain: genome.getComplexDomain() },
         },

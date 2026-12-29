@@ -4,20 +4,27 @@ import geneticCode from "./geneticCode.js";
 import { checkUrl, formula, trackTitle, zoomHint } from "./shared.js";
 
 /**
+ * @typedef {Partial<Record<"A" | "C" | "G" | "T" | "N", string>>} BaseColors
+ * @typedef {Partial<Record<"M" | "*" | "other" | "?", string>>} CodonColors
+ *
  * @typedef {object} SequenceOptions
- * @property {string} url Reference sequence file for the host assembly.
+ * @property {string} [url] Reference sequence file. Omit to use the parent's sequence data.
  * @property {"indexedFasta" | "twobit"} [format="indexedFasta"] Indexed FASTA (default) or UCSC 2bit.
  * @property {string} [indexUrl] FASTA index. Defaults to the FASTA URL followed by `.fai`.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
+ * @property {string} [subtitle] Additional title text, such as a unit or sample name. Figure places it on a second line.
+ * @property {BaseColors} [baseColors] Override individual colors for A, C, G, T or N in `sequence()`.
+ * @property {CodonColors} [codonColors] Override `M`, `*` (stop), `other` or `?` (unknown) in `translation()`.
  */
 
 /**
  * Show reference bases, preserving the original case of masked sequence.
- * Omit options to inherit sequence chunks from the parent view.
+ * Omit the URL to inherit sequence chunks from the parent view.
  * @param {SequenceOptions} [options]
  * @returns {MultiscaleSpec}
  */
 export function sequence(options) {
+    const colors = options?.baseColors;
     return referenceTrack(options, "bases", {
         description: "Reference bases with lowercase letters for soft masking.",
         view: { style: "sequence-track" },
@@ -33,11 +40,11 @@ export function sequence(options) {
                         scale: {
                             domain: ["A", "C", "G", "T", "N"],
                             range: [
-                                "#7BD56C",
-                                "#FF9B9B",
-                                "#FFC56C",
-                                "#86BBF1",
-                                "#E0E0E0",
+                                colors?.A ?? "#7BD56C",
+                                colors?.C ?? "#FF9B9B",
+                                colors?.G ?? "#FFC56C",
+                                colors?.T ?? "#86BBF1",
+                                colors?.N ?? "#E0E0E0",
                             ],
                         },
                         legend: null,
@@ -60,12 +67,13 @@ export function sequence(options) {
 }
 
 /**
- * Translate both strands with the standard genetic code. Omit options
+ * Translate both strands with the standard genetic code. Omit the URL
  * to inherit the same sequence chunks as a sibling sequence track.
  * @param {SequenceOptions} [options]
  * @returns {MultiscaleSpec}
  */
 export function translation(options) {
+    const colors = options?.codonColors;
     return referenceTrack(options, "translation", {
         description:
             "All six reading frames of the reference sequence using the standard genetic code.",
@@ -141,7 +149,12 @@ export function translation(options) {
                         type: "nominal",
                         scale: {
                             domain: ["M", "*", "other", "?"],
-                            range: ["#40B050", "#F06060", "#F8F8F8", "#E0E0E0"],
+                            range: [
+                                colors?.M ?? "#40B050",
+                                colors?.["*"] ?? "#F06060",
+                                colors?.other ?? "#F8F8F8",
+                                colors?.["?"] ?? "#E0E0E0",
+                            ],
                         },
                         legend: null,
                     },
@@ -173,10 +186,14 @@ export function translation(options) {
  * @returns {MultiscaleSpec}
  */
 function referenceTrack(options, name, { description, view, ...detail }) {
-    if (options !== undefined) {
-        const { url, format = "indexedFasta", indexUrl } = options;
+    const { url, format, indexUrl } = options ?? {};
+    if (url !== undefined || format !== undefined || indexUrl !== undefined) {
         checkUrl(url, "reference sequence");
-        if (format !== "indexedFasta" && format !== "twobit") {
+        if (
+            format !== undefined &&
+            format !== "indexedFasta" &&
+            format !== "twobit"
+        ) {
             throw new Error("Expected indexedFasta or twobit.");
         }
         if (format === "twobit" && indexUrl !== undefined) {
@@ -184,7 +201,7 @@ function referenceTrack(options, name, { description, view, ...detail }) {
         }
         detail.data = {
             lazy: {
-                type: format,
+                type: format ?? "indexedFasta",
                 url,
                 ...(indexUrl !== undefined && { indexUrl }),
             },
@@ -193,7 +210,7 @@ function referenceTrack(options, name, { description, view, ...detail }) {
 
     return {
         description,
-        ...trackTitle(options?.title),
+        ...trackTitle(options),
         view,
         // A short spatial fade keeps the detail and hint from overlapping
         // through a long stretch of the zoom range.

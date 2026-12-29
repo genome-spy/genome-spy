@@ -548,6 +548,19 @@ and restoring translation reclaimed the space without another FASTA request.
   and further display modes as follow-ups. Propose independent Core work when a
   concrete track exposes a generally useful missing capability.
 
+## Figure theme and style revisions
+
+1. Keep the existing generators and Core grammar. Separate grid layout from
+   the signal axis preset, rename the bar style to `signal-bar` and allow
+   subtitles. Let authors adjust lane dimensions and categorical ranges in
+   the generators, which own packing and the meaning of each color.
+2. Match the margin titles example in a scoped `figureTracksTheme`. Use the
+   same generated views for each preset. Keep user overrides last and keep
+   unedited signal defaults out of the editor's exported views.
+3. Check title and axis layout, separator spans and style inheritance with
+   headless views and a browser. Verify the docs examples and JSON export
+   against the Core schema. Document the style rename and theme combinations.
+
 ## Composable themes prototype
 
 The stack sets shared defaults once. An author can then select a built-in

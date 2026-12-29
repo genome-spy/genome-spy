@@ -7,9 +7,12 @@ import { buildBedIntervals } from "./bedIntervals.js";
  * @typedef {object} GenesOptions
  * @property {string} url BigBed file with BED12 or bigGenePred transcript records.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
+ * @property {string} [subtitle] Additional title text, such as a unit or sample name. Figure places it on a second line.
  * @property {"pack" | "squish"} [layout="pack"] Pack with labels (default) or squish into shorter, unlabeled lanes.
  * @property {string | ExprRef | null} [label="name"] Field name or expression returning text for each packed transcript. Set to null to hide labels.
  * @property {"blockStarts" | "chromStarts"} [offsets="blockStarts"] Relative exon starts field (default `blockStarts` for BED12).
+ * @property {number} [laneHeight] Pixels per lane in pack (18) or squish (10) layout.
+ * @property {number} [maxHeight=180] Maximum viewport height in pixels for packed or squished lanes.
  * @property {number} [windowSize=1000000] Largest visible span to load, in bases (default 1 Mb).
  */
 
@@ -57,7 +60,6 @@ export function genes({ label = "name", offsets = "blockStarts", ...options }) {
             featureName: "exons",
             segments: ["untranslatedLeft", "coding", "untranslatedRight"],
             empty: "thin",
-            axis: { title: null },
             connectorStyle: "gene-transcript",
             thickStyle: "gene-cds",
             thinStyle: "gene-utr",

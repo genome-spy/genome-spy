@@ -18,6 +18,7 @@ import { formula } from "./shared.js";
  * @typedef {object} BedIntervalsOptions
  * @property {string} url BigBed file with at least the three BED coordinate columns.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
+ * @property {string} [subtitle] Additional title text, such as a unit or sample name. Figure places it on a second line.
  * @property {"pack" | "squish" | "dense"} [layout="pack"] Pack overlapping intervals into lanes, squish into shorter unlabeled lanes, or draw one dense row.
  * @property {string | ExprRef | null} [label] Field name or expression returning text for each packed interval. Omit or set to null to hide labels.
  * @property {string} [summitOffset] Field containing a zero-based summit offset from chromStart, e.g. `peak` in bigNarrowPeak. Missing or out-of-range summits are skipped.
@@ -27,6 +28,8 @@ import { formula } from "./shared.js";
  * @property {boolean} [strand=false] Draw each block as an arrow using the BED strand column.
  * @property {string | ExprRef | ColorDef} [color] CSS color, reactive color value or GenomeSpy color encoding for the intervals. Defaults to the theme.
  * @property {TooltipDef} [tooltip] Fields to show on hover. Omit to use the default tooltip.
+ * @property {number} [laneHeight] Pixels per lane in pack (18) or squish (10) layout.
+ * @property {number} [maxHeight=180] Maximum viewport height in pixels for packed or squished lanes.
  * @property {number} [windowSize=1000000] Largest visible span to load, in bases (default 1 Mb).
  */
 
@@ -50,7 +53,6 @@ export function bedIntervals(options) {
         connectorStyle: "track-interval",
         thickStyle: "track-interval",
         thinStyle: "track-interval",
-        axis: null,
     });
 }
 
@@ -68,7 +70,6 @@ export function bedIntervals(options) {
  * @property {string} connectorStyle
  * @property {string} thickStyle
  * @property {string} thinStyle
- * @property {{title: null} | null} axis
  */
 
 /**
@@ -128,7 +129,7 @@ function backbone({ layout, connector, color }, preset) {
               }
             : { type: "rule", style, clip: true },
         encoding: {
-            ...span("_start", "_end", preset.axis, layout === "dense"),
+            ...span("_start", "_end", layout === "dense"),
             ...featureColor(color),
             ...(arrow && {
                 direction: {
@@ -143,11 +144,10 @@ function backbone({ layout, connector, color }, preset) {
 /**
  * @param {string} start
  * @param {string} end
- * @param {BedPresentation["axis"] | undefined} axis
  * @param {boolean} [local] Use chromosome-local positions in dense mode.
  * @returns {NonNullable<UnitSpec["encoding"]>}
  */
-function span(start, end, axis, local = false) {
+function span(start, end, local = false) {
     return {
         x: {
             ...(local
@@ -155,7 +155,8 @@ function span(start, end, axis, local = false) {
                 : { field: start }),
             type: "locus",
             band: 0,
-            ...(axis !== undefined && { axis }),
+            // Hide the field name while keeping the stack's shared locus axis.
+            axis: { title: null },
         },
         x2: local
             ? { chrom: "chrom", pos: "chromEnd", band: 0 }
@@ -210,7 +211,7 @@ function summits(field) {
  * @param {BedPresentation} preset
  * @returns {LayerSpec | UnitSpec}
  */
-function features({ layout, strand, color, blocks, thick, connector }, preset) {
+function features({ layout, strand, color, blocks, thick }, preset) {
     const dense = layout === "dense";
     /** @type {import("@genome-spy/core/spec/transform.js").TransformParams[]} */
     const transform = [];
@@ -227,8 +228,6 @@ function features({ layout, strand, color, blocks, thick, connector }, preset) {
     const start = blocks ? "_blockStart" : "_start";
     const end = blocks ? "_blockEnd" : "_end";
 
-    // Declare the shared axis once, on the connector or the main block.
-    const axis = connector ? undefined : preset.axis;
     const encoding = featureColor(color);
     if (strand) encoding.direction = bedDirection(thick ? "_head" : "_strand");
 
@@ -257,7 +256,7 @@ function features({ layout, strand, color, blocks, thick, connector }, preset) {
             mark: blockMark(false),
             encoding: {
                 ...encoding,
-                ...span(start, end, axis, local),
+                ...span(start, end, local),
             },
         };
     }
@@ -286,7 +285,7 @@ function features({ layout, strand, color, blocks, thick, connector }, preset) {
                 { type: "filter", expr: `datum.${left} < datum.${right}` },
             ],
             mark: blockMark(thin),
-            encoding: span(left, right, thin ? undefined : axis),
+            encoding: span(left, right),
         };
         // A split must not introduce new arrowheads inside a block.
         if (strand) {

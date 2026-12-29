@@ -8,9 +8,17 @@ export function checkUrl(url, source) {
     }
 }
 
-/** @param {string | undefined} title */
-export function trackTitle(title) {
-    return title ? { title: { text: title, style: "track-title" } } : {};
+/** @param {{title?: string, subtitle?: string}} options */
+export function trackTitle({ title, subtitle } = {}) {
+    return title
+        ? {
+              title: {
+                  text: title,
+                  style: "track-title",
+                  ...(subtitle !== undefined && { subtitle }),
+              },
+          }
+        : {};
 }
 
 /** @param {string | ExprRef} text @returns {UnitSpec} */
