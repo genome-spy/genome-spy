@@ -9,7 +9,7 @@
 import { mapBlocks, rowCount } from "../columnar/block.js";
 import { encodeTransferColumn } from "../columnar/dictionaryColumn.js";
 import { hasCompleteFields } from "../columnar/fields.js";
-import { gatherColumn } from "../columnar/nestedColumns.js";
+import { gatherColumn, isMarkedDense } from "../columnar/nestedColumns.js";
 import { buildColumnarBins } from "../columnarXIndex.js";
 import { scanFieldDomain } from "../fieldDomain.js";
 import { createViewPacker } from "./packViews.js";
@@ -42,38 +42,54 @@ export function createTablePacker() {
     /** @type {Map<Uint32Array | undefined, Map<Column, Column>>} */
     const packed = new Map();
 
-    /** @param {Column} column */
-    function encode(column) {
-        if (column.length < MIN_ROWS) return column;
-        if (!Array.isArray(column)) return column;
+    /** @param {readonly unknown[]} column @param {Uint32Array} [order] */
+    function gatherNumbers(column, order) {
+        const length = order?.length ?? column.length;
 
-        // Array.every would skip holes. A missing cell must stay missing.
+        // Pick the width from selected values only. Object.is preserves -0.
         let compact = true;
-        for (let i = 0; i < column.length; i++) {
-            const value = column[i];
-            if (typeof value !== "number") {
-                const encoded = encodeTransferColumn(column);
-                if (!encoded) return column;
-                transfer.push(
-                    /** @type {ArrayBuffer} */ (encoded.codes.buffer)
-                );
-                return encoded;
-            }
+        for (let i = 0; i < length; i++) {
+            const value = column[order ? order[i] : i];
+            if (typeof value !== "number") return;
             compact &&= Object.is(value, value >>> 0);
         }
+
         const Storage = compact ? Uint32Array : Float64Array;
-        const numbers = new Storage(column);
+        const numbers = new Storage(length);
+        for (let i = 0; i < length; i++)
+            numbers[i] = /** @type {number} */ (column[order ? order[i] : i]);
         transfer.push(numbers.buffer);
         return numbers;
     }
 
     /** @param {Column} column @param {Uint32Array | undefined} order */
     function packColumn(column, order) {
-        if (!order) return encode(column);
-        const gathered = gatherColumn(column, order);
-        if (gathered.length >= MIN_ROWS && ArrayBuffer.isView(gathered))
-            transfer.push(/** @type {ArrayBuffer} */ (gathered.buffer));
-        return encode(gathered);
+        // Skip the temporary array only when every selected slot is present.
+        const direct =
+            order &&
+            order.length >= MIN_ROWS &&
+            Array.isArray(column) &&
+            (isMarkedDense(column) || isMarkedDense(column, order));
+        if (direct) {
+            const numbers = gatherNumbers(column, order);
+            if (numbers) return numbers;
+        }
+
+        const values = order ? gatherColumn(column, order) : column;
+        if (values.length < MIN_ROWS) return values;
+        if (order && ArrayBuffer.isView(values))
+            transfer.push(/** @type {ArrayBuffer} */ (values.buffer));
+        if (!Array.isArray(values)) return values;
+
+        if (!direct) {
+            const numbers = gatherNumbers(values);
+            if (numbers) return numbers;
+        }
+
+        const encoded = encodeTransferColumn(values);
+        if (!encoded) return values;
+        transfer.push(/** @type {ArrayBuffer} */ (encoded.codes.buffer));
+        return encoded;
     }
 
     /**

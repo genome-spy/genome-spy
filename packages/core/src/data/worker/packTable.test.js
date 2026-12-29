@@ -5,6 +5,7 @@ import {
     gatherLazyStrings,
     lazyStringColumn,
 } from "../columnar/lazyStringColumn.js";
+import { markDenseColumn } from "../columnar/nestedColumns.js";
 import { createAggregate } from "../columnar/transforms/aggregate.js";
 import { createCollect } from "../columnar/transforms/collect.js";
 import { createFlattenSequence } from "../columnar/transforms/flattenSequence.js";
@@ -207,6 +208,12 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
         { length: 1025 },
         (_, i) => (1024 - i) % 1024
     );
+
+    // x is dense only within the selection. Present cells can still be nullish.
+    delete values[2048];
+    markDenseColumn(values, selection);
+    markDenseColumn(positions);
+    markDenseColumn(columns.optional);
     const block = { length, columns, selection, file: { name: "one" } };
     const expected = Array.from(materializeRows([block]));
     const send = workerReplies([0, 1, 2]);
@@ -234,6 +241,7 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
         },
     });
     expect(all.length).toBe(selection.length);
+    expect(all.columns.x).toBeInstanceOf(Float64Array);
     expect(all.columns.positions).toBeInstanceOf(Float64Array);
     expect(filtered.columns.positions).toBeInstanceOf(Uint32Array);
     expect(all.columns.quality).toBeInstanceOf(Uint8Array);
