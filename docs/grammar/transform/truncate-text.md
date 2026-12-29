@@ -21,6 +21,9 @@ You can share any named style with the [text mark](../mark/text.md) or set
 To keep more of a long label, [wrap it first](./wrap-text.md) and truncate
 only the lines that still exceed the limit.
 
+For a different width per row, set `limit` to a field name, as in the
+[segment label example](../mark/text.md#truncated-segment-labels).
+
 ## Parameters
 
 SCHEMA StyledTruncateTextParams field as limit ellipsis font fontStyle fontWeight description

@@ -42,6 +42,15 @@ text on the top. Try to zoom and pan to see how they behave!
 
 EXAMPLE examples/docs/grammar/mark/text/ranged-text.json height=250
 
+### Truncated segment labels
+
+To keep the font size fixed, give [truncateText](../transform/truncate-text.md)
+a width field. Here, the formulas find the visible part of each segment,
+convert its length to pixels and leave five pixels on each side. The text
+mark uses only the midpoint. Zoom or pan to see the labels update.
+
+EXAMPLE examples/docs/grammar/mark/text/truncated-segments.json height=250
+
 ### Sequence logo
 
 The example below demonstrates the use of the `logoLetters`, `squeeze`, and

@@ -1137,12 +1137,12 @@ interface TruncateTextParamsBase extends TransformParamsBase {
     type: "truncateText";
 
     /**
-     * Maximum width per line in pixels, including the ellipsis. Omit to keep
-     * the original text. Zero or negative values produce an empty string.
-     * Expressions can depend on view parameters such as `width`, but cannot
-     * reference the current row.
+     * Maximum width per line in pixels, including the ellipsis. Specify a
+     * number, a field name for a finite width per row, or an expression
+     * shared by all rows. Zero or negative widths produce an empty string.
+     * Omit to keep the original text.
      */
-    limit?: number | ExprRef;
+    limit?: number | Field | ExprRef;
 
     /**
      * Text appended after truncation.
@@ -1172,11 +1172,11 @@ interface WrapTextParamsBase extends TransformParamsBase {
     type: "wrapText";
 
     /**
-     * Target width in pixels. The value must be finite. Zero or negative
-     * values produce an empty string. Expressions can depend on view
-     * parameters such as `width`, but cannot reference the current row.
+     * Target width in pixels. Specify a number, a field name for a width
+     * per row, or an expression shared by all rows. Widths must be finite.
+     * Zero or negative widths produce an empty string.
      */
-    limit: number | ExprRef;
+    limit: number | Field | ExprRef;
 
     /**
      * Output field for the wrapped text. Choose a different name to keep
