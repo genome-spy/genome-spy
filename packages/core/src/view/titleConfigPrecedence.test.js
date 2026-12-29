@@ -242,23 +242,28 @@ describe("title config precedence", () => {
         expect(getTextMark(subtitle).color).toBe("dimgray");
     });
 
-    test("subtitle title config overrides default subtitle style", () => {
-        const [, subtitle] = createTitleUnits(
+    test("subtitle defaults yield to title config, named styles and explicit properties", () => {
+        const scopes = [
+            INTERNAL_DEFAULT_CONFIG,
             {
-                text: "Hello",
-                subtitle: "World",
+                title: { subtitleFontSize: 15 },
+                style: { big: { subtitleFontSize: 19, subtitlePadding: 6 } },
             },
-            [
-                INTERNAL_DEFAULT_CONFIG,
-                {
-                    title: {
-                        subtitleFontSize: 15,
-                    },
-                },
-            ]
+        ];
+        const title = { text: "Hello", subtitle: "World" };
+        expect(createTitleView(title, scopes).titleSpec.subtitleFontSize).toBe(
+            15
         );
-
-        expect(getTextMark(subtitle).size).toBe(15);
+        expect(
+            createTitleView(
+                { ...title, style: "big", subtitleColor: "teal" },
+                scopes
+            ).titleSpec
+        ).toMatchObject({
+            subtitleFontSize: 19,
+            subtitlePadding: 6,
+            subtitleColor: "teal",
+        });
     });
 
     test("subtitle contributes to reserved title overhang", () => {

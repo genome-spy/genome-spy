@@ -41,26 +41,6 @@ const DEFAULT_TITLE_STYLE = "group-title";
 const DEFAULT_SUBTITLE_STYLE = "group-subtitle";
 
 /**
- * Explicit subtitle defaults take precedence over group-subtitle. Leave
- * unspecified fields to the title's own style.
- * @param {import("../spec/config.js").TitleConfig} title
- * @param {import("../spec/config.js").StyleConfig} style
- */
-function getSubtitleDefaults(title, style) {
-    const defaults = {
-        subtitleColor: title.subtitleColor ?? style.color,
-        subtitleFont: title.subtitleFont ?? style.font,
-        subtitleFontSize: title.subtitleFontSize ?? style.fontSize,
-        subtitleFontStyle: title.subtitleFontStyle ?? style.fontStyle,
-        subtitleFontWeight: title.subtitleFontWeight ?? style.fontWeight,
-        subtitlePadding: title.subtitlePadding,
-    };
-    return Object.fromEntries(
-        Object.entries(defaults).filter(([, value]) => value !== undefined)
-    );
-}
-
-/**
  * @param {Title} spec
  */
 export function getTitleAnchor(spec) {
@@ -106,22 +86,28 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
     const styleConfig = /** @type {import("../spec/config.js").TitleConfig} */ (
         getConfiguredStyleConfig(configScopes, titleSpec.style ?? fallback)
     );
-    const subtitleStyle = getConfiguredStyleConfig(
-        configScopes,
-        DEFAULT_SUBTITLE_STYLE
-    );
-
     /** @type {Title} */
     const resolved = {
         ...titleConfig,
         ...defaults,
         ...styleConfig,
-        ...getSubtitleDefaults(titleConfig, subtitleStyle),
         ...titleSpec,
     };
 
     if (resolved.orient == "none") {
         return;
+    }
+
+    if (resolved.subtitle) {
+        const style = getConfiguredStyleConfig(
+            configScopes,
+            DEFAULT_SUBTITLE_STYLE
+        );
+        resolved.subtitleColor ??= style.color;
+        resolved.subtitleFont ??= style.font;
+        resolved.subtitleFontSize ??= style.fontSize;
+        resolved.subtitleFontStyle ??= style.fontStyle;
+        resolved.subtitleFontWeight ??= style.fontWeight;
     }
 
     if (resolved.frame === "margin") {

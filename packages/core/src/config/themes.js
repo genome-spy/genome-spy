@@ -4,6 +4,7 @@
  * look and feel.
  */
 
+import { LOCUS_AXIS_DEFAULTS } from "./defaults/axisDefaults.js";
 import { mergeConfigScopes } from "./mergeConfig.js";
 import { defaultThemeColor } from "./defaultThemeColors.js";
 
@@ -53,6 +54,8 @@ const VEGALITE_THEME = {
         tickCount: { expr: "ceil(axisLength / 40)" },
     },
     axisLocus: {
+        // Locus labels need more space than ordinary ticks.
+        tickCount: LOCUS_AXIS_DEFAULTS.tickCount,
         chromTickColor: "#989898",
         chromLabelColor: "black",
         chromGridColor: "gray",

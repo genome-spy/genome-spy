@@ -57,29 +57,32 @@ describe("axisConfig", () => {
         });
     });
 
-    test("vegalite theme uses Vega-Lite axis tick count spacing", () => {
-        const scopes = resolveCoreBaseConfig("vegalite");
-        const xDefaults = getConfiguredAxisDefaults(scopes, {
-            channel: "x",
-            type: "quantitative",
-        });
-        const yDefaults = getConfiguredAxisDefaults(scopes, {
-            channel: "y",
-            type: "quantitative",
-        });
-        const locus = getConfiguredAxisDefaults(scopes, {
-            channel: "x",
-            type: "locus",
-        });
+    test.each([undefined, { mark: { color: "red" } }])(
+        "Vega-Lite keeps locus tick spacing with host theme %j",
+        (host) => {
+            const scopes = resolveCoreBaseConfig("vegalite", host);
+            const xDefaults = getConfiguredAxisDefaults(scopes, {
+                channel: "x",
+                type: "quantitative",
+            });
+            const yDefaults = getConfiguredAxisDefaults(scopes, {
+                channel: "y",
+                type: "quantitative",
+            });
+            const locus = getConfiguredAxisDefaults(scopes, {
+                channel: "x",
+                type: "locus",
+            });
 
-        expect(xDefaults.tickCount).toEqual({
-            expr: "ceil(axisLength / 40)",
-        });
-        expect(yDefaults.tickCount).toEqual(xDefaults.tickCount);
-        expect(locus.tickCount).toEqual(
-            INTERNAL_DEFAULT_CONFIG.axisLocus.tickCount
-        );
-    });
+            expect(xDefaults.tickCount).toEqual({
+                expr: "ceil(axisLength / 40)",
+            });
+            expect(yDefaults.tickCount).toEqual(xDefaults.tickCount);
+            expect(locus.tickCount).toEqual(
+                INTERNAL_DEFAULT_CONFIG.axisLocus.tickCount
+            );
+        }
+    );
 
     test("closest scope wins for same axis bucket", () => {
         const defaults = getConfiguredAxisDefaults(

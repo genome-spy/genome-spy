@@ -21,19 +21,15 @@ export function resolveBaseConfig({ defaultConfig, builtInTheme, theme }) {
  * @param {import("../spec/config.js").GenomeSpyConfig} [overrides]
  */
 export function resolveCoreBaseConfig(theme, overrides) {
-    const scopes = resolveBaseConfig({
+    const selected = resolveThemeSelection(theme);
+    return resolveBaseConfig({
         defaultConfig: INTERNAL_DEFAULT_CONFIG,
         builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
-        theme: overrides,
+        theme:
+            overrides && selected
+                ? mergeConfigScopes([overrides, selected])
+                : (selected ?? overrides),
     });
-    // Spec presets take precedence within the last base scope.
-    if (theme) {
-        scopes[scopes.length - 1] = mergeConfigScopes([
-            scopes.at(-1),
-            resolveThemeSelection(theme),
-        ]);
-    }
-    return scopes;
 }
 
 /**
