@@ -54,3 +54,42 @@ Normalize each import operand independently. Replacing a reference list
 reset continues to block earlier references across buckets and scopes.
 Keep ordinary properties in their original order. Check that the selected
 preset can reference a shared definition from the consuming view.
+
+## Results and review
+
+All four milestones are implemented. The tracks prototype stays local for
+further iteration. Its two exported objects use the same style roles for
+new and existing tracks. The editor exports their configurations together
+with concrete values for editable settings. No generator changes were
+necessary after the earlier switch to semantic roles.
+
+The prerequisite merges each config array into one object. That matters for
+axis precedence. Within one array a channel default wins over a general one,
+while a nearer view can override an inherited channel setting. Named styles
+remain separate from that merge. They resolve in the consuming view. Replacing
+a list drops stale properties and avoids traversing shadowed cycles.
+
+Independent review found three problems. The Vega-Lite family now explicitly
+retains locus tick spacing when a host theme is supplied. Subtitle defaults
+only fill missing properties when there is a subtitle. Internal grids for
+surround sides and rotated plots ignore concat defaults. Regression tests
+cover all three.
+
+- Core and App type checks, lint, schemas, docs and release checks passed.
+  The combined style branch passed 6,628 tests. Chromium rendered the
+  three-panel composition and margin title examples. The style branch
+  removes 171 net lines of production JavaScript relative to its prerequisite.
+- The standalone layout change passed the grid and margin suites. Chromium
+  rendered the divider and aligned margin examples. The only overlap when
+  combining it with the prerequisite was the view type import in
+  packages/core/src/spec/config.d.ts. Keep ConcatConfig, Step and ViewSize.
+- All seven generated tracks examples passed schema validation. The local
+  integration passed 54 focused tests, including a mixed chart with an
+  independent track stack. Chromium reopened JSON from both editor layouts
+  after a size change, a model color change and a twelfth track insertion.
+  Both SVG exports reported zero warnings.
+
+Keep list ordering in 1.x. Defer implicit mark and cell unification, stricter
+name diagnostics and alias retirement to the v2.0 migration discussion in
+[#892](https://github.com/genome-spy/genome-spy/issues/892) and
+[#893](https://github.com/genome-spy/genome-spy/issues/893).
