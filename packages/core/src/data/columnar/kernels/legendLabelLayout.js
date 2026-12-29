@@ -33,6 +33,7 @@ function createLayoutColumns(count) {
  * @param {(index: number) => unknown} symbolSize
  * @param {(index: number) => unknown} symbolStrokeWidth
  * @param {number | undefined} yExtent
+ * @param {Float64Array} [spans]
  */
 export function layoutLegendLabels(
     spec,
@@ -40,7 +41,8 @@ export function layoutLegendLabels(
     labelWidth,
     symbolSize,
     symbolStrokeWidth,
-    yExtent
+    yExtent,
+    spans
 ) {
     const horizontal = spec.direction === "horizontal";
     const columns = spec.columns > 0 ? spec.columns : horizontal ? count : 1;
@@ -76,7 +78,11 @@ export function layoutLegendLabels(
             columnLabelWidths[column],
             labelWidth(index)
         );
-        rowHeights[row] = Math.max(rowHeights[row], symbolExtent, fontSize);
+        rowHeights[row] = Math.max(
+            rowHeights[row],
+            symbolExtent,
+            fontSize + (spans?.[index] ?? 0)
+        );
     }
 
     const columnWidths = new Float64Array(columns);

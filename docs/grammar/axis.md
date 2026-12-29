@@ -79,6 +79,8 @@ participant titles. Set `config.axisY.title` to `null` to suppress inferred
 y-axis titles while keeping explicit encoding and axis titles.
 
 Set `axis.title` to override the generated title, or to `null` to remove it.
+Use `\n` in a title or a category label to [start a new line](mark/text.md#multiple-lines).
+Axis layout accounts for the rotated width and height of each label.
 
 ```json
 {

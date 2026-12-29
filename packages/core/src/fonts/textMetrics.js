@@ -84,3 +84,10 @@ export function measureWidth(font, text, size, lines) {
         width = Math.max(width, font.measureWidth(line, size));
     return width;
 }
+
+/** Additional space beyond the consumer's existing one-line height.
+ * @param {unknown} label @param {number} size
+ */
+export function labelSpan(label, size) {
+    return typeof label === "string" ? extraHeight(textLines(label), size) : 0;
+}

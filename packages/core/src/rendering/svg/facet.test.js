@@ -282,6 +282,23 @@ test("a layered facet reserves one legend before a neighboring plot", async () =
     expect(find(view, "neighbor").coords.x).toBeGreaterThanOrEqual(bounds.x2);
 });
 
+test("reserves the multiline column header above its facet", async () => {
+    const { view, render } = await initialize({
+        data: { values: [{ group: "First\nSecond" }] },
+        facet: {
+            column: { field: "group", title: null, header: { fontSize: 20 } },
+        },
+        spec: points,
+    });
+    const svg = render();
+    const [label] = nodes(svg, "facetHeaderColumn0", " text");
+    expect(label.querySelectorAll("tspan")).toHaveLength(2);
+    expect(
+        find(view, "points").facetCoords.values().next().value.y -
+            position(label)[1]
+    ).toBeCloseTo(19 + 12); // Default gap plus half the 24 px line advance.
+});
+
 test("hidden headers preserve empty matrix cells and directional spacing", async () => {
     const { view, render } = await initialize({
         data: {

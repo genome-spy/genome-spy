@@ -628,6 +628,34 @@ describe("Axis extent measurement", () => {
         expect(labelValues.at(-1)).toBe(values.at(-1));
     });
 
+    test("combines measured tick height and multiline axis title", async () => {
+        const context = createBroadcastingTestViewContext();
+        const root = await createAndInitializeRoot(
+            {
+                data: { values: [{ group: "A\nB" }] },
+                mark: "point",
+                encoding: {
+                    x: {
+                        field: "group",
+                        type: "nominal",
+                        axis: {
+                            labelAngle: 0,
+                            title: "Top\nBottom",
+                            titleFontSize: 10,
+                            labelFontSize: 10,
+                        },
+                    },
+                },
+            },
+            context
+        );
+        await settleLayout(root, context);
+        // 9 px for ticks and gap, 25 for title and gap, plus both label lines.
+        expect(
+            findAxisView(root, "bottom").getPerpendicularSize()
+        ).toBeGreaterThan(54);
+    });
+
     test("long categorical labels increase bottom axis extent after layout", async () => {
         const context = createBroadcastingTestViewContext();
         const root = await createAndInitializeRoot(

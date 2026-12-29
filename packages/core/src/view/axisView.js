@@ -7,7 +7,7 @@ import UnitView from "./unitView.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
 import { getConfiguredAxisDefaults } from "../config/axisConfig.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
-import { getProjectedTextExtent } from "../fonts/textMetrics.js";
+import { labelSpan, getProjectedTextExtent } from "../fonts/textMetrics.js";
 import { hasEffectiveGroupingGaps } from "../genome/indexGapMapping.js";
 import { GAP_PEER } from "../marks/markUtils.js";
 
@@ -474,7 +474,10 @@ function getFixedAxisExtent(axisProps) {
     }
 
     if (axisProps.title) {
-        extent += axisProps.titlePadding + axisProps.titleFontSize;
+        extent +=
+            axisProps.titlePadding +
+            axisProps.titleFontSize +
+            labelSpan(axisProps.title, axisProps.titleFontSize);
     }
 
     return extent;
@@ -510,22 +513,29 @@ function getMeasuredLabelExtent(axisProps, labelsView) {
         return undefined;
     }
 
-    let maxWidth = 0;
-    readout.visitData((datum) => {
-        maxWidth = Math.max(maxWidth, Number(datum[LABEL_WIDTH_FIELD]) || 0);
-    });
-
     const textMark = /** @type {import("../marks/text.js").default} */ (
         labelsView.mark
     );
-    const labelHeight = textMark.fontMeasurement.getHeight(
-        Number(textMark.properties.size)
-    );
-    const perpendicularExtent = getProjectedTextExtent(
-        { width: maxWidth, height: labelHeight },
+    const size = Number(textMark.properties.size);
+    const height = textMark.fontMeasurement.getHeight(size);
+    const direction =
+        orient2channel(axisProps.orient) == "x" ? "vertical" : "horizontal";
+    let perpendicularExtent = getProjectedTextExtent(
+        { width: 0, height },
         axisProps.labelAngle,
-        orient2channel(axisProps.orient) == "x" ? "vertical" : "horizontal"
+        direction
     );
+    readout.visitData((datum) => {
+        const width = Number(datum[LABEL_WIDTH_FIELD]) || 0;
+        perpendicularExtent = Math.max(
+            perpendicularExtent,
+            getProjectedTextExtent(
+                { width, height: height + labelSpan(datum.label, size) },
+                axisProps.labelAngle,
+                direction
+            )
+        );
+    });
 
     return Math.ceil(perpendicularExtent);
 }

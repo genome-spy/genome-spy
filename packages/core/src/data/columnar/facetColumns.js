@@ -1,7 +1,7 @@
 import { physicalIndex, rowCount, prepareRowOutputs } from "./block.js";
 import { bindField } from "./fields.js";
 
-/** @typedef {(path: readonly string[], factor?: number) => Float64Array} NumericReader */
+/** @typedef {(path: readonly string[], factor?: number, map?: (value:unknown)=>number) => Float64Array} NumericReader */
 
 /**
  * Compute numeric columns in logical row order, once per facet.
@@ -14,14 +14,14 @@ export function mapFacetColumns(table, compute, convert = Number) {
         const count = facet.blocks.reduce((n, block) => n + rowCount(block), 0);
 
         /** @type {NumericReader} */
-        function numeric(path, factor = 1) {
+        function numeric(path, factor = 1, map = convert) {
             const values = new Float64Array(count);
             let offset = 0;
             for (const block of facet.blocks) {
                 const read = bindField(block, path);
                 for (let i = 0, n = rowCount(block); i < n; i++) {
                     values[offset++] =
-                        convert(read(physicalIndex(block, i))) * factor;
+                        map(read(physicalIndex(block, i))) * factor;
                 }
             }
             return values;

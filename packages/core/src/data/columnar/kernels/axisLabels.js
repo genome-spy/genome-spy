@@ -1,3 +1,4 @@
+import { labelSpan } from "../../../fonts/textMetrics.js";
 import { getScalePositionAdjustment } from "./scalePosition.js";
 import {
     boundsOverlap,
@@ -67,7 +68,8 @@ export function layoutAxisLabels(params, scale, axisLength, input, access) {
         getAxisLabelBounds(
             point,
             access.labelWidth(row),
-            params.labelFontSize,
+            params.labelFontSize +
+                labelSpan(access.label(row), params.labelFontSize),
             params.labelAngle,
             params.channel,
             params.labelAlign,
