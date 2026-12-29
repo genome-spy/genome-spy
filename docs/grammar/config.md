@@ -31,28 +31,50 @@ Named styles are defined under `config.style` and referenced with a `style`
 property. Style references add reusable defaults before the object that
 references them, so explicit properties still win.
 
-A named style can itself reference a name or an ordered list. For example, these
-labels share a font. Captions also use the muted color and set their own size.
+A named style can itself reference a name or an ordered list. Later names in
+a list win even when an earlier name has a more local definition. The named
+style's own properties apply last. Missing names contribute no defaults.
+Circular references report the chain of names.
+
+### Where style names are resolved
+
+Style references use **late binding**. GenomeSpy looks up each name in the
+view that uses the style, including names referenced by an inherited style.
+This lets you customize a shared style for one panel without changing its
+siblings.
+
+In this example, both panels inherit `caption` from the root. Only the right
+panel overrides `accent`.
 
 ```json
 {
+  "data": { "values": [{}] },
   "config": {
     "style": {
       "label": { "font": "Lato", "size": 14 },
-      "muted": { "color": "#666" },
-      "caption": { "style": ["label", "muted"], "size": 11 }
+      "accent": { "color": "blue" },
+      "caption": { "style": ["label", "accent"], "size": 11 }
     }
   },
-  "mark": { "type": "text", "style": "caption" }
+  "hconcat": [
+    { "mark": { "type": "text", "style": "caption", "text": "Left" } },
+    {
+      "config": { "style": { "accent": { "color": "red" } } },
+      "mark": { "type": "text", "style": "caption", "text": "Right" }
+    }
+  ]
 }
 ```
 
-GenomeSpy looks up each name where the style is used. A nested config can change
-`label.font` for all captions in that subtree. Later names in a list win even
-when an earlier name has a more local definition. The named style's own
-properties apply last, so changing `label.size` leaves captions at 11 px.
-Missing names contribute no defaults. Circular references report the chain of
-names.
+The left caption is blue and the right caption is red. Both use 11 px text
+because `caption` sets its own size.
+
+[Expression parameters](./parameters.md#expressions) use **lexical scoping**.
+For example, if the root defines `doubleSize` as `size * 2`, the expression
+uses the root's `size` even when a child view defines its own `size` and
+reads `doubleSize`.
+
+### Replacing and clearing style references
 
 A later config can replace a named style's reference list.
 Omitting `style` keeps the references. Setting it to `null` or `[]` clears them.
