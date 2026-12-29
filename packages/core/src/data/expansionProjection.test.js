@@ -51,6 +51,7 @@ test("layout transforms keep their inputs while flatten skips unused columns", a
     // Distinct reads expose missing dependencies even when an output overwrites its input.
     const shared = {
         label: "Gene",
+        labelWidth: 100,
         caption: "Title",
         sample: "B",
         base: "A",
@@ -70,7 +71,7 @@ test("layout transforms keep their inputs while flatten skips unused columns", a
                     type: "truncateText",
                     field: "label",
                     fontSize: 10,
-                    limit: 100,
+                    limit: "labelWidth",
                 },
                 {
                     type: "measureText",
