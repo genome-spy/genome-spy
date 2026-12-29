@@ -34,3 +34,26 @@ successive prefixes remains expensive on unusually long lines. A stress check
 with 100 strings of about 500 short words and a 3800 px limit took about 29 ms.
 Revisit line search or caching if real workloads involve prose or many repeated
 labels. Guide wrapping and layout feedback remain outside this change.
+
+## WebGPU measurement
+
+The 64-paragraph Lorem ipsum example at 24 px and a 1920 px limit produced
+4,416 width calls and scanned 471,227 characters. TrueType pair positioning
+repeated font-table lookups and allocated adjustments for each pair. A static
+font now shares immutable adjustments across measurement and glyph layout,
+clearing its map at 4,096 pairs. This bounds retained memory independently of
+the number of slider values or unique strings.
+
+Local Node comparison using the renderer's DefaultFont.ttf, alternating raw
+and cached pair positioning with the same glyphs, verified identical wrapped
+strings. Median milliseconds for seven warm runs after two warmups follow.
+
+| Width | Raw | Cached |
+| --- | ---: | ---: |
+| 950 | 29.64 | 4.85 |
+| 1920 | 48.82 | 7.65 |
+| 3840 | 89.45 | 13.80 |
+
+These are wrapping times without GPU drawing or browser layout. Chromium with
+WebGPU confirmed that changing line height alone caused zero width calls.
+The repeated-prefix cost still matters on long inputs with few repeated pairs.

@@ -17,3 +17,5 @@ Wrap labels at word boundaries with `wrapText`. Share named text styles with
 `truncateText` and use expressions for its font size and width limit. For
 example, `{"expr": "width - 16"}` leaves room for eight pixels of padding on
 each side as the plot resizes.
+
+WebGPU reuses kerning adjustments to speed up text measurement and wrapping.
