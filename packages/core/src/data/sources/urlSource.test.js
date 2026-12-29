@@ -1,3 +1,4 @@
+import { readUrlFiles } from "./urlFiles.js";
 import { afterEach, expect, test, vi } from "vitest";
 import { tableFromArrays, tableToIPC } from "@uwdata/flechette";
 import * as readers from "../formats/builtInReader.js";
@@ -608,6 +609,26 @@ test("UrlSource treats maxValues overflow as empty completed data", async () => 
         detail: undefined,
     });
 });
+
+test.each(["json", "json.gz"])(
+    "reports malformed %s even when downloads may be skipped",
+    async (extension) => {
+        const body = extension === "json" ? "[" : await gzip("[");
+        global.fetch = vi.fn(async () => new Response(body));
+        const url = "A." + extension;
+        await expect(
+            readUrlFiles(
+                {
+                    type: "url",
+                    descriptors: [{ url, onLoadError: "skip" }],
+                    format: { type: "json" },
+                },
+                new AbortController().signal,
+                { report() {}, async beginProcessing() {} }
+            )
+        ).rejects.toThrow("Cannot parse: " + url);
+    }
+);
 
 test("UrlSource skips failed template URLs when configured", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);

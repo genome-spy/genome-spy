@@ -46,7 +46,6 @@ function json(content, format) {
     const value = typeof content === "string" ? JSON.parse(content) : content;
     return format.property ? field(format.property)(value) : value;
 }
-json.responseType = "json";
 registerReader("json", json);
 
 const delimited = { readTable: readDelimitedColumns };

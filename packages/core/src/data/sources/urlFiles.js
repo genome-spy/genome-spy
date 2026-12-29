@@ -225,22 +225,16 @@ export async function loadResponse(url, type, signal, activity, response) {
         isGzipMimeType(response.headers.get("content-type")) ||
         hasGzipContentEncoding(response.headers.get("content-encoding"));
 
-    // Response.json() would parse the body before we can display Processing.
-    const parseJson = activity && !gzipHint && type === "json";
-    const bodyType = gzipHint ? "arrayBuffer" : parseJson ? "text" : type;
+    const bodyType = gzipHint ? "arrayBuffer" : type;
+    const read = (/** @type {Response} */ body) =>
+        readResponseUsingType(body, bodyType);
     const content = activity
-        ? await readDownload(
-              response,
-              startedAt,
-              signal,
-              activity.report,
-              (body) => readResponseUsingType(body, bodyType)
-          )
-        : await readResponseUsingType(response, bodyType);
+        ? await readDownload(response, startedAt, signal, activity.report, read)
+        : await read(response);
 
     if (activity) await activity.beginProcessing();
 
-    if (!gzipHint) return parseJson ? JSON.parse(content) : content;
+    if (!gzipHint) return content;
 
     const bytes = new Uint8Array(content);
     const buffer = hasGzipMagic(bytes) ? await decompressGzip(bytes) : content;
