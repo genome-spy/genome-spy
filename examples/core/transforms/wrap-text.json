@@ -1,0 +1,73 @@
+{
+  "description": [
+    "Responsive Lorem ipsum",
+    "Resize the window or adjust the font size to reflow the text."
+  ],
+
+  "name": "Typography",
+  "width": "container",
+  "height": "container",
+  "padding": 16,
+
+  "params": [
+    {
+      "name": "fontSize",
+      "value": 24,
+      "bind": {
+        "input": "range",
+        "name": "Font size",
+        "min": 12,
+        "max": 80,
+        "step": 1
+      }
+    }
+  ],
+
+  "config": {
+    "style": { "body": { "size": { "expr": "fontSize" } } }
+  },
+
+  "data": {
+    "values": [
+      {
+        "paragraph": "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum."
+      }
+    ]
+  },
+
+  "transform": [
+    {
+      "type": "formula",
+      "expr": "join([datum.paragraph, datum.paragraph, datum.paragraph, datum.paragraph, datum.paragraph, datum.paragraph, datum.paragraph, datum.paragraph], ' ')",
+      "as": "page"
+    },
+    {
+      "type": "formula",
+      "expr": "join([datum.page, datum.page, datum.page, datum.page, datum.page, datum.page, datum.page, datum.page], ' ')",
+      "as": "text"
+    },
+    {
+      "type": "wrapText",
+      "field": "text",
+      "style": "body",
+      "limit": { "expr": "width" }
+    },
+    {
+      "type": "formula",
+      "expr": "join(slice(split(datum.text, '\\n'), 0, floor(height / (1.2 * fontSize))), '\\n')",
+      "as": "visible"
+    }
+  ],
+
+  "mark": {
+    "type": "text",
+    "style": "body",
+    "align": "left",
+    "baseline": "top",
+    "x": 0,
+    "y": 1,
+    "clip": true,
+    "tooltip": null
+  },
+  "encoding": { "text": { "field": "visible" } }
+}
