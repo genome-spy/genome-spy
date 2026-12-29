@@ -57,18 +57,19 @@ geometry relationships in tests so font changes do not break them.
   dimension titles directly. Reject the new frame there and on category headers
   after style resolution. A title on the whole facet placed by a parent grid can
   use the new frame. Test all three paths.
-- For margin titles, place the subtitle below the heading. Allow explicit string
-  arrays, `lineHeight`, `subtitleLineHeight` and a pixel `limit` for truncation.
-  Existing scalar and expression text and legacy subtitle placement stay
-  supported. Defer automatic wrapping and arbitrary child specs.
+- Keep the existing string and expression types. In the margin frame, place an
+  optional single-line subtitle below the single-line heading. Preserve subtitle
+  placement in other frames. Multiline text and automatic wrapping are possible
+  follow-up work.
 
 ### Arrangement and ownership
 
-1. Measure the natural width of each margin title block as the widest displayed
-   line plus its gap. Reuse font metrics and the existing
+1. Measure the wider of the heading and subtitle and add the guide gap. Reuse
+   font metrics and the existing
    [truncation helper](../../packages/core/src/data/columnar/kernels/truncateText.js).
-   A limit caps desired width, never forces a column width. Use explicit line
-   breaks to avoid feedback between plot width and row height.
+   An optional pixel `limit` caps the displayed width of each string without
+   forcing a fixed column width. Keep the full text for search, tooltips, SVG
+   metadata and App view settings.
 2. During arrangement use the outer usable left edge of the column, after root
    padding and shared outer decorations. Carry that coordinate through the
    existing
@@ -106,11 +107,6 @@ geometry relationships in tests so font changes do not break them.
    identity, picking exclusions and disposal. Future interactive decorations
    would need input routing beyond the child's local bounds. The current text
    remains noninteractive.
-6. Keep [View.getTitleText()](../../packages/core/src/view/view.js) a plain text
-   API. Join title lines with a space for search, tooltips, SVG metadata and App
-   view settings. Keep the untruncated text available to these consumers.
-   Preserve scalar expression evaluation. Test single and empty arrays and check
-   shared title helpers used by facet headers.
 
 ### Precedents and tradeoffs
 
@@ -118,7 +114,7 @@ geometry relationships in tests so font changes do not break them.
 coordinate header positions across rows.
 [Vega-Lite facet headers](https://github.com/vega/vega-lite/blob/v6.4.3/src/compile/header/assemble.ts)
 use that facility. Ordinary side titles in Vega still position the subtitle
-beside the title. Borrow explicit multiline text and truncation semantics from
+beside the title. Borrow the pixel limit for truncation from
 [Vega titles](https://vega.github.io/vega/docs/title.html). Use GenomeSpy's
 existing placement model and text marks. No external code is needed.
 
@@ -131,9 +127,9 @@ ordinary grid sizing and backend code intact.
 ## Delivery and acceptance
 
 1. **Aligned left titles.** Add the opt-in frame, measurement and placement
-   support together with vertically stacked scalar subtitles and correct
-   footprint reporting. Measure the wider line and the combined height,
-   including subtitle padding. Test a subtitle wider than the heading. Update
+   support together with subtitle stacking, truncation and correct footprint
+   reporting. Measure the combined height including subtitle padding. Test a
+   subtitle wider than the heading and a long title with a width limit. Update
    `examples/core/layout/margin-titles.json` from its current baseline to use
    the option. Verify the long-title/short-axis case, fixed and growing plot
    widths, flat versus nested stacks, local and shared axes, and a wrapper with
@@ -147,14 +143,6 @@ ordinary grid sizing and backend code intact.
    SVG. Check both legacy boolean settings. Update the option reference and
    changeset. Tentative commit
    `feat(core): extend nested separators to the aligned margin`.
-3. **Multiline text.** Implement explicit lines, width limits, independent line
-   heights and plain-text normalization. Reuse generated text units. Keep the
-   existing layout for ordinary side titles, including rotated ones, when
-   measuring the new text blocks. Extend the title example with a multiline
-   subtitle and bounded long label. Exercise text updates, short rows and a
-   constrained width. Verify text bounds, spacing, clipping and layout
-   footprints. Update title types, schema and release notes. Tentative commit
-   `feat(core): lay out multiline margin titles and subtitles`.
 
 The two offline examples use the current grammar. Update their sibling
 screenshots when enabling the options. In the
@@ -179,9 +167,9 @@ placements.
 - Decide whether to support other sides in the first public API. The motivating
   case only needs the left. Do not promise symmetry without geometry tests.
 - Decide how to fit a block taller than its row. Prefer keeping explicit row
-  heights and dropping trailing subtitle lines before growing compact tracks.
+  heights and hiding the subtitle when it cannot fit.
 - Check dynamic expression measurement and late font availability. Measure
-  resolved lines and invalidate through the existing layout lifecycle. Avoid
+  resolved text and invalidate through the existing layout lifecycle. Avoid
   subscriptions per datum and layout work during ordinary panning.
 - Verify that extending a decoration beyond its local grid remains valid for
   clipping, layout footprints and export. Use a local boundary where a parent
