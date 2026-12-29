@@ -12,7 +12,7 @@ import { createWindowReader } from "./windowReader.js";
 /** @typedef {import("@gmod/bam").BamRecord} BamRecord */
 /** @typedef {{chrom: string, records: BamRecord[]}} ReadChunk */
 
-export const recordFields = [
+const readFields = [
     "start",
     "end",
     "name",
@@ -23,6 +23,8 @@ export const recordFields = [
     "qual",
     "md",
     "flags",
+];
+const flagFields = [
     "isPaired",
     "isProperPair",
     "isDuplicate",
@@ -30,6 +32,8 @@ export const recordFields = [
     "isSecondary",
     "isSupplementary",
 ];
+const flagValues = Object.freeze([false, true]);
+export const recordFields = [...readFields, ...flagFields];
 const prunableBamFields = new Set(["name", "cigar", "seq", "qual", "md"]);
 
 /** @typedef {{hasChrPrefix:boolean}} BamHeader */
@@ -267,7 +271,7 @@ function packBamReads(chunks, tagFields, fields) {
     const output = { chrom };
     /** @type {Record<string, unknown[]>} */
     const columns = {};
-    for (const field of recordFields) {
+    for (const field of readFields) {
         if (fields && prunableBamFields.has(field) && !fields.includes(field))
             continue;
         if (field === "name" || field === "seq") {
@@ -276,6 +280,14 @@ function packBamReads(chunks, tagFields, fields) {
             output[field] = columns[field] = new Array(length);
         }
     }
+
+    /** @type {Record<string, Uint8Array>} */
+    const flags = {};
+    for (const field of flagFields) {
+        flags[field] = new Uint8Array(length);
+        output[field] = dictionaryColumn(flags[field], flagValues);
+    }
+
     /** @type {[unknown[], string][]} */
     const tags = [];
     for (const [field, tag] of tagFields) {
@@ -326,12 +338,12 @@ function packBamReads(chunks, tagFields, fields) {
             if (qualities) qualities[row] = record.qual ?? undefined;
             if (md) md[row] = record.getTag("MD");
             columns.flags[row] = record.flags;
-            columns.isPaired[row] = record.isPaired();
-            columns.isProperPair[row] = record.isProperlyPaired();
-            columns.isDuplicate[row] = record.isDuplicate();
-            columns.isQcFail[row] = record.isFailedQc();
-            columns.isSecondary[row] = record.isSecondary();
-            columns.isSupplementary[row] = record.isSupplementary();
+            flags.isPaired[row] = Number(record.isPaired());
+            flags.isProperPair[row] = Number(record.isProperlyPaired());
+            flags.isDuplicate[row] = Number(record.isDuplicate());
+            flags.isQcFail[row] = Number(record.isFailedQc());
+            flags.isSecondary[row] = Number(record.isSecondary());
+            flags.isSupplementary[row] = Number(record.isSupplementary());
             for (const [column, tag] of tags) column[row] = record.getTag(tag);
             row++;
         }

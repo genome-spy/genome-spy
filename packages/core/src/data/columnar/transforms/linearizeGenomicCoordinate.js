@@ -54,9 +54,9 @@ function linearizeDense(input, column, origin, offset, selection, nonUint32) {
  * }} LinearizationAssembly
  */
 
-/** @param {LinearizationAssembly["chromosomeOffsets"]} offsets */
+/** @param {ReadonlyMap<unknown, number>} offsets */
 export function bindChromosomeOffsets(offsets) {
-    /** @param {string | number} chromosome */
+    /** @param {unknown} chromosome */
     return function getOffset(chromosome) {
         const offset = offsets.get(chromosome);
         if (offset === undefined)
