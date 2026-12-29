@@ -785,7 +785,9 @@ export interface ImportSpec {
     import: UrlImport | TemplateImport;
 }
 
-export interface ConcatBase extends ViewSpecBase {
+export interface ConcatBase extends ViewSpecBase, ConcatConfig {}
+
+export interface ConcatConfig {
     /**
      * The gap between the views, in pixels.
      */
@@ -795,8 +797,8 @@ export interface ConcatBase extends ViewSpecBase {
      * Draws separator rules between visible child views. The separators are
      * centered within the spacing gaps and do not affect layout.
      *
-     * If `true`, the defaults are equivalent to:
-     * `{"type":"rule","size":1,"color":"#ccc","opacity":1,"strokeDash":[4,4],"strokeCap":"butt"}`
+     * Set to `true` for the built-in `separator` style (a dashed gray rule).
+     * A rule object can add named styles and override individual properties.
      * Use `includePlotMargin` to control whether the separators extend into the
      * plot margin.
      *

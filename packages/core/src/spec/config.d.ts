@@ -17,7 +17,7 @@ import { Title } from "./title.js";
 import { ViewBackgroundProps } from "./decoration.js";
 import { LegendConfig } from "./legend.js";
 import { ExprRef } from "./parameter.js";
-import { Step } from "./view.js";
+import { ConcatConfig, Step } from "./view.js";
 
 export type BuiltInThemeName =
     | "genomespy"
@@ -248,6 +248,9 @@ export interface GenomeSpyConfig {
      * and z-order properties.
      */
     view?: ViewConfig;
+
+    /** Default spacing and separators for `vconcat`, `hconcat` and `concat`. */
+    concat?: ConcatConfig;
 
     /**
      * Defaults shared by all mark types.
