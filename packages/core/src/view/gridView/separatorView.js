@@ -78,17 +78,8 @@ export default class SeparatorView {
         return this.#view;
     }
 
-    /**
-     * Extend only along the rule. Gap positions stay local to this grid.
-     * @param {import("../layout/rectangle.js").default} coords
-     * @param {import("../layout/rectangle.js").default} aligned
-     */
-    getBounds(coords, aligned) {
-        if (this.#includePlotMargin !== "aligned" || aligned === coords)
-            return coords;
-        return this.#direction === "vertical"
-            ? coords.withVerticalSpan(aligned)
-            : aligned.withVerticalSpan(coords);
+    get aligned() {
+        return this.#includePlotMargin === "aligned";
     }
 
     getZindex() {

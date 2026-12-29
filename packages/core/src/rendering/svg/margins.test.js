@@ -10,13 +10,13 @@ import {
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
 import { createSvg } from "./index.js";
 
+import TitleView from "../../view/titleView.js";
+import horizontal from "../../../../../examples/core/layout/hconcat-titles.json" with { type: "json" };
+
 const baseConfig = resolveBaseConfig({
     defaultConfig: INTERNAL_DEFAULT_CONFIG,
     builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
 });
-
-import TitleView from "../../view/titleView.js";
-import horizontal from "../../../../../examples/core/layout/hconcat-titles.json" with { type: "json" };
 
 /** @param {import("../../spec/root.js").RootSpec} spec */
 async function layout(spec) {
@@ -38,6 +38,19 @@ async function layout(spec) {
 test.each(/** @type {const} */ (["left", "right"]))(
     "aligns nested %s blocks outside unequal local axes",
     async (orient) => {
+        /** @type {import("../../spec/view.js").UnitSpec} */
+        const short = {
+            title: "B",
+            height: 60,
+            mark: "point",
+            encoding: {
+                y: {
+                    field: "n",
+                    type: "quantitative",
+                    axis: { orient, minExtent: 70, title: null },
+                },
+            },
+        };
         const { draw, blocks } = await layout({
             padding: 7,
             data: { values: [{ n: 10000 }] },
@@ -51,30 +64,7 @@ test.each(/** @type {const} */ (["left", "right"]))(
                     mark: "point",
                     height: 60,
                 },
-                {
-                    vconcat: [
-                        {
-                            vconcat: [
-                                {
-                                    title: "B",
-                                    height: 60,
-                                    mark: "point",
-                                    encoding: {
-                                        y: {
-                                            field: "n",
-                                            type: "quantitative",
-                                            axis: {
-                                                orient,
-                                                minExtent: 70,
-                                                title: null,
-                                            },
-                                        },
-                                    },
-                                },
-                            ],
-                        },
-                    ],
-                },
+                { vconcat: [{ vconcat: [short] }] },
             ],
         });
         const svg = draw();
@@ -219,40 +209,30 @@ test("aligned vertical rules stop before group titles and preserve the gap midpo
 });
 
 test("aligned rules stay in their column while boolean modes keep local extents", async () => {
+    const row = { mark: /** @type {const} */ ("point"), height: 30 };
+    /** @param {boolean | "aligned"} includePlotMargin
+     * @returns {import("../../spec/view.js").VConcatSpec} */
+    const stack = (includePlotMargin) => ({
+        separator: { includePlotMargin },
+        spacing: 10,
+        vconcat: [{ ...row, title: { orient: "left", text: "A" } }, { ...row }],
+    });
     const { draw } = await layout({
         hconcat: [
             { width: 100, mark: "point" },
             {
                 vconcat: [
                     {
-                        mark: "point",
-                        height: 30,
+                        ...row,
                         title: {
                             orient: "left",
                             text: "A wide parent",
                             angle: 0,
                         },
                     },
-                    .../** @type {const} */ ([false, true, "aligned"]).map(
-                        (includePlotMargin) => ({
-                            separator: { includePlotMargin },
-                            spacing: 10,
-                            vconcat: [
-                                {
-                                    mark: /** @type {const} */ ("point"),
-                                    height: 30,
-                                    title: {
-                                        orient: /** @type {const} */ ("left"),
-                                        text: "A",
-                                    },
-                                },
-                                {
-                                    mark: /** @type {const} */ ("point"),
-                                    height: 30,
-                                },
-                            ],
-                        })
-                    ),
+                    stack(false),
+                    stack(true),
+                    stack("aligned"),
                 ],
             },
         ],
@@ -306,8 +286,8 @@ test("uses fixed plot slots and suppresses text in collapsed margins", async () 
             {
                 mark: "point",
                 width: 120,
-                height: 50,
-                title: { text: "Right", orient: "right" },
+                height: 18,
+                title: { text: "Right", orient: "right", subtitle: "Detail" },
             },
             {
                 mark: "point",

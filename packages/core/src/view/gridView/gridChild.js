@@ -863,38 +863,30 @@ export default class GridChild {
 
     /**
      * @param {import("../renderingContext/viewRenderingContext.js").default} context
-     * @param {Rectangle} viewportCoords
+     * @param {import("./gridChildArrangement.js").GridChildPlacement} item
      * @param {import("../../types/rendering.js").RenderingOptions} options
-     * @param {GridChild["axes"]} [axes]
-     * @param {Rectangle} [marginBounds]
+     * @param {GridChild["axes"]} outerAxes
      */
-    arrangeTitle(
-        context,
-        viewportCoords,
-        options,
-        axes = this.axes,
-        marginBounds
-    ) {
-        if (this.title) {
-            const { titleSpec } = this.title;
-            const plotCoords =
-                titleSpec.frame === "bounds"
-                    ? viewportCoords
-                    : this.view.getTitlePlotCoords(
-                          viewportCoords,
-                          context.getDevicePixelRatio()
-                      );
-            this.title.arrange(
-                context,
-                getTitleCoords(
-                    plotCoords,
-                    viewportCoords.expand(getGuideOverhang(axes, this.legends)),
-                    titleSpec,
-                    marginBounds
-                ),
-                options
-            );
-        }
+    arrangeTitle(context, item, options, outerAxes) {
+        const { viewportCoords, marginBounds } = item;
+        const { titleSpec } = this.title;
+        const axes =
+            titleSpec.frame === "margin" ? outerAxes : (item.axes ?? this.axes);
+        const plot =
+            titleSpec.frame === "bounds"
+                ? viewportCoords
+                : this.view.getTitlePlotCoords(
+                      viewportCoords,
+                      context.getDevicePixelRatio()
+                  );
+        const guides = viewportCoords.expand(
+            getGuideOverhang(axes, this.legends)
+        );
+        this.title.arrange(
+            context,
+            getTitleCoords(plot, guides, titleSpec, marginBounds),
+            options
+        );
     }
 
     /** @param {GridChild["axes"]} [axes] */

@@ -60,7 +60,10 @@ The `frame` property controls the reference frame used for the title anchor:
 Margin titles require `reserve: true`, zero rotation and a nonnegative offset.
 On the left, use `anchor: "end"` to start at the top. On the right, use
 `anchor: "start"`. The subtitle sits below the heading and is hidden when
-the row is too short. Set `limit` to truncate each line to a pixel width.
+the row is too short. A side title still reserves the width of both lines
+so changing a row's height keeps the plots aligned. If the heading alone
+cannot fit vertically, the entire block is hidden.
+Set `limit` to truncate each line to a pixel width.
 Top and bottom titles also fit the width of the plot.
 
 Overlay titles commonly use `reserve: false` and `frame: "group"` so that the

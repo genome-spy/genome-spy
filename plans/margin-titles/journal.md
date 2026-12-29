@@ -32,3 +32,10 @@ needed Chromium's unsafe WebGPU flag to expose an adapter in headless mode.
 WebGL and WebGPU rendered all three new examples at 400 and 1100 px viewport
 widths. The generated schema accepted all three examples. Dynamic insertion,
 removal, visibility, shared axes and scroll translation have regression tests.
+
+## Simplification
+
+Reused the existing orientation metadata to anchor the block. Shared the
+unit-spec construction for both title paths and folded vertical fitting into
+measurement. The three regenerated WebGL PNGs were byte-identical after
+the trim. The 591 focused tests, Core type check and changed-file lint passed.

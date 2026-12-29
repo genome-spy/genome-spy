@@ -1501,9 +1501,6 @@ export default class GridView extends ContainerView {
         // Shared axes are measured once outside the grid but drawn next
         // to the plots. Shared legends remain outside the available area.
         const axes = Object.values(this.#sharedAxes);
-        const aligned = coords.expand(
-            inherited.add(getGuideOverhang(this.#getSharedAxesByOrient(), {}))
-        );
         context.pushView(this, coords);
 
         /** @param {number} x */
@@ -1518,8 +1515,10 @@ export default class GridView extends ContainerView {
             const { view } = gridChild;
 
             const [col, row] = grid.getCellCoords(i);
-            const colLocSize = columnLayout.coords[this.getViewSlot(col)];
-            const rowLocSize = rowLayout.coords[this.getViewSlot(row)];
+            const x = this.getViewSlot(col);
+            const y = this.getViewSlot(row);
+            const colLocSize = columnLayout.coords[x];
+            const rowLocSize = rowLayout.coords[y];
 
             const overhang = gridChild.getViewOverhang();
             const plotHeight =
@@ -1594,12 +1593,8 @@ export default class GridView extends ContainerView {
             const sharedAxes = getOuterAxes(axes, col, row, grid);
             let marginBounds;
             let nestedMargin;
-            if (
-                gridChild.title?.titleSpec.frame === "margin" ||
-                view instanceof GridView
-            ) {
-                const x = this.getViewSlot(col);
-                const y = this.getViewSlot(row);
+            const marginTitle = gridChild.title?.titleSpec.frame === "margin";
+            if (marginTitle || view instanceof GridView) {
                 const rows = rowLayout.coords;
                 const cols = columnLayout.coords;
                 const available = new Padding(
@@ -1612,7 +1607,9 @@ export default class GridView extends ContainerView {
                     .add(getGuideOverhang(sharedAxes, {}))
                     .subtract(view.getPadding())
                     .subtract(overhang);
-                marginBounds = viewportCoords.expand(available);
+                if (marginTitle) {
+                    marginBounds = viewportCoords.expand(available);
+                }
                 if (view instanceof GridView) {
                     // Transfer only unused space. The nested layout deducts
                     // its own shared guides before extending the free sides.
@@ -1661,7 +1658,18 @@ export default class GridView extends ContainerView {
                 continue;
             }
 
-            const bounds = separator.getBounds(coords, aligned);
+            let bounds = coords;
+            if (separator.aligned) {
+                const margin = inherited.add(
+                    getGuideOverhang(this.#getSharedAxesByOrient(), {})
+                );
+                // Extend along the rule only. Gap positions stay local.
+                bounds = coords.expand(
+                    direction === "vertical"
+                        ? margin.getVertical()
+                        : margin.getHorizontal()
+                );
+            }
             separator.update(
                 direction === "vertical"
                     ? columnLayout.coords
