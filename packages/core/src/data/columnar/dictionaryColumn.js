@@ -4,7 +4,16 @@
 /** @typedef {import("./table.js").DictionaryColumn} DictionaryColumn */
 /** @typedef {{ remaining: number }} DictionaryBudget */
 
-export const booleanValues = Object.freeze([false, true]);
+const booleanValues = Object.freeze([false, true]);
+const nullableBooleans = Object.freeze([...booleanValues, null]);
+
+/** Store false and true as 0 and 1, with code 2 reserved for nullable inputs.
+ * @param {Uint8Array} codes
+ * @param {boolean} [nullable]
+ */
+export function booleanColumn(codes, nullable = false) {
+    return dictionaryColumn(codes, nullable ? nullableBooleans : booleanValues);
+}
 
 /** @type {WeakMap<DictionaryColumn, Dictionary>} */
 const physicalDomains = new WeakMap();
@@ -77,6 +86,12 @@ export function dictionaryLevelLimit(length) {
     return Math.min(65_536, Math.floor(length / 8));
 }
 
+/** @param {unknown} value @returns {value is string | boolean | null} */
+function isCategory(value) {
+    const type = typeof value;
+    return value === null || type === "string" || type === "boolean";
+}
+
 /**
  * Booleans are expensive to clone as ordinary array entries even when the
  * serialized values are short. Prefer byte codes for repeated boolean values.
@@ -89,15 +104,9 @@ export function dictionaryLevelLimit(length) {
  */
 export function encodeCategoryColumn(values, budget) {
     const length = values.length;
-    if (
-        length < 128 ||
-        length > budget.remaining ||
-        (typeof values[0] !== "string" &&
-            typeof values[0] !== "boolean" &&
-            values[0] !== null)
-    ) {
+    if (length < 128 || length > budget.remaining || !isCategory(values[0]))
         return;
-    }
+
     const { transfer } = budget;
     const maxText = transfer ? Infinity : length;
     const maxLevels = dictionaryLevelLimit(length);
@@ -113,14 +122,8 @@ export function encodeCategoryColumn(values, budget) {
 
     let row = 0;
     for (; row < length; row++) {
-        const value = values[row];
-        if (
-            typeof value !== "string" &&
-            typeof value !== "boolean" &&
-            value !== null
-        )
-            break;
-        const label = /** @type {string | boolean | null} */ (value);
+        const label = values[row];
+        if (!isCategory(label)) break;
         const labelUnits = typeof label === "string" ? label.length + 1 : 1;
         if (labelUnits > maxText) break;
         let code = slots.get(label);

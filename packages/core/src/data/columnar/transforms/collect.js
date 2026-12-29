@@ -332,13 +332,9 @@ function sortDictionary(facet, { path, descending }, secondary) {
     const [block] = facet.blocks;
     const column = getRepeatedDictionaryColumn(block, path[0]);
     // Different label types can compare equal despite occupying different buckets.
-    if (
-        !column ||
-        column.dictionary.some(
-            (label) => label !== null && typeof label !== "string"
-        )
-    )
-        return;
+    if (!column) return;
+    for (const label of column.dictionary)
+        if (label !== null && typeof label !== "string") return;
 
     const length = rowCount(block);
     /** @type {Uint32Array | undefined} */

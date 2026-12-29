@@ -6,33 +6,20 @@ import {
     usedDictionaryValues,
 } from "./dictionaryColumn.js";
 
-test("encodes strings and present nulls without changing logical values", () => {
+test("keeps scalar types and nulls in first-use order", () => {
+    const labels = [false, "false", null, true, ""];
     const values = Array.from(
         { length: 720 },
-        (_, i) => ["b", "", null, "a"][i % 4]
+        (_, i) => labels[i % labels.length]
     );
     const column = encodeCategoryColumn(values, dictionaryBudget());
-    expect(column.dictionary).toEqual(["b", "", null, "a"]);
+    expect(column.dictionary).toEqual(labels);
     const read = bindDictionaryField(column);
     expect(values.map((_, i) => read(i))).toEqual(values);
-    expect(usedDictionaryValues(column)).toEqual(["b", "", null, "a"]);
+    expect(usedDictionaryValues(column)).toEqual(labels);
     expect(usedDictionaryValues(column, Uint32Array.of(3, 0, 3))).toEqual([
-        "a",
-        "b",
-    ]);
-});
-
-test("retains the scalar types of nominated boolean categories", () => {
-    const values = Array.from(
-        { length: 256 },
-        (_, i) => [false, "false", null, true][i % 4]
-    );
-    const column = encodeCategoryColumn(values, dictionaryBudget());
-    expect(usedDictionaryValues(column, Uint32Array.of(3, 0, 1, 2))).toEqual([
         true,
         false,
-        "false",
-        null,
     ]);
 });
 

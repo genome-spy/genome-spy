@@ -1,7 +1,7 @@
 import { materializeRow } from "../../columnar/block.js";
 import {
     allocateDictionaryCodes,
-    booleanValues,
+    booleanColumn,
     dictionaryColumn,
 } from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
@@ -285,7 +285,7 @@ function packBamReads(chunks, tagFields, fields) {
     const flags = {};
     for (const field of flagFields) {
         flags[field] = new Uint8Array(length);
-        output[field] = dictionaryColumn(flags[field], booleanValues);
+        output[field] = booleanColumn(flags[field]);
     }
 
     /** @type {[unknown[], string][]} */

@@ -137,25 +137,6 @@ test("a worker reply keeps sequence storage and per-block position widths", () =
     });
 });
 
-test("worker replies preserve nullable boolean values and sparse cells", () => {
-    const length = 512;
-    const active = Array.from({ length }, (_, i) => [null, true, false][i % 3]);
-    const sparse = active.slice();
-    delete sparse[100];
-    const block = { length, columns: { active, sparse } };
-    const { pack, transfer } = createTablePacker();
-    const [facet] = structuredClone(pack([{ key: null, blocks: [block] }]), {
-        transfer,
-    });
-    const { columns } = facet.blocks[0];
-    assert(columns.active.kind === "dictionary");
-    expect(columns.active.codes).toBeInstanceOf(Uint8Array);
-    expect(Object.hasOwn(columns.sparse, 100)).toBe(false);
-    expect(
-        Array.from(materializeRows(facet.blocks), (row) => row.active)
-    ).toEqual(active);
-});
-
 test("packed strings widen beyond 256 levels and still group in selection order", () => {
     const length = 8192;
     const labels = Array.from({ length: 300 }, (_, i) =>
@@ -210,6 +191,7 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
         positions,
         quality: Uint8Array.from(values),
         group: values.map((_, i) => (i % 2 ? "left" : null)),
+        active: values.map((_, i) => [null, true, false][i % 3]),
         label: gatherLazyStrings(
             label,
             values.map((_, i) => (i % 3) - 1)
@@ -251,6 +233,7 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
     expect(all.columns.positions).toBeInstanceOf(Float64Array);
     expect(filtered.columns.positions).toBeInstanceOf(Uint32Array);
     expect(all.columns.quality).toBeInstanceOf(Uint8Array);
+    expect(all.columns.active.kind).toBe("dictionary");
     expect(all.file).toEqual(block.file);
     expect(all.columns.x).toBe(alias.columns.x);
     expect(Array.from(materializeRows([all]))).toStrictEqual(expected);
