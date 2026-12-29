@@ -294,44 +294,47 @@ test("ImportSpec.zindex overrides imported view zindex", async () => {
     expect([...root][0].getZindex()).toBe(0);
 });
 
-test("ImportSpec.config is merged before imported root config", async () => {
+test("import-site config overrides only the requested defaults for one instance", async () => {
     const context = createTestViewContext({
         allowImport: true,
         wrapRoot: false,
     });
-
     /** @type {import("../spec/view.js").VConcatSpec} */
     const spec = {
-        config: {
-            mark: { color: "green" },
-        },
+        config: { point: { size: 10 } },
         templates: {
             panel: {
-                mark: "point",
-                config: [{ mark: { color: "red" } }, { point: { size: 42 } }],
+                config: [
+                    { point: { size: 42 } },
+                    { style: { series: { color: "red", opacity: 0.6 } } },
+                ],
+                mark: { type: "point", style: "series", filled: false },
             },
         },
         vconcat: [
             {
                 import: { template: "panel" },
                 config: [
-                    { mark: { color: "blue" } },
-                    { point: { opacity: 0.4 } },
+                    { point: { size: 80, filled: true } },
+                    { style: { series: { color: "blue" } } },
                 ],
             },
+            { import: { template: "panel" } },
         ],
     };
 
-    const root = /** @type {import("./containerView.js").default} */ (
+    const root = /** @type {ConcatView} */ (
         await context.createOrImportView(spec, null, null, "root")
     );
-    const imported = [...root][0];
+    const [custom, original] = /** @type {UnitView[]} */ (root.children);
 
-    expect(imported.spec.config).toEqual({
-        mark: { color: "red" },
-        point: { opacity: 0.4, size: 42 },
+    expect(custom.mark.properties).toMatchObject({
+        color: "blue",
+        opacity: 0.6,
+        size: 80,
+        filled: false,
     });
-    expect(imported.getConfig().mark.color).toBe("red");
+    expect(original.mark.properties).toMatchObject({ color: "red", size: 42 });
 });
 
 test("throws if theme is used in a non-root subtree", async () => {

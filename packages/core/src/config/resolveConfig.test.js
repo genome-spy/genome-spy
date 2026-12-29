@@ -94,25 +94,28 @@ describe("resolveConfig", () => {
         expect(getBuiltInThemeBackground("dark")).toBe("#333");
     });
 
-    test("each import operand contributes one merged config", () => {
-        const site = {
-            point: { tooltip: { handler: "site", params: { x: 1 } } },
+    test("each import config array merges independently before applying overrides", () => {
+        const panel = {
+            point: { tooltip: { handler: "panel", params: { x: 1 } } },
             axis: { style: ["old", "extra"] },
         };
         const merged = resolveImportedSpecConfig(
-            [site, { axis: { style: ["new"] } }],
             [
                 { point: { tooltip: null } },
-                { point: { tooltip: { handler: "panel" } } },
-            ]
+                {
+                    point: { tooltip: { handler: "site" } },
+                    axis: { style: ["new"] },
+                },
+            ],
+            panel
         );
 
-        // The intermediate reset is local to the imported array.
+        // The intermediate reset is local to the import-site array.
         expect(merged.point.tooltip).toEqual({
-            handler: "panel",
+            handler: "site",
             params: { x: 1 },
         });
         expect(merged.axis.style).toEqual(["new"]);
-        expect(site.axis.style).toEqual(["old", "extra"]);
+        expect(panel.axis.style).toEqual(["old", "extra"]);
     });
 });

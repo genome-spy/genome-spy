@@ -83,10 +83,11 @@ A child view's `axis.labelColor` can override its parent's
 
 ### Imported specifications
 
-You can supply defaults at an [import site](./import.md). GenomeSpy merges
-the import site's configuration with the imported root's configuration
-into one scope. The imported root wins when both set the same property.
-Each side can supply an object or an array.
+At an [import site](./import.md#import-site-config), `config` overrides
+matching properties in the imported root's `config` for that instance.
+Either side can supply an object or an array. GenomeSpy resolves each
+array first, then merges the two configurations into one scope. Views
+inside the import can still set their own defaults.
 
 ## Named styles and resets
 

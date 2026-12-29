@@ -1,13 +1,13 @@
 {
-  "description": "Template import example with import-site config overrides.",
+  "description": "Customize two instances of a track template",
 
   "vconcat": [
     {
       "import": { "template": "myTrack" },
       "params": { "offset": 0 },
       "config": {
-        "point": { "color": "#1f77b4", "size": 40 },
-        "axisQuantitative": { "grid": true, "gridColor": "#d6e4f0" },
+        "style": { "series": { "size": 40 } },
+        "axisQuantitative": { "gridColor": "#d6e4f0" },
         "view": { "stroke": "#1f77b4", "strokeWidth": 1 }
       }
     },
@@ -15,8 +15,8 @@
       "import": { "template": "myTrack" },
       "params": { "offset": 3.141 },
       "config": {
-        "point": { "color": "#d62728", "size": 120 },
-        "axisQuantitative": { "grid": true, "gridColor": "#f3d7d7" },
+        "style": { "series": { "color": "#d62728" } },
+        "axisQuantitative": { "gridColor": "#f3d7d7" },
         "view": { "stroke": "#d62728", "strokeWidth": 1 }
       }
     }
@@ -30,7 +30,11 @@
       "transform": [
         { "type": "formula", "expr": "sin(datum.x + offset)", "as": "y" }
       ],
-      "mark": "point",
+      "config": {
+        "style": { "series": { "color": "#1f77b4", "size": 120 } },
+        "axisQuantitative": { "grid": true }
+      },
+      "mark": { "type": "point", "style": "series" },
       "encoding": {
         "x": { "field": "x", "type": "quantitative" },
         "y": { "field": "y", "type": "quantitative" }
