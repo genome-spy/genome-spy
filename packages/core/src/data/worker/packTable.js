@@ -64,7 +64,9 @@ export function createTablePacker() {
 
     /** @param {Column} column @param {Uint32Array | undefined} order */
     function packColumn(column, order) {
-        // Skip the temporary array only when every selected slot is present.
+        // For large selections, try writing straight into the transfer buffer.
+        // Density can cover the whole column or just this exact selection.
+        // It guarantees present slots, which may still contain null or undefined.
         const direct =
             order &&
             order.length >= MIN_ROWS &&
@@ -75,12 +77,18 @@ export function createTablePacker() {
             if (numbers) return numbers;
         }
 
+        // Gathering preserves holes. For small results, cloning is cheap
+        // enough to skip the numeric and dictionary scans.
         const values = order ? gatherColumn(column, order) : column;
         if (values.length < MIN_ROWS) return values;
+
+        // Only gathered typed arrays own a fresh buffer we can detach.
         if (order && ArrayBuffer.isView(values))
             transfer.push(/** @type {ArrayBuffer} */ (values.buffer));
         if (!Array.isArray(values)) return values;
 
+        // Whole columns and ordinary gathers get their numeric check here.
+        // If the direct attempt failed, we already found a non-number.
         if (!direct) {
             const numbers = gatherNumbers(values);
             if (numbers) return numbers;
