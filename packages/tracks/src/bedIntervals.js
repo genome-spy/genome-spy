@@ -47,7 +47,7 @@ export function bedIntervals(options) {
         featureName: "features",
         segments: ["thinLeft", "thick", "thinRight"],
         empty: "thick",
-        connectorStyle: ["track-interval"],
+        connectorStyle: "track-interval",
         thickStyle: "track-interval",
         thinStyle: "track-interval",
         axis: null,
@@ -65,9 +65,9 @@ export function bedIntervals(options) {
  * @property {string} featureName
  * @property {[string, string, string]} segments
  * @property {"thin" | "thick"} empty
- * @property {string[]} connectorStyle
- * @property {string | string[]} thickStyle
- * @property {string | string[]} thinStyle
+ * @property {string} connectorStyle
+ * @property {string} thickStyle
+ * @property {string} thinStyle
  * @property {{title: null} | null} axis
  */
 
@@ -103,7 +103,7 @@ export function buildBedIntervals(options, preset) {
         name: preset.name,
         description: "BigBed intervals in a single row.",
         detail,
-        size: { view: { style: ["track", "dense-track"] } },
+        size: { view: { style: "dense-track" } },
     });
 }
 
@@ -122,7 +122,7 @@ function backbone({ layout, connector, color }, preset) {
         mark: arrow
             ? {
                   type: "arrow",
-                  style: ["arrow-transcript", ...style],
+                  style: ["arrow-transcript", style],
                   headWidth: layout === "squish" ? 4 : 6,
                   clip: true,
               }

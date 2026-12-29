@@ -318,11 +318,11 @@ loaded cleanly. Investigate duplicate URL reads separately.
 ### Compact grid layout
 
 Applying `igv-axis` through `axisY` failed when the editor added the ordinal
-reading frames. Label flushing requires a continuous axis. The theme uses
-`axisQuantitative`, which also affects quantitative x axes if a host mixes
-other plots into the genome browser. The genomic x axis uses `locus`.
-Moving the signal grid into `signal-axis` lets the compact theme turn off
-grid lines while preserving the original defaults in `tracksTheme`.
+reading frames. Label flushing requires a continuous axis. The initial
+`axisQuantitative` workaround also affected unrelated quantitative axes.
+[Named style composition](https://github.com/genome-spy/genome-spy/issues/1087)
+lets the grid theme replace just the `signal-axis` preset. The mixed SVG test
+checks both axes of a neighboring plot and all six reading frames.
 
 Core reads `config.concat` for spacing and separators. The built-in
 `separator` style supplies the rule defaults so named styles can override

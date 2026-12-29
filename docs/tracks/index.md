@@ -315,10 +315,24 @@ For the compact layout in the signal example, import `gridTracksTheme` from
 `@genome-spy/tracks` and use `theme: [tracksTheme, gridTracksTheme]`. Adjacent
 tracks share a solid divider with no gap. The divider and plot borders use the
 same stroke color. Customize the [divider style](../grammar/composition/concat.md#separators)
-with `config.style.separator`. The built-in
-[`igv-axis` style](../grammar/axis.md#styling) labels only the score limits.
-It applies to quantitative axes, leaving the genomic axis and the six reading
-frames unchanged.
+with `config.style.separator`.
+
+The grid theme switches `signal-axis` from `standard-signal-axis` to the built-in
+[`igv-axis` style](../grammar/axis.md#styling). Only the score limits are
+labeled. Other quantitative plots, the genomic axis and the six reading frames
+keep their usual labels. To use compact signal axes without the dividers and
+place titles inside each plot, try these overrides with `tracksTheme`.
+
+```json
+{
+  "config": {
+    "style": {
+      "signal-axis": { "style": "igv-axis" },
+      "track-title": { "style": "overlay-title" }
+    }
+  }
+}
+```
 
 For JSON authoring, register both names with the host.
 
@@ -336,7 +350,8 @@ it without registration.
 | --- | --- |
 | `track` | All track plots. The default width fills the container. |
 | `signal-track` | Signal plot height (76 px) |
-| `signal-axis` | Signal grid lines and tick count |
+| `signal-axis` | Signal axis preset |
+| `standard-signal-axis` | Grid lines and tick count for the default signal axis |
 | `dense-track` | Single-row interval height (16 px) |
 | `sequence-track` | Reference sequence height (20 px) |
 | `translation-track` | Six reading frames (102 px) or their zoom hint (20 px) |
@@ -356,7 +371,8 @@ it without registration.
 | `translation-codon` | Arrows spanning each codon |
 | `translation-label` | Amino acid letters |
 
-Within one config, the more specific gene styles override shared properties.
+The tracks theme lets `gene-transcript` and `gene-exon` inherit from
+`gene-feature`. Both `gene-cds` and `gene-utr` inherit from `gene-exon`.
 The [gene example](#inspect-gene-annotations) sets `gene-feature` to purple
 and gives `gene-utr` a lighter color. Set `gene-exon` to change the blocks
 without affecting the backbone.

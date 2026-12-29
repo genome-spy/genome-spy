@@ -58,9 +58,9 @@ export function genes({ label = "name", offsets = "blockStarts", ...options }) {
             segments: ["untranslatedLeft", "coding", "untranslatedRight"],
             empty: "thin",
             axis: { title: null },
-            connectorStyle: ["gene-feature", "gene-transcript"],
-            thickStyle: ["gene-feature", "gene-exon", "gene-cds"],
-            thinStyle: ["gene-feature", "gene-exon", "gene-utr"],
+            connectorStyle: "gene-transcript",
+            thickStyle: "gene-cds",
+            thinStyle: "gene-utr",
         }
     );
 }

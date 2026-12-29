@@ -50,7 +50,7 @@ export function signal({
         description:
             "Bars extend from zero to the BigWig score. At broad zoom levels the score can be a mean over bases with data.",
         ...trackTitle(title),
-        view: { style: ["track", "signal-track"] },
+        view: { style: "signal-track" },
         ...(height !== undefined && { height }),
         data: { lazy: { type: "bigwig", url } },
         encoding: {

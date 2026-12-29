@@ -4,7 +4,6 @@ import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js"
 import "@genome-spy/core/data/sources/lazy/registerCoreLazySources.js";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
 import { createSvg } from "@genome-spy/core/svg/index.js";
-import AxisView from "@genome-spy/core/view/axisView.js";
 import { tracksTheme, gridTracksTheme } from "./theme.js";
 import { translation } from "./sequence.js";
 import { signal } from "./signal.js";
@@ -158,7 +157,8 @@ test("signal styles override bar color and title size while keeping the theme's 
     }
 });
 
-test("the grid theme labels only the score limits and leaves reading frames intact", async () => {
+/** @param {import("@genome-spy/core/spec/config.js").GenomeSpyConfig[]} theme */
+async function renderMixedAxes(theme) {
     const coverage = signal({ url: "example.bw", domain: [0, 100] });
     coverage.data = {
         values: [{ chrom: "chr1", start: 5, end: 25, score: 50 }],
@@ -166,35 +166,92 @@ test("the grid theme labels only the score limits and leaves reading frames inta
     const { view } = await createHeadlessEngine(
         {
             assembly: "hg38",
-            data: { values: [{ chrom: "chr1", start: 0, sequence: "ATGCCC" }] },
-            scales: { x: { type: "locus", domain: [0, 100] } },
-            resolve: { scale: { x: "shared" }, axis: { x: "shared" } },
-            vconcat: [coverage, translation()],
-        },
-        {
-            contextOptions: {
-                baseConfig: resolveCoreBaseConfig([
-                    tracksTheme,
-                    gridTracksTheme,
-                ]),
+            resolve: {
+                scale: { x: "independent" },
+                axis: { x: "independent" },
             },
-        }
+            vconcat: [
+                {
+                    data: {
+                        values: [
+                            { chrom: "chr1", start: 0, sequence: "ATGCCC" },
+                        ],
+                    },
+                    scales: { x: { type: "locus", domain: [0, 100] } },
+                    resolve: { scale: { x: "shared" }, axis: { x: "shared" } },
+                    vconcat: [coverage, translation()],
+                },
+                {
+                    data: {
+                        values: [
+                            { time: 0, value: 0 },
+                            { time: 10, value: 10 },
+                        ],
+                    },
+                    height: 180,
+                    mark: "point",
+                    encoding: {
+                        x: {
+                            field: "time",
+                            type: "quantitative",
+                            axis: { orient: "top", tickCount: 5 },
+                        },
+                        y: {
+                            field: "value",
+                            type: "quantitative",
+                            axis: { orient: "right", tickCount: 5 },
+                        },
+                    },
+                },
+            ],
+        },
+        { contextOptions: { baseConfig: resolveCoreBaseConfig(theme) } }
     );
     try {
-        const axes = view
-            .getDescendants()
-            .filter(
-                (child) =>
-                    child instanceof AxisView &&
-                    child.axisProps.orient === "left"
+        // Publish layout so continuous axes can fit ticks to their final lengths.
+        const options = {
+            viewRoot: view,
+            logicalWidth: 520,
+            logicalHeight: 480,
+        };
+        createSvg(options);
+        view.visit((child) =>
+            child.handleBroadcast({ type: "layoutComputed" })
+        );
+        await view.paramRuntime.whenPropagated();
+        const { svg, warnings } = createSvg(options);
+        expect(warnings).toEqual([]);
+        /** @param {string} orient */
+        const axes = (orient) =>
+            Array.from(
+                svg.querySelectorAll('[data-name="axis_' + orient + '"]'),
+                (axis) =>
+                    Array.from(
+                        axis.querySelectorAll("text"),
+                        (text) => text.textContent
+                    )
             );
-        expect(axes).toHaveLength(2);
-        expect(axes[0].axisProps).toMatchObject({
-            tickEndpoints: "only",
-            grid: false,
-        });
-        expect(axes[1].axisProps.labelFlush).toBeFalsy();
+        const [score, frames] = axes("left");
+        return {
+            score,
+            frames,
+            y: axes("right")[0],
+            x: axes("top")[0],
+            grid: !!svg.querySelector('[data-name="grid_lines"] line'),
+        };
     } finally {
         view.disposeSubtree();
     }
+}
+
+test("the grid theme compacts only signal axes in a mixed visualization", async () => {
+    const base = await renderMixedAxes([tracksTheme]);
+    const grid = await renderMixedAxes([tracksTheme, gridTracksTheme]);
+    expect(base.score.length).toBeGreaterThan(2);
+    expect(base.grid).toBe(true);
+    expect(grid).toEqual({ ...base, score: ["0", "100"], grid: false });
+    expect(grid.frames).toEqual(["+2", "+1", "+0", "−0", "−1", "−2"]);
+    expect(grid.x).toContain("time");
+    expect(grid.y).toContain("value");
+    for (const axis of [grid.x, grid.y]) expect(axis.length).toBeGreaterThan(3);
 });

@@ -20,7 +20,7 @@ import { checkUrl, formula, trackTitle, zoomHint } from "./shared.js";
 export function sequence(options) {
     return referenceTrack(options, "bases", {
         description: "Reference bases with lowercase letters for soft masking.",
-        view: { style: ["track", "sequence-track"] },
+        view: { style: "sequence-track" },
         encoding: { x: { chrom: "chrom", pos: "pos", type: "locus" } },
         layer: [
             {
@@ -69,7 +69,7 @@ export function translation(options) {
     return referenceTrack(options, "translation", {
         description:
             "All six reading frames of the reference sequence using the standard genetic code.",
-        view: { style: ["track", "translation-track"] },
+        view: { style: "translation-track" },
         transform: [
             // Never join chromosomes or bridge gaps between inherited chunks.
             {
