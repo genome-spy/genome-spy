@@ -1,4 +1,4 @@
-import { mergeStyledConfigs } from "./styleUtils.js";
+import { getBucketLayers, mergeStyledConfigs } from "./styleUtils.js";
 import { mergeConfigScopes } from "./mergeConfig.js";
 
 /**
@@ -38,13 +38,13 @@ export function getConfiguredLegendRegionLayout(scopes, orient) {
 export function getConfiguredLegendDefaults(scopes, legend, options = {}) {
     // The built-in track preset follows legend defaults. User legends can
     // override it without having to opt out of all track styling.
-    const buckets = scopes.flatMap((scope, index) =>
-        !options.track
-            ? [scope.legend]
-            : index === 0
-              ? [scope.legend, scope.legendTrack]
-              : [scope.legendTrack, scope.legend]
-    );
+    const general = getBucketLayers(scopes, "legend");
+    const track = options.track && getBucketLayers(scopes, "legendTrack");
+    const buckets = track
+        ? general.flatMap((bucket, i) =>
+              i === 0 ? [bucket, track[i]] : [track[i], bucket]
+          )
+        : general;
 
     const defaults = mergeStyledConfigs(scopes, [...buckets, legend]);
     delete defaults.layout;

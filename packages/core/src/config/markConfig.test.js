@@ -37,6 +37,25 @@ describe("markConfig", () => {
         );
     });
 
+    test("a local mark preset drops properties supplied by the old preset", () => {
+        const defaults = getConfiguredMarkDefaults(
+            [
+                {
+                    point: { style: "ring", size: 12 },
+                    style: { ring: { filled: false } },
+                },
+                {
+                    point: { style: "blue" },
+                    style: { blue: { color: "blue" } },
+                },
+            ],
+            "point",
+            undefined
+        );
+        expect(defaults).toMatchObject({ size: 12, color: "blue" });
+        expect(defaults).not.toHaveProperty("filled");
+    });
+
     test("generic opacity applies unless a mark-specific bucket overrides it", () => {
         const pointDefaults = getConfiguredMarkDefaults(
             [

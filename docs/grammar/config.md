@@ -58,9 +58,11 @@ A later config can replace a named style's reference list.
 Omitting `style` keeps the references. Setting it to `null` or `[]` clears them.
 Properties defined directly on the named style survive either change.
 
-Some guide config objects, such as axes and legends, can inherit styles from
-more general config buckets. Set `style` to `null` in a deeper scope to clear
-those inherited style defaults without clearing other inherited properties:
+The same replacement rule applies to config properties such as `axisY.style`.
+For example, set `axisY.style` to `[]` to drop that preset while keeping styles
+from `axis`. For axes and legends, `null` clears **all** earlier guide style
+references, including those from more general defaults. It preserves direct
+properties. Adding a preset in a child view leaves this reset in effect.
 
 ```json
 {

@@ -1,4 +1,4 @@
-import { mergeStyledConfigs } from "./styleUtils.js";
+import { getBucketLayers, mergeStyledConfigs } from "./styleUtils.js";
 
 /** @type {Record<import("../spec/channel.js").PrimaryPositionalChannel, keyof import("../spec/config.js").GenomeSpyConfig>} */
 const CHANNEL_BUCKETS = {
@@ -36,11 +36,16 @@ export function getConfiguredAxisDefaults(
     scopes,
     { channel, orient, type, style }
 ) {
-    const buckets = scopes.flatMap((scope) => [
-        scope.axis,
-        scope[CHANNEL_BUCKETS[channel]],
-        orient && scope[ORIENT_BUCKETS[orient]],
-        type && scope[TYPE_BUCKETS[type]],
+    const general = getBucketLayers(scopes, "axis");
+    const channels = getBucketLayers(scopes, CHANNEL_BUCKETS[channel]);
+    const orientations =
+        orient && getBucketLayers(scopes, ORIENT_BUCKETS[orient]);
+    const types = type && getBucketLayers(scopes, TYPE_BUCKETS[type]);
+    const buckets = scopes.flatMap((_, i) => [
+        general[i],
+        channels[i],
+        orientations?.[i],
+        types?.[i],
     ]);
 
     return mergeStyledConfigs(scopes, [...buckets, { style }]);

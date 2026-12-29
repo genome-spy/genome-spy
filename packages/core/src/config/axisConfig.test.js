@@ -227,26 +227,35 @@ describe("axisConfig", () => {
         expect(defaults.labelColor).toBe("orange");
     });
 
-    test("null axis bucket style clears inherited style defaults", () => {
-        const defaults = getConfiguredAxisDefaults(
-            [
-                INTERNAL_DEFAULT_CONFIG,
-                {
-                    axisX: { style: "emphasis" },
-                    style: {
-                        emphasis: { tickColor: "purple" },
-                    },
-                },
-                { axisX: { style: null } },
-            ],
-            {
-                channel: "x",
-                orient: "bottom",
-                type: "quantitative",
-            }
-        );
+    test("replacing a channel preset keeps direct properties and other buckets", () => {
+        const parent = {
+            axis: { style: "shared" },
+            axisY: { style: "loop", tickSize: 8 },
+            style: {
+                loop: { style: "loop" },
+                shared: { labelColor: "purple" },
+                standard: { tickCount: 3 },
+            },
+        };
+        const child = { axisY: { style: "standard" } };
+        const y = /** @type {const} */ ({ channel: "y" });
+        expect(getConfiguredAxisDefaults([parent, child], y)).toMatchObject({
+            tickSize: 8,
+            labelColor: "purple",
+            tickCount: 3,
+        });
+        expect(
+            getConfiguredAxisDefaults([parent, { axisY: { style: [] } }], y)
+                .labelColor
+        ).toBe("purple");
 
-        expect(defaults.tickColor).not.toBe("purple");
+        // A guide reset blocks earlier references even after another preset.
+        expect(
+            getConfiguredAxisDefaults(
+                [parent, { axisY: { style: null } }, child],
+                y
+            ).labelColor
+        ).toBeUndefined();
     });
 
     test("explicit axis style overrides bucket styles", () => {

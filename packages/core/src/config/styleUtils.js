@@ -51,6 +51,23 @@ export function getConfiguredStyleConfig(scopes, style) {
 }
 
 /**
+ * Only the last reference in a given bucket is active. Keep direct properties
+ * and guide resets at their original positions relative to other buckets.
+ *
+ * @param {GenomeSpyConfig[]} scopes
+ * @param {keyof GenomeSpyConfig} key
+ */
+export function getBucketLayers(scopes, key) {
+    /** @type {(Record<string, any> | undefined)[]} */
+    const layers = scopes.map((scope) => scope[key]);
+    const active = layers.findLastIndex((layer) => layer?.style !== undefined);
+    for (let i = 0; i < active; i++) {
+        if (layers[i]?.style) layers[i] = { ...layers[i], style: undefined };
+    }
+    return layers;
+}
+
+/**
  * Resolve ordered config buckets. A reset discards earlier style references
  * before expansion (even cyclic ones), preserving ordinary bucket properties.
  *

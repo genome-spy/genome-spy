@@ -16,6 +16,7 @@ import Padding from "./layout/padding.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
 import {
     getConfiguredStyleConfig,
+    getBucketLayers,
     mergeStyledConfigs,
 } from "../config/styleUtils.js";
 
@@ -98,7 +99,7 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
 
     const titleConfig = mergeStyledConfigs(
         configScopes,
-        configScopes.map((scope) => scope.title)
+        getBucketLayers(configScopes, "title")
     );
     const fallback =
         titleConfig.style === undefined ? DEFAULT_TITLE_STYLE : undefined;

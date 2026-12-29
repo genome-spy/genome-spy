@@ -1,4 +1,8 @@
-import { mergeStyledConfigs, normalizeStyle } from "./styleUtils.js";
+import {
+    getBucketLayers,
+    mergeStyledConfigs,
+    normalizeStyle,
+} from "./styleUtils.js";
 
 /**
  * @param {import("../spec/config.js").GenomeSpyConfig[]} scopes
@@ -14,8 +18,8 @@ export function getConfiguredMarkDefaults(scopes, markType, style) {
     return mergeStyledConfigs(
         scopes,
         [
-            ...scopes.map((scope) => scope.mark),
-            ...scopes.map((scope) => scope[markType]),
+            ...getBucketLayers(scopes, "mark"),
+            ...getBucketLayers(scopes, markType),
         ],
         styles
     );
