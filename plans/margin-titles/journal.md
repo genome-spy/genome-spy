@@ -48,3 +48,11 @@ property activation. The marks still handle paint changes independently.
 The SVG suite retains all 13 cases and uses the standard Core theme resolver.
 The 591 tests, TypeScript and lint passed. WebGL reproduced the three PNGs
 byte for byte and Canvas rendered five title examples.
+
+## Documentation and delivery
+
+The live title example combines unequal axis widths and nested separators
+using simulated chromatin data. The anchor diagram follows the surround
+illustrations. Zensical built without issues and Chromium loaded the chart
+and local CSV from the staged site. Release checks confirmed the minor
+Core changeset. No changes were needed in the tracks package.

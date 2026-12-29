@@ -1,5 +1,12 @@
 # Aligned margin titles and separators in nested grids
 
+## Outcome
+
+Both milestones are complete. See the [implementation journal](journal.md)
+for review findings, checks and decisions. The proposal below records the
+original design. A later request added a [live documentation example](../../examples/docs/grammar/title/margin-titles.json)
+and an [anchor diagram](../../docs/img/title-anchors.svg).
+
 ## Goal and scope
 
 Align horizontal title blocks along any of the four outer edges of a row or
@@ -185,13 +192,14 @@ Toggle visibility, resize, insert and remove the widest row and tallest column
 header. Expect no stale positions, extra scale domains or changed legacy
 placements.
 
-## Open decisions and risks
+## Final decisions
 
-- Decide how to fit a block taller than its row. Prefer keeping explicit row
-  heights and hiding the subtitle when it cannot fit.
-- Check dynamic expression measurement and late font availability. Measure
-  resolved text and invalidate through the existing layout lifecycle. Avoid
-  subscriptions per datum and layout work during ordinary panning.
-- Verify that extending a decoration beyond its local grid remains valid for
-  clipping, layout footprints and export. Use a local boundary where a parent
-  owns that space. Review this boundary before adding any future controls.
+- Keep explicit heights. Hide the subtitle first, then the heading. Side
+  margins retain the intrinsic width of both lines to avoid shifting plots.
+- Resolve margin text and font sizes with the parameter runtime. Use the
+  existing font registration and measurement lifecycle. Delayed custom font
+  loading was not tested separately.
+- Pass surplus space down each compatible dimension. Relative offsets preserve
+  scrolling. Shared axes sit beside plots and shared legends remain outside.
+  Existing layout and export checks cover noninteractive text. Interactive
+  controls and multiline text remain outside this change.
