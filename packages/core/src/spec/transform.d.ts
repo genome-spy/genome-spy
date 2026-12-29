@@ -1180,7 +1180,8 @@ export interface TruncateTextParams extends TransformParamsBase {
 export interface PackLegendLabelsParams extends TransformParamsBase {
     type: "packLegendLabels";
 
-    /** Field containing the displayed text. Supply it to reserve space for explicit line breaks. */
+    /** Field containing the displayed text. Supply it to reserve space for explicit line breaks
+     * and emit the additional height in pixels as `labelSpan`. */
     label?: Field;
 
     /**

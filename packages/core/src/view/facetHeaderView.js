@@ -2,11 +2,11 @@ import UnitView from "./unitView.js";
 import { format as numberFormat } from "d3-format";
 import { markViewAsNonAddressable } from "./viewSelectors.js";
 import { mergeConfigScopes } from "../config/mergeConfig.js";
-import { labelSpan, getProjectedTextExtent } from "../fonts/textMetrics.js";
 import Padding from "./layout/padding.js";
 import Rectangle from "./layout/rectangle.js";
 import { FACET_HEADER_SIZE } from "./facetLayout.js";
 import {
+    activateTitleLayout,
     createTitleTextMark,
     getTitleCoords,
     getTitleOffsets,
@@ -133,28 +133,9 @@ export default class FacetHeaderView extends UnitView {
         }
     }
 
-    /** Keep the inner edge of centered multiline headers at the usual gap.
-     * @param {string} text */
-    labelSpec(text) {
-        const spec = this.titleSpec;
-        const span = labelSpan(text, Number(spec.fontSize));
-        let offset = spec.offset;
-        if (
-            span &&
-            spec.baseline === "middle" &&
-            offset >= 0 &&
-            spec.reserve !== false
-        ) {
-            offset +=
-                getProjectedTextExtent(
-                    { width: 0, height: span },
-                    Number(spec.angle ?? 0),
-                    spec.orient === "left" || spec.orient === "right"
-                        ? "horizontal"
-                        : "vertical"
-                ) / 2;
-        }
-        return { ...spec, text, offset };
+    configurePostScaleParams() {
+        super.configurePostScaleParams();
+        this.titleSpec = activateTitleLayout(this, this.titleSpec);
     }
 
     /**
@@ -172,7 +153,7 @@ export default class FacetHeaderView extends UnitView {
             (padding, value) =>
                 padding.union(
                     getTitleOverhang(
-                        this.labelSpec(this.formatLabel(value)),
+                        { ...spec, text: this.formatLabel(value) },
                         this.context,
                         fraction
                     )
@@ -228,7 +209,7 @@ export default class FacetHeaderView extends UnitView {
                     orient === "row" ? cell.facetId[0] : cell.facetId.at(-1)
                 );
                 const offsets = getTitleOffsets(
-                    this.labelSpec(text),
+                    { ...this.titleSpec, text },
                     this.context
                 );
                 return {

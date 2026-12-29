@@ -511,7 +511,7 @@ export class TextVertexBuilder extends QuadVertexBuilder {
 
         this.vertexCoord = new Float32Array(this.allocatedVertices * 2);
         this.textureCoord = new Float32Array(this.allocatedVertices * 2);
-        const numComponents = properties.multiline ? 2 : 1;
+        const numComponents = properties.multiline && properties.ranged ? 2 : 1;
         this.width = new Float32Array(this.allocatedVertices * numComponents);
         this.arrays.vertexCoord = { data: this.vertexCoord, numComponents: 2 };
         this.arrays.textureCoord = {
@@ -544,6 +544,74 @@ export class TextVertexBuilder extends QuadVertexBuilder {
             // alphabetic
         }
 
+        /** @param {string} line @param {number} lineY */
+        const writeLine = (line, lineY) => {
+            const textWidth = logoLetters
+                ? line.length
+                : this.metrics.measureWidth(line);
+
+            let x =
+                align == "right"
+                    ? -textWidth
+                    : align == "center"
+                      ? -textWidth / 2
+                      : 0;
+
+            if (!logoLetters) {
+                const firstChar = this.metrics.getCharByCode(
+                    line.charCodeAt(0)
+                );
+                x -= (firstChar.width - firstChar.xadvance) / base / 2; // TODO: Fix, this is a bit off..
+            }
+
+            let bottom;
+            let height;
+            let normalWidth;
+
+            for (let i = 0; i < line.length; i++) {
+                const c = this.metrics.getCharByCode(line.charCodeAt(i));
+
+                const advance = logoLetters ? 1 : c.xadvance / base;
+
+                if (c.id == 32) {
+                    x += advance;
+                    continue;
+                }
+
+                if (!logoLetters) {
+                    height = c.height / base;
+                    bottom = -(c.height + c.yoffset + lineY) / base;
+                    normalWidth = c.width / base;
+                } else {
+                    normalWidth = (c.width + SDF_PADDING * 2) / c.width;
+                    x = -normalWidth / 2;
+                    height = (c.height + SDF_PADDING * 2) / c.height;
+                    bottom = -0.5 - SDF_PADDING / c.height;
+                }
+
+                const offset = this.vertexCount * 2;
+                writeGlyphQuad(
+                    this.vertexCoord,
+                    offset,
+                    x,
+                    bottom + height,
+                    x + normalWidth,
+                    bottom
+                );
+                writeGlyphQuad(
+                    this.textureCoord,
+                    offset,
+                    c.x / scale,
+                    c.y / scale,
+                    (c.x + c.width) / scale,
+                    (c.y + c.height) / scale
+                );
+                this.vertexCount += 6;
+                x += advance;
+            }
+            return textWidth;
+        };
+
         for (let i = 0; i < length; i++) {
             const value = this.numberFormat(readText(i));
             const str = isString(value)
@@ -555,91 +623,33 @@ export class TextVertexBuilder extends QuadVertexBuilder {
 
             const start = this.vertexCount;
 
-            const lines = textLines(str, logoLetters);
-            const span = extraHeight(lines, 1);
-            let lineY = firstLineOffset(this.properties.baseline, span);
+            const lines =
+                this.properties.multiline && textLines(str, logoLetters);
             let blockWidth = 0;
-            for (
-                let l = 0;
-                l < (lines?.length ?? 1);
-                l++, lineY += LINE_ADVANCE
-            ) {
-                const line = lines ? lines[l] : str;
-                if (!line) continue;
-                const textWidth = logoLetters
-                    ? line.length
-                    : this.metrics.measureWidth(line);
-
-                blockWidth = Math.max(blockWidth, textWidth);
-                let x =
-                    align == "right"
-                        ? -textWidth
-                        : align == "center"
-                          ? -textWidth / 2
-                          : 0;
-
-                if (!logoLetters) {
-                    const firstChar = this.metrics.getCharByCode(
-                        line.charCodeAt(0)
-                    );
-                    x -= (firstChar.width - firstChar.xadvance) / base / 2; // TODO: Fix, this is a bit off..
+            let span = 0;
+            if (lines) {
+                span = extraHeight(lines, 1);
+                let y =
+                    baseline +
+                    firstLineOffset(this.properties.baseline, span) * base;
+                for (const line of lines) {
+                    if (line)
+                        blockWidth = Math.max(blockWidth, writeLine(line, y));
+                    y += LINE_ADVANCE * base;
                 }
-
-                let bottom;
-                let height;
-                let normalWidth;
-
-                for (let i = 0; i < line.length; i++) {
-                    const c = this.metrics.getCharByCode(line.charCodeAt(i));
-
-                    const advance = logoLetters ? 1 : c.xadvance / base;
-
-                    if (c.id == 32) {
-                        x += advance;
-                        continue;
-                    }
-
-                    if (!logoLetters) {
-                        height = c.height / base;
-                        bottom =
-                            -(c.height + c.yoffset + baseline + lineY * base) /
-                            base;
-                        normalWidth = c.width / base;
-                    } else {
-                        normalWidth = (c.width + SDF_PADDING * 2) / c.width;
-                        x = -normalWidth / 2;
-                        height = (c.height + SDF_PADDING * 2) / c.height;
-                        bottom = -0.5 - SDF_PADDING / c.height;
-                    }
-
-                    const offset = this.vertexCount * 2;
-                    writeGlyphQuad(
-                        this.vertexCoord,
-                        offset,
-                        x,
-                        bottom + height,
-                        x + normalWidth,
-                        bottom
-                    );
-                    writeGlyphQuad(
-                        this.textureCoord,
-                        offset,
-                        c.x / scale,
-                        c.y / scale,
-                        (c.x + c.width) / scale,
-                        (c.y + c.height) / scale
-                    );
-                    this.vertexCount += 6;
-                    x += advance;
-                }
+            } else {
+                blockWidth = writeLine(str, baseline);
             }
             update(i, start, this.vertexCount);
-            if (this.properties.multiline) {
+            if (this.arrays.width.numComponents === 2) {
                 for (let j = start; j < this.vertexCount; j++) {
                     this.width[2 * j] = blockWidth;
                     this.width[2 * j + 1] = span;
                 }
-            } else this.width.fill(blockWidth, start, this.vertexCount);
+            } else {
+                for (let j = start; j < this.vertexCount; j++)
+                    this.width[j] = blockWidth;
+            }
         }
     }
 }

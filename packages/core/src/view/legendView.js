@@ -528,7 +528,14 @@ export function createSymbolLegendSpec({
                 buildIndex: false,
             },
             y: {
-                field: "labelY2",
+                ...(labelBaseline === "middle"
+                    ? { field: "labelY2" }
+                    : {
+                          expr:
+                              labelBaseline === "top"
+                                  ? "datum.labelSpan ? datum.entryY2 : datum.labelY2"
+                                  : "datum.labelSpan ? datum.entryY2 - datum.entryHeight : datum.labelY2",
+                      }),
                 type: "quantitative",
                 scale: verticalPixelScale,
             },
@@ -1831,13 +1838,16 @@ function getMinimumLegendExtent(type, legend) {
  */
 function getStackedLegendParallelSize(legend, type, measuredLabels, context) {
     const sideTitle = isSideTitle(legend);
+    const horizontal = isHorizontalLegend(legend);
+    const adjacent = horizontal === sideTitle;
     const titleExtent = legend.title
-        ? (sideTitle
+        ? (horizontal
               ? getTitleWidth(legend, context)
-              : getTitleHeight(legend)) + (legend.titlePadding ?? 5)
+              : getTitleHeight(legend)) +
+          (adjacent ? (legend.titlePadding ?? 5) : 0)
         : 0;
     const combine = (/** @type {number} */ bodyExtent) =>
-        isHorizontalLegend(legend) == sideTitle
+        adjacent
             ? Math.ceil(titleExtent + bodyExtent)
             : Math.ceil(Math.max(titleExtent, bodyExtent));
 
@@ -1847,7 +1857,7 @@ function getStackedLegendParallelSize(legend, type, measuredLabels, context) {
                 getGradientBorderOutset(legend)
         );
     } else if (measuredLabels) {
-        const bodyExtent = isHorizontalLegend(legend)
+        const bodyExtent = horizontal
             ? measuredLabels.maxX
             : packedHeight(measuredLabels, legend);
 

@@ -170,7 +170,8 @@ export default class WebGLTextMark extends WebGLMark {
         /** @param {import("../../../spec/channel.js").Scalar} raw */
         const length = (raw) => {
             const value = numberFormat(raw);
-            if (ranged && !multiline && /[\r\n]/.test(value)) multiline = true;
+            if (!multiline && isString(value) && /[\r\n]/.test(value))
+                multiline = true;
             return isString(value)
                 ? value.length
                 : value === null
@@ -201,6 +202,7 @@ export default class WebGLTextMark extends WebGLMark {
                 baseline: props.baseline,
                 logoLetters,
                 multiline,
+                ranged,
             },
             fontMetrics: this.font.metrics,
             numCharacters: charCount,

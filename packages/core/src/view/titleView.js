@@ -5,6 +5,8 @@ import UnitView from "./unitView.js";
 import { isString } from "vega-util";
 import { activateExprRefProps, isExprRef } from "../paramRuntime/exprRef.js";
 import {
+    labelSpan,
+    firstLineOffset,
     getProjectedTextExtent,
     measureText,
     requestFont,
@@ -222,6 +224,41 @@ function blockExtent(spec, context, subtitle) {
     );
 }
 
+/** @template {Title} T @param {import("./view.js").default} view @param {T} spec */
+export function activateTitleLayout(view, spec) {
+    // Paint stays reactive on the marks without invalidating layout.
+    const { color, subtitleColor, ...layout } = spec;
+    return Object.assign(
+        activateExprRefProps(
+            view.paramRuntime,
+            layout,
+            () => {
+                refreshMeasurements();
+                requestReflow(view);
+            },
+            (dispose) => view.registerDisposer(dispose)
+        ),
+        { color, subtitleColor }
+    );
+}
+
+/** Project the extra lines that would otherwise grow into the plot.
+ * @param {Title} spec @param {boolean} subtitle */
+function inwardSpan(spec, subtitle) {
+    if (spec.reserve === false || spec.offset < 0) return 0;
+    const { text, size } = blockStyle(spec, subtitle);
+    const span = labelSpan(text, Number(size));
+    if (!span) return 0;
+    const angle = (Number(spec.angle ?? 0) * Math.PI) / 180;
+    const direction = isSideTitle(spec) ? -Math.sin(angle) : Math.cos(angle);
+    const inward =
+        spec.orient === "top" || spec.orient === "left"
+            ? direction
+            : -direction;
+    const first = firstLineOffset(spec.baseline, span);
+    return Math.max(first * inward, (first + span) * inward);
+}
+
 /**
  * Only the outer line needs to clear the other line and the gap between them.
  * @param {Title} spec
@@ -232,7 +269,7 @@ export function getTitleOffsets(spec, context, subtitle = false) {
     const { orient } = spec;
     if (!orient || orient === "none") return { xOffset: 0, yOffset: 0 };
     const before = orient === "top" || orient === "left";
-    let distance = spec.offset;
+    let distance = spec.offset + inwardSpan(spec, subtitle);
     if (spec.subtitle && before !== subtitle) {
         distance +=
             blockExtent(spec, context, !subtitle) + (spec.subtitlePadding ?? 0);
@@ -268,7 +305,11 @@ export function getTitleOverhang(spec, context, extentFraction = 1) {
                 : extent + (spec.subtitlePadding ?? 0) + second;
     }
     return Padding.createFromRecord({
-        [spec.orient]: Math.ceil(extent * extentFraction + (spec.offset ?? 0)),
+        [spec.orient]: Math.ceil(
+            extent * extentFraction +
+                (spec.offset ?? 0) +
+                (extentFraction < 1 ? inwardSpan(spec, false) : 0)
+        ),
     });
 }
 
@@ -465,20 +506,7 @@ export default class TitleView extends ContainerView {
 
     configurePostScaleParams() {
         super.configurePostScaleParams();
-        // Paint stays reactive on the marks without invalidating layout.
-        const { color, subtitleColor, ...layout } = this.titleSpec;
-        this.titleSpec = Object.assign(
-            activateExprRefProps(
-                this.paramRuntime,
-                layout,
-                () => {
-                    refreshMeasurements();
-                    requestReflow(this);
-                },
-                (dispose) => this.registerDisposer(dispose)
-            ),
-            { color, subtitleColor }
-        );
+        this.titleSpec = activateTitleLayout(this, this.titleSpec);
     }
 
     getOverhang() {

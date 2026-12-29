@@ -286,7 +286,11 @@ test("reserves the multiline column header above its facet", async () => {
     const { view, render } = await initialize({
         data: { values: [{ group: "First\nSecond" }] },
         facet: {
-            column: { field: "group", title: null, header: { fontSize: 20 } },
+            column: {
+                field: "group",
+                title: null,
+                header: { fontSize: { expr: "20" }, angle: { expr: "0" } },
+            },
         },
         spec: points,
     });

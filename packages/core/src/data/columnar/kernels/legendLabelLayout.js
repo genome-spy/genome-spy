@@ -121,6 +121,7 @@ export function layoutLegendLabels(
         output.labelY[index] = y + yOffset + height / 2;
     }
 
+    if (spans) Object.assign(output, { labelSpan: spans });
     return yExtent == null
         ? output
         : {

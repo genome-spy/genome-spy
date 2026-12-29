@@ -1778,8 +1778,8 @@ describe("GridView legends", () => {
         test.each(
             /** @type {const} */ ([
                 ["nominal", "vertical", "top", 0, 31, 70, 44],
-                ["nominal", "vertical", "right", 0, 75, 109, 75],
-                ["nominal", "horizontal", "bottom", 19, 0, 65, 30],
+                ["nominal", "vertical", "right", 0, 14, 109, 26],
+                ["nominal", "horizontal", "bottom", 70, 0, 70, 30],
                 ["nominal", "horizontal", "left", 87, 0, 140, 14],
                 ["nominal", "vertical", null, 0, 12, 34, 26],
                 ["quantitative", "vertical", "bottom", 0, 140, 70, 140],

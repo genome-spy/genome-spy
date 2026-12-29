@@ -294,42 +294,50 @@ test.each(/** @type {const} */ (["left", "top"]))(
     }
 );
 
-test("stacks reactive heading lines above a subtitle at the plot edge", async () => {
-    const { view, draw, blocks } = await layout({
-        params: [{ name: "heading", value: "A" }],
-        vconcat: [
-            {
-                ...point,
-                title: {
-                    text: { expr: "heading" },
-                    subtitle: "detail",
-                    fontSize: 10,
-                    subtitleFontSize: 10,
-                    subtitlePadding: 3,
+test.each(/** @type {const} */ (["middle", "alphabetic"]))(
+    "stacks reactive heading lines above a subtitle with %s baseline",
+    async (baseline) => {
+        const { view, draw, blocks } = await layout({
+            params: [{ name: "heading", value: "A" }],
+            vconcat: [
+                {
+                    ...point,
+                    title: {
+                        text: { expr: "heading" },
+                        subtitle: "detail",
+                        baseline,
+                        fontSize: 10,
+                        subtitleFontSize: 10,
+                        subtitlePadding: 3,
+                    },
                 },
-            },
-        ],
-    });
-    const first = draw();
-    const before = blocks()[0].y;
-    expect(first.querySelectorAll("text")).toHaveLength(2);
-    view.paramRuntime.setValue("heading", "ABC\r\n\nD");
-    const svg = draw();
-    expect(blocks()[0].y - before).toBeCloseTo(24);
-    const [title, subtitle] = Array.from(svg.querySelectorAll("text"));
-    expect(Array.from(title.children, (t) => t.textContent)).toEqual([
-        "ABC",
-        "",
-        "D",
-    ]);
-    expect(title.getAttribute("aria-label")).toBe("ABC  D");
-    expect(
-        Array.from(title.children, (t) => Number(t.getAttribute("y")))
-    ).toEqual([-24, -12, 0]);
-    const y = (/** @type {Element} */ el) =>
-        Number(el.getAttribute("transform").split(" ")[1].split(")")[0]);
-    expect(y(subtitle) - y(title)).toBeCloseTo(12.075, 1);
-});
+            ],
+        });
+        const first = draw();
+        const before = blocks()[0].y;
+        expect(first.querySelectorAll("text")).toHaveLength(2);
+        view.paramRuntime.setValue("heading", "ABC\r\n\nD");
+        const svg = draw();
+        expect(blocks()[0].y - before).toBeCloseTo(24);
+        const [title, subtitle] = Array.from(svg.querySelectorAll("text"));
+        expect(Array.from(title.children, (t) => t.textContent)).toEqual([
+            "ABC",
+            "",
+            "D",
+        ]);
+        expect(title.getAttribute("aria-label")).toBe("ABC  D");
+        const offsets = Array.from(title.children, (t) =>
+            Number(t.getAttribute("y"))
+        );
+        expect(offsets[2] - offsets[0]).toBe(24);
+        const y = (/** @type {Element} */ el) =>
+            Number(el.getAttribute("transform").split(" ")[1].split(")")[0]);
+        expect(y(subtitle) - y(title)).toBeCloseTo(
+            12.075 + (baseline === "middle" ? 12 : 0),
+            1
+        );
+    }
+);
 
 test("fits each line and hides the entire subtitle on short tracks", async () => {
     const { draw } = await layout({

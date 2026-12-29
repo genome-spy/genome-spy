@@ -19,3 +19,17 @@
 - Centered facet headers needed half the projected advance added to their
   offset as well as overhang. Verified placement in headless SVG and clicks on
   the last line of a symbol legend in WebGL and WebGPU.
+
+## Implementation review
+
+- Measure stacked legend titles along the stack. This corrects two existing
+  single-line expectations that used the perpendicular dimension. For custom
+  baselines, anchor multiline labels at their packed row edge and leave the
+  symbol centered.
+- Activate layout expressions on facet headers as on titles. Shift reserved
+  anchors by the inward projection of the additional lines, including centered
+  headers. Leave unreserved overlays alone.
+- A temporary comparison of 100,000 four-character labels showed a slowdown
+  from splitting checks and typed-array fills in WebGL geometry emission.
+  Detect breaks while counting characters and reuse the per-line writer.
+  Single-line geometry retained the original 48 MB across three attributes.

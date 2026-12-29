@@ -249,7 +249,7 @@ describe("Vertex builders", () => {
             attributes: ["x"],
             numCharacters: 7,
             fontMetrics: metrics,
-            properties: { multiline: true },
+            properties: { multiline: true, ranged: true },
         });
 
         builder.addReadout(
