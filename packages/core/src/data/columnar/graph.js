@@ -11,13 +11,14 @@ import { snapshot } from "./collector.js";
 /** @typedef {ColumnProjection | "*"} Demand */
 /** @typedef {Readonly<Record<string, Handle>>} Bindings */
 /** @typedef {Readonly<{value: unknown, revision: number}>} PublishedValue */
-/** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue}} Publication */
+/** @typedef {import("./operator.js").SharedIds} SharedIds */
+/** @typedef {{status: "ready", table: Table, revision: number, value?: PublishedValue, sharedIds?: SharedIds}} Publication */
 /** @typedef {Readonly<{status: "failed", origin: Handle, error: unknown, revision: number}>} Failure */
 /** @typedef {Publication | Failure | typeof pending} Result */
 /** An accepted input owned by this deferred region. Only its exports are local tables.
  * @typedef {{status:"resident", id:number}} Resident */
 /** @typedef {{status: "ready", table: Table} | Resident | {status: "failed", error: unknown} | typeof pending} SourceUpdate */
-/** @typedef {Readonly<{status: "ready", snapshot: Snapshot}> | Failure | typeof pending} CollectorState */
+/** @typedef {Readonly<{status: "ready", snapshot: Snapshot, sharedIds?: SharedIds}> | Failure | typeof pending} CollectorState */
 /** @typedef {Readonly<{publication: PublishedValue} & ({status: "ready"} | Failure | typeof pending)>} ValueState */
 /** @typedef {import("./deferredWork.js").default} DeferredWork */
 /** @typedef {import("./deferredWork.js").Completion} Completion */
@@ -605,6 +606,7 @@ export class Graph {
                 state = Object.freeze({
                     status: "ready",
                     snapshot: snapshot(result.table, result.revision),
+                    sharedIds: result.sharedIds,
                 });
                 published.set(result, state);
             }
@@ -877,7 +879,13 @@ export class Graph {
                     tables,
                     node.projection === "*" ? undefined : node.projection
                 );
-                result = { status: "ready", table, revision };
+                result = {
+                    status: "ready",
+                    table,
+                    revision,
+                    sharedIds:
+                        node.operator.sharedIds?.() ?? inputs[0].sharedIds,
+                };
                 if (output) {
                     const previous =
                         this.#outputs.get(handle).state.publication;

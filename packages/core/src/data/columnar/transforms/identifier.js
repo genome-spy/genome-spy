@@ -39,6 +39,7 @@ export function createIdentifier(pool, preserveExisting = false) {
         },
 
         grant: allocator.grant.bind(allocator),
+        share: allocator.share.bind(allocator),
 
         /** @param {import("../table.js").Table} table */
         run(table) {

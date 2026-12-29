@@ -48,10 +48,16 @@ export interface ValueOutput {
 
 type Sides = Readonly<Record<string, Table>>;
 
+/** Reserved ID blocks shared by branches of one identifier publication. */
+export type SharedIds = { expired: boolean; blocks: ReadonlySet<number> };
+
 /** A pure transform over immutable inputs. */
 export interface Operator extends Projection {
     /** Diagnostic name, which may include context such as a dataset name. */
     name: string;
+
+    /** Publish the new ID generation after assigning shared record IDs. */
+    sharedIds?: () => SharedIds;
 
     /**
      * Share unchanged buffers. Keep all inherited fields unless a projection

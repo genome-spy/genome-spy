@@ -32,8 +32,21 @@ export default class IdentifierAllocator {
     /** @type {number[]} */
     #blocks = [];
 
+    /** @type {import("../operator.js").SharedIds | undefined} */
+    #generation;
+
     #usedBlocks = 0;
     #id = 0;
+
+    // Only authored identifiers can be shared across collectors. Retain the
+    // reserved block numbers, never the source table or its views.
+    share() {
+        if (this.#generation) this.#generation.expired = true;
+        return (this.#generation = {
+            expired: false,
+            blocks: new Set(this.#blocks),
+        });
+    }
 
     /** @param {IdentifierPool | undefined} pool Undefined for externally granted ranges. */
     constructor(pool) {

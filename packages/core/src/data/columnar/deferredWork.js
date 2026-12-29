@@ -135,9 +135,14 @@ export default class DeferredWork {
                     parameters.get(handle)
                 ),
             };
-            // Only successful results can remain visible during a retry.
+            // Retaining old IDs would let a new selection highlight a different
+            // record in this worker's previous result.
             for (const [i, result] of this.#results.entries())
-                if (result.status === "failed") this.#results[i] = pending;
+                if (
+                    result.status === "failed" ||
+                    (result.status === "ready" && result.sharedIds?.expired)
+                )
+                    this.#results[i] = pending;
         }
 
         const next = this.#latest;
@@ -210,7 +215,14 @@ export default class DeferredWork {
             const index = outputIndices[i];
             // An older request may still advance its successful outputs.
             if (result.status === "ready")
-                this.#results[index] = { ...result, revision };
+                this.#results[index] = {
+                    ...result,
+                    revision,
+                    sharedIds:
+                        request.input.status === "ready"
+                            ? request.input.sharedIds
+                            : undefined,
+                };
             else if (request !== next) continue;
             else if (result.status === "pending")
                 this.#results[index] = pending;

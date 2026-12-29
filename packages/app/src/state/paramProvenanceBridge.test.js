@@ -1112,9 +1112,7 @@ describe("ParamProvenanceBridge", () => {
                 },
             });
 
-            selection.clear();
-            bridge.flushPendingChanges();
-            await bridge.whenApplied();
+            const history = store.getState().provenance;
             const replacement = { ...selected, facet: "a", label: "after" };
             views
                 .root()
@@ -1124,7 +1122,13 @@ describe("ParamProvenanceBridge", () => {
                 ]);
             await root.paramRuntime.whenPropagated();
 
-            store.dispatch(paramProvenanceSlice.actions.paramChange(saved));
+            bridge.flushPendingChanges();
+            await bridge.whenApplied();
+            expect(selection.getValue().data).toEqual([]);
+            expect(store.getState().provenance).toBe(history);
+            store.dispatch(
+                paramProvenanceSlice.actions.paramChange(structuredClone(saved))
+            );
             await bridge.whenApplied();
             const view = root
                 .getDescendants()

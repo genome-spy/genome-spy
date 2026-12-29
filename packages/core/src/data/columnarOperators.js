@@ -235,8 +235,10 @@ function createOperator(
             return createCross();
         case "values":
             return createValues(spec, locate);
-        case "identifier":
-            return createIdentifier(identifierPool);
+        case "identifier": {
+            const operator = createIdentifier(identifierPool);
+            return { ...operator, sharedIds: operator.share };
+        }
         case "filterViewport":
             refs.set(windowInput, createViewportWindowRef(spec, view));
             if (spec.chrom !== undefined)

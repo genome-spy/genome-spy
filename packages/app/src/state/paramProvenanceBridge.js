@@ -1,4 +1,7 @@
-import { withSelectionSource } from "@genome-spy/core/selection/selectionRecords.js";
+import {
+    isRecordInvalidation,
+    withSelectionSource,
+} from "@genome-spy/core/selection/selectionRecords.js";
 import { html } from "lit";
 import { ActionCreators } from "redux-undo";
 import {
@@ -214,7 +217,7 @@ export default class ParamProvenanceBridge {
         }
 
         const value = this.#getCapturedParamValue(entry);
-        if (value === undefined) {
+        if (value === undefined || isRecordInvalidation(value)) {
             return;
         }
 

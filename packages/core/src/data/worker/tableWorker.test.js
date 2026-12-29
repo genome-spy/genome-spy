@@ -169,7 +169,7 @@ test.each(/** @type {const} */ (["encoded", undefined]))(
     }
 );
 
-test("a hidden reader sees the original keyed selection after worker data replacement", async () => {
+test("a hidden reader sees retained fields until worker IDs are replaced", async () => {
     const { view, reply, readout } = await setup(
         {
             params: [
@@ -194,7 +194,7 @@ test("a hidden reader sees the original keyed selection after worker data replac
                     transform: [
                         {
                             type: "formula",
-                            expr: "selected.datum._score",
+                            expr: "selected.datum ? selected.datum._score : null",
                             as: "score",
                         },
                     ],
@@ -209,14 +209,16 @@ test("a hidden reader sees the original keyed selection after worker data replac
     const selection = getPointSelection(api.get({ scope: [], view: "source" }));
     selection.setValue([[1]]);
     api.root().datasets.set("rows", [{ id: 2, _score: 99 }]);
-    reply();
-    expect(firstRow(readout("source")).key).toBe(2);
     const later = api.get({ scope: [], view: "later" });
     await later.visibility.setOverride(true);
     expect(later.data.read({ scope: "all", limit: 1 }).rows).toEqual([
         { score: 44 },
     ]);
     expect(selection.getValue().data).toEqual([{ key: 1 }]);
+    reply();
+    expect(firstRow(readout("source")).key).toBe(2);
+    expect(selection.getValue().data).toEqual([]);
+    expect(firstRow(readout("later")).score).toBeNull();
 });
 
 test("generated legends use their own data without widening the plot", async () => {
@@ -1821,4 +1823,50 @@ test("worker selects expanded mismatches using the scoped locus window", async (
             { lane: 3, mismatchStart: 194 },
         ]);
     }
+});
+
+test("shared IDs survive a filter but expire before a worker catches up on replacement", async () => {
+    const rows = [{ id: "A" }, { id: "B" }, { id: "C" }];
+    const { view, readout, reply } = await setup({
+        data: { name: "rows" },
+        datasets: { rows },
+        params: [
+            { name: "selected", select: "point" },
+            { name: "low", value: "A" },
+        ],
+        transform: [{ type: "identifier" }],
+        encoding: { key: { field: "id" } },
+        layer: [
+            { name: "local", mark: "point" },
+            {
+                name: "remote",
+                execution: "worker",
+                mark: "point",
+                transform: [
+                    { type: "filter", expr: "datum.id >= low" },
+                    { type: "formula", expr: "datum.id", as: "label" },
+                ],
+            },
+        ],
+    });
+    const views = createViewMutationApi({ viewRoot: view });
+    const selected = getPointSelection(
+        views.get({ scope: [], view: "remote" })
+    );
+    selected.setValue([["B"]]);
+    view.paramRuntime.setValue("low", "B");
+    view.paramRuntime.flushNow();
+    expect(readout("remote").completed).toBe(true);
+    reply();
+    expect(selected.getValue().data.map((d) => d.id)).toEqual(["B"]);
+    views.root().datasets.set("rows", [rows[1], rows[2]]);
+    view.paramRuntime.flushNow();
+    expect(selected.getValue().data).toEqual([]);
+    // Local C now has old B's ID. Never display them concurrently.
+    expect(readout("remote").completed).toBe(false);
+    getPointSelection(views.get({ scope: [], view: "local" })).setValue([
+        ["C"],
+    ]);
+    reply();
+    expect(selected.getValue().data.map((d) => d.id)).toEqual(["C"]);
 });

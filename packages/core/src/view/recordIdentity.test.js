@@ -407,6 +407,42 @@ test("selection identity preserves independent branches and existing identifiers
     ]);
 });
 
+test("a group cannot inherit another group's selection after filtering", async () => {
+    const { root, views } = await createTestEmbed({
+        data: { values: [{ id: "A" }, { id: "B" }, { id: "C" }] },
+        params: [
+            { name: "low", value: "A" },
+            { name: "selected", select: { type: "point", toggle: false } },
+        ],
+        // Aggregate drops the shared IDs. Its output gets new, local IDs.
+        transform: [
+            { type: "identifier" },
+            { type: "filter", expr: "datum.id >= low" },
+            { type: "aggregate", groupby: ["id"] },
+        ],
+        mark: "point",
+        encoding: {
+            key: { field: "id" },
+            color: {
+                condition: { param: "selected", empty: false, value: "red" },
+                value: "gray",
+            },
+        },
+    });
+    const selected = getPointSelection(views.root());
+    const [unit] = units(root);
+    const colors = () =>
+        Array.from(unit.getDataReadout().getData(), (row) =>
+            unit.mark.encoders.fill(row)
+        );
+    selected.setValue([["B"]]);
+    expect(colors()).toEqual(["gray", "red", "gray"]);
+    root.paramRuntime.setValue("low", "B");
+    await root.paramRuntime.whenPropagated();
+    expect(colors()).toEqual(["gray", "gray"]);
+    expect(selected.getValue().data).toEqual([]);
+});
+
 test("selection-only IDs span facets and survive source replay", async () => {
     const { root: view, views: api } = await createTestEmbed({
         params: [{ name: "selected", select: "point" }],

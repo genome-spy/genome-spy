@@ -344,7 +344,7 @@ export interface RecordPointSelectionApi {
      * Requires ready loaded records and unique keys. Invalid, missing, or
      * ambiguous keys reject the whole write; single selections accept at most
      * one tuple. Empty input clears without requiring data or encoding.key.
-     * Membership refers to the current publication; clear/reapply after updates.
+     * Regenerating record IDs clears affected entries. Reapply keys as needed.
      */
     setValue: (keys: readonly (readonly Scalar[])[]) => void;
 

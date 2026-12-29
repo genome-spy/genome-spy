@@ -111,9 +111,16 @@ describe("UnitView point selections", () => {
     test("Shift-click updates a shared outer point selection across views", async () => {
         const view = await createAndInitialize(
             {
-                params: [{ name: "picked", value: null }],
+                params: [
+                    { name: "picked", value: null },
+                    { name: "showFirst", value: true },
+                ],
                 hconcat: ["first", "second"].map((name) => ({
                     ...makeUnitSpec(name),
+                    transform:
+                        name === "first"
+                            ? [{ type: "filter", expr: "showFirst" }]
+                            : [],
                     params: [
                         { name: "picked", select: "point", push: "outer" },
                     ],
@@ -153,6 +160,10 @@ describe("UnitView point selections", () => {
         click(second, true);
         expect(selectedNames()).toEqual(["first", "second"]);
         click(first, true);
+        expect(selectedNames()).toEqual(["second"]);
+        click(first, true);
+        view.paramRuntime.setValue("showFirst", false);
+        await view.paramRuntime.whenPropagated();
         expect(selectedNames()).toEqual(["second"]);
         selection.clear();
         click(second, true);

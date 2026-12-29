@@ -465,8 +465,13 @@ non-null strings, booleans, or finite numbers in ready loaded transformed record
 Invalid, missing, or ambiguous keys reject the entire write without changing
 membership. Single selections (`toggle: false`) accept at most one tuple; `[]`
 clears without requiring data or a key. The setter works across mark types,
-including text and rectangles. Membership binds the current publication; apps
-clear or reapply it after replacing datasets.
+including text and rectangles.
+
+When a filter or dataset update regenerates record IDs, affected records leave
+the selection. To preserve identity through filtering, place an
+[identifier transform](../grammar/transform/identifier.md) before the filter.
+To select records again after replacing a dataset, call `setValue` with their
+keys once the new data is ready.
 
 ### Setting categorical point selections
 

@@ -1,3 +1,4 @@
+import { invalidateRecordSelections } from "../selection/selectionRecords.js";
 import {
     Graph,
     IdentifierPool,
@@ -1116,6 +1117,9 @@ export default class ColumnarViewBinding {
             }
             readout.install(state);
         }
+        if (result.collectors.size)
+            for (const view of this.#views.keys())
+                invalidateRecordSelections(view.paramRuntime);
         for (const [handle, state] of result.values) {
             if (state.status === "ready") {
                 const output = this.#outputs.get(handle);

@@ -1,3 +1,4 @@
+import { BLOCK_SIZE } from "./columnar/kernels/identifierAllocator.js";
 import { InternMap } from "internmap";
 import facetKey from "./columnar/facetKey.js";
 import createDomain from "../utils/domainArray.js";
@@ -91,8 +92,23 @@ export default class ColumnarReadout {
         return this.#state.snapshot;
     }
 
+    /** @type {{expired: boolean} | undefined} */
+    #localIds;
+
+    /** @param {number} id */
+    recordGeneration(id) {
+        const shared = this.#state.status === "ready" && this.#state.sharedIds;
+        if (shared && shared.blocks.has(Math.floor(id / BLOCK_SIZE)))
+            return shared;
+        return (this.#localIds ??= { expired: false });
+    }
+
     /** @param {CollectorState} state */
     install(state) {
+        if (state.status === "ready" && this.#localIds) {
+            this.#localIds.expired = true;
+            this.#localIds = undefined;
+        }
         this.#state = state;
         this.#lastPick = undefined;
         this.#facetBatches = undefined;
