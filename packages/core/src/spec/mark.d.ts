@@ -534,11 +534,11 @@ export interface StrokeStyleProps {
     minLength?: number | ExprRef;
 
     /**
-     * An array of of alternating stroke and gap lengths or `null` for solid strokes.
+     * An array of alternating stroke and gap lengths or `null` for solid strokes.
      *
      * **Default value:** `null`
      */
-    strokeDash?: number[];
+    strokeDash?: number[] | null;
 
     /**
      * An offset for the stroke dash pattern.

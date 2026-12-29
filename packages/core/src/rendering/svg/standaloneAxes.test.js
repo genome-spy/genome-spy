@@ -3,20 +3,10 @@
 import { expect, test } from "vitest";
 import scaleBarSpec from "../../../../../examples/docs/grammar/scale/scale-bar.json" with { type: "json" };
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
-import { INTERNAL_DEFAULT_CONFIG } from "../../config/defaultConfig.js";
-import { resolveBaseConfig } from "../../config/resolveConfig.js";
-import {
-    DEFAULT_THEME_NAME,
-    resolveThemeSelection,
-} from "../../config/themes.js";
+import { resolveCoreBaseConfig } from "../../config/resolveConfig.js";
 import { createSvg } from "./index.js";
 import AxisView from "../../view/axisView.js";
 import Genome from "../../genome/genome.js";
-
-const baseConfig = resolveBaseConfig({
-    defaultConfig: INTERNAL_DEFAULT_CONFIG,
-    builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
-});
 
 /** @param {import("../../spec/root.js").RootSpec} spec */
 async function createPlot(spec) {
@@ -24,7 +14,7 @@ async function createPlot(spec) {
     const listeners = new Set();
     const { view } = await createHeadlessEngine(spec, {
         contextOptions: {
-            baseConfig,
+            baseConfig: resolveCoreBaseConfig(spec.theme),
             viewFactoryOptions: { wrapRoot: true },
             addBroadcastListener: (type, listener) => {
                 if (type === "layoutComputed") listeners.add(listener);
@@ -56,12 +46,73 @@ async function createPlot(spec) {
     };
 }
 
-/** @param {SVGSVGElement} svg */
+/** @param {Element} svg */
 function labels(svg) {
     return Array.from(svg.querySelectorAll("text"), (element) =>
         element.textContent.trim()
     );
 }
+
+test("a theme can switch just the signal axis to endpoint labels", async () => {
+    const frames = ["+2", "+1", "+0", "−0", "−1", "−2"];
+    const { view, render } = await createPlot({
+        config: [
+            {
+                style: {
+                    standard: { grid: true, tickCount: 3 },
+                    "signal-axis": { style: "standard", title: "Signal" },
+                },
+            },
+            { style: { "signal-axis": { style: "igv-axis" } } },
+        ],
+        data: { values: [{ lane: "+0" }] },
+        resolve: { scale: { y: "independent" }, axis: { y: "independent" } },
+        hconcat: [
+            {
+                mark: "point",
+                scales: { y: { type: "linear", domain: [0, 100] } },
+                axes: { y: { style: "signal-axis", title: null } },
+            },
+            {
+                mark: "point",
+                encoding: {
+                    y: {
+                        field: "lane",
+                        type: "ordinal",
+                        scale: { domain: frames },
+                        axis: { title: null },
+                    },
+                },
+            },
+            {
+                mark: "point",
+                scales: {
+                    x: { type: "linear", domain: [0, 10] },
+                    y: { type: "linear", domain: [0, 10] },
+                },
+                axes: {
+                    x: { title: "Time", tickCount: 3 },
+                    y: { orient: "right", title: "Value", tickCount: 3 },
+                },
+            },
+        ],
+    });
+    try {
+        const svg = await render();
+        const [score, lanes] = svg.querySelectorAll('[data-name="axis_left"]');
+        expect(labels(score)).toEqual(["0", "100"]);
+        expect(labels(lanes)).toEqual(frames);
+        expect(svg.querySelector('[data-name="grid_lines"] line')).toBeNull();
+        expect(labels(svg.querySelector('[data-name="axis_bottom"]'))).toEqual(
+            expect.arrayContaining(["Time", "5"])
+        );
+        expect(labels(svg.querySelector('[data-name="axis_right"]'))).toEqual(
+            expect.arrayContaining(["Value", "5"])
+        );
+    } finally {
+        view.disposeSubtree();
+    }
+});
 
 test("a standalone locus axis and scale bar update together on zoom", async () => {
     const { view, render } = await createPlot({

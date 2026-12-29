@@ -86,6 +86,14 @@ export function isConcatSpec(spec) {
 
 /**
  * @param {import("../spec/view.js").ViewSpec} spec
+ * @returns {spec is import("../spec/view.js").AnyConcatSpec}
+ */
+export function isAnyConcatSpec(spec) {
+    return isVConcatSpec(spec) || isHConcatSpec(spec) || isConcatSpec(spec);
+}
+
+/**
+ * @param {import("../spec/view.js").ViewSpec} spec
  * @returns {spec is import("../spec/view.js").SurroundSpec}
  */
 export function isSurroundSpec(spec) {

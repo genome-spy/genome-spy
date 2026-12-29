@@ -23,7 +23,7 @@ function field(field, type = "index") {
     return { field, type, axis: null };
 }
 
-/** @returns {import("../spec/view.js").SurroundSpec} */
+/** @returns {import("../spec/view.js").SurroundSpec & { config: import("../spec/config.js").GenomeSpyConfig }} */
 function fixture() {
     return {
         name: "matrixWithTracks",
@@ -369,6 +369,22 @@ describe("flat surround", () => {
             getAddressableViews(view).map((child) => child.explicitName)
         ).toContain("metadata");
         expect(spec).toEqual(original);
+    });
+
+    test("concat defaults leave the gaps on surround sides alone", async () => {
+        const { view } = await init({
+            ...fixture(),
+            config: { concat: { spacing: 0, separator: true } },
+        });
+        arrange(view);
+        expect(
+            plot(view, "topLabels").coords.y - plot(view, "totals").coords.y2
+        ).toBe(10);
+        expect(
+            view
+                .getDescendants()
+                .some((child) => child.name?.startsWith("separator"))
+        ).toBe(false);
     });
 
     test("constant-coordinate tracks cannot navigate or declare axes against the center's perpendicular scale", async () => {

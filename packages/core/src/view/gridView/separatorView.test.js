@@ -43,6 +43,11 @@ test("separators follow grid gaps when the plot resizes", async () => {
             );
 
             expect(
+                horizontal
+                    .closest("[stroke-dasharray]")
+                    ?.getAttribute("stroke-dasharray")
+            ).toBe("4 4");
+            expect(
                 ["x1", "x2", "y1", "y2"].map((name) =>
                     Number(vertical.getAttribute(name))
                 )
@@ -53,6 +58,54 @@ test("separators follow grid gaps when the plot resizes", async () => {
                 )
             ).toEqual([0, width, height / 2, height / 2]);
         }
+    } finally {
+        view.disposeSubtree();
+    }
+});
+
+test("concat defaults join plots with a solid rule and allow nested overrides", async () => {
+    /** @returns {import("../../spec/view.js").UnitSpec} */
+    const plot = () => ({
+        height: 20,
+        data: { values: [{}] },
+        mark: "rule",
+        encoding: { x: { value: 0.5 }, color: { value: "black" } },
+    });
+    const { view } = await createHeadlessEngine({
+        padding: 0,
+        config: {
+            concat: { spacing: 0, separator: { style: "emphasis" } },
+            style: {
+                separator: { strokeDash: null, size: 2 },
+                emphasis: { size: 3, color: "#abcdef" },
+            },
+        },
+        separator: { color: "#123456" },
+        vconcat: [
+            { vconcat: [plot(), plot()], spacing: 4, separator: false },
+            plot(),
+        ],
+    });
+    try {
+        expect(view.getSize().height.px).toBe(64);
+        const { svg } = createSvg({
+            viewRoot: view,
+            logicalWidth: 200,
+            logicalHeight: 64,
+        });
+        const rules = svg.querySelectorAll(
+            '[data-name^="separatorHorizontal"] line'
+        );
+        expect(rules).toHaveLength(1);
+        const [rule] = rules;
+        expect(+rule.getAttribute("y1")).toBeCloseTo(44);
+
+        // The implicit style, named style and explicit properties all contribute.
+        expect(rule.closest("[stroke-dasharray]")).toBeNull();
+        expect(
+            rule.closest("[stroke-width]").getAttribute("stroke-width")
+        ).toBe("3");
+        expect(rule.closest("[stroke]").getAttribute("stroke")).toBe("#123456");
     } finally {
         view.disposeSubtree();
     }

@@ -32,7 +32,7 @@ function pickedEvent(type, unit, row, options) {
     return event;
 }
 
-/** @returns {import("../spec/view.js").VConcatSpec & import("../spec/root.js").RootConfig} */
+/** @returns {import("../spec/view.js").VConcatSpec & import("../spec/root.js").RootConfig & { config: import("../spec/config.js").GenomeSpyConfig }} */
 function spec() {
     return {
         resolve: { scale: { shape: "shared", color: "shared" } },

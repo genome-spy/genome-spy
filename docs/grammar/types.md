@@ -177,9 +177,17 @@ SCHEMA CompareParams
 
 SCHEMA ComplexDomain
 
+## ConcatConfig
+
+SCHEMA ConcatConfig
+
 ## ConcatSpec
 
 SCHEMA ConcatSpec
+
+## ConfigSpec
+
+SCHEMA ConfigSpec
 
 ## Contig
 
@@ -1087,7 +1095,7 @@ SCHEMA StrokeAlign
 
 ## StyleConfig
 
-See the [StyleConfig documentation](config.md#theme-config-and-style).
+See the [StyleConfig documentation](config.md#named-styles-and-resets).
 
 ## StyledMeasureTextParams
 
@@ -1284,6 +1292,10 @@ SCHEMA ViewOpacityDef
 ## ViewProjection
 
 SCHEMA ViewProjection
+
+## ViewSize
+
+SCHEMA ViewSize
 
 ## ViewSpec
 

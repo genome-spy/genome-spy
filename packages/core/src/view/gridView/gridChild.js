@@ -30,12 +30,7 @@ import { createConfiguredRulerOverlayView } from "./rulerOverlay.js";
 import { createSelectionRectOverlay } from "./selectionRect.js";
 import { IntervalSelectionController } from "./intervalSelectionController.js";
 import { resolveOverlayExtent } from "./overlayExtent.js";
-import {
-    isConcatSpec,
-    isFacetSpec,
-    isHConcatSpec,
-    isVConcatSpec,
-} from "../viewSpecGuards.js";
+import { isAnyConcatSpec, isFacetSpec } from "../viewSpecGuards.js";
 import { isRulerGapChannel } from "../scaleProjection.js";
 import { primaryPositionalChannels } from "../../encoder/channels.js";
 import { createBackground, createBackgroundStroke } from "./viewBackground.js";
@@ -70,13 +65,6 @@ function getLegendOwners(view) {
     } else {
         return [];
     }
-}
-
-/**
- * @param {import("../../spec/view.js").ViewSpec} spec
- */
-function isAnyConcatSpec(spec) {
-    return isVConcatSpec(spec) || isHConcatSpec(spec) || isConcatSpec(spec);
 }
 
 /**

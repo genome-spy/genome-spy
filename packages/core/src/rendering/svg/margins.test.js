@@ -125,14 +125,14 @@ test("aligned horizontal rules span untitled stacks and follow visible rows", as
     const row = { ...point, height: 40 };
     const { view, draw } = await layout({
         params: [{ name: "show", value: true }],
-        ...alignedRules,
+        config: { concat: alignedRules },
         vconcat: [
             {
                 ...row,
                 visible: { expr: "show" },
                 title: { orient: "left", text: "Long heading", angle: 0 },
             },
-            { ...alignedRules, vconcat: [{ ...row }, { ...row }] },
+            { vconcat: [{ ...row }, { ...row }] },
         ],
     });
     expect(rules(draw())).toEqual([

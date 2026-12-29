@@ -16,8 +16,9 @@ test.each([
         const { view } = await createHeadlessEngine(
             {
                 config: {
-                    text: { font: "Lato" },
+                    text: { style: "typeface" },
                     style: {
+                        typeface: { font: "Lato" },
                         caption: {
                             size: 20,
                             fontStyle: "italic",
@@ -83,10 +84,11 @@ test.each([
 );
 
 test("a shared text style repacks labels when its size changes", async () => {
-    const style = ["label", "detail"];
+    const style = "caption";
     const { view } = await createHeadlessEngine({
         config: {
             style: {
+                caption: { style: ["label", "detail"] },
                 label: { size: 20 },
                 detail: { size: { expr: "labelSize" } },
             },

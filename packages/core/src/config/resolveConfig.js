@@ -7,12 +7,13 @@ import { DEFAULT_THEME_NAME, resolveThemeSelection } from "./themes.js";
  * @param {import("../spec/config.js").GenomeSpyConfig} options.defaultConfig
  * @param {import("../spec/config.js").GenomeSpyConfig} [options.builtInTheme]
  * @param {import("../spec/config.js").GenomeSpyConfig} [options.theme]
- * @returns {import("../spec/config.js").GenomeSpyConfig}
+ * @returns {import("../spec/config.js").GenomeSpyConfig[]}
  */
 export function resolveBaseConfig({ defaultConfig, builtInTheme, theme }) {
-    return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
-        mergeConfigScopes([defaultConfig, builtInTheme, theme])
-    );
+    // Merging fallbacks into authored buckets makes their defaults look
+    // explicit and masks properties supplied by the bucket's style.
+    const base = mergeConfigScopes([defaultConfig, builtInTheme]);
+    return theme ? [base, theme] : [base];
 }
 
 /**
@@ -20,19 +21,32 @@ export function resolveBaseConfig({ defaultConfig, builtInTheme, theme }) {
  * @param {import("../spec/config.js").GenomeSpyConfig} [overrides]
  */
 export function resolveCoreBaseConfig(theme, overrides) {
+    const selected = resolveThemeSelection(theme);
     return resolveBaseConfig({
         defaultConfig: INTERNAL_DEFAULT_CONFIG,
         builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
-        theme: mergeConfigScopes([overrides, resolveThemeSelection(theme)]),
+        theme:
+            overrides && selected
+                ? mergeConfigScopes([overrides, selected])
+                : (selected ?? overrides),
     });
 }
 
 /**
- * Merges import-site config with imported root config.
- * Imported config has higher precedence.
+ * An array contributes one scope, just like the equivalent object.
+ * @param {import("../spec/config.js").ConfigSpec} [config]
+ * @returns {import("../spec/config.js").GenomeSpyConfig | undefined}
+ */
+export function normalizeConfig(config) {
+    return Array.isArray(config) ? mergeConfigScopes(config) : config;
+}
+
+/**
+ * Apply import-site overrides to the imported root's defaults.
+ * Normalize each side separately so each array represents one config.
  *
- * @param {import("../spec/config.js").GenomeSpyConfig} [importConfig]
- * @param {import("../spec/config.js").GenomeSpyConfig} [importedConfig]
+ * @param {import("../spec/config.js").ConfigSpec} [importConfig]
+ * @param {import("../spec/config.js").ConfigSpec} [importedConfig]
  * @returns {import("../spec/config.js").GenomeSpyConfig | undefined}
  */
 export function resolveImportedSpecConfig(importConfig, importedConfig) {
@@ -41,6 +55,9 @@ export function resolveImportedSpecConfig(importConfig, importedConfig) {
     }
 
     return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
-        mergeConfigScopes([importConfig, importedConfig])
+        mergeConfigScopes([
+            normalizeConfig(importedConfig),
+            normalizeConfig(importConfig),
+        ])
     );
 }

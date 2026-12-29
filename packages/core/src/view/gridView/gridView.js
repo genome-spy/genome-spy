@@ -55,13 +55,17 @@ import {
     findLegendCollectionDeclaration,
     getLegendResolutionOwners,
 } from "./legendCollection.js";
-import SeparatorView, { resolveSeparatorProps } from "./separatorView.js";
+import SeparatorView from "./separatorView.js";
 import {
     getZoomableResolutions,
     getZoomInteractionTarget,
 } from "./zoomNavigationUtils.js";
 import { moveArrayItem, shallowArrayEquals } from "../../utils/arrayUtils.js";
-import { isHConcatSpec, isVConcatSpec } from "../viewSpecGuards.js";
+import {
+    isAnyConcatSpec,
+    isHConcatSpec,
+    isVConcatSpec,
+} from "../viewSpecGuards.js";
 import {
     combineClipOptions,
     createClipOptions,
@@ -73,6 +77,7 @@ import { createSelectionRectOverlay } from "./selectionRect.js";
 import { IntervalSelectionController } from "./intervalSelectionController.js";
 import { resolveOverlayExtent } from "./overlayExtent.js";
 import { getScaleProjectionCoords } from "../scaleProjection.js";
+import { mergeConfigScopes } from "../../config/mergeConfig.js";
 import { isInChromeSubtree } from "../viewChrome.js";
 import { clearLegendSelectionsOnBackgroundClick } from "../legend/legendBinding.js";
 import {
@@ -177,7 +182,8 @@ export default class GridView extends ContainerView {
     /** */
     #columns = Infinity;
 
-    #spacing = 10;
+    /** @type {number} */
+    #spacing;
 
     /**
      * @type { GridChild[] }
@@ -235,19 +241,30 @@ export default class GridView extends ContainerView {
         super(spec, context, layoutParent, dataParent, name, options);
         this.spec = spec;
 
-        this.#spacing = spec.spacing ?? 10;
+        // Generated grids implement other layouts and own their gaps.
+        const concat =
+            isAnyConcatSpec(spec) &&
+            !this.options.surroundSide &&
+            !this.options.rotatedRoot &&
+            !isInChromeSubtree(this)
+                ? spec
+                : undefined;
+        const defaults = concat
+            ? this.getConfigScopes().map((scope) => scope.concat)
+            : [];
+        /** @type {import("../../spec/view.js").ConcatConfig} */
+        const layout = mergeConfigScopes([
+            ...defaults,
+            { spacing: spec.spacing, separator: concat?.separator },
+        ]);
+        this.#spacing = layout.spacing ?? 10;
         this.#columns = columns;
 
-        const separatorProps = resolveSeparatorProps(
-            "separator" in spec ? spec.separator : undefined
-        );
-        if (separatorProps) {
-            for (const direction of getSeparatorDirections(
-                /** @type {import("../../spec/view.js").AnyConcatSpec} */ (spec)
-            )) {
+        if (concat && layout.separator) {
+            for (const direction of getSeparatorDirections(concat)) {
                 this.#separatorViews[direction] = new SeparatorView({
                     direction,
-                    props: separatorProps,
+                    props: layout.separator === true ? {} : layout.separator,
                     context: this.context,
                     layoutParent: this,
                     dataParent: this,

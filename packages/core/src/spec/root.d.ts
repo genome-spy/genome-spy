@@ -1,5 +1,5 @@
 import { GenomeConfig, GenomeDefinition } from "./genome.js";
-import { BuiltInThemeName, GenomeSpyConfig } from "./config.js";
+import { BuiltInThemeName, ConfigSpec } from "./config.js";
 import { ViewSpec } from "./view.js";
 import { ExprRef } from "./parameter.js";
 
@@ -41,9 +41,10 @@ export interface RootConfig {
      * Global configuration defaults and theme tokens.
      *
      * The configuration is inherited by descendant views and can be overridden
-     * by view-local `config` objects.
+     * by view-local `config`.
+     * An array merges defaults from left to right into one object.
      */
-    config?: GenomeSpyConfig;
+    config?: ConfigSpec;
 
     /**
      * Selects built-in theme preset(s) for the whole visualization.

@@ -98,14 +98,15 @@ without changing main title text.
 ## Styling
 
 Title defaults come from `config.title` and from named styles in `config.style`.
-If `title.style` is omitted, GenomeSpy applies the built-in `"group-title"`
-style. See [Config and Themes](./config.md) for more about configuration scopes
-and named styles.
+If both `config.title.style` and `title.style` are omitted, GenomeSpy applies
+the built-in `"group-title"` style. See [Config and Themes](./config.md) for
+more about configuration scopes and named styles.
 
 GenomeSpy includes built-in title styles for common layout patterns:
 
 - `"group-title"` for ordinary view and group titles
-- `"track-title"` for compact track labels
+- `"side-title"` for labels to the left of the plot
+- `"track-title"` for track labels, using `"side-title"` by default
 - `"overlay-title"` for titles drawn over the plot area
 
 EXAMPLE examples/docs/grammar/title/title-styles.json height=280

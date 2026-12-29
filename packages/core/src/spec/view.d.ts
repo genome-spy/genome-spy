@@ -13,7 +13,7 @@ import {
 import { MarkProps, MarkType, RuleProps } from "./mark.js";
 import { ExprRef, Parameter, ParamTransition } from "./parameter.js";
 import { Title } from "./title.js";
-import { AxisConfig, GenomeSpyConfig } from "./config.js";
+import { AxisConfig, ConfigSpec } from "./config.js";
 import { ViewBackgroundProps, ZIndexProps } from "./decoration.js";
 import { Scale } from "./scale.js";
 import { Legend } from "./legend.js";
@@ -41,6 +41,8 @@ export interface SizeDef {
      */
     maxPx?: number;
 }
+
+export type ViewSize = SizeDef | number | Step | ExprRef | "container";
 
 /** A viewport size with a scroll anchor independent of scale direction. */
 export type ViewportSizeDef = (SizeDef | ExprRef) & {
@@ -134,7 +136,7 @@ export type PaddingConfig = Paddings | number;
 
 export interface ViewBackground extends ViewBackgroundProps {
     /**
-     * Named style reference(s) resolved from `config.style`.
+     * Named styles for the view background and default plot dimensions.
      * If an array is provided, later styles override earlier ones.
      *
      * __Default value:__ `"cell"`
@@ -231,7 +233,7 @@ export interface ViewSpecBase extends ResolveSpec {
      *
      * **Default value:** `"container"`
      */
-    height?: SizeDef | number | Step | ExprRef | "container";
+    height?: ViewSize;
 
     /**
      * Width of the view. If a number, it is interpreted as pixels. If an
@@ -242,7 +244,7 @@ export interface ViewSpecBase extends ResolveSpec {
      *
      * **Default:** `"container"`
      */
-    width?: SizeDef | number | Step | ExprRef | "container";
+    width?: ViewSize;
 
     /**
      * Optional viewport height of the view. If the view size exceeds the viewport height,
@@ -295,8 +297,9 @@ export interface ViewSpecBase extends ResolveSpec {
      * Configures defaults for this view subtree.
      *
      * Properties in child views override properties inherited from ancestors.
+     * An array merges defaults from left to right into one object.
      */
-    config?: GenomeSpyConfig;
+    config?: ConfigSpec;
 
     /**
      * Defines properties for scale resolutions used by this view subtree.
@@ -771,13 +774,11 @@ export interface ImportSpec {
     visible?: boolean | ExprRef;
 
     /**
-     * Configures defaults for the imported subtree at the import site.
-     *
-     * This config is merged before the imported spec's own root-level `config`,
-     * so imported specs can remain self-contained and override import-site
-     * defaults where needed.
+     * Overrides matching properties in the imported root's `config` for this
+     * instance. Other defaults are preserved. An array merges from left to
+     * right before the overrides are applied.
      */
-    config?: GenomeSpyConfig;
+    config?: ConfigSpec;
 
     /**
      * The method to import a specification.
@@ -785,7 +786,9 @@ export interface ImportSpec {
     import: UrlImport | TemplateImport;
 }
 
-export interface ConcatBase extends ViewSpecBase {
+export interface ConcatBase extends ViewSpecBase, ConcatConfig {}
+
+export interface ConcatConfig {
     /**
      * The gap between the views, in pixels.
      */
@@ -795,8 +798,8 @@ export interface ConcatBase extends ViewSpecBase {
      * Draws separator rules between visible child views. The separators are
      * centered within the spacing gaps and do not affect layout.
      *
-     * If `true`, the defaults are equivalent to:
-     * `{"type":"rule","size":1,"color":"#ccc","opacity":1,"strokeDash":[4,4],"strokeCap":"butt"}`
+     * Set to `true` for the built-in `separator` style (a dashed gray rule).
+     * A rule object can add named styles and override individual properties.
      * Use `includePlotMargin` to control whether the separators extend into the
      * plot margin.
      *

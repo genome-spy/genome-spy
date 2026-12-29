@@ -120,14 +120,17 @@ channel. Nested turns and triangle projections are unsupported.
 
 ## Import-site config
 
-Import specs can also provide `config`. Import-site config is merged before the
-imported spec's own root `config`, so imported tracks remain self-contained and
-can still override host-level defaults when needed.
+Set `config` alongside `import` to customize one instance of a template or
+URL import. When the imported root and the import site set the same
+property, the import site wins. Other properties keep their defaults.
 
-Track authors should expose customization hooks via `config.style` and `config`
-buckets. Host specs can then customize imported tracks through import-site
-`config`/`style` overrides and explicit properties.
-
-See also [Config, Themes, and Styles](./config.md).
+For example, the `myTrack` template below defines a style called `series`
+with blue points of size 120. The first import changes the size to 40 and
+keeps the blue color. The second changes the color to red and keeps the
+size at 120. Each import also sets its own grid and border colors.
 
 EXAMPLE examples/docs/grammar/import/named-template-repeat-config.json height=250
+
+To let callers customize a track, put its defaults in the root `config`.
+Properties set directly on a mark, such as `mark.color`, still take
+precedence over [configuration defaults](./config.md#resolution-order).
