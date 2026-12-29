@@ -1,16 +1,20 @@
 import { textLines } from "./textMetrics.js";
 
-export const DEFAULT_ELLIPSIS = "...";
-
 /**
  * @param {string} text
  * @param {number | undefined} limit
  * @param {((text: string, fontSize?: number) => number) | undefined} measureWidth
  * @param {number} fontSize
- * @param {string} ellipsis
+ * @param {string} [ellipsis]
  * @returns {string}
  */
-export function truncateText(text, limit, measureWidth, fontSize, ellipsis) {
+export function truncateText(
+    text,
+    limit,
+    measureWidth,
+    fontSize,
+    ellipsis = "..."
+) {
     if (limit === undefined || !Number.isFinite(limit)) {
         return text;
     }

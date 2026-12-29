@@ -1,4 +1,4 @@
-import { truncateText, DEFAULT_ELLIPSIS } from "../fonts/truncateText.js";
+import { truncateText } from "../fonts/truncateText.js";
 import { requestReflow } from "./layout/measure.js";
 import ContainerView from "./containerView.js";
 import UnitView from "./unitView.js";
@@ -199,13 +199,7 @@ function measureBlock(spec, context, subtitle, width = Infinity) {
     const limit = Math.min(spec.limit ?? Infinity, width);
     const label =
         spec.frame === "margin" && Number.isFinite(limit)
-            ? truncateText(
-                  text,
-                  limit,
-                  font.measureWidth.bind(font),
-                  pixels,
-                  DEFAULT_ELLIPSIS
-              )
+            ? truncateText(text, limit, font.measureWidth.bind(font), pixels)
             : text;
     return { label, ...measureText(font, label, pixels) };
 }

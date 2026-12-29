@@ -1868,8 +1868,7 @@ function getTitleWidth(legend, context) {
         legend.title,
         legend.titleLimit,
         (text, size) => measurement.measureWidth(text, size),
-        fontSize,
-        "..."
+        fontSize
     );
 
     return measureText(measurement, text, fontSize).width;

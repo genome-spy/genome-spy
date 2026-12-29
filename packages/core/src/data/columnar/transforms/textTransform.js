@@ -3,7 +3,7 @@ import { bindScalar } from "../expressions/scalar.js";
 import derivedFields from "../derivedFields.js";
 import { fieldPath } from "../fields.js";
 import { mapBlockField } from "../mapBlockField.js";
-import { truncateText, DEFAULT_ELLIPSIS } from "../../../fonts/truncateText.js";
+import { truncateText } from "../../../fonts/truncateText.js";
 import { wrapText } from "../../../fonts/wrapText.js";
 
 /**
@@ -20,6 +20,9 @@ export function createTextTransform(
     locate = fieldPath
 ) {
     const { field, as = field, fontSize, limit } = spec;
+    const wrap = spec.type === "wrapText";
+    const fit = wrap ? wrapText : truncateText;
+    const ellipsis = wrap ? undefined : spec.ellipsis;
     const path = locate(field, "field");
 
     const size = bindScalar(fontSize, compile);
@@ -32,28 +35,17 @@ export function createTextTransform(
         run(table, values) {
             const pixels = width.read(values);
             const font = size.read(values);
-            if (spec.type === "wrapText" && !Number.isFinite(pixels)) {
+            if (wrap && !Number.isFinite(pixels)) {
                 throw new Error("wrapText requires a finite limit.");
             }
-            /** @type {(text: string) => string} */
-            const fit =
-                spec.type === "wrapText"
-                    ? (text) => wrapText(text, pixels, measure, font)
-                    : (text) =>
-                          truncateText(
-                              text,
-                              pixels,
-                              measure,
-                              font,
-                              spec.ellipsis ?? DEFAULT_ELLIPSIS
-                          );
 
             return mapBlockField(table, path, as, (block, read) => {
                 const output = new Array(block.length);
                 for (let i = 0, count = rowCount(block); i < count; i++) {
                     const row = physicalIndex(block, i);
-                    const value = read(row);
-                    output[row] = value == null ? "" : fit(String(value));
+                    const text = String(read(row) ?? "");
+                    output[row] =
+                        text && fit(text, pixels, measure, font, ellipsis);
                 }
                 return output;
             });

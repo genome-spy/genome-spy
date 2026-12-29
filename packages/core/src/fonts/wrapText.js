@@ -10,6 +10,8 @@ import { textLines } from "./textMetrics.js";
 export function wrapText(text, limit, measure, size) {
     if (limit <= 0) return "";
 
+    let changed = false;
+
     /** @param {string} line */
     function wrapLine(line) {
         if (measure(line, size) <= limit) return line;
@@ -22,6 +24,7 @@ export function wrapText(text, limit, measure, size) {
         for (const word of line.matchAll(/[^ \t]+(?:[ \t]+$)?/g)) {
             const next = word.index + word[0].length;
             if (end && measure(line.slice(start, next), size) > limit) {
+                changed = true;
                 result += line.slice(start, end) + "\n";
                 start = word.index;
             }
@@ -33,7 +36,5 @@ export function wrapText(text, limit, measure, size) {
     const lines = textLines(text);
     if (!lines) return wrapLine(text);
     const wrapped = lines.map(wrapLine);
-    return wrapped.some((line, i) => line !== lines[i])
-        ? wrapped.join("\n")
-        : text;
+    return changed ? wrapped.join("\n") : text;
 }
