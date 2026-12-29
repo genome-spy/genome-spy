@@ -1,7 +1,7 @@
 # Global Config, Themes, and Styles
 
-GenomeSpy supports visual defaults through `config`, built-in theme selection
-through `theme`, and reusable named buckets through `config.style`. The key
+GenomeSpy supports visual defaults through `config`, theme selection
+through `theme`, and reusable named styles through `config.style`. The key
 idea is that configuration is hierarchical: it can be defined at the root, on
 nested views, and at import sites, which makes it practical for large
 visualizations composed of multiple panels, tracks, and reusable imported
@@ -65,12 +65,32 @@ follows Vega-Lite defaults where GenomeSpy supports the same features. The
 remaining themes are loosely adapted from
 [vega-themes](https://github.com/vega/vega-themes).
 
-Only `genomespy` follows CSS appearance settings. Other named themes supply
+Only `genomespy` follows CSS appearance settings. Other built-in themes supply
 fixed colors and backgrounds.
 
-Theme selection is root-only. Specs can choose one of the built-in themes.
-
 EXAMPLE examples/docs/grammar/config/theme.json height=420
+
+## Combine configurations
+
+Choose a built-in `theme` at the root. To reuse defaults across visualizations
+or apply them to just one panel, pass an array to `config` at the root, on a
+nested view or at an import site.
+
+```json
+{
+  "theme": "dark",
+  "config": [
+    { "point": { "size": 80, "opacity": 0.5 } },
+    { "point": { "opacity": 0.8 } }
+  ],
+  "mark": "point"
+}
+```
+
+The second object changes the point opacity to 0.8 and keeps the size at 80.
+GenomeSpy merges the objects from left to right into a single configuration
+for that view. Nested objects merge property by property. Later entries
+replace entire arrays, including lists of style names.
 
 ## Reactive colors
 
@@ -143,9 +163,11 @@ background options.
 Config can appear in the root spec, in any view, and at an import site. Scopes
 are merged from outermost to innermost, so the closest scope wins.
 
-For imports, import-site config is merged before the imported spec's own root
-config. This allows imported tracks to stay self-contained while still fitting
-their host visualization.
+At an [import site](./import.md#import-site-config), `config` overrides
+matching properties in the imported root's `config` for that instance.
+Either side can supply an object or an array. GenomeSpy resolves each
+array first, then merges the two configurations into one scope. Views
+inside the import can still set their own defaults.
 
 Explicit local properties still override resolved defaults. For example,
 `mark.color` or `encoding.x.axis.tickColor` wins over inherited config.
@@ -160,9 +182,9 @@ The effective order is:
 4. root `theme`
 5. root `config`
 6. ancestor view `config`
-7. import-site `config`
-8. imported root `config`
-9. local view `config`
+7. imported root `config`
+8. import-site `config`
+9. `config` on views inside the import
 10. explicit local properties
 
 ## Mark defaults
@@ -210,9 +232,9 @@ GenomeSpy also provides built-in title styles such as `"track-title"` and
 
 See also [Titles](./title.md).
 
-View background defaults come from `config.view` and from styles referenced by
-`view.style`. GenomeSpy also supports the implicit `"cell"` style model for view
-backgrounds.
+View backgrounds inherit defaults from `config.view` and the implicit
+`cell` style. The implicit style affects only the background. Styles you
+name in `view.style` can also set the plot size.
 
 ## View size defaults
 
@@ -236,6 +258,34 @@ SCHEMA ViewConfig continuousWidth discreteWidth continuousHeight discreteHeight 
 }
 ```
 
-If these properties are omitted, GenomeSpy keeps its default `"container"`
-sizing behavior. See [child sizing](./composition/concat.md#child-sizing) for
-details about `"container"` and other size shorthands.
+When no size is specified, GenomeSpy uses `"container"`. See
+[child sizing](./composition/concat.md#child-sizing) for details about
+`"container"` and other size shorthands.
+
+### Sizing plots with named styles
+
+You can give several plots the same default height by defining a named style
+in `config.style`. This example defines a style called `compact-plot` and
+applies it with `view.style`.
+
+```json
+{
+  "config": {
+    "style": {
+      "compact-plot": { "height": 80 }
+    }
+  },
+  "view": { "style": "compact-plot" },
+  "mark": "point"
+}
+```
+
+The plot is 80 pixels high. Its width follows the usual view size defaults.
+
+GenomeSpy resolves width and height independently, using the first available
+value in this order.
+
+1. The `width` or `height` set directly on the view
+2. The corresponding dimension from `view.style`
+3. The applicable default from `config.view`
+4. `"container"`

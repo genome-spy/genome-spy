@@ -89,20 +89,28 @@ describe("resolveConfig", () => {
         expect(getBuiltInThemeBackground("dark")).toBe("#333");
     });
 
-    test("imported root config overrides import-site config", () => {
+    test("each import config array merges independently before applying overrides", () => {
+        const panel = {
+            point: { tooltip: { handler: "panel", params: { x: 1 } } },
+            axis: { style: ["old", "extra"] },
+        };
         const merged = resolveImportedSpecConfig(
-            {
-                mark: { color: "steelblue" },
-                point: { opacity: 0.3 },
-            },
-            {
-                mark: { color: "firebrick" },
-                point: { size: 80 },
-            }
+            [
+                { point: { tooltip: null } },
+                {
+                    point: { tooltip: { handler: "site" } },
+                    axis: { style: ["new"] },
+                },
+            ],
+            panel
         );
 
-        expect(merged.mark.color).toBe("firebrick");
-        expect(merged.point.opacity).toBe(0.3);
-        expect(merged.point.size).toBe(80);
+        // The intermediate reset is local to the import-site array.
+        expect(merged.point.tooltip).toEqual({
+            handler: "site",
+            params: { x: 1 },
+        });
+        expect(merged.axis.style).toEqual(["new"]);
+        expect(panel.axis.style).toEqual(["old", "extra"]);
     });
 });

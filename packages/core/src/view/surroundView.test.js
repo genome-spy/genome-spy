@@ -23,7 +23,7 @@ function field(field, type = "index") {
     return { field, type, axis: null };
 }
 
-/** @returns {import("../spec/view.js").SurroundSpec} */
+/** @returns {import("../spec/view.js").SurroundSpec & { config: import("../spec/config.js").GenomeSpyConfig }} */
 function fixture() {
     return {
         name: "matrixWithTracks",
