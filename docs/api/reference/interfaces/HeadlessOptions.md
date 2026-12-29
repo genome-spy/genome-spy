@@ -6,7 +6,7 @@ Options for loading a Core specification in Node.
 
 ## Extends
 
-- `Pick`<[`EmbedOptions`](EmbedOptions.md), `"namedDataProvider"` \| `"getSpecOrigin"`\>
+- `Pick`<[`EmbedOptions`](EmbedOptions.md), `"namedDataProvider"` \| `"getSpecOrigin"` \| `"theme"` \| `"themes"`\>
 
 ## Properties
 
@@ -38,6 +38,31 @@ rows through the specification or update it through
 #### Inherited from
 
 [`EmbedOptions`](EmbedOptions.md).[`namedDataProvider`](EmbedOptions.md#nameddataprovider)
+
+***
+
+### theme?
+
+> `optional` **theme?**: `GenomeSpyConfig`
+
+Base configuration applied before the themes selected by the spec.
+
+#### Inherited from
+
+[`EmbedOptions`](EmbedOptions.md).[`theme`](EmbedOptions.md#theme)
+
+***
+
+### themes?
+
+> `optional` **themes?**: `Record`<`string`, `GenomeSpyConfig`\>
+
+Additional themes available by name to this instance. Built-in names
+are reserved. Only themes selected by the root spec are applied.
+
+#### Inherited from
+
+[`EmbedOptions`](EmbedOptions.md).[`themes`](EmbedOptions.md#themes)
 
 ***
 
