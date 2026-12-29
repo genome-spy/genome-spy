@@ -39,7 +39,7 @@ export function isTrueTypeFont(value) {
  *
  * @param {string[]} strings
  * @param {import("./trueTypeFont.js").TrueTypeFont} font
- * @param {{ fontSize?: number, lineHeight?: number, letterSpacing?: number }} [options]
+ * @param {{ fontSize?: number, lineHeight?: number, multiline?: import("../index.js").TextMarkOptions["multiline"], letterSpacing?: number }} [options]
  */
 export function buildOutlineTextLayout(strings, font, options = {}) {
     const fontSize = options.fontSize ?? 12;
@@ -48,6 +48,7 @@ export function buildOutlineTextLayout(strings, font, options = {}) {
     const unitsPerEm = font.unitsPerEm;
     const scale = fontSize / unitsPerEm;
     const letterSpacingUnits = letterSpacing / scale;
+    const block = options.multiline;
     const lineAdvance =
         (font.ascender - font.descender + font.lineGap) * scale * lineHeight;
     /** @type {number[]} */
@@ -89,8 +90,13 @@ export function buildOutlineTextLayout(strings, font, options = {}) {
 
         const start = glyphIds.length;
         const lines = text.split("\n");
+        const multiline = lines.length > 1 && block;
+        const advance = multiline ? block.advance * fontSize : lineAdvance;
+        const span = (lines.length - 1) * advance;
+        const first = multiline ? span * block.baseline : 0;
         let maxWidth = 0;
         for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+            const lineStart = glyphIds.length;
             const glyphs = Array.from(lines[lineIndex], (character) =>
                 font.getGlyph(character)
             );
@@ -152,7 +158,7 @@ export function buildOutlineTextLayout(strings, font, options = {}) {
                     xOffset.push(
                         (pen + adjustment.placement + tileLeft) * scale
                     );
-                    yOffset.push(-lineIndex * lineAdvance);
+                    yOffset.push(first - lineIndex * advance);
                 }
                 pen +=
                     glyph.advanceWidth +
@@ -161,10 +167,19 @@ export function buildOutlineTextLayout(strings, font, options = {}) {
             }
             const lineWidth =
                 glyphs.length > 0 ? pen * scale - letterSpacing : 0;
+            if (multiline) {
+                for (let j = lineStart; j < xOffset.length; j++)
+                    xOffset[j] -= lineWidth * block.align;
+            }
             maxWidth = Math.max(maxWidth, lineWidth);
         }
+        // The shader anchors the complete block. Align each line within it.
+        if (multiline) {
+            for (let j = start; j < xOffset.length; j++)
+                xOffset[j] += maxWidth * block.align;
+        }
         textWidth[textIndex] = maxWidth;
-        textHeight[textIndex] = Math.max(1, lines.length) * lineAdvance;
+        textHeight[textIndex] = lineAdvance + span;
 
         if (cache && cache.size < MAX_CACHED_STRINGS) {
             cache.set(text, { start, end: glyphIds.length, textIndex });

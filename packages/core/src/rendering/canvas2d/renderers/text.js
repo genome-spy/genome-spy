@@ -1,3 +1,4 @@
+import { LINE_ADVANCE } from "../../../fonts/textMetrics.js";
 import {
     resolveTextProperties,
     visitTextInstances,
@@ -106,13 +107,19 @@ export function renderTextCanvas(baseMark, options) {
                 context.fillText(instance.text, 0, 0);
                 context.restore();
             } else {
-                if (instance.angle || instance.scale != 1) {
+                if (instance.lines || instance.angle || instance.scale != 1) {
                     context.save();
                     context.translate(instance.x, instance.y);
                     context.rotate((instance.angle * Math.PI) / 180);
                     context.translate(instance.dx, instance.dy);
                     context.scale(instance.scale, instance.scale);
-                    context.fillText(instance.text, 0, 0);
+                    if (instance.lines) {
+                        let y = instance.firstLineY;
+                        for (const line of instance.lines) {
+                            context.fillText(line, 0, y);
+                            y += instance.size * LINE_ADVANCE;
+                        }
+                    } else context.fillText(instance.text, 0, 0);
                     context.restore();
                 } else {
                     context.fillText(

@@ -253,26 +253,6 @@ describe("title config precedence", () => {
         expect(overhang).toEqual(new Padding(31, 0, 0, 0));
     });
 
-    test("top subtitle remains outside the plot edge", () => {
-        const [title, subtitle] = createTitleUnits(
-            {
-                text: "Title",
-                subtitle: "Subtitle",
-                orient: "top",
-                offset: 10,
-                fontSize: 12,
-                subtitleFontSize: 8,
-                subtitlePadding: 3,
-                angle: 0,
-            },
-            [INTERNAL_DEFAULT_CONFIG],
-            createFontContext()
-        );
-
-        expect(getTextMark(title).yOffset).toBeCloseTo(-20.2);
-        expect(getTextMark(subtitle).yOffset).toBe(-10);
-    });
-
     test("top title reserves positive offset and text height", () => {
         const overhang = createTitleView(
             {

@@ -1,8 +1,5 @@
-import {
-    truncateText,
-    DEFAULT_ELLIPSIS,
-} from "../data/columnar/kernels/truncateText.js";
-import { refreshMeasurements } from "./layout/measure.js";
+import { truncateText, DEFAULT_ELLIPSIS } from "../fonts/truncateText.js";
+import { requestReflow, refreshMeasurements } from "./layout/measure.js";
 import ContainerView from "./containerView.js";
 import UnitView from "./unitView.js";
 import { isString } from "vega-util";
@@ -172,7 +169,7 @@ function isSideTitle(spec) {
  * @param {Title} spec
  * @param {boolean} subtitle
  */
-function lineStyle(spec, subtitle) {
+function blockStyle(spec, subtitle) {
     return {
         text: subtitle ? spec.subtitle : spec.text,
         size: subtitle ? spec.subtitleFontSize : spec.fontSize,
@@ -184,15 +181,14 @@ function lineStyle(spec, subtitle) {
 }
 
 /**
- * Ordinary titles use the original expression and default size for estimates.
- * Margin titles resolve both properties before fitting the line.
+ * Measure the full block, fitting individual margin lines to the available width.
  * @param {Title} spec
  * @param {FontContext} context
  * @param {boolean} subtitle
  * @param {number} [width]
  */
-function measureLine(spec, context, subtitle, width = Infinity) {
-    const style = lineStyle(spec, subtitle);
+function measureBlock(spec, context, subtitle, width = Infinity) {
+    const style = blockStyle(spec, subtitle);
     const font = requestFont(context.textMetrics, style);
     const size = isExprRef(style.size) ? undefined : style.size;
     const pixels = size ?? (subtitle ? 11 : 12);
@@ -218,9 +214,9 @@ function measureLine(spec, context, subtitle, width = Infinity) {
  * @param {FontContext} context
  * @param {boolean} subtitle
  */
-function lineExtent(spec, context, subtitle) {
+function blockExtent(spec, context, subtitle) {
     return getProjectedTextExtent(
-        measureLine(spec, context, subtitle),
+        measureBlock(spec, context, subtitle),
         isExprRef(spec.angle) ? 0 : (spec.angle ?? 0),
         isSideTitle(spec) ? "horizontal" : "vertical"
     );
@@ -239,7 +235,7 @@ export function getTitleOffsets(spec, context, subtitle = false) {
     let distance = spec.offset;
     if (spec.subtitle && before !== subtitle) {
         distance +=
-            lineExtent(spec, context, !subtitle) + (spec.subtitlePadding ?? 0);
+            blockExtent(spec, context, !subtitle) + (spec.subtitlePadding ?? 0);
     }
     const offset = before ? -distance : distance;
     return isSideTitle(spec)
@@ -262,9 +258,9 @@ export function getTitleOverhang(spec, context, extentFraction = 1) {
     ) {
         return Padding.zero();
     }
-    let extent = lineExtent(spec, context, false);
+    let extent = blockExtent(spec, context, false);
     if (spec.subtitle) {
-        const second = lineExtent(spec, context, true);
+        const second = blockExtent(spec, context, true);
         // Side margins stack vertically, so both lines share the same width.
         extent =
             spec.frame === "margin" && isSideTitle(spec)
@@ -292,7 +288,7 @@ export function createTitleTextMark(spec, xy, offsets, subtitle) {
         ...xy,
         ...offsets,
 
-        ...lineStyle(spec, subtitle),
+        ...blockStyle(spec, subtitle),
         align: spec.align ?? ANCHOR_TO_ALIGN[spec.anchor ?? "middle"],
         angle: spec.angle,
         baseline: spec.baseline,
@@ -319,10 +315,12 @@ function createTitleUnitSpecs(spec, context) {
     const names = spec.subtitle ? ["title", "subtitle"] : ["title"];
     return names.map((name) => {
         const subtitle = name === "subtitle";
-        const offsets = margin
-            ? { xOffset: 0, yOffset: 0 }
-            : getTitleOffsets(spec, context, subtitle);
-        const mark = createTitleTextMark(spec, xy, offsets, subtitle);
+        const mark = createTitleTextMark(
+            spec,
+            xy,
+            { xOffset: 0, yOffset: 0 },
+            subtitle
+        );
         // Register asynchronous fonts before the first layout.
         requestFont(context.textMetrics, mark);
         if (!margin) return { name, data: { values: [{}] }, mark };
@@ -435,22 +433,11 @@ export default class TitleView extends ContainerView {
             layer: [],
         });
         // Layout expressions refer to the labeled plot, never the text box.
-        const margin = titleSpec.frame === "margin";
-        if (margin) options = { ...options, layoutSizeParams: "inherit" };
-        super(spec, context, layoutParent, dataParent, name, options);
-        if (margin) {
-            // Paint stays reactive on the marks without invalidating layout.
-            const { color, subtitleColor, ...layout } = titleSpec;
-            this.titleSpec = Object.assign(
-                activateExprRefProps(this.paramRuntime, layout, () => {
-                    refreshMeasurements();
-                    context.requestLayoutReflow();
-                }),
-                { color, subtitleColor }
-            );
-        } else {
-            this.titleSpec = titleSpec;
-        }
+        super(spec, context, layoutParent, dataParent, name, {
+            ...options,
+            layoutSizeParams: "inherit",
+        });
+        this.titleSpec = titleSpec;
         markViewAsNonAddressable(this, { skipSubtree: true });
         markViewAsChrome(this, { skipSubtree: true });
 
@@ -462,7 +449,7 @@ export default class TitleView extends ContainerView {
                     this,
                     dataParent,
                     name + "-" + (unitSpec.name ?? index),
-                    margin ? { layoutSizeParams: "inherit" } : undefined
+                    { layoutSizeParams: "inherit" }
                 )
         );
     }
@@ -472,6 +459,26 @@ export default class TitleView extends ContainerView {
      */
     *[Symbol.iterator]() {
         yield* this.#children;
+    }
+
+    #labels = ["", ""];
+
+    configurePostScaleParams() {
+        super.configurePostScaleParams();
+        // Paint stays reactive on the marks without invalidating layout.
+        const { color, subtitleColor, ...layout } = this.titleSpec;
+        this.titleSpec = Object.assign(
+            activateExprRefProps(
+                this.paramRuntime,
+                layout,
+                () => {
+                    refreshMeasurements();
+                    requestReflow(this);
+                },
+                (dispose) => this.registerDisposer(dispose)
+            ),
+            { color, subtitleColor }
+        );
     }
 
     getOverhang() {
@@ -494,7 +501,7 @@ export default class TitleView extends ContainerView {
             let height = 0;
             lines = this.#children.map((_, i) => {
                 if (i && (!height || !spec.subtitle)) return;
-                const line = measureLine(
+                const line = measureBlock(
                     spec,
                     this.context,
                     i === 1,
@@ -517,7 +524,7 @@ export default class TitleView extends ContainerView {
         super.arrange(context, coords, options);
         context.pushView(this, coords);
         for (const [i, child] of this.#children.entries()) {
-            let bounds = coords;
+            let bounds;
             if (lines) {
                 const line = lines[i];
                 if (!line?.label) continue;
@@ -525,10 +532,20 @@ export default class TitleView extends ContainerView {
                     /** @type {import("../data/sources/inlineSource.js").default} */ (
                         child.getDataSource()
                     );
-                source?.updateDynamicData([{ label: line.label }]);
+                if (source && line.label !== this.#labels[i]) {
+                    source.updateDynamicData([{ label: line.label }]);
+                    this.#labels[i] = line.label;
+                }
                 bounds = coords
                     .translate(0, line.top)
                     .modify({ height: line.height });
+            } else {
+                const { xOffset, yOffset } = getTitleOffsets(
+                    spec,
+                    this.context,
+                    i === 1
+                );
+                bounds = coords.translate(xOffset, yOffset);
             }
             child.arrange(context, bounds, options);
         }

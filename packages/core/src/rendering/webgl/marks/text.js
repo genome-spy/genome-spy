@@ -162,12 +162,15 @@ export default class WebGLTextMark extends WebGLMark {
         // Count the total number of characters to that we can pre-allocate a typed array
         const accessor = this.encoders.text; // accessor or constant value
         let charCount = 0;
+        let multiline = false;
+        const ranged = !!(this.encoders.x2 || this.encoders.y2);
         /** @type {function(any):any} */
         const numberFormat =
             "format" in encoding.text ? format(encoding.text.format) : (d) => d;
         /** @param {import("../../../spec/channel.js").Scalar} raw */
         const length = (raw) => {
             const value = numberFormat(raw);
+            if (ranged && !multiline && /[\r\n]/.test(value)) multiline = true;
             return isString(value)
                 ? value.length
                 : value === null
@@ -197,6 +200,7 @@ export default class WebGLTextMark extends WebGLMark {
                 align: props.align,
                 baseline: props.baseline,
                 logoLetters,
+                multiline,
             },
             fontMetrics: this.font.metrics,
             numCharacters: charCount,
@@ -207,6 +211,13 @@ export default class WebGLTextMark extends WebGLMark {
         const vertexData = builder.toArrays();
         this.rangeMap.migrateEntries(vertexData.rangeMap);
 
+        // Capacity alone does not detect a change of vertex layout.
+        if (
+            this.bufferInfo &&
+            this.bufferInfo.attribs.width.numComponents !==
+                vertexData.arrays.width.numComponents
+        )
+            this.deleteGraphicsData();
         this.updateBufferInfo(vertexData);
     }
 

@@ -13,7 +13,7 @@ given as a string shorthand or as a title object:
 {
   "title": {
     "text": "Copy number",
-    "subtitle": "Segment mean",
+    "subtitle": "Segment mean\nLog ratio",
     "orient": "top",
     "anchor": "start"
   }
@@ -72,6 +72,11 @@ If a row is too short, the subtitle disappears first, then the heading.
 The side margin still accounts for both lines so resizing a row keeps
 the plots aligned. A whole facet can have a margin title. Facet headers
 and dimension titles support only `"group"` and `"bounds"`.
+
+Use [explicit line breaks](mark/text.md#multiple-lines) in either the heading
+or the subtitle. Margin titles shorten each line independently. If a subtitle
+is too tall, the whole subtitle disappears. Avoid size expressions that make
+the plot alternate between two sizes as the title gains or loses a line.
 
 ## Subtitles
 

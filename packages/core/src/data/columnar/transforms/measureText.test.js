@@ -27,7 +27,7 @@ test.each([
                 },
                 data: {
                     values: [
-                        { label: "abc" },
+                        { label: "ab\r\nabc\rA" },
                         { label: null },
                         { label: undefined },
                     ],

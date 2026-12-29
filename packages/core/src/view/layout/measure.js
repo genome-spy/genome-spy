@@ -42,3 +42,29 @@ export function measure(owner, key, read) {
     values.set(key, value);
     return value;
 }
+
+/** @type {{context: import("../../types/viewContext.js").default, changed?:string}} */
+let pass;
+
+/** Fold changes from plot size expressions into the current traversal.
+ * @param {import("../view.js").default} view
+ */
+export function requestReflow(view) {
+    if (pass?.context === view.context) pass.changed = view.name;
+    else view.context.requestLayoutReflow();
+}
+
+/** @template T @param {import("../../types/viewContext.js").default} context @param {()=>T} arrange */
+export function settleMeasurements(context, arrange) {
+    const previous = pass;
+    try {
+        for (let i = 0; i < 5; i++) {
+            pass = { context };
+            const result = withMeasurements(arrange);
+            if (pass.changed === undefined) return result;
+        }
+        throw new Error("Layout did not settle for " + pass.changed);
+    } finally {
+        pass = previous;
+    }
+}

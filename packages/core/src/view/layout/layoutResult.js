@@ -1,4 +1,4 @@
-import { withMeasurements } from "./measure.js";
+import { settleMeasurements } from "./measure.js";
 import { withPresentation } from "./rectangle.js";
 import ViewRenderingContext from "../renderingContext/viewRenderingContext.js";
 import {
@@ -32,11 +32,11 @@ export function createLayoutResult(
     coords,
     { devicePixelRatio = 1, renderingOptions = {} } = {}
 ) {
-    const recorder = new LayoutRecorder(devicePixelRatio);
-    withMeasurements(() =>
-        viewRoot.arrange(recorder, coords, renderingOptions)
-    );
-    return recorder.complete();
+    return settleMeasurements(viewRoot.context, () => {
+        const recorder = new LayoutRecorder(devicePixelRatio);
+        viewRoot.arrange(recorder, coords, renderingOptions);
+        return recorder.complete();
+    });
 }
 
 /**

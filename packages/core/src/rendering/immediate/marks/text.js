@@ -1,3 +1,9 @@
+import {
+    textLines,
+    extraHeight,
+    firstLineOffset,
+    measureWidth,
+} from "../../../fonts/textMetrics.js";
 import { createMarkRowReader } from "../markData.js";
 import { isMarkClamped } from "../../../marks/markUtils.js";
 import { format } from "d3-format";
@@ -31,6 +37,8 @@ export function resolveTextProperties(mark) {
  * @typedef {object} TextInstance
  * @prop {object} datum
  * @prop {string} text
+ * @prop {string[] | undefined} lines
+ * @prop {number} firstLineY
  * @prop {number} x
  * @prop {number} y
  * @prop {number} size
@@ -102,6 +110,8 @@ export function visitTextInstances(mark, properties, options, visitor) {
     const instance = {
         datum: {},
         text: "",
+        lines: undefined,
+        firstLineY: 0,
         x: 0,
         y: 0,
         size: 0,
@@ -127,6 +137,7 @@ export function visitTextInstances(mark, properties, options, visitor) {
         if (!text) {
             continue;
         }
+        const lines = textLines(text, properties.logoLetters);
         projectXRange(datum, xRange);
         projectYRange(datum, yRange);
         if (
@@ -199,8 +210,14 @@ export function visitTextInstances(mark, properties, options, visitor) {
             continue;
         }
 
-        const measuredWidth = options.fontMeasurement.measureWidth(text, size);
-        getRotatedSize(measuredWidth, size, angle, rotatedSize);
+        const measuredWidth = measureWidth(
+            options.fontMeasurement,
+            text,
+            size,
+            lines
+        );
+        const span = extraHeight(lines, size);
+        getRotatedSize(measuredWidth, size + span, angle, rotatedSize);
         if (hasX2 || hasY2) {
             fixRangeAlign(align, baseline, angle, rangeAlign);
         } else {
@@ -248,7 +265,7 @@ export function visitTextInstances(mark, properties, options, visitor) {
             }
             fadeOpacity = linearstep(3 / size, 6 / size, scale);
         }
-        const scaledSize = size * scale;
+        const scaledSize = (size + span) * scale;
         const scaledWidth = measuredWidth * scale;
         setTextBoundsQuad(
             boundsQuad,
@@ -270,6 +287,8 @@ export function visitTextInstances(mark, properties, options, visitor) {
         instance.text = text;
         instance.x = x;
         instance.y = y;
+        instance.lines = lines;
+        instance.firstLineY = firstLineOffset(baseline, span);
         instance.size = size;
         instance.width = scaledWidth;
         instance.angle = angle;

@@ -12,6 +12,19 @@ plus `fill`, `color`, `fillOpacity`, `opacity`, `text`, `size`, and `angle`.
 The `fill` property or channel controls the text color. `color` remains an alias;
 an explicit `fill` takes precedence.
 
+## Multiple lines
+
+Use `\n` in a JSON string to start a new line. For example,
+`"text": "TP53\n17p13.1"` places the cytogenetic band below the gene.
+Field values and expression results can also contain line breaks. To keep
+a label on one line, replace embedded breaks with spaces in the input.
+
+Each line follows `align`. The `top`, `middle` and `bottom` baselines position
+the whole block. The alphabetic baseline anchors its last line. Consecutive
+baselines are 1.2 times the font size apart. Blank lines count, and long lines
+do not wrap automatically. Ranged text scales the block as a unit.
+Sequence logos require a single line.
+
 ## Properties
 
 SCHEMA TextProps

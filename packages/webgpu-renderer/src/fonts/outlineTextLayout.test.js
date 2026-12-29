@@ -69,3 +69,16 @@ describe("outline text layout", () => {
         expect(layout.textHeight[4]).toBeCloseTo(layout.lineAdvance);
     });
 });
+
+test("aligns unequal lines inside one centered block", () => {
+    const font = createTrueTypeFont(readFileSync(DEFAULT_FONT));
+    const layout = buildOutlineTextLayout(["HH\nH", "H"], font, {
+        fontSize: 10,
+        multiline: { advance: 1.2, align: 0.5, baseline: 0.5 },
+    });
+    expect(layout.yOffset).toEqual(new Float32Array([6, 6, -6, 0]));
+    expect(layout.xOffset[2] - layout.xOffset[3]).toBeCloseTo(
+        (layout.textWidth[0] - layout.textWidth[1]) / 2
+    );
+    expect(layout.textHeight[0] - layout.textHeight[1]).toBeCloseTo(12);
+});

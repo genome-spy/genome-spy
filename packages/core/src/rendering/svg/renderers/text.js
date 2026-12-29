@@ -1,3 +1,4 @@
+import { LINE_ADVANCE } from "../../../fonts/textMetrics.js";
 import {
     resolveTextProperties,
     visitTextInstances,
@@ -181,7 +182,23 @@ export function renderTextSvg(baseMark, options) {
                     : { opacity: formatSvgUnitless(instance.fadeOpacity) }),
                 transform: transforms.join(" "),
             });
-            text.textContent = instance.text;
+            if (instance.lines) {
+                text.removeAttribute("dy");
+                text.setAttribute("aria-label", instance.lines.join(" "));
+                text.setAttribute("style", "white-space: pre");
+                let y =
+                    instance.firstLineY +
+                    getNativeBaselineOffset(properties.baseline, instance.size);
+                for (const line of instance.lines) {
+                    const span = createSvgElement("tspan", {
+                        x: 0,
+                        y: formatSvgNumber(y),
+                    });
+                    span.textContent = line;
+                    text.appendChild(span);
+                    y += instance.size * LINE_ADVANCE;
+                }
+            } else text.textContent = instance.text;
             group.appendChild(text);
         }
     );

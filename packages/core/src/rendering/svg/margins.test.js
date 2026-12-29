@@ -293,3 +293,80 @@ test.each(/** @type {const} */ (["left", "top"]))(
         expect(start()).toBe(before);
     }
 );
+
+test("stacks reactive heading lines above a subtitle at the plot edge", async () => {
+    const { view, draw, blocks } = await layout({
+        params: [{ name: "heading", value: "A" }],
+        vconcat: [
+            {
+                ...point,
+                title: {
+                    text: { expr: "heading" },
+                    subtitle: "detail",
+                    fontSize: 10,
+                    subtitleFontSize: 10,
+                    subtitlePadding: 3,
+                },
+            },
+        ],
+    });
+    const first = draw();
+    const before = blocks()[0].y;
+    expect(first.querySelectorAll("text")).toHaveLength(2);
+    view.paramRuntime.setValue("heading", "ABC\r\n\nD");
+    const svg = draw();
+    expect(blocks()[0].y - before).toBeCloseTo(24);
+    const [title, subtitle] = Array.from(svg.querySelectorAll("text"));
+    expect(Array.from(title.children, (t) => t.textContent)).toEqual([
+        "ABC",
+        "",
+        "D",
+    ]);
+    expect(title.getAttribute("aria-label")).toBe("ABC  D");
+    expect(
+        Array.from(title.children, (t) => Number(t.getAttribute("y")))
+    ).toEqual([-24, -12, 0]);
+    const y = (/** @type {Element} */ el) =>
+        Number(el.getAttribute("transform").split(" ")[1].split(")")[0]);
+    expect(y(subtitle) - y(title)).toBeCloseTo(12.075, 1);
+});
+
+test("fits each line and hides the entire subtitle on short tracks", async () => {
+    const { draw } = await layout({
+        vconcat: [
+            {
+                ...point,
+                height: 30,
+                title: {
+                    frame: "margin",
+                    orient: "left",
+                    limit: 48,
+                    fontSize: 10,
+                    text: "Short\nA very long heading",
+                    subtitle: "Detail\nMore",
+                },
+            },
+        ],
+    });
+    const svg = draw();
+    expect(
+        Array.from(svg.querySelectorAll("tspan"), (t) => t.textContent)
+    ).toEqual(["Short", expect.stringMatching(/\.\.\.$/)]);
+    expect(svg.querySelectorAll("text")).toHaveLength(1);
+});
+
+test("rejects a title that repeatedly changes its own available height", async () => {
+    const { draw } = await layout({
+        vconcat: [
+            {
+                ...point,
+                height: { grow: 1 },
+                title: {
+                    fontSize: 20,
+                    text: { expr: "height > 320 ? 'A\\nB' : 'A'" },
+                },
+            },
+        ],
+    });
+    expect(() => draw()).toThrow(/did not settle/);
+});

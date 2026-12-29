@@ -1,3 +1,5 @@
+import { textLines } from "./textMetrics.js";
+
 export const DEFAULT_ELLIPSIS = "...";
 
 /**
@@ -6,6 +8,7 @@ export const DEFAULT_ELLIPSIS = "...";
  * @param {((text: string, fontSize?: number) => number) | undefined} measureWidth
  * @param {number} fontSize
  * @param {string} ellipsis
+ * @returns {string}
  */
 export function truncateText(text, limit, measureWidth, fontSize, ellipsis) {
     if (limit === undefined || !Number.isFinite(limit)) {
@@ -15,6 +18,14 @@ export function truncateText(text, limit, measureWidth, fontSize, ellipsis) {
     if (limit <= 0) {
         return "";
     }
+
+    const lines = textLines(text);
+    if (lines)
+        return lines
+            .map((line) =>
+                truncateText(line, limit, measureWidth, fontSize, ellipsis)
+            )
+            .join("\n");
 
     if (!measureWidth || measureWidth(text, fontSize) <= limit) {
         return text;

@@ -23,7 +23,7 @@ import {
     createValues,
 } from "./columnar/index.js";
 import { compileExpression } from "../paramRuntime/expressionCompiler.js";
-import { requestFont } from "../fonts/textMetrics.js";
+import { requestFont, measureWidth, textLines } from "../fonts/textMetrics.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
 import SingleAxisLazySource from "./sources/lazy/singleAxisLazySource.js";
 import { isSelfLookup } from "./transforms/auxiliaryData.js";
@@ -273,7 +273,13 @@ function createOperator(
             const font = requestFont(view.context.textMetrics, params);
             const measure = font.measureWidth.bind(font);
             return params.type === "measureText"
-                ? createMeasureText(params, measure, compile, locate)
+                ? createMeasureText(
+                      params,
+                      (text, size) =>
+                          measureWidth(font, text, size, textLines(text)),
+                      compile,
+                      locate
+                  )
                 : createTruncateText(params, measure, locate);
         }
         case "packLegendLabels":

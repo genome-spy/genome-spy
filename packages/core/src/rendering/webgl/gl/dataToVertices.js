@@ -1,3 +1,9 @@
+import {
+    textLines,
+    extraHeight,
+    firstLineOffset,
+    LINE_ADVANCE,
+} from "../../../fonts/textMetrics.js";
 import { InternMap } from "internmap";
 import facetKey from "../../../data/columnar/facetKey.js";
 import { format } from "d3-format";
@@ -505,13 +511,14 @@ export class TextVertexBuilder extends QuadVertexBuilder {
 
         this.vertexCoord = new Float32Array(this.allocatedVertices * 2);
         this.textureCoord = new Float32Array(this.allocatedVertices * 2);
-        this.width = new Float32Array(this.allocatedVertices);
+        const numComponents = properties.multiline ? 2 : 1;
+        this.width = new Float32Array(this.allocatedVertices * numComponents);
         this.arrays.vertexCoord = { data: this.vertexCoord, numComponents: 2 };
         this.arrays.textureCoord = {
             data: this.textureCoord,
             numComponents: 2,
         };
-        this.arrays.width = { data: this.width, numComponents: 1 };
+        this.arrays.width = { data: this.width, numComponents };
     }
 
     /** @type {GeometryBuilder["writeRange"]} */
@@ -548,71 +555,91 @@ export class TextVertexBuilder extends QuadVertexBuilder {
 
             const start = this.vertexCount;
 
-            const textWidth = logoLetters
-                ? str.length
-                : this.metrics.measureWidth(str);
+            const lines = textLines(str, logoLetters);
+            const span = extraHeight(lines, 1);
+            let lineY = firstLineOffset(this.properties.baseline, span);
+            let blockWidth = 0;
+            for (
+                let l = 0;
+                l < (lines?.length ?? 1);
+                l++, lineY += LINE_ADVANCE
+            ) {
+                const line = lines ? lines[l] : str;
+                if (!line) continue;
+                const textWidth = logoLetters
+                    ? line.length
+                    : this.metrics.measureWidth(line);
 
-            let x =
-                align == "right"
-                    ? -textWidth
-                    : align == "center"
-                      ? -textWidth / 2
-                      : 0;
-
-            if (!logoLetters) {
-                const firstChar = this.metrics.getCharByCode(str.charCodeAt(0));
-                x -= (firstChar.width - firstChar.xadvance) / base / 2; // TODO: Fix, this is a bit off..
-            }
-
-            let bottom;
-            let height;
-            let normalWidth;
-
-            for (let i = 0; i < str.length; i++) {
-                const c = this.metrics.getCharByCode(str.charCodeAt(i));
-
-                const advance = logoLetters ? 1 : c.xadvance / base;
-
-                if (c.id == 32) {
-                    x += advance;
-                    continue;
-                }
+                blockWidth = Math.max(blockWidth, textWidth);
+                let x =
+                    align == "right"
+                        ? -textWidth
+                        : align == "center"
+                          ? -textWidth / 2
+                          : 0;
 
                 if (!logoLetters) {
-                    height = c.height / base;
-                    bottom = -(c.height + c.yoffset + baseline) / base;
-                    normalWidth = c.width / base;
-                } else {
-                    normalWidth = (c.width + SDF_PADDING * 2) / c.width;
-                    x = -normalWidth / 2;
-                    height = (c.height + SDF_PADDING * 2) / c.height;
-                    bottom = -0.5 - SDF_PADDING / c.height;
+                    const firstChar = this.metrics.getCharByCode(
+                        line.charCodeAt(0)
+                    );
+                    x -= (firstChar.width - firstChar.xadvance) / base / 2; // TODO: Fix, this is a bit off..
                 }
 
-                const offset = this.vertexCount * 2;
-                writeGlyphQuad(
-                    this.vertexCoord,
-                    offset,
-                    x,
-                    bottom + height,
-                    x + normalWidth,
-                    bottom
-                );
-                writeGlyphQuad(
-                    this.textureCoord,
-                    offset,
-                    c.x / scale,
-                    c.y / scale,
-                    (c.x + c.width) / scale,
-                    (c.y + c.height) / scale
-                );
-                this.vertexCount += 6;
-                x += advance;
-            }
+                let bottom;
+                let height;
+                let normalWidth;
 
+                for (let i = 0; i < line.length; i++) {
+                    const c = this.metrics.getCharByCode(line.charCodeAt(i));
+
+                    const advance = logoLetters ? 1 : c.xadvance / base;
+
+                    if (c.id == 32) {
+                        x += advance;
+                        continue;
+                    }
+
+                    if (!logoLetters) {
+                        height = c.height / base;
+                        bottom =
+                            -(c.height + c.yoffset + baseline + lineY * base) /
+                            base;
+                        normalWidth = c.width / base;
+                    } else {
+                        normalWidth = (c.width + SDF_PADDING * 2) / c.width;
+                        x = -normalWidth / 2;
+                        height = (c.height + SDF_PADDING * 2) / c.height;
+                        bottom = -0.5 - SDF_PADDING / c.height;
+                    }
+
+                    const offset = this.vertexCount * 2;
+                    writeGlyphQuad(
+                        this.vertexCoord,
+                        offset,
+                        x,
+                        bottom + height,
+                        x + normalWidth,
+                        bottom
+                    );
+                    writeGlyphQuad(
+                        this.textureCoord,
+                        offset,
+                        c.x / scale,
+                        c.y / scale,
+                        (c.x + c.width) / scale,
+                        (c.y + c.height) / scale
+                    );
+                    this.vertexCount += 6;
+                    x += advance;
+                }
+            }
             update(i, start, this.vertexCount);
-            for (let j = start; j < this.vertexCount; j++)
-                this.width[j] = textWidth;
+            if (this.properties.multiline) {
+                for (let j = start; j < this.vertexCount; j++) {
+                    this.width[2 * j] = blockWidth;
+                    this.width[2 * j + 1] = span;
+                }
+            } else this.width.fill(blockWidth, start, this.vertexCount);
         }
     }
 }
