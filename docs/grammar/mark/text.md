@@ -20,10 +20,15 @@ Field values and expression results can also contain line breaks. To keep
 a label on one line, replace embedded breaks with spaces in the input.
 
 Each line follows `align`. The `top`, `middle` and `bottom` baselines position
-the whole block. The alphabetic baseline anchors its last line. Consecutive
-baselines are 1.2 times the font size apart. Blank lines count, and long lines
-do not wrap automatically. Ranged text scales the block as a unit.
-Sequence logos require a single line.
+the whole block. The alphabetic baseline anchors its last line.
+
+Set `lineHeight` to a positive multiple of the font size. The default is
+`1.2`. For example, a 20 px label with `"lineHeight": 1.5` has 30 px between
+baselines. You can also use an expression such as `{ "expr": "leading" }`
+to adjust spacing without changing where the words wrap.
+
+Blank lines count, and long lines do not wrap automatically. Ranged text scales
+the block as a unit. Sequence logos require a single line.
 
 Use [wrapText](../transform/wrap-text.md) to break a field at word boundaries
 or [truncateText](../transform/truncate-text.md) to shorten each line.

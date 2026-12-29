@@ -20,12 +20,15 @@
  * @param {FontMeasurement} measurement
  * @param {string} text
  * @param {number} fontSize
+ * @param {number} [lineHeight]
  */
-export function measureText(measurement, text, fontSize) {
+export function measureText(measurement, text, fontSize, lineHeight) {
     const lines = textLines(text);
     return {
         width: measureWidth(measurement, lines ?? text, fontSize),
-        height: measurement.getHeight(fontSize) + extraHeight(lines, fontSize),
+        height:
+            measurement.getHeight(fontSize) +
+            extraHeight(lines, fontSize, lineHeight),
     };
 }
 
@@ -57,9 +60,9 @@ export function textLines(text, logo = false) {
     return text.split(/\r\n?|\n/);
 }
 
-/** @param {string[] | undefined} lines @param {number} size */
-export function extraHeight(lines, size) {
-    return lines ? (lines.length - 1) * LINE_ADVANCE * size : 0;
+/** @param {string[] | undefined} lines @param {number} size @param {number} [lineHeight] */
+export function extraHeight(lines, size, lineHeight = LINE_ADVANCE) {
+    return lines ? (lines.length - 1) * lineHeight * size : 0;
 }
 
 /** @param {import("../spec/font.js").Baseline} baseline @param {number} span */
@@ -77,8 +80,10 @@ export function measureWidth(font, text, size) {
 }
 
 /** Additional space beyond the consumer's existing one-line height.
- * @param {unknown} label @param {number} size
+ * @param {unknown} label @param {number} size @param {number} [lineHeight]
  */
-export function labelSpan(label, size) {
-    return typeof label === "string" ? extraHeight(textLines(label), size) : 0;
+export function labelSpan(label, size, lineHeight) {
+    return typeof label === "string"
+        ? extraHeight(textLines(label), size, lineHeight)
+        : 0;
 }

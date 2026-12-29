@@ -225,3 +225,18 @@ Review release impact and add the Core changeset with implementation.
 - Styled spans require run metrics, font changes and interaction semantics.
   Keep them separate. Removing explicit breaks should touch text and guide
   consumers only, leaving scale resolution, column storage and grid logic intact.
+
+## Follow-up · Configurable line height
+
+Expose positive finite `lineHeight` (number or ExprRef) on text marks including
+styles, plus title `lineHeight` and `subtitleLineHeight`. Use a unitless
+multiplier like CSS so encoded sizes and range squeezing scale together. Keep
+the default 1.2. Axis and legend layout retain their existing fixed advance,
+including when ordinary text defaults change. Do not introduce a channel or
+expand rows. One wrapped datum should still be one picked label.
+
+In one milestone, route the resolved value through block metrics, WebGL
+geometry, WebGPU multiline configuration and immediate rendering. Verify live
+spacing changes with unchanged text and size, picking, SVG positions and title
+reservation. The Lorem ipsum example should share the parameter with its
+visible-line count. Width measurement and word breaking stay independent.

@@ -40,7 +40,7 @@ import { propagateInteraction } from "./interactionRouting.js";
 import { getLegendAnchorFactor } from "./gridView/legendLayout.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
 import { truncateText } from "../fonts/truncateText.js";
-import { measureText, labelSpan } from "../fonts/textMetrics.js";
+import { LINE_ADVANCE, measureText, labelSpan } from "../fonts/textMetrics.js";
 import {
     bindGradientLegend,
     gradientBrushLayers,
@@ -148,6 +148,7 @@ function createLegendTitleSpec(legend, context) {
         ],
         mark: {
             type: "text",
+            lineHeight: LINE_ADVANCE,
             clip: false,
             x: sideTitle
                 ? getTitleOrient(legend) == "right" && sideTitleWidth > 0
@@ -510,6 +511,7 @@ export function createSymbolLegendSpec({
         name: "labels",
         mark: {
             type: "text",
+            lineHeight: LINE_ADVANCE,
             clip: false,
             cullByVisibleRange: false,
             align: labelAlign,
@@ -810,6 +812,7 @@ export function createGradientLegendSpec({
                     ],
                     mark: {
                         type: "text",
+                        lineHeight: LINE_ADVANCE,
                         clip: false,
                         align: labelAlign,
                         baseline: labelBaseline,
@@ -913,6 +916,7 @@ export function createGradientLegendSpec({
         ],
         mark: {
             type: "text",
+            lineHeight: LINE_ADVANCE,
             align: "left",
             baseline: "middle",
             size: labelFontSize,

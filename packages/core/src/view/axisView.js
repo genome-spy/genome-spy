@@ -7,7 +7,11 @@ import UnitView from "./unitView.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
 import { getConfiguredAxisDefaults } from "../config/axisConfig.js";
 import { getConfiguredMarkDefaults } from "../config/markConfig.js";
-import { labelSpan, getProjectedTextExtent } from "../fonts/textMetrics.js";
+import {
+    LINE_ADVANCE,
+    labelSpan,
+    getProjectedTextExtent,
+} from "../fonts/textMetrics.js";
 import { hasEffectiveGroupingGaps } from "../genome/indexGapMapping.js";
 import { GAP_PEER } from "../marks/markUtils.js";
 
@@ -910,6 +914,7 @@ function createAxis(
                     : undefined,
                 mark: {
                     type: "text",
+                    lineHeight: LINE_ADVANCE,
                     clip: labelClipPolicy === "anchor" ? "never" : false,
                     cullByVisibleRange:
                         labelClipPolicy === "anchor" ? main : undefined,
@@ -972,6 +977,7 @@ function createAxis(
             mark: {
                 ...rangedTitleProps,
                 type: "text",
+                lineHeight: LINE_ADVANCE,
                 clip: false,
                 align: "center",
                 baseline: tickSide == "bottom" ? "bottom" : "top",
@@ -1106,6 +1112,7 @@ export function createGenomeAxis(
                 name: "chromosome_labels",
                 mark: {
                     type: "text",
+                    lineHeight: LINE_ADVANCE,
                     size: chromLabelTextStyle.size,
                     font: chromLabelTextStyle.font,
                     fontWeight: chromLabelTextStyle.fontWeight,

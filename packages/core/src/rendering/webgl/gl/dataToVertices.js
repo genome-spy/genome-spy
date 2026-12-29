@@ -612,14 +612,15 @@ export class TextVertexBuilder extends QuadVertexBuilder {
             let blockWidth = 0;
             let span = 0;
             if (lines) {
-                span = extraHeight(lines, 1);
+                const advance = this.properties.lineHeight ?? LINE_ADVANCE;
+                span = extraHeight(lines, 1, advance);
                 let y =
                     baseline +
                     firstLineOffset(this.properties.baseline, span) * base;
                 for (const line of lines) {
                     if (line)
                         blockWidth = Math.max(blockWidth, writeLine(line, y));
-                    y += LINE_ADVANCE * base;
+                    y += advance * base;
                 }
             } else {
                 blockWidth = writeLine(str, baseline);

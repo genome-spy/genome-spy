@@ -33,7 +33,11 @@ export default class TextMark extends Mark {
 
         // Property expressions may depend on scales contributed by sibling views.
         if (firstInitialization) {
-            this.watchEncodedDataExpressions(["text", "logoLetters"]);
+            this.watchEncodedDataExpressions([
+                "text",
+                "logoLetters",
+                "lineHeight",
+            ]);
         }
     }
 

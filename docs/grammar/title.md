@@ -74,7 +74,11 @@ the plots aligned. A whole facet can have a margin title. Facet headers
 and dimension titles support only `"group"` and `"bounds"`.
 
 Use [explicit line breaks](mark/text.md#multiple-lines) in either the heading
-or the subtitle. Margin titles shorten each line independently. If a subtitle
+or the subtitle. Use `lineHeight` and `subtitleLineHeight` to set the spacing
+within each block as a multiple of its own font size. Both default to `1.2`.
+Use `subtitlePadding` for the gap between blocks.
+
+Margin titles shorten each line independently. If a subtitle
 is too tall, the whole subtitle disappears. Avoid size expressions that make
 the plot alternate between two sizes as the title gains or loses a line.
 

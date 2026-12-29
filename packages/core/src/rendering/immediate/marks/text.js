@@ -6,7 +6,7 @@ import {
 } from "../../../fonts/textMetrics.js";
 import { measureLogoInkBounds } from "../../nativeTextMetrics.js";
 import { createMarkRowReader } from "../markData.js";
-import { isMarkClamped } from "../../../marks/markUtils.js";
+import { getTextLineHeight, isMarkClamped } from "../../../marks/markUtils.js";
 import { format } from "d3-format";
 import { isString } from "vega-util";
 import { intersectsBounds, isOutsideBounds } from "../bounds.js";
@@ -21,6 +21,7 @@ import {
 export function resolveTextProperties(mark) {
     const props = mark.properties;
     return {
+        lineHeight: getTextLineHeight(mark),
         align: resolveMarkProperty(mark, props.align),
         baseline: resolveMarkProperty(mark, props.baseline),
         logoLetters: resolveMarkProperty(mark, props.logoLetters),
@@ -214,7 +215,7 @@ export function visitTextInstances(mark, properties, options, visitor) {
         }
 
         const measuredWidth = measureWidth(font, lines ?? text, size);
-        const span = extraHeight(lines, size);
+        const span = extraHeight(lines, size, properties.lineHeight);
         getRotatedSize(measuredWidth, size + span, angle, rotatedSize);
         if (hasX2 || hasY2) {
             fixRangeAlign(align, baseline, angle, rangeAlign);

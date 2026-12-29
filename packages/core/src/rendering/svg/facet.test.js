@@ -289,7 +289,11 @@ test("reserves the multiline column header above its facet", async () => {
             column: {
                 field: "group",
                 title: null,
-                header: { fontSize: { expr: "20" }, angle: { expr: "0" } },
+                header: {
+                    fontSize: { expr: "20" },
+                    lineHeight: 1.6,
+                    angle: { expr: "0" },
+                },
             },
         },
         spec: points,
@@ -300,7 +304,7 @@ test("reserves the multiline column header above its facet", async () => {
     expect(
         find(view, "points").facetCoords.values().next().value.y -
             position(label)[1]
-    ).toBeCloseTo(19 + 12); // Default gap plus half the 24 px line advance.
+    ).toBeCloseTo(19 + 16); // Default gap plus half the 32 px line advance.
 });
 
 test("hidden headers preserve empty matrix cells and directional spacing", async () => {

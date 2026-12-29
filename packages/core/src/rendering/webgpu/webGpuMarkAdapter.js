@@ -1,8 +1,4 @@
-import {
-    textLines,
-    LINE_ADVANCE,
-    firstLineOffset,
-} from "../../fonts/textMetrics.js";
+import { textLines, firstLineOffset } from "../../fonts/textMetrics.js";
 import { series } from "@genome-spy/webgpu-renderer/series";
 import { finiteNumber } from "../../encoder/accessor.js";
 import {
@@ -12,6 +8,7 @@ import {
     readIndexValue,
     readUnsignedInteger,
 } from "./webGpuSeries.js";
+import { getTextLineHeight } from "../../marks/markUtils.js";
 import { pointStrokeAlign } from "../../marks/point.js";
 import RasterMark from "../../marks/raster.js";
 import { readNumericRasterCell } from "../../data/rasterTile.js";
@@ -1409,7 +1406,7 @@ function createTextConfig(mark, data, coords) {
         },
         font: outlineFont,
         multiline: {
-            advance: LINE_ADVANCE,
+            advance: getTextLineHeight(mark),
             align: mapProperty(mark, "align", ALIGN_CODES) / 2,
             baseline: -firstLineOffset(textProperties.baseline, 1),
         },

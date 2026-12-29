@@ -1,3 +1,4 @@
+import { getTextLineHeight } from "../../../marks/markUtils.js";
 import { LINE_BREAK } from "../../../fonts/textMetrics.js";
 import { format } from "d3-format";
 import {
@@ -196,6 +197,7 @@ export default class WebGLTextMark extends WebGLMark {
                 align: props.align,
                 baseline: props.baseline,
                 logoLetters,
+                lineHeight: getTextLineHeight(this.mark),
                 multiline,
                 ranged: !!(this.encoders.x2 || this.encoders.y2),
             },

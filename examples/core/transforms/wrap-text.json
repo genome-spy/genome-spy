@@ -1,7 +1,7 @@
 {
   "description": [
     "Responsive Lorem ipsum",
-    "Resize the window or adjust the font size to reflow the text."
+    "Resize the window or adjust font size and line height in the Typography settings."
   ],
 
   "name": "Typography",
@@ -19,6 +19,17 @@
         "min": 12,
         "max": 80,
         "step": 1
+      }
+    },
+    {
+      "name": "lineHeight",
+      "value": 1.2,
+      "bind": {
+        "input": "range",
+        "name": "Line height",
+        "min": 1,
+        "max": 2.5,
+        "step": 0.1
       }
     }
   ],
@@ -54,7 +65,7 @@
     },
     {
       "type": "formula",
-      "expr": "join(slice(split(datum.text, '\\n'), 0, floor(height / (1.2 * fontSize))), '\\n')",
+      "expr": "join(slice(split(datum.text, '\\n'), 0, 1 + floor((height - fontSize) / (lineHeight * fontSize))), '\\n')",
       "as": "visible"
     }
   ],
@@ -62,6 +73,7 @@
   "mark": {
     "type": "text",
     "style": "body",
+    "lineHeight": { "expr": "lineHeight" },
     "align": "left",
     "baseline": "top",
     "x": 0,

@@ -671,6 +671,14 @@ export interface TextProps
     baseline?: Baseline;
 
     /**
+     * Distance between consecutive baselines as a positive multiple of
+     * the font size. Applies to multiline text only.
+     *
+     * **Default value:** `1.2`
+     */
+    lineHeight?: number | ExprRef;
+
+    /**
      * The horizontal offset between the text and its anchor point, in pixels.
      * Applied after the rotation by `angle`.
      */

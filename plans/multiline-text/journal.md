@@ -66,3 +66,17 @@
 - Shared the positioning steps for logos and ordinary text in Canvas and SVG.
   WebGL uses the same formatter to count characters and write geometry.
   Verified rotated picking with plain strings and D3 character formatting.
+
+## Configurable baseline spacing
+
+The Lorem ipsum example uses a single wrapped string. The line height slider
+sets a unitless multiplier on the text mark and in the visible-line count.
+Titles, subtitles and facet headers use the same value for measurement and
+drawing. Generated axes and legends retain their default 1.2 advance.
+
+Plan review identified two WebGPU requirements. Encoded property changes now
+advance the shared configuration revision, replacing a separate WebGL check.
+The outline program key includes the multiline layout because positions are
+baked into the glyphs. A browser regression changes spacing alone and picks
+both displaced lines on WebGL, WebGPU and Canvas. Headless checks cover the
+updated SVG geometry and reserved space.

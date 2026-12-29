@@ -187,10 +187,8 @@ test("synchronizes mark data only when encoded inputs change", () => {
     resources.synchronize([entry]);
     fixture.configurationRevision++;
     resources.synchronize([entry]);
-    fixture.encodedDataRevision++;
-    resources.synchronize([entry]);
 
-    expect(mocks.delegates[0].updateCount).toBe(4);
+    expect(mocks.delegates[0].updateCount).toBe(3);
 });
 
 test("rebuilds text graphics when an expression-valued label changes", async () => {
@@ -518,7 +516,6 @@ function createMark(name) {
         collector,
         font,
         configurationRevision: 0,
-        encodedDataRevision: 0,
         mark: /** @type {any} */ ({
             name,
             encoders: {},
@@ -526,7 +523,6 @@ function createMark(name) {
             getType: () => "point",
             initializeRenderingRevisions: vi.fn(),
             getRenderingRevision: () => fixture.configurationRevision,
-            getEncodedDataRevision: () => fixture.encodedDataRevision,
             unitView: {
                 getDataReadout: () => collector,
                 registerDisposer: (/** @type {() => void} */ disposer) =>

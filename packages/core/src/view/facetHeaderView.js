@@ -36,6 +36,7 @@ export const FACET_HEADER_PROPERTIES = new Set([
     "color",
     "font",
     "fontSize",
+    "lineHeight",
     "fontStyle",
     "fontWeight",
 ]);

@@ -26,6 +26,20 @@ describe("textMark program identity", () => {
         );
     });
 
+    test("changes the program when line spacing changes", () => {
+        /** @param {number} advance */
+        const key = (advance) =>
+            textMark.getProgramKey(
+                /** @type {any} */ ({
+                    font,
+                    channels: { text: { value: "A\nB" } },
+                    multiline: { advance, align: 0, baseline: 0 },
+                })
+            );
+        expect(key(1.2)).toBe(key(1.2));
+        expect(key(1.2)).not.toBe(key(2));
+    });
+
     test("does not inspect text data while resolving program identity", () => {
         const text = new Proxy([], {
             get() {

@@ -5,6 +5,7 @@ import UnitView from "./unitView.js";
 import { isString } from "vega-util";
 import { activateExprRefProps, isExprRef } from "../paramRuntime/exprRef.js";
 import {
+    LINE_ADVANCE,
     labelSpan,
     firstLineOffset,
     getProjectedTextExtent,
@@ -46,6 +47,7 @@ function subtitleStyleToTitleConfig(styleConfig) {
         subtitleColor: styleConfig.color,
         subtitleFont: styleConfig.font,
         subtitleFontSize: styleConfig.fontSize,
+        subtitleLineHeight: styleConfig.lineHeight,
         subtitleFontStyle: styleConfig.fontStyle,
         subtitleFontWeight: styleConfig.fontWeight,
     });
@@ -60,6 +62,7 @@ function pickSubtitleTitleConfig(titleConfig) {
         subtitleColor: titleConfig.subtitleColor,
         subtitleFont: titleConfig.subtitleFont,
         subtitleFontSize: titleConfig.subtitleFontSize,
+        subtitleLineHeight: titleConfig.subtitleLineHeight,
         subtitleFontStyle: titleConfig.subtitleFontStyle,
         subtitleFontWeight: titleConfig.subtitleFontWeight,
         subtitlePadding: titleConfig.subtitlePadding,
@@ -174,6 +177,9 @@ function blockStyle(spec, subtitle) {
     return {
         text: subtitle ? spec.subtitle : spec.text,
         size: subtitle ? spec.subtitleFontSize : spec.fontSize,
+        lineHeight:
+            (subtitle ? spec.subtitleLineHeight : spec.lineHeight) ??
+            LINE_ADVANCE,
         color: subtitle ? spec.subtitleColor : spec.color,
         font: subtitle ? spec.subtitleFont : spec.font,
         fontStyle: subtitle ? spec.subtitleFontStyle : spec.fontStyle,
@@ -201,7 +207,10 @@ function measureBlock(spec, context, subtitle, width = Infinity) {
         spec.frame === "margin" && Number.isFinite(limit)
             ? truncateText(text, limit, font.measureWidth.bind(font), pixels)
             : text;
-    return { label, ...measureText(font, label, pixels) };
+    const lineHeight = isExprRef(style.lineHeight)
+        ? undefined
+        : style.lineHeight;
+    return { label, ...measureText(font, label, pixels, lineHeight) };
 }
 
 /**
@@ -236,8 +245,12 @@ export function activateTitleLayout(view, spec) {
  * @param {Title} spec @param {boolean} subtitle */
 function inwardSpan(spec, subtitle) {
     if (spec.reserve === false || spec.offset < 0) return 0;
-    const { text, size } = blockStyle(spec, subtitle);
-    const span = labelSpan(text, Number(size));
+    const { text, size, lineHeight } = blockStyle(spec, subtitle);
+    const span = labelSpan(
+        text,
+        Number(size),
+        isExprRef(lineHeight) ? undefined : lineHeight
+    );
     if (!span) return 0;
     const angle = (Number(spec.angle ?? 0) * Math.PI) / 180;
     const direction = isSideTitle(spec) ? -Math.sin(angle) : Math.cos(angle);

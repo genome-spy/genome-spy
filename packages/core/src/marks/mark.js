@@ -796,7 +796,7 @@ export default class Mark {
     }
 
     /**
-     * Returns a renderer-facing revision, or zero before tracking is initialized.
+     * Both retained renderers rebuild geometry for encoded property changes.
      * Resource expressions exclude mapping-only changes so renderers can retain
      * unrelated live values during scale navigation.
      *
@@ -804,7 +804,10 @@ export default class Mark {
      * @returns {number}
      */
     getRenderingRevision(kind) {
-        return this.#renderingRevisionState?.[kind] ?? 0;
+        const revision = this.#renderingRevisionState?.[kind] ?? 0;
+        return kind === "configuration"
+            ? revision + this.#encodedDataRevision
+            : revision;
     }
 
     /**
@@ -824,16 +827,6 @@ export default class Mark {
             );
         }
         return evaluate;
-    }
-
-    /**
-     * Returns the revision of data rebuilt because an expression-backed mark
-     * property changed.
-     *
-     * @returns {number}
-     */
-    getEncodedDataRevision() {
-        return this.#encodedDataRevision;
     }
 
     /**

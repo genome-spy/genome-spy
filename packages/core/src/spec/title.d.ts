@@ -132,6 +132,9 @@ export interface Title extends ZIndexProps {
      */
     fontSize?: number | ExprRef;
 
+    /** Distance between title baselines in multiples of the font size. Defaults to 1.2. */
+    lineHeight?: number | ExprRef;
+
     /**
      * Font style for title text.
      */
@@ -160,6 +163,9 @@ export interface Title extends ZIndexProps {
      * @minimum 0
      */
     subtitleFontSize?: number | ExprRef;
+
+    /** Distance between subtitle baselines in multiples of the subtitle font size. Defaults to 1.2. */
+    subtitleLineHeight?: number | ExprRef;
 
     /**
      * Font style for subtitle text.

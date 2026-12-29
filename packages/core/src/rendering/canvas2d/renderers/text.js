@@ -1,4 +1,3 @@
-import { LINE_ADVANCE } from "../../../fonts/textMetrics.js";
 import {
     resolveTextProperties,
     visitTextInstances,
@@ -106,7 +105,7 @@ export function renderTextCanvas(baseMark, options) {
             let lineY = instance.firstLineY;
             for (const line of lines) {
                 context.fillText(line, 0, lineY);
-                lineY += instance.size * LINE_ADVANCE;
+                lineY += instance.size * properties.lineHeight;
             }
         } else context.fillText(text, 0, 0);
         context.restore();

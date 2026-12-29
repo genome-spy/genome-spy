@@ -1,4 +1,3 @@
-import { LINE_ADVANCE } from "../../../fonts/textMetrics.js";
 import {
     resolveTextProperties,
     visitTextInstances,
@@ -129,7 +128,7 @@ export function renderTextSvg(baseMark, options) {
                     });
                     span.textContent = line;
                     text.appendChild(span);
-                    y += size * LINE_ADVANCE;
+                    y += size * properties.lineHeight;
                 }
             } else text.textContent = instance.text;
             group.appendChild(text);

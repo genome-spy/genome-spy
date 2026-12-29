@@ -152,7 +152,15 @@ for (const renderer of ["webgl", "webgpu", "canvas"]) {
                         padding: 0,
                         width: "container",
                         height: 100,
-                        config: { style: { caption: { size: 20 } } },
+                        params: [{ name: "leading", value: 1.2 }],
+                        config: {
+                            style: {
+                                caption: {
+                                    size: 20,
+                                    lineHeight: { expr: "leading" },
+                                },
+                            },
+                        },
                         data: { values: [{ label: "MMMM MMMM" }] },
                         transform: [
                             {
@@ -239,6 +247,15 @@ for (const renderer of ["webgl", "webgpu", "canvas"]) {
                     "MMMM\nMMMM",
                     "MMMM\nMMMM",
                 ]);
+                // Only spacing changes. The retained text and its font size stay fixed.
+                await page.evaluate(() =>
+                    globalThis.browserFixture.params
+                        .get("leading")
+                        .setValue(2.8)
+                );
+                await expect
+                    .poll(() => picks(55, [22, 78]))
+                    .toEqual(["MMMM\nMMMM", "MMMM\nMMMM"]);
                 await resize(12, "");
                 await resize(240, "MMMM MMMM");
                 await wide();

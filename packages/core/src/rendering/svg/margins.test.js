@@ -298,12 +298,16 @@ test.each(/** @type {const} */ (["middle", "alphabetic"]))(
     "stacks reactive heading lines above a subtitle with %s baseline",
     async (baseline) => {
         const { view, draw, blocks } = await layout({
-            params: [{ name: "heading", value: "A" }],
+            params: [
+                { name: "heading", value: "A" },
+                { name: "leading", value: 1.2 },
+            ],
             vconcat: [
                 {
                     ...point,
                     title: {
                         text: { expr: "heading" },
+                        lineHeight: { expr: "leading" },
                         subtitle: "detail",
                         baseline,
                         fontSize: 10,
@@ -336,8 +340,43 @@ test.each(/** @type {const} */ (["middle", "alphabetic"]))(
             12.075 + (baseline === "middle" ? 12 : 0),
             1
         );
+
+        view.paramRuntime.setValue("leading", 2);
+        const lines = draw().querySelectorAll("tspan");
+        expect(
+            Number(lines[2].getAttribute("y")) -
+                Number(lines[0].getAttribute("y"))
+        ).toBeCloseTo(40);
+        expect(blocks()[0].y - before).toBeCloseTo(40);
     }
 );
+
+test("adjusts the margin for the subtitle's own spacing", async () => {
+    const { view, draw, blocks } = await layout({
+        params: [{ name: "leading", value: 1 }],
+        vconcat: [
+            {
+                ...point,
+                title: {
+                    frame: "margin",
+                    text: "Heading",
+                    subtitle: "A\nB",
+                    subtitleFontSize: 12,
+                    subtitleLineHeight: { expr: "leading" },
+                },
+            },
+        ],
+    });
+    draw();
+    const before = blocks()[0].height;
+    view.paramRuntime.setValue("leading", 2);
+    const svg = draw();
+    const spans = svg.querySelectorAll("tspan");
+    expect(
+        Number(spans[1].getAttribute("y")) - Number(spans[0].getAttribute("y"))
+    ).toBeCloseTo(24);
+    expect(blocks()[0].height - before).toBeCloseTo(12);
+});
 
 test("fits each line and hides the entire subtitle on short tracks", async () => {
     const { draw } = await layout({
