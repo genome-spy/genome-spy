@@ -7,7 +7,7 @@
  */
 
 import { mapBlocks, rowCount } from "../columnar/block.js";
-import { encodeCategoryColumn } from "../columnar/dictionaryColumn.js";
+import { encodeTransferColumn } from "../columnar/dictionaryColumn.js";
 import { hasCompleteFields } from "../columnar/fields.js";
 import { gatherColumn } from "../columnar/nestedColumns.js";
 import { buildColumnarBins } from "../columnarXIndex.js";
@@ -52,10 +52,7 @@ export function createTablePacker() {
         for (let i = 0; i < column.length; i++) {
             const value = column[i];
             if (typeof value !== "number") {
-                const encoded = encodeCategoryColumn(column, {
-                    remaining: column.length,
-                    transfer: true,
-                });
+                const encoded = encodeTransferColumn(column);
                 if (!encoded) return column;
                 transfer.push(
                     /** @type {ArrayBuffer} */ (encoded.codes.buffer)
