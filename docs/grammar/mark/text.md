@@ -25,6 +25,9 @@ baselines are 1.2 times the font size apart. Blank lines count, and long lines
 do not wrap automatically. Ranged text scales the block as a unit.
 Sequence logos require a single line.
 
+Use [wrapText](../transform/wrap-text.md) to break a field at word boundaries
+or [truncateText](../transform/truncate-text.md) to shorten each line.
+
 ## Properties
 
 SCHEMA TextProps

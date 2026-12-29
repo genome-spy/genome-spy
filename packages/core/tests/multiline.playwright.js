@@ -120,15 +120,131 @@ test("WebGL applies an explicit empty D3 format before laying out lines", async 
         },
     });
     // D3 formats the nonnumeric label as a single centered "NaN".
-    const hits = await page.evaluate(async () => {
-        const { marks } = globalThis.browserFixture.views.get({
-            scope: [],
-            view: "labels",
+    const hits = () =>
+        page.evaluate(async () => {
+            const { marks } = globalThis.browserFixture.views.get({
+                scope: [],
+                view: "labels",
+            });
+            const result = [];
+            for (const y of [25, 50, 75])
+                result.push((await marks.pick({ x: 70, y })).status === "hit");
+            return result;
         });
-        const result = [];
-        for (const y of [25, 50, 75])
-            result.push((await marks.pick({ x: 70, y })).status === "hit");
-        return result;
-    });
-    expect(hits).toEqual([false, true, false]);
+    await expect.poll(hits).toEqual([false, true, false]);
 });
+
+for (const renderer of ["webgl", "webgpu", "canvas"]) {
+    test(
+        "restores wrapped labels after export and resize in " + renderer,
+        async ({ playwright, baseURL }) => {
+            const browser = await launchRendererBrowser(playwright, renderer);
+            try {
+                const page = await browser.newPage();
+                await page.goto(baseURL);
+                await page.setContent(
+                    '<div id="host" style="width:240px;height:100px"></div>'
+                );
+                await page.evaluate(launchBrowserFixture, {
+                    renderer,
+                    spec: {
+                        name: "labels",
+                        padding: 0,
+                        width: "container",
+                        height: 100,
+                        config: { style: { caption: { size: 20 } } },
+                        data: { values: [{ label: "MMMM MMMM" }] },
+                        transform: [
+                            {
+                                type: "wrapText",
+                                field: "label",
+                                style: "caption",
+                                limit: { expr: "width - 16" },
+                            },
+                        ],
+                        mark: { type: "text", style: "caption" },
+                        encoding: { text: { field: "label" } },
+                    },
+                });
+                const picks = (x, ys) =>
+                    page.evaluate(
+                        async ({ x, ys }) => {
+                            const { marks } =
+                                globalThis.browserFixture.views.get({
+                                    scope: [],
+                                    view: "labels",
+                                });
+                            const labels = [];
+                            for (const y of ys) {
+                                const result = await marks.pick({ x, y });
+                                labels.push(
+                                    result.status === "hit"
+                                        ? result.hit.datum.label
+                                        : null
+                                );
+                            }
+                            return labels;
+                        },
+                        { x, ys }
+                    );
+                const wide = () =>
+                    expect.poll(() => picks(100, [50])).toEqual(["MMMM MMMM"]);
+                await wide();
+                const exported = await page.evaluate(async () => {
+                    const { imageExport } = globalThis.browserFixture;
+                    const read = async (logicalWidth) => {
+                        const { blob } = await imageExport.svg({
+                            logicalWidth,
+                        });
+                        const svg = new globalThis.DOMParser().parseFromString(
+                            await blob.text(),
+                            "image/svg+xml"
+                        );
+                        return Array.from(
+                            svg.querySelectorAll(
+                                "text:not(:has(tspan)), tspan"
+                            ),
+                            (s) => [s.textContent, s.getAttribute("y")]
+                        );
+                    };
+                    return [await read(240), await read(110)];
+                });
+                expect(exported[0].map(([label]) => label)).toEqual([
+                    "MMMM MMMM",
+                ]);
+                expect(exported[1].map(([label]) => label)).toEqual([
+                    "MMMM",
+                    "MMMM",
+                ]);
+                expect(exported[1][0][1]).not.toBe(exported[1][1][1]);
+                await wide();
+                const resize = async (width, expected) => {
+                    await page.locator("#host").evaluate((host, width) => {
+                        host.style.width = width + "px";
+                    }, width);
+                    await expect
+                        .poll(() =>
+                            page.evaluate(
+                                () =>
+                                    globalThis.browserFixture.views
+                                        .get({ scope: [], view: "labels" })
+                                        .data.read({ scope: "all", limit: 1 })
+                                        .rows[0].label
+                            )
+                        )
+                        .toBe(expected);
+                };
+                await resize(110, "MMMM\nMMMM");
+                expect(await picks(55, [38, 62])).toEqual([
+                    "MMMM\nMMMM",
+                    "MMMM\nMMMM",
+                ]);
+                await resize(12, "");
+                await resize(240, "MMMM MMMM");
+                await wide();
+            } finally {
+                await browser.close();
+            }
+        }
+    );
+}

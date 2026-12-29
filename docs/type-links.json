@@ -106,11 +106,13 @@
   "SizeDef": "/grammar/composition/concat/#sizedef",
   "SizedMeasureTextParams": "/grammar/transform/measure-text/#with-an-explicit-size-only",
   "SizedTruncateTextParams": "/grammar/transform/truncate-text/#with-an-explicit-size-only",
+  "SizedWrapTextParams": "/grammar/transform/wrap-text/#with-an-explicit-size-only",
   "StackParams": "/grammar/transform/stack/#parameters",
   "Step": "/grammar/composition/concat/#step-sizing",
   "StyleConfig": "/grammar/config/#theme-config-and-style",
   "StyledMeasureTextParams": "/grammar/transform/measure-text/",
   "StyledTruncateTextParams": "/grammar/transform/truncate-text/",
+  "StyledWrapTextParams": "/grammar/transform/wrap-text/",
   "SurroundSideSpec": "/grammar/composition/surround/#side-groups",
   "SurroundSides": "/grammar/composition/surround/#sides",
   "SurroundSpec": "/grammar/composition/surround/#properties",
@@ -341,5 +343,6 @@
   "ViewportSizeDef": "/grammar/types/#viewportsizedef",
   "WigDataFormat": "/grammar/types/#wigdataformat",
   "WindowOnlyOp": "/grammar/types/#windowonlyop",
-  "WindowOp": "/grammar/types/#windowop"
+  "WindowOp": "/grammar/types/#windowop",
+  "WrapTextParams": "/grammar/types/#wraptextparams"
 }

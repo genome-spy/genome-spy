@@ -23,6 +23,9 @@ limit produces an empty string.
 Use `as` to keep the original field for tooltips. Null and undefined input
 values become empty strings. The input field must exist.
 
+To keep more of a long label, [wrap it first](./wrap-text.md) and truncate
+only the lines that still exceed the limit.
+
 ## Parameters
 
 SCHEMA StyledTruncateTextParams field as limit ellipsis font fontStyle fontWeight description

@@ -67,6 +67,7 @@ nav = [
             { "CoordinateLookup" = "grammar/transform/coordinate-lookup.md" },
             { "MeasureText" = "grammar/transform/measure-text.md" },
             { "TruncateText" = "grammar/transform/truncate-text.md" },
+            { "WrapText" = "grammar/transform/wrap-text.md" },
             "grammar/transform/pileup.md",
             "grammar/transform/project.md",
             "grammar/transform/publish.md",

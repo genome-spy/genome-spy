@@ -378,3 +378,28 @@ test("rejects a title that repeatedly changes its own available height", async (
     });
     expect(() => draw()).toThrow(/did not settle/);
 });
+
+test("uses the current plot width on the first draw and after each resize", async () => {
+    const { draw } = await layout({
+        width: "container",
+        height: 100,
+        data: { values: [{ label: "MMMM MMMM" }] },
+        config: { style: { caption: { size: 20 } } },
+        transform: [
+            {
+                type: "wrapText",
+                field: "label",
+                style: "caption",
+                limit: { expr: "width - 16" },
+            },
+        ],
+        mark: { type: "text", style: "caption" },
+        encoding: { text: { field: "label" } },
+    });
+    const lines = () =>
+        Array.from(draw(110).querySelectorAll("tspan"), (t) => t.textContent);
+    expect(lines()).toEqual(["MMMM", "MMMM"]);
+    expect(draw(240).querySelector("text").textContent).toBe("MMMM MMMM");
+    expect(draw(12).textContent).not.toContain("MMMM");
+    expect(lines()).toEqual(["MMMM", "MMMM"]);
+});

@@ -8,7 +8,7 @@ import {
 } from "./ordering.js";
 import { readRows } from "./tests/fixtures.js";
 import { createMeasureText } from "./transforms/measureText.js";
-import { createTruncateText } from "./transforms/truncateText.js";
+import { createTextTransform } from "./transforms/textTransform.js";
 
 /** @param {string} text */
 const measure = (text) => text.length;
@@ -20,7 +20,7 @@ const widths = createMeasureText(
 test("text columns reuse selected rows and invalidate only overwritten keys", () => {
     const file = {};
     const source = packRows(
-        [{ id: 0 }, { id: 2, label: "abCD" }, { id: 1, label: "abEF" }],
+        [{ id: 0 }, { id: 2, label: "ab C" }, { id: 1, label: "ab\tC" }],
         file
     );
     const selection = Uint32Array.of(2, 2, 1);
@@ -34,26 +34,25 @@ test("text columns reuse selected rows and invalidate only overwritten keys", ()
     expect(getContiguousGroups(measured[0], contiguous.keys)).toBe(contiguous);
 
     // Replacing label merges the two groups. Their old ends no longer apply.
-    const truncate = createTruncateText(
+    const wrap = createTextTransform(
         {
-            type: "truncateText",
+            type: "wrapText",
             field: "label",
             limit: 3,
             fontSize: 1,
-            ellipsis: "…",
         },
         measure
     );
-    const result = truncate.run(measured, {}, {});
+    const result = wrap.run(measured, {}, {});
     const block = result[0].blocks[0];
     expect(result[0].key).toEqual(["facet"]);
     expect(block.file).toBe(file);
     expect(block.selection).toBe(selection);
     expect(block.columns.id).toBe(source.columns.id);
     expect(readRows(result)).toEqual([
-        { id: 1, label: "ab…", width: 4 },
-        { id: 1, label: "ab…", width: 4 },
-        { id: 2, label: "ab…", width: 4 },
+        { id: 1, label: "ab\nC", width: 4 },
+        { id: 1, label: "ab\nC", width: 4 },
+        { id: 2, label: "ab\nC", width: 4 },
     ]);
     expect(isMarkedDense(block.columns.label, selection)).toBe(true);
     expect(isMarkedDense(block.columns.label)).toBe(false);

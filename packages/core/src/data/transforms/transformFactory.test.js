@@ -135,6 +135,16 @@ const cases = [
         path: ["field"],
     },
     {
+        transform: {
+            type: "wrapText",
+            field: "missing",
+            fontSize: 10,
+            limit: 0,
+        },
+        data: [{}],
+        path: ["field"],
+    },
+    {
         transform: { type: "truncateText", field: "missing", fontSize: 10 },
         data: [{}],
         path: ["field"],

@@ -1158,6 +1158,23 @@ export interface StyledTruncateTextParams
 export type TruncateTextParams =
     SizedTruncateTextParams | StyledTruncateTextParams;
 
+interface WrapTextParamsBase extends TransformParamsBase {
+    type: "wrapText";
+
+    /** Target width in pixels. Words wider than this limit stay intact. */
+    limit: number | ExprRef;
+
+    /** Output field for the wrapped string. Defaults to the input field name. */
+    as?: string;
+}
+
+export interface SizedWrapTextParams
+    extends WrapTextParamsBase, SizedTextParams {}
+export interface StyledWrapTextParams
+    extends WrapTextParamsBase, StyledTextParams {}
+
+export type WrapTextParams = SizedWrapTextParams | StyledWrapTextParams;
+
 export interface PackLegendLabelsParams extends TransformParamsBase {
     type: "packLegendLabels";
 
@@ -1548,6 +1565,7 @@ export type TransformParams =
     | LinearizeGenomicCoordinateParams
     | MeasureTextParams
     | TruncateTextParams
+    | WrapTextParams
     | PackLegendLabelsParams
     | MergeFacetsParams
     | PileupParams

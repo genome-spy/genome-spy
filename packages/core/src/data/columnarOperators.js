@@ -19,7 +19,7 @@ import {
     createMeasureText,
     createPackLegendLabels,
     createSample,
-    createTruncateText,
+    createTextTransform,
     createValues,
 } from "./columnar/index.js";
 import { compileExpression } from "../paramRuntime/expressionCompiler.js";
@@ -265,6 +265,7 @@ function createOperator(
         case "displace2d":
             return bindDisplace2D(spec, compile, view, refs, locate);
         case "measureText":
+        case "wrapText":
         case "truncateText": {
             const params = resolveTextTypography(spec, view);
             const font = view.context.textMetrics.requestFont(params);
@@ -277,7 +278,7 @@ function createOperator(
                       compile,
                       locate
                   )
-                : createTruncateText(params, measure, compile, locate);
+                : createTextTransform(params, measure, compile, locate);
         }
         case "packLegendLabels":
             return createPackLegendLabels(spec, compile, locate);
@@ -301,7 +302,7 @@ function createOperator(
 /**
  * Resolve typography in the transform's scope. Keep size expressions intact
  * so the operator can subscribe to their parameters.
- * @param {import("../spec/transform.js").MeasureTextParams | import("../spec/transform.js").TruncateTextParams} params
+ * @param {import("../spec/transform.js").MeasureTextParams | import("../spec/transform.js").TruncateTextParams | import("../spec/transform.js").WrapTextParams} params
  * @param {import("../view/view.js").default} view
  */
 function resolveTextTypography({ style, ...spec }, view) {
