@@ -92,9 +92,15 @@ function isCategory(value) {
     return value === null || type === "string" || type === "boolean";
 }
 
+/** @param {unknown} value @returns {value is number | null | undefined} */
+function isOptionalNumber(value) {
+    // Map merges signed zeros.
+    return value == null || (Number.isFinite(value) && !Object.is(value, -0));
+}
+
 /**
- * Booleans are expensive to clone as ordinary array entries even when the
- * serialized values are short. Prefer byte codes for repeated boolean values.
+ * Use byte codes for repeated flags and optional numbers. Even short values
+ * are expensive to clone as ordinary array entries.
  * Bound total label text for publications. For transfer, compare the cost
  * of the codes with the repeated strings they replace.
  * A prefix buffer avoids allocating a full code lane for early rejections.
@@ -104,18 +110,27 @@ function isCategory(value) {
  */
 export function encodeCategoryColumn(values, budget) {
     const length = values.length;
-    if (length < 128 || length > budget.remaining || !isCategory(values[0]))
-        return;
+    if (length < 128 || length > budget.remaining) return;
 
+    // Only the worker tries optional numbers, after ruling out typed storage.
+    // Skip leading nullish cells but stop at holes, which codes cannot represent.
     const { transfer } = budget;
+    const sample = transfer
+        ? values.find((v, row) => v != null || !Object.hasOwn(values, row))
+        : values[0];
+    const numeric = transfer && typeof sample === "number";
+    const accept = numeric ? isOptionalNumber : isCategory;
+    if (!accept(sample)) return;
+
     const maxText = transfer ? Infinity : length;
-    const maxLevels = dictionaryLevelLimit(length);
+    const limit = dictionaryLevelLimit(length);
+    const maxLevels = numeric ? Math.min(256, limit) : limit;
     // Let an all-unique column hit the level cap before allocating full codes.
     const prefixLength = Math.min(length, Math.max(512, maxLevels));
     let codes = allocateDictionaryCodes(prefixLength, 0);
-    /** @type {(string | boolean | null)[]} */
+    /** @type {DictionaryValue[]} */
     const dictionary = [];
-    /** @type {Map<string | boolean | null, number>} */
+    /** @type {Map<DictionaryValue, number>} */
     const slots = new Map();
     let textUnits = 0;
     let repeatedBytes = 0;
@@ -123,7 +138,8 @@ export function encodeCategoryColumn(values, budget) {
     let row = 0;
     for (; row < length; row++) {
         const label = values[row];
-        if (!isCategory(label)) break;
+        if (!accept(label)) break;
+        if (label === undefined && !Object.hasOwn(values, row)) break;
         const labelUnits = typeof label === "string" ? label.length + 1 : 1;
         if (labelUnits > maxText) break;
         let code = slots.get(label);
@@ -149,7 +165,7 @@ export function encodeCategoryColumn(values, budget) {
 
     budget.remaining -= Math.min(row + 1, length);
     if (row !== length) return;
-    if (transfer && repeatedBytes <= codes.byteLength) {
+    if (transfer && !numeric && repeatedBytes <= codes.byteLength) {
         // A single flag in a wide string dictionary cannot justify wider codes.
         const flags =
             (slots.has(false) || slots.has(true)) &&
@@ -245,7 +261,8 @@ export function gatherDictionaryColumn(sources, rows, slots) {
         } else {
             if (
                 source.dictionary !== dictionary &&
-                !Object.is(source.dictionary[code], dictionary[code])
+                (code >= dictionary.length ||
+                    !Object.is(source.dictionary[code], dictionary[code]))
             )
                 return;
             codes[i] = code;

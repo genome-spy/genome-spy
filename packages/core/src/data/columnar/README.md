@@ -344,8 +344,9 @@ checking the result, as in the
 ## Working with dictionary columns
 
 A [dictionary column](dictionaryColumn.js) stores one integer code per physical
-row, a dictionary of strings, numbers, booleans or nulls, and an optional
-validity bitmap. Resolve the block's row selection before indexing the code
+row, a dictionary of scalar values and an optional validity bitmap. A cleared
+bit means null. An explicit `undefined` label is a present value, distinct from
+a missing field. Resolve the block's row selection before indexing the code
 buffer. Codes are local to their dictionary. Compare logical labels across
 dictionaries and infer scale domains from the values used in logical row order.
 

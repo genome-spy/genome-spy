@@ -266,6 +266,7 @@ function isConstantKey(blocks, path) {
     if (path.length !== 1) return false;
     /** @type {unknown} */
     let first;
+    let seen = false;
     for (const block of blocks) {
         const count = rowCount(block);
         if (!count) continue;
@@ -289,7 +290,8 @@ function isConstantKey(blocks, path) {
                 if (column[physicalIndex(block, i)] !== value) return false;
             }
         }
-        if (first !== undefined && value !== first) return false;
+        if (seen && value !== first) return false;
+        seen = true;
         first = value;
     }
     return true;

@@ -174,6 +174,21 @@ test("skips dictionaries when the codes would outweigh the repeated text", () =>
     expect(facet.blocks[0].columns.mixed).toBe(mixed);
 });
 
+test("keeps sparse, signed-zero and high-cardinality optional numbers plain", () => {
+    const length = 4096;
+    const values = Array.from({ length }, (_, i) => (i % 2 ? 0 : undefined));
+    const sparse = values.slice();
+    delete sparse[100];
+    const signed = values.with(700, -0);
+    const unique = values.map((v, i) => (v === undefined ? v : i));
+    const columns = { sparse, signed, unique };
+    const [facet] = createTablePacker().pack([
+        { key: null, blocks: [{ length, columns }] },
+    ]);
+    for (const [name, values] of Object.entries(columns))
+        expect(facet.blocks[0].columns[name]).toBe(values);
+});
+
 test("a packed reply preserves logical rows and leaves the worker's cached columns reusable", () => {
     const length = 4096;
     const values = Array.from({ length }, (_, i) => i + 0.25);
@@ -191,6 +206,7 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
         positions,
         quality: Uint8Array.from(values),
         group: values.map((_, i) => (i % 2 ? "left" : null)),
+        optional: values.map((_, i) => [undefined, null, 7, -0.5][i % 4]),
         active: values.map((_, i) => [null, true, false][i % 3]),
         label: gatherLazyStrings(
             label,
@@ -233,6 +249,7 @@ test("a packed reply preserves logical rows and leaves the worker's cached colum
     expect(all.columns.positions).toBeInstanceOf(Float64Array);
     expect(filtered.columns.positions).toBeInstanceOf(Uint32Array);
     expect(all.columns.quality).toBeInstanceOf(Uint8Array);
+    expect(all.columns.optional.kind).toBe("dictionary");
     expect(all.columns.active.kind).toBe("dictionary");
     expect(all.file).toEqual(block.file);
     expect(all.columns.x).toBe(alias.columns.x);

@@ -47,20 +47,21 @@ export function createTablePacker() {
         if (column.length < MIN_ROWS) return column;
         if (!Array.isArray(column)) return column;
 
-        const encoded = encodeCategoryColumn(column, {
-            remaining: column.length,
-            transfer: true,
-        });
-        if (encoded) {
-            transfer.push(/** @type {ArrayBuffer} */ (encoded.codes.buffer));
-            return encoded;
-        }
-
         // Array.every would skip holes. A missing cell must stay missing.
         let compact = true;
         for (let i = 0; i < column.length; i++) {
             const value = column[i];
-            if (typeof value !== "number") return column;
+            if (typeof value !== "number") {
+                const encoded = encodeCategoryColumn(column, {
+                    remaining: column.length,
+                    transfer: true,
+                });
+                if (!encoded) return column;
+                transfer.push(
+                    /** @type {ArrayBuffer} */ (encoded.codes.buffer)
+                );
+                return encoded;
+            }
             compact &&= Object.is(value, value >>> 0);
         }
         const Storage = compact ? Uint32Array : Float64Array;
