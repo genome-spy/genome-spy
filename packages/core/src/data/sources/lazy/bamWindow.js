@@ -1,6 +1,7 @@
 import { materializeRow } from "../../columnar/block.js";
 import {
     allocateDictionaryCodes,
+    booleanValues,
     dictionaryColumn,
 } from "../../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../../columnar/fields.js";
@@ -32,7 +33,6 @@ const flagFields = [
     "isSecondary",
     "isSupplementary",
 ];
-const flagValues = Object.freeze([false, true]);
 export const recordFields = [...readFields, ...flagFields];
 const prunableBamFields = new Set(["name", "cigar", "seq", "qual", "md"]);
 
@@ -285,7 +285,7 @@ function packBamReads(chunks, tagFields, fields) {
     const flags = {};
     for (const field of flagFields) {
         flags[field] = new Uint8Array(length);
-        output[field] = dictionaryColumn(flags[field], flagValues);
+        output[field] = dictionaryColumn(flags[field], booleanValues);
     }
 
     /** @type {[unknown[], string][]} */

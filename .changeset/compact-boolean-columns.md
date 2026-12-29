@@ -4,4 +4,5 @@
 
 <!-- category: improvement -->
 
-Reduce the time spent receiving BAM alignment flags from workers.
+Reduce memory use for boolean columns and speed up worker replies, especially
+for BAM alignment tracks.

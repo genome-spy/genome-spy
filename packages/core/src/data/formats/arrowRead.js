@@ -1,5 +1,9 @@
 import { Column, tableFromIPC, Type } from "@uwdata/flechette";
-import { dictionaryColumn } from "../columnar/dictionaryColumn.js";
+import {
+    booleanValues,
+    dictionaryColumn,
+    invalidateCode,
+} from "../columnar/dictionaryColumn.js";
 import { markDenseColumn } from "../columnar/fields.js";
 import { packRows } from "../columnar/fromRows.js";
 import { lazyStringColumn } from "../columnar/lazyStringColumn.js";
@@ -65,6 +69,21 @@ function readColumn(column) {
             decodeAll: () =>
                 /** @type {(string | null)[]} */ (strings.toArray()),
         });
+    }
+
+    if (column.type.typeId === Type.Bool) {
+        const codes = new Uint8Array(column.length);
+        let validity;
+        let row = 0;
+        for (const batch of column.data) {
+            for (let i = 0; i < batch.length; i++, row++) {
+                const value = batch.at(i);
+                if (value === null)
+                    validity = invalidateCode(validity, column.length, row);
+                else codes[row] = Number(value);
+            }
+        }
+        return dictionaryColumn(codes, booleanValues, validity);
     }
 
     const values = column.toArray();

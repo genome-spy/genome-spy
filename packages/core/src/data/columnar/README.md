@@ -346,9 +346,8 @@ checking the result, as in the
 A [dictionary column](dictionaryColumn.js) stores one integer code per physical
 row, a dictionary of strings, numbers, booleans or nulls, and an optional
 validity bitmap. Resolve the block's row selection before indexing the code
-buffer. Codes are local to their dictionary. Compare logical labels across different
-dictionaries, and derive inferred scale domains from the values used in logical
-row order.
+buffer. Codes are local to their dictionary. Compare logical labels across
+dictionaries and infer scale domains from the values used in logical row order.
 
 The [view binding](../columnarViewBinding.js) nominates categorical scale
 fields. Operators nominate keys they can read as codes through `dictionaryKey`.
@@ -377,9 +376,9 @@ predicates on that column. One fallback loop handles all combinations of
 available masks without compiling a new loop for each layout.
 
 [Source publication](../sources/sourcePublication.js) tries nominated flat
-string columns in first nomination order until the scan budget runs out.
-Transforms such as bin and regexFold decide locally whether to encode their own
-outputs.
+string and boolean columns in first nomination order until the scan budget runs
+out. Transforms such as bin and regexFold decide locally whether to encode their
+own outputs.
 
 To look up a field in a `Map`, use `bindDictionaryMatch(block, path, index)`. It
 returns a physical-row reader for repeated keys. If no reader is returned, use

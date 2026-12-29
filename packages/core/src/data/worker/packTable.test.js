@@ -137,6 +137,25 @@ test("a worker reply keeps sequence storage and per-block position widths", () =
     });
 });
 
+test("worker replies preserve nullable boolean values and sparse cells", () => {
+    const length = 512;
+    const active = Array.from({ length }, (_, i) => [null, true, false][i % 3]);
+    const sparse = active.slice();
+    delete sparse[100];
+    const block = { length, columns: { active, sparse } };
+    const { pack, transfer } = createTablePacker();
+    const [facet] = structuredClone(pack([{ key: null, blocks: [block] }]), {
+        transfer,
+    });
+    const { columns } = facet.blocks[0];
+    assert(columns.active.kind === "dictionary");
+    expect(columns.active.codes).toBeInstanceOf(Uint8Array);
+    expect(Object.hasOwn(columns.sparse, 100)).toBe(false);
+    expect(
+        Array.from(materializeRows(facet.blocks), (row) => row.active)
+    ).toEqual(active);
+});
+
 test("packed strings widen beyond 256 levels and still group in selection order", () => {
     const length = 8192;
     const labels = Array.from({ length: 300 }, (_, i) =>

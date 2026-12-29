@@ -2,7 +2,7 @@ import { listColumn, rootListBlock } from "../columnar/nestedColumns.js";
 import { packRows } from "../columnar/fromRows.js";
 import {
     dictionaryBudget,
-    encodeStringColumn,
+    encodeCategoryColumn,
 } from "../columnar/dictionaryColumn.js";
 import { getColumn } from "../columnar/fields.js";
 
@@ -58,7 +58,7 @@ export function toSourceUpdate(publication, dictionaryHints) {
                             values.length !== block.length
                         )
                             continue;
-                        const encoded = encodeStringColumn(values, budget);
+                        const encoded = encodeCategoryColumn(values, budget);
                         if (encoded) {
                             columns ??= Object.assign(
                                 Object.create(null),

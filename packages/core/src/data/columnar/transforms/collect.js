@@ -331,8 +331,13 @@ function orderedPairs(block, column, descending, values, reverseValues) {
 function sortDictionary(facet, { path, descending }, secondary) {
     const [block] = facet.blocks;
     const column = getRepeatedDictionaryColumn(block, path[0]);
-    // Numeric and string labels can compare equal despite occupying different buckets.
-    if (!column || column.dictionary.some((label) => typeof label === "number"))
+    // Different label types can compare equal despite occupying different buckets.
+    if (
+        !column ||
+        column.dictionary.some(
+            (label) => label !== null && typeof label !== "string"
+        )
+    )
         return;
 
     const length = rowCount(block);
