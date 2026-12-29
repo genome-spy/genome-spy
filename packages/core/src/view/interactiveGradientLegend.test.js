@@ -15,7 +15,7 @@ import { createSvg } from "../rendering/svg/index.js";
 
 /** @param {"linear"|"log"} [type]
  * @param {boolean} [vertical]
- * @returns {import("../spec/view.js").UnitSpec & import("../spec/root.js").RootConfig}
+ * @returns {import("../spec/view.js").UnitSpec & import("../spec/root.js").RootConfig & { config: import("../spec/config.js").GenomeSpyConfig }}
  */
 function spec(type = "linear", vertical = false) {
     return {

@@ -13,7 +13,7 @@ import {
 import { MarkProps, MarkType, RuleProps } from "./mark.js";
 import { ExprRef, Parameter, ParamTransition } from "./parameter.js";
 import { Title } from "./title.js";
-import { AxisConfig, GenomeSpyConfig } from "./config.js";
+import { AxisConfig, ConfigSpec } from "./config.js";
 import { ViewBackgroundProps, ZIndexProps } from "./decoration.js";
 import { Scale } from "./scale.js";
 import { Legend } from "./legend.js";
@@ -297,8 +297,9 @@ export interface ViewSpecBase extends ResolveSpec {
      * Configures defaults for this view subtree.
      *
      * Properties in child views override properties inherited from ancestors.
+     * An array merges defaults from left to right into one object.
      */
-    config?: GenomeSpyConfig;
+    config?: ConfigSpec;
 
     /**
      * Defines properties for scale resolutions used by this view subtree.
@@ -778,8 +779,9 @@ export interface ImportSpec {
      * This config is merged before the imported spec's own root-level `config`,
      * so imported specs can remain self-contained and override import-site
      * defaults where needed.
+     * An array merges defaults from left to right into one object.
      */
-    config?: GenomeSpyConfig;
+    config?: ConfigSpec;
 
     /**
      * The method to import a specification.

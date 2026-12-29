@@ -150,7 +150,7 @@ describe("title config precedence", () => {
             title: { style: ["group-title", "titleSpicy"] },
         };
         for (const scopes of [
-            resolveCoreBaseConfig(["dark", config]),
+            resolveCoreBaseConfig(undefined, config),
             [...resolveCoreBaseConfig("dark"), config],
         ]) {
             const [unit] = createTitleUnits("Hello", scopes);
@@ -171,7 +171,7 @@ describe("title config precedence", () => {
     });
 
     test("a configured side title keeps its preset angle and baseline", () => {
-        const scopes = resolveCoreBaseConfig({
+        const scopes = resolveCoreBaseConfig(undefined, {
             title: { style: "track-title" },
         });
         expect(createTitleView("Hello", scopes).titleSpec).toMatchObject({

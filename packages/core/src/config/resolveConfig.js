@@ -1,10 +1,6 @@
 import { mergeConfigScopes } from "./mergeConfig.js";
 import { INTERNAL_DEFAULT_CONFIG } from "./defaultConfig.js";
-import {
-    DEFAULT_THEME_NAME,
-    resolveThemeScopes,
-    resolveThemeSelection,
-} from "./themes.js";
+import { DEFAULT_THEME_NAME, resolveThemeSelection } from "./themes.js";
 
 /**
  * @param {object} options
@@ -22,25 +18,39 @@ export function resolveBaseConfig({ defaultConfig, builtInTheme, theme }) {
 
 /**
  * @param {import("../spec/root.js").RootConfig["theme"]} [theme]
- * @param {Pick<import("../types/embedApi.js").EmbedOptions, "theme" | "themes">} [options]
+ * @param {import("../spec/config.js").GenomeSpyConfig} [overrides]
  */
-export function resolveCoreBaseConfig(theme, options = {}) {
-    return [
-        ...resolveBaseConfig({
-            defaultConfig: INTERNAL_DEFAULT_CONFIG,
-            builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
-            theme: options.theme,
-        }),
-        ...resolveThemeScopes(theme, options.themes),
-    ];
+export function resolveCoreBaseConfig(theme, overrides) {
+    const scopes = resolveBaseConfig({
+        defaultConfig: INTERNAL_DEFAULT_CONFIG,
+        builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
+        theme: overrides,
+    });
+    // Spec presets take precedence within the last base scope.
+    if (theme) {
+        scopes[scopes.length - 1] = mergeConfigScopes([
+            scopes.at(-1),
+            resolveThemeSelection(theme),
+        ]);
+    }
+    return scopes;
+}
+
+/**
+ * An array contributes one scope, just like the equivalent object.
+ * @param {import("../spec/config.js").ConfigSpec} [config]
+ * @returns {import("../spec/config.js").GenomeSpyConfig | undefined}
+ */
+export function normalizeConfig(config) {
+    return Array.isArray(config) ? mergeConfigScopes(config) : config;
 }
 
 /**
  * Merges import-site config with imported root config.
  * Imported config has higher precedence.
  *
- * @param {import("../spec/config.js").GenomeSpyConfig} [importConfig]
- * @param {import("../spec/config.js").GenomeSpyConfig} [importedConfig]
+ * @param {import("../spec/config.js").ConfigSpec} [importConfig]
+ * @param {import("../spec/config.js").ConfigSpec} [importedConfig]
  * @returns {import("../spec/config.js").GenomeSpyConfig | undefined}
  */
 export function resolveImportedSpecConfig(importConfig, importedConfig) {
@@ -49,6 +59,9 @@ export function resolveImportedSpecConfig(importConfig, importedConfig) {
     }
 
     return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
-        mergeConfigScopes([importConfig, importedConfig])
+        mergeConfigScopes([
+            normalizeConfig(importConfig),
+            normalizeConfig(importedConfig),
+        ])
     );
 }

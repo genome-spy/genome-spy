@@ -56,7 +56,7 @@ function labels(svg) {
 test("a theme can switch just the signal axis to endpoint labels", async () => {
     const frames = ["+2", "+1", "+0", "−0", "−1", "−2"];
     const { view, render } = await createPlot({
-        theme: [
+        config: [
             {
                 style: {
                     standard: { grid: true, tickCount: 3 },

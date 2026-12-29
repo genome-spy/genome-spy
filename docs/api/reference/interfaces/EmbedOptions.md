@@ -123,16 +123,8 @@ __Default value:__ `"default"` in `@genome-spy/core` and
 
 > `optional` **theme?**: `GenomeSpyConfig`
 
-Base configuration applied before the themes selected by the spec.
-
-***
-
-### themes?
-
-> `optional` **themes?**: `Record`<`string`, `GenomeSpyConfig`\>
-
-Additional themes available by name to this instance. Built-in names
-are reserved. Only themes selected by the root spec are applied.
+Optional theme configuration object that is merged after the internal
+defaults and built-in theme, but before `spec.config`.
 
 ***
 

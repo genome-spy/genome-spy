@@ -32,7 +32,8 @@ test("a named list preserves order across scopes and intermediate tooltip resets
 });
 
 test("replacing a preset drops only its contributions", () => {
-    const scopes = resolveCoreBaseConfig([
+    const scopes = [
+        ...resolveCoreBaseConfig(),
         {
             style: {
                 normal: { tickCount: 3 },
@@ -40,7 +41,7 @@ test("replacing a preset drops only its contributions", () => {
             },
         },
         { style: { signal: { style: "igv-axis" } } },
-    ]);
+    ];
     const signal = getConfiguredStyleConfig(scopes, "signal");
     expect(signal.grid).toBe(true);
     expect(signal.tickEndpoints).toBe("only");

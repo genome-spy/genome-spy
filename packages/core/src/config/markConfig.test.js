@@ -15,7 +15,7 @@ describe("markConfig", () => {
             point: { style: "small" },
         };
         for (const scopes of [
-            resolveCoreBaseConfig(config),
+            resolveCoreBaseConfig(undefined, config),
             [...resolveCoreBaseConfig(), config],
         ]) {
             expect(
@@ -28,7 +28,7 @@ describe("markConfig", () => {
             });
         }
         // An explicit choice equal to the built-in size still beats the style.
-        const scopes = resolveCoreBaseConfig({
+        const scopes = resolveCoreBaseConfig(undefined, {
             ...config,
             point: { style: "small", size: 100 },
         });

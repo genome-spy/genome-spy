@@ -291,7 +291,7 @@ describe("axisConfig", () => {
             style: { labels: { labelColor: "red" } },
         };
         for (const scopes of [
-            resolveCoreBaseConfig(config),
+            resolveCoreBaseConfig(undefined, config),
             [...resolveCoreBaseConfig(), config],
         ]) {
             expect(

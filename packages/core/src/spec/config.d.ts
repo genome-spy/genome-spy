@@ -247,6 +247,9 @@ export type StyleConfig = Partial<
     height?: ViewSize;
 };
 
+/** Defaults for a single scope. Arrays merge from left to right. */
+export type ConfigSpec = GenomeSpyConfig | GenomeSpyConfig[];
+
 export interface GenomeSpyConfig {
     /**
      * Defaults for view background styling, including fill, stroke, shadow,

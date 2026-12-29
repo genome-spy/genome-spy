@@ -21,6 +21,7 @@ import { InternMap } from "internmap";
 import facetKey from "../data/columnar/facetKey.js";
 import { endWithSlash } from "../utils/addBaseUrl.js";
 import { getConfiguredStyleConfig } from "../config/styleUtils.js";
+import { normalizeConfig } from "../config/resolveConfig.js";
 import { mergeConfigScopes } from "../config/mergeConfig.js";
 import {
     clipViewBounds,
@@ -240,7 +241,8 @@ export default class View {
         this.#configScopes = dataParent
             ? dataParent.getConfigScopes()
             : context.getBaseConfig().slice();
-        if (spec.config) this.#configScopes.push(spec.config);
+        const localScope = normalizeConfig(spec.config);
+        if (localScope) this.#configScopes.push(localScope);
 
         if ("view" in spec && spec.view?.style) {
             this.#viewStyle = getConfiguredStyleConfig(
