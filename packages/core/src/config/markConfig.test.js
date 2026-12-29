@@ -1,42 +1,40 @@
 import { describe, expect, test } from "vitest";
+import { resolveCoreBaseConfig } from "./resolveConfig.js";
 import { INTERNAL_DEFAULT_CONFIG } from "./defaultConfig.js";
 import { getConfiguredMarkDefaults } from "./markConfig.js";
 
 describe("markConfig", () => {
-    test("merges generic and mark-type buckets", () => {
-        const defaults = getConfiguredMarkDefaults(
-            [
-                INTERNAL_DEFAULT_CONFIG,
-                {
-                    mark: { color: "blue", xOffset: 3 },
-                    point: { size: 11 },
-                },
-            ],
-            "point",
-            undefined
+    test("mark and point presets precede their own properties and implicit styles", () => {
+        const config = {
+            style: {
+                faded: { opacity: 0.6, color: "red" },
+                small: { size: 7, color: "teal", xOffset: 3 },
+                point: { xOffset: 4 },
+            },
+            mark: { style: "faded" },
+            point: { style: "small" },
+        };
+        for (const scopes of [
+            resolveCoreBaseConfig(config),
+            [...resolveCoreBaseConfig(), config],
+        ]) {
+            expect(
+                getConfiguredMarkDefaults(scopes, "point", undefined)
+            ).toMatchObject({
+                opacity: 0.6,
+                color: "teal",
+                size: 7,
+                xOffset: 4,
+            });
+        }
+        // An explicit choice equal to the built-in size still beats the style.
+        const scopes = resolveCoreBaseConfig({
+            ...config,
+            point: { style: "small", size: 100 },
+        });
+        expect(getConfiguredMarkDefaults(scopes, "point", undefined).size).toBe(
+            100
         );
-
-        expect(defaults.color).toBe("blue");
-        expect(defaults.xOffset).toBe(3);
-        expect(defaults.size).toBe(11);
-    });
-
-    test("generic mark defaults do not override later mark-specific buckets", () => {
-        const defaults = getConfiguredMarkDefaults(
-            [
-                INTERNAL_DEFAULT_CONFIG,
-                {
-                    mark: { color: "red" },
-                },
-                {
-                    text: { color: "black" },
-                },
-            ],
-            "text",
-            undefined
-        );
-
-        expect(defaults.color).toBe("black");
     });
 
     test("generic opacity applies unless a mark-specific bucket overrides it", () => {

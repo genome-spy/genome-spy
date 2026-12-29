@@ -1,0 +1,61 @@
+{
+  "description": "Composing themes with named styles",
+
+  "data": {
+    "values": [
+      { "x": 1, "y": 2 },
+      { "x": 2, "y": 4 },
+      { "x": 3, "y": 3 },
+      { "x": 4, "y": 6 },
+      { "x": 5, "y": 5 },
+      { "x": 6, "y": 8 },
+      { "x": 7, "y": 7 }
+    ]
+  },
+
+  "theme": {
+    "style": {
+      "ring": { "filled": false },
+      "diamond": { "shape": "diamond" },
+      "observation": { "style": "ring", "color": "#087f83", "size": 144 }
+    }
+  },
+
+  "encoding": {
+    "x": {
+      "field": "x",
+      "type": "quantitative",
+      "scale": { "domain": [0, 8] },
+      "axis": null
+    },
+    "y": {
+      "field": "y",
+      "type": "quantitative",
+      "scale": { "domain": [0, 10] },
+      "axis": null
+    }
+  },
+
+  "hconcat": [
+    {
+      "title": "Base theme",
+      "mark": { "type": "point", "style": "observation" }
+    },
+
+    {
+      "config": { "style": { "observation": { "style": "diamond" } } },
+      "hconcat": [
+        {
+          "title": "Derived theme",
+          "mark": { "type": "point", "style": "observation" }
+        },
+
+        {
+          "title": "Local override",
+          "config": { "style": { "observation": { "color": "#cc5428" } } },
+          "mark": { "type": "point", "style": "observation" }
+        }
+      ]
+    }
+  ]
+}

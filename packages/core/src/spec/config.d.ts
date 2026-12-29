@@ -399,8 +399,10 @@ export interface GenomeSpyConfig {
     headerColumn?: FacetHeader;
 
     /**
-     * Named reusable style buckets that marks, axes, legends, titles, and
-     * views can reference through their `style` properties.
+     * Named defaults for marks, axes, legends, titles and views. Each style can
+     * reference other styles through its own `style` property. References apply
+     * from left to right, followed by the style's own properties. Set `style`
+     * to `null` to remove inherited references.
      */
     style?: Record<string, StyleConfig>;
 }

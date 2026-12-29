@@ -1,3 +1,4 @@
+import { mergeConfigScopes } from "./mergeConfig.js";
 import { describe, expect, test } from "vitest";
 import { INTERNAL_DEFAULT_CONFIG } from "./defaultConfig.js";
 import {
@@ -9,13 +10,15 @@ import { getBuiltInThemeBackground, resolveThemeSelection } from "./themes.js";
 
 describe("resolveConfig", () => {
     test("resolves base config from defaults and theme", () => {
-        const base = resolveBaseConfig({
-            defaultConfig: INTERNAL_DEFAULT_CONFIG,
-            theme: {
-                mark: { color: "tomato" },
-                point: { size: 200 },
-            },
-        });
+        const base = mergeConfigScopes(
+            resolveBaseConfig({
+                defaultConfig: INTERNAL_DEFAULT_CONFIG,
+                theme: {
+                    mark: { color: "tomato" },
+                    point: { size: 200 },
+                },
+            })
+        );
 
         expect(base.mark.color).toBe("tomato");
         expect(base.point.size).toBe(200);
@@ -23,15 +26,17 @@ describe("resolveConfig", () => {
     });
 
     test("built-in theme is merged before user theme", () => {
-        const base = resolveBaseConfig({
-            defaultConfig: INTERNAL_DEFAULT_CONFIG,
-            builtInTheme: {
-                mark: { color: "steelblue" },
-            },
-            theme: {
-                mark: { color: "tomato" },
-            },
-        });
+        const base = mergeConfigScopes(
+            resolveBaseConfig({
+                defaultConfig: INTERNAL_DEFAULT_CONFIG,
+                builtInTheme: {
+                    mark: { color: "steelblue" },
+                },
+                theme: {
+                    mark: { color: "tomato" },
+                },
+            })
+        );
 
         expect(base.mark.color).toBe("tomato");
     });
@@ -41,9 +46,14 @@ describe("resolveConfig", () => {
             style: { panel: { height: 30, width: 90 } },
             mark: { color: "red" },
         };
-        const base = resolveCoreBaseConfig(
-            ["compact", "dark", { style: { panel: { height: 40 } } }],
-            { theme: { style: { panel: { width: 200 } } }, themes: { compact } }
+        const base = mergeConfigScopes(
+            resolveCoreBaseConfig(
+                ["compact", "dark", { style: { panel: { height: 40 } } }],
+                {
+                    theme: { style: { panel: { width: 200 } } },
+                    themes: { compact },
+                }
+            )
         );
         expect(base.style.panel).toEqual({ width: 90, height: 40 });
         expect(base.mark.color).toBe(resolveThemeSelection("dark").mark.color);

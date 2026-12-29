@@ -31,6 +31,33 @@ Named styles are defined under `config.style` and referenced with a `style`
 property. Style references add reusable defaults before the object that
 references them, so explicit properties still win.
 
+A named style can itself reference a name or an ordered list. For example, these
+labels share a font. Captions also use the muted color and set their own size.
+
+```json
+{
+  "config": {
+    "style": {
+      "label": { "font": "Lato", "size": 14 },
+      "muted": { "color": "#666" },
+      "caption": { "style": ["label", "muted"], "size": 11 }
+    }
+  },
+  "mark": { "type": "text", "style": "caption" }
+}
+```
+
+GenomeSpy looks up each name where the style is used. A nested config can change
+`label.font` for all captions in that subtree. Later names in a list win even
+when an earlier name has a more local definition. The named style's own
+properties apply last, so changing `label.size` leaves captions at 11 px.
+Missing names contribute no defaults. Circular references report the chain of
+names.
+
+A later theme or nested config can replace a named style's reference list.
+Omitting `style` keeps the references. Setting it to `null` or `[]` clears them.
+Properties defined directly on the named style survive either change.
+
 Some guide config objects, such as axes and legends, can inherit styles from
 more general config buckets. Set `style` to `null` in a deeper scope to clear
 those inherited style defaults without clearing other inherited properties:
@@ -91,6 +118,30 @@ Inline configurations leave the canvas background to the built-in themes
 or the root `background` property. A host can also
 [provide additional names](../api/embed-options.md#theme-config) for a
 specific instance.
+
+### Design a composable theme
+
+Give a style a name that describes the mark's role, such as `observation`.
+Put the properties you want to keep on that style. Group the properties you
+want to switch together in a separate style and reference it as a preset.
+
+All three panels show the same data with `"style": "observation"` on each
+point mark. The base theme sets color and size on `observation`. Its `ring`
+preset makes the points hollow.
+
+EXAMPLE examples/docs/grammar/config/composable-themes.json height=180
+
+The middle and right panels share a nested `config` that switches
+`observation.style` to `"diamond"`. The points return to their default solid
+fill because `filled: false` belonged to `ring`. Setting it directly on
+`observation` would make the diamonds hollow too. The right panel overrides
+only `observation.color`, so it keeps the diamond shape and the original size.
+
+To switch every panel to diamonds, put the base theme and the shared
+`config` object in a root `theme` array, in that order. You can apply the
+same pattern to axes. For example, give score axes the style `signal-axis`
+and set `"signal-axis": { "style": "igv-axis" }` in the second theme's
+`style` object to show [endpoint labels](./axis.md#styling) only on those axes.
 
 ## Reactive colors
 
@@ -167,40 +218,52 @@ For imports, import-site config is merged before the imported spec's own root
 config. This allows imported tracks to stay self-contained while still fitting
 their host visualization.
 
-Explicit local properties still override resolved defaults. For example,
-`mark.color` or `encoding.x.axis.tickColor` wins over inherited config.
-
 ## Resolution order
 
-The effective order is:
+When two scopes set the same property on the same style or config object,
+the later scope wins. GenomeSpy starts with internal defaults, then applies
+the default theme, the [host theme](../api/embed-options.md#theme-config)
+and the root `theme` entries in order. It then applies `config` from the root
+down to the current view.
 
-1. internal defaults
-2. built-in default theme
-3. [embed-level theme override](../api/embed-options.md#theme-config)
-4. root `theme`
-5. root `config`
-6. ancestor view `config`
-7. import-site `config`
-8. imported root `config`
-9. local view `config`
-10. explicit local properties
+### Which property wins?
+
+Read each row from left to right. Later entries override earlier ones for
+the same property. Within a list of style names, the last name that sets
+the property wins.
+
+| Object | Defaults | Selected styles | Explicit property |
+| --- | --- | --- | --- |
+| Point mark | `config.mark`, `config.point`, implicit `point` style | `mark.style` | `mark.color` |
+| Axis | [Axis defaults](#axis-defaults) | `axis.style` | `axis.labelColor` |
+| Legend | [Legend defaults](./legend.md#styling) | `legend.style` | `legend.orient` |
+| Title | `config.title` | `title.style` or the [`group-title` fallback](#title-and-view-defaults) | `title.color` |
+| View background | `config.view`, then implicit `cell` in each scope | `view.style` | `view.fill` |
+| Plot size | `config.view` size defaults | `view.style` | `width` or `height` |
 
 ## Mark defaults
 
-Mark defaults come first from `config.mark`, then from a mark-type bucket such
-as `config.point`, `config.rect`, `config.rule`, or `config.tick`, and then
-from style buckets.
+Both `config.mark` and mark-specific defaults such as `config.point` can
+reference named styles. For example, setting `config.point` to
+`{ "style": "small", "opacity": 0.6 }` applies the `small` defaults before
+setting opacity.
 
-For example,
-`config.style.point` affects point marks even when `mark.style` is omitted.
+If `config.style.point` also sets opacity, that implicit style wins even when
+the mark omits `mark.style`. An explicit `mark.opacity` overrides both.
+An [encoding](./mark/index.md#encoding) for the same channel takes precedence over
+the mark property.
 
 ## Axis defaults
 
-Axis defaults come from `config.axis` and then from more specific buckets such
-as `config.axisX`, `config.axisTop`, or `config.axisQuantitative`. Axis styles
-can be provided by config buckets and by explicit `axis.style` references in
-channel definitions. Set `axis.style` to `null` to clear inherited axis styles
-in a channel definition.
+Within each theme or config scope, GenomeSpy applies `axis` first, then the
+channel, orientation and data type defaults in that order. For example, a top
+quantitative x-axis uses `axis`, `axisX`, `axisTop` and `axisQuantitative`.
+A later theme's `axis.labelColor` overrides an earlier theme's
+`axisX.labelColor`.
+
+Each bucket can reference named styles. An explicit `axis.style` in a channel
+definition applies after the buckets. Set it to `null` to clear inherited axis
+styles.
 
 See also [Axis](./axis.md).
 
@@ -223,8 +286,9 @@ See also [Scale](./scale.md).
 
 ## Title and view defaults
 
-Title defaults come from `config.title` and from style buckets. If `title.style`
-is omitted, GenomeSpy applies the default `"group-title"` style name.
+Title defaults come from `config.title`, including its `style` references.
+A title can apply additional styles with `title.style`. When neither selects a
+style, GenomeSpy applies `"group-title"`.
 GenomeSpy also provides built-in title styles such as `"track-title"` and
 `"overlay-title"` for common layout patterns.
 

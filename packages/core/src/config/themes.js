@@ -4,6 +4,7 @@
  * look and feel.
  */
 
+import { LOCUS_AXIS_DEFAULTS } from "./defaults/axisDefaults.js";
 import { mergeConfigScopes } from "./mergeConfig.js";
 import { defaultThemeColor } from "./defaultThemeColors.js";
 
@@ -53,6 +54,8 @@ const VEGALITE_THEME = {
         tickCount: { expr: "ceil(axisLength / 40)" },
     },
     axisLocus: {
+        // Keep genomic spacing even when axisX and axisY use denser ticks.
+        tickCount: LOCUS_AXIS_DEFAULTS.tickCount,
         chromTickColor: "#989898",
         chromLabelColor: "black",
         chromGridColor: "gray",
@@ -379,37 +382,37 @@ export function getBuiltInThemeBackground(name) {
  * @returns {import("../spec/config.js").GenomeSpyConfig | undefined}
  */
 export function resolveThemeSelection(selection, themes = {}) {
-    const entries = themeEntries(selection);
-    if (!entries.length) return undefined;
+    const scopes = resolveThemeScopes(selection, themes);
+    return scopes.length ? mergeConfigScopes(scopes) : undefined;
+}
 
-    return mergeConfigScopes(
-        entries.map((entry) => {
-            if (isBuiltInTheme(entry)) {
-                const config = { ...BUILT_IN_THEME_DEFINITIONS[entry] };
-                delete config.background;
-                return config;
+/**
+ * @param {Theme | Theme[]} [selection]
+ * @param {Record<string, import("../spec/config.js").GenomeSpyConfig>} [themes]
+ */
+export function resolveThemeScopes(selection, themes = {}) {
+    return themeEntries(selection).map((entry) => {
+        if (isBuiltInTheme(entry)) {
+            const config = { ...BUILT_IN_THEME_DEFINITIONS[entry] };
+            delete config.background;
+            return config;
+        }
+        if (typeof entry !== "string") {
+            if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+                throw new Error(
+                    "Expected a theme name or a configuration object."
+                );
             }
-            if (typeof entry !== "string") {
-                if (
-                    !entry ||
-                    typeof entry !== "object" ||
-                    Array.isArray(entry)
-                ) {
-                    throw new Error(
-                        "Expected a theme name or a configuration object."
-                    );
-                }
-                return entry;
-            }
-            if (Object.hasOwn(themes, entry)) return themes[entry];
+            return entry;
+        }
+        if (Object.hasOwn(themes, entry)) return themes[entry];
 
-            const available = [
-                ...Object.keys(BUILT_IN_THEME_DEFINITIONS),
-                ...Object.keys(themes),
-            ];
-            throw new Error(
-                `Unknown theme "${entry}". Available themes: ${available.join(", ")}`
-            );
-        })
-    );
+        const available = [
+            ...Object.keys(BUILT_IN_THEME_DEFINITIONS),
+            ...Object.keys(themes),
+        ];
+        throw new Error(
+            `Unknown theme "${entry}". Available themes: ${available.join(", ")}`
+        );
+    });
 }

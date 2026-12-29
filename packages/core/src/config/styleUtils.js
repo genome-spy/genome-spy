@@ -1,34 +1,70 @@
 import { mergeConfigScopes } from "./mergeConfig.js";
 
+/** @typedef {string | string[] | null | undefined} Style */
+/** @typedef {import("../spec/config.js").GenomeSpyConfig} GenomeSpyConfig */
+
 /**
- * @param {string | string[] | null | undefined} style
+ * @param {Style} style
  * @returns {string[]}
  */
 export function normalizeStyle(style) {
-    if (!style) {
-        return [];
-    }
+    if (!style) return [];
     return Array.isArray(style) ? style : [style];
 }
 
 /**
- * @param {import("../spec/config.js").GenomeSpyConfig[]} scopes
- * @param {string | string[] | null | undefined} style
+ * Resolve names in the consumer's scope, keeping their contributions separate.
+ * Merging a list prematurely would lose intermediate resets of nested objects.
+ *
+ * @param {GenomeSpyConfig[]} scopes
+ * @param {Style} style
+ * @param {string[]} [path]
+ * @returns {Generator<Record<string, any>>}
+ */
+export function* getStyleLayers(scopes, style, path = []) {
+    for (const name of normalizeStyle(style)) {
+        if (path.includes(name)) {
+            throw new Error(
+                "Circular style reference: " + [...path, name].join(" → ")
+            );
+        }
+
+        const definitions = scopes.map((scope) => scope.style?.[name]);
+        const parents = definitions.findLast(
+            (def) => def?.style !== undefined
+        )?.style;
+        if (parents) yield* getStyleLayers(scopes, parents, [...path, name]);
+
+        for (const definition of definitions) {
+            if (definition) yield { ...definition, style: undefined };
+        }
+    }
+}
+
+/**
+ * @param {GenomeSpyConfig[]} scopes
+ * @param {Style} style
  * @returns {import("../spec/config.js").StyleConfig}
  */
 export function getConfiguredStyleConfig(scopes, style) {
-    const styles = normalizeStyle(style);
+    return mergeConfigScopes(getStyleLayers(scopes, style));
+}
 
-    return /** @type {import("../spec/config.js").StyleConfig} */ (
-        mergeConfigScopes(
-            scopes.flatMap((scope) =>
-                styles.map(
-                    (styleName) =>
-                        /** @type {Record<string, any> | undefined} */ (
-                            scope.style?.[styleName]
-                        )
-                )
-            )
-        )
+/**
+ * Resolve ordered config buckets. A reset discards earlier style references
+ * before expansion (even cyclic ones), preserving ordinary bucket properties.
+ *
+ * @param {GenomeSpyConfig[]} scopes
+ * @param {(Record<string, any> | undefined)[]} buckets
+ * @param {string | string[]} [style] Additional style names after the buckets.
+ */
+export function mergeStyledConfigs(scopes, buckets, style) {
+    const reset = buckets.findLastIndex((bucket) => bucket?.style === null);
+    const layers = buckets.flatMap((bucket, index) =>
+        index > reset && bucket?.style
+            ? [...getStyleLayers(scopes, bucket.style), bucket]
+            : [bucket]
     );
+    if (style) layers.push(...getStyleLayers(scopes, style));
+    return mergeConfigScopes(layers);
 }

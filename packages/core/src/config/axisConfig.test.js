@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { getConfiguredAxisDefaults } from "./axisConfig.js";
 import { INTERNAL_DEFAULT_CONFIG } from "./defaultConfig.js";
-import { resolveThemeSelection } from "./themes.js";
+import { resolveCoreBaseConfig } from "./resolveConfig.js";
 
 describe("axisConfig", () => {
     test("merges axis buckets in precedence order", () => {
@@ -58,28 +58,27 @@ describe("axisConfig", () => {
     });
 
     test("vegalite theme uses Vega-Lite axis tick count spacing", () => {
-        const theme = resolveThemeSelection("vegalite");
-        const xDefaults = getConfiguredAxisDefaults(
-            [INTERNAL_DEFAULT_CONFIG, theme],
-            {
-                channel: "x",
-                orient: "bottom",
-                type: "quantitative",
-            }
-        );
-        const yDefaults = getConfiguredAxisDefaults(
-            [INTERNAL_DEFAULT_CONFIG, theme],
-            {
-                channel: "y",
-                orient: "left",
-                type: "quantitative",
-            }
-        );
+        const scopes = resolveCoreBaseConfig("vegalite");
+        const xDefaults = getConfiguredAxisDefaults(scopes, {
+            channel: "x",
+            type: "quantitative",
+        });
+        const yDefaults = getConfiguredAxisDefaults(scopes, {
+            channel: "y",
+            type: "quantitative",
+        });
+        const locus = getConfiguredAxisDefaults(scopes, {
+            channel: "x",
+            type: "locus",
+        });
 
         expect(xDefaults.tickCount).toEqual({
             expr: "ceil(axisLength / 40)",
         });
         expect(yDefaults.tickCount).toEqual(xDefaults.tickCount);
+        expect(locus.tickCount).toEqual(
+            INTERNAL_DEFAULT_CONFIG.axisLocus.tickCount
+        );
     });
 
     test("closest scope wins for same axis bucket", () => {
@@ -273,26 +272,38 @@ describe("axisConfig", () => {
         expect(defaults.tickColor).toBe("black");
     });
 
-    test("null explicit axis style clears inherited bucket styles", () => {
-        const defaults = getConfiguredAxisDefaults(
-            [
-                INTERNAL_DEFAULT_CONFIG,
-                {
-                    axisX: { style: "emphasis" },
-                    style: {
-                        emphasis: { tickColor: "purple" },
-                    },
-                },
-            ],
+    test("a reset drops cyclic guide references before expanding styles", () => {
+        const scopes = [
             {
-                channel: "x",
-                orient: "bottom",
-                type: "quantitative",
-                style: null,
-            }
-        );
+                axisY: { style: "loop", tickSize: 8 },
+                style: { loop: { style: "loop" } },
+            },
+        ];
+        expect(
+            getConfiguredAxisDefaults(scopes, { channel: "y", style: null })
+                .tickSize
+        ).toBe(8);
+    });
 
-        expect(defaults.tickColor).not.toBe("purple");
+    test("theme and root axis references override fallbacks and see local definitions", () => {
+        const config = {
+            axis: { style: "labels" },
+            style: { labels: { labelColor: "red" } },
+        };
+        for (const scopes of [
+            resolveCoreBaseConfig(config),
+            [...resolveCoreBaseConfig(), config],
+        ]) {
+            expect(
+                getConfiguredAxisDefaults(scopes, { channel: "x" }).labelColor
+            ).toBe("red");
+            expect(
+                getConfiguredAxisDefaults(
+                    [...scopes, { style: { labels: { labelColor: "blue" } } }],
+                    { channel: "x" }
+                ).labelColor
+            ).toBe("blue");
+        }
     });
 
     test("closest scope wins for the same style bucket", () => {

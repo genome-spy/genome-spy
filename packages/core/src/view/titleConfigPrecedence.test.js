@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { resolveCoreBaseConfig } from "../config/resolveConfig.js";
 import { INTERNAL_DEFAULT_CONFIG } from "../config/defaultConfig.js";
 import Padding from "./layout/padding.js";
 import TitleView from "./titleView.js";
@@ -88,6 +89,19 @@ function getTextMark(spec) {
 }
 
 describe("title config precedence", () => {
+    test("title defaults merge across scopes", () => {
+        const view = createTitleView("Hello", [
+            INTERNAL_DEFAULT_CONFIG,
+            { title: { fontSize: 20 } },
+            { title: { color: "crimson" } },
+        ]);
+        expect(view.titleSpec).toMatchObject({
+            anchor: "middle",
+            color: "crimson",
+            fontSize: 20,
+        });
+    });
+
     test("group-title style applies by default when title.style is omitted", () => {
         const [title] = createTitleUnits(
             {
@@ -130,28 +144,41 @@ describe("title config precedence", () => {
         expect(title).toBeUndefined();
     });
 
-    test("title config and style config drive defaults", () => {
-        const [title] = createTitleUnits(
-            {
-                text: "Hello",
-                style: "overlay",
-            },
-            [
-                INTERNAL_DEFAULT_CONFIG,
-                {
-                    title: { fontSize: 16 },
-                    style: {
-                        overlay: {
-                            fontSize: 24,
-                            color: "red",
-                        },
-                    },
-                },
-            ]
-        );
+    test("title presets replace the implicit group style and allow local overrides", () => {
+        const config = {
+            style: { titleSpicy: { color: "#ffe082", fontSize: 17 } },
+            title: { style: ["group-title", "titleSpicy"] },
+        };
+        for (const scopes of [
+            resolveCoreBaseConfig(["dark", config]),
+            [...resolveCoreBaseConfig("dark"), config],
+        ]) {
+            const [unit] = createTitleUnits("Hello", scopes);
+            expect(getTextMark(unit)).toMatchObject({
+                color: "#ffe082",
+                size: 17,
+            });
+            const [explicit] = createTitleUnits(
+                { text: "Hi", style: "overlay-title", fontSize: 21 },
+                scopes
+            );
+            expect(getTextMark(explicit)).toMatchObject({
+                color: "#ffe082",
+                size: 21,
+                baseline: "top",
+            });
+        }
+    });
 
-        expect(/** @type {any} */ (title.mark).size).toBe(24);
-        expect(/** @type {any} */ (title.mark).color).toBe("red");
+    test("a configured side title keeps its preset angle and baseline", () => {
+        const scopes = resolveCoreBaseConfig({
+            title: { style: "track-title" },
+        });
+        expect(createTitleView("Hello", scopes).titleSpec).toMatchObject({
+            orient: "left",
+            angle: 0,
+            baseline: "middle",
+        });
     });
 
     test("explicit title properties override config defaults", () => {

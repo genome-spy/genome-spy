@@ -6,8 +6,6 @@ export const TITLE_DEFAULTS = {
     orient: "top",
     reserve: true,
     align: undefined,
-    angle: 0,
-    baseline: "alphabetic",
     dx: 0,
     dy: 0,
     color: undefined,
@@ -34,7 +32,8 @@ const OVERLAY_TITLE_STYLE = {
 /** @type {Record<string, import("../../spec/config.js").StyleConfig>} */
 export const TITLE_STYLE_DEFAULTS = {
     "group-title": {},
-    "track-title": {
+    "track-title": { style: "side-title" },
+    "side-title": {
         orient: "left",
         frame: "group",
         reserve: true,

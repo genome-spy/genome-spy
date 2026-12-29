@@ -16,8 +16,8 @@ import Padding from "./layout/padding.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
 import {
     getConfiguredStyleConfig,
-    getConfiguredTitleConfig,
-} from "../config/titleConfig.js";
+    mergeStyledConfigs,
+} from "../config/styleUtils.js";
 
 /** @typedef {import("../spec/title.js").Title} Title */
 /** @typedef {{ textMetrics: import("../fonts/textMetrics.js").TextMetricsProvider }} FontContext */
@@ -40,40 +40,22 @@ const DEFAULT_TITLE_STYLE = "group-title";
 const DEFAULT_SUBTITLE_STYLE = "group-subtitle";
 
 /**
- * @param {import("../spec/config.js").StyleConfig} styleConfig
- * @returns {Partial<Title>}
+ * Explicit subtitle defaults take precedence over group-subtitle. Leave
+ * unspecified fields to the title's own style.
+ * @param {import("../spec/config.js").TitleConfig} title
+ * @param {import("../spec/config.js").StyleConfig} style
  */
-function subtitleStyleToTitleConfig(styleConfig) {
-    return pickDefined({
-        subtitleColor: styleConfig.color,
-        subtitleFont: styleConfig.font,
-        subtitleFontSize: styleConfig.fontSize,
-        subtitleFontStyle: styleConfig.fontStyle,
-        subtitleFontWeight: styleConfig.fontWeight,
-    });
-}
-
-/**
- * @param {import("../spec/config.js").TitleConfig} titleConfig
- * @returns {Partial<Title>}
- */
-function pickSubtitleTitleConfig(titleConfig) {
-    return pickDefined({
-        subtitleColor: titleConfig.subtitleColor,
-        subtitleFont: titleConfig.subtitleFont,
-        subtitleFontSize: titleConfig.subtitleFontSize,
-        subtitleFontStyle: titleConfig.subtitleFontStyle,
-        subtitleFontWeight: titleConfig.subtitleFontWeight,
-        subtitlePadding: titleConfig.subtitlePadding,
-    });
-}
-
-/**
- * @param {Partial<Title>} config
- */
-function pickDefined(config) {
+function getSubtitleDefaults(title, style) {
+    const defaults = {
+        subtitleColor: title.subtitleColor ?? style.color,
+        subtitleFont: title.subtitleFont ?? style.font,
+        subtitleFontSize: title.subtitleFontSize ?? style.fontSize,
+        subtitleFontStyle: title.subtitleFontStyle ?? style.fontStyle,
+        subtitleFontWeight: title.subtitleFontWeight ?? style.fontWeight,
+        subtitlePadding: title.subtitlePadding,
+    };
     return Object.fromEntries(
-        Object.entries(config).filter(([, value]) => value !== undefined)
+        Object.entries(defaults).filter(([, value]) => value !== undefined)
     );
 }
 
@@ -114,25 +96,28 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
         return;
     }
 
-    const titleConfig = getConfiguredTitleConfig(configScopes);
-    const styleConfig = /** @type {import("../spec/config.js").TitleConfig} */ (
-        getConfiguredStyleConfig(
-            configScopes,
-            titleSpec.style ?? DEFAULT_TITLE_STYLE
-        )
+    const titleConfig = mergeStyledConfigs(
+        configScopes,
+        configScopes.map((scope) => scope.title)
     );
-    const subtitleStyleConfig = subtitleStyleToTitleConfig(
-        getConfiguredStyleConfig(configScopes, DEFAULT_SUBTITLE_STYLE)
+    const fallback =
+        titleConfig.style === undefined ? DEFAULT_TITLE_STYLE : undefined;
+    const styleConfig = /** @type {import("../spec/config.js").TitleConfig} */ (
+        getConfiguredStyleConfig(configScopes, titleSpec.style ?? fallback)
+    );
+    const subtitleStyle = getConfiguredStyleConfig(
+        configScopes,
+        DEFAULT_SUBTITLE_STYLE
     );
 
-    const overrides = {
+    /** @type {Title} */
+    const resolved = {
+        ...titleConfig,
         ...defaults,
         ...styleConfig,
-        ...subtitleStyleConfig,
-        ...pickSubtitleTitleConfig(titleConfig),
+        ...getSubtitleDefaults(titleConfig, subtitleStyle),
         ...titleSpec,
     };
-    const resolved = { ...titleConfig, ...overrides };
 
     if (resolved.orient == "none") {
         return;
@@ -156,10 +141,9 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
     const { orient } = resolved;
     if (!orient) return resolved;
     return {
-        ...titleConfig,
         angle: orient === "left" ? -90 : orient === "right" ? 90 : 0,
         baseline: orient === "bottom" ? "top" : "alphabetic",
-        ...overrides,
+        ...resolved,
     };
 }
 

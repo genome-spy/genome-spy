@@ -1,18 +1,23 @@
 import { mergeConfigScopes } from "./mergeConfig.js";
 import { INTERNAL_DEFAULT_CONFIG } from "./defaultConfig.js";
-import { DEFAULT_THEME_NAME, resolveThemeSelection } from "./themes.js";
+import {
+    DEFAULT_THEME_NAME,
+    resolveThemeScopes,
+    resolveThemeSelection,
+} from "./themes.js";
 
 /**
  * @param {object} options
  * @param {import("../spec/config.js").GenomeSpyConfig} options.defaultConfig
  * @param {import("../spec/config.js").GenomeSpyConfig} [options.builtInTheme]
  * @param {import("../spec/config.js").GenomeSpyConfig} [options.theme]
- * @returns {import("../spec/config.js").GenomeSpyConfig}
+ * @returns {import("../spec/config.js").GenomeSpyConfig[]}
  */
 export function resolveBaseConfig({ defaultConfig, builtInTheme, theme }) {
-    return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
-        mergeConfigScopes([defaultConfig, builtInTheme, theme])
-    );
+    // Merging fallbacks into authored buckets makes their defaults look
+    // explicit and masks properties supplied by the bucket's style.
+    const base = mergeConfigScopes([defaultConfig, builtInTheme]);
+    return theme ? [base, theme] : [base];
 }
 
 /**
@@ -20,14 +25,14 @@ export function resolveBaseConfig({ defaultConfig, builtInTheme, theme }) {
  * @param {Pick<import("../types/embedApi.js").EmbedOptions, "theme" | "themes">} [options]
  */
 export function resolveCoreBaseConfig(theme, options = {}) {
-    return resolveBaseConfig({
-        defaultConfig: INTERNAL_DEFAULT_CONFIG,
-        builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
-        theme: mergeConfigScopes([
-            options.theme,
-            resolveThemeSelection(theme, options.themes),
-        ]),
-    });
+    return [
+        ...resolveBaseConfig({
+            defaultConfig: INTERNAL_DEFAULT_CONFIG,
+            builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
+            theme: options.theme,
+        }),
+        ...resolveThemeScopes(theme, options.themes),
+    ];
 }
 
 /**

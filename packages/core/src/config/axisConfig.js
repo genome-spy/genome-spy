@@ -1,4 +1,4 @@
-import { createConfigLayerStack } from "./configLayers.js";
+import { mergeStyledConfigs } from "./styleUtils.js";
 
 /** @type {Record<import("../spec/channel.js").PrimaryPositionalChannel, keyof import("../spec/config.js").GenomeSpyConfig>} */
 const CHANNEL_BUCKETS = {
@@ -36,33 +36,12 @@ export function getConfiguredAxisDefaults(
     scopes,
     { channel, orient, type, style }
 ) {
-    const layers = createConfigLayerStack();
+    const buckets = scopes.flatMap((scope) => [
+        scope.axis,
+        scope[CHANNEL_BUCKETS[channel]],
+        orient && scope[ORIENT_BUCKETS[orient]],
+        type && scope[TYPE_BUCKETS[type]],
+    ]);
 
-    for (const [index, scope] of scopes.entries()) {
-        const channelBucket = CHANNEL_BUCKETS[channel];
-        const orientBucket = orient ? ORIENT_BUCKETS[orient] : undefined;
-        const typeBucket = type ? TYPE_BUCKETS[type] : undefined;
-        const precedingScopes = scopes.slice(0, index + 1);
-        const bucketConfigs = [
-            /** @type {Record<string, any> | undefined} */ (scope.axis),
-            /** @type {Record<string, any> | undefined} */ (
-                channelBucket ? scope[channelBucket] : undefined
-            ),
-            /** @type {Record<string, any> | undefined} */ (
-                orientBucket ? scope[orientBucket] : undefined
-            ),
-            /** @type {Record<string, any> | undefined} */ (
-                typeBucket ? scope[typeBucket] : undefined
-            ),
-        ];
-
-        for (const config of bucketConfigs) {
-            layers.appendConfig(precedingScopes, config);
-        }
-        layers.appendStyle(precedingScopes, style);
-    }
-
-    return /** @type {import("../spec/config.js").AxisConfig} */ (
-        layers.merge()
-    );
+    return mergeStyledConfigs(scopes, [...buckets, { style }]);
 }
