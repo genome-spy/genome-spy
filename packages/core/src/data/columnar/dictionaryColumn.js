@@ -145,17 +145,19 @@ export function encodeCategoryColumn(values, budget) {
     }
 
     budget.remaining -= Math.min(row + 1, length);
-    if (
-        row === length &&
-        (!transfer ||
-            repeatedBytes > codes.byteLength ||
-            dictionary.some((label) => typeof label === "boolean"))
-    ) {
-        const column = dictionaryColumn(codes, Object.freeze(dictionary));
-        // Every level was observed in first-encounter order during encoding.
-        physicalDomains.set(column, dictionary);
-        return column;
+    if (row !== length) return;
+    if (transfer && repeatedBytes <= codes.byteLength) {
+        // A single flag in a wide string dictionary cannot justify wider codes.
+        const flags =
+            (slots.has(false) || slots.has(true)) &&
+            dictionary.every((label) => typeof label !== "string");
+        if (!flags) return;
     }
+
+    const column = dictionaryColumn(codes, Object.freeze(dictionary));
+    // Every level was observed in first-encounter order during encoding.
+    physicalDomains.set(column, dictionary);
+    return column;
 }
 
 /** @param {Uint8Array} validity @param {number} row */
