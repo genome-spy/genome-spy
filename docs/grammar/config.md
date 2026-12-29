@@ -80,19 +80,18 @@ nested view or at an import site.
 {
   "theme": "dark",
   "config": [
-    { "style": { "profile": { "height": 80, "width": 200 } } },
-    { "style": { "profile": { "height": 120 } } }
+    { "point": { "size": 80, "opacity": 0.5 } },
+    { "point": { "opacity": 0.8 } }
   ],
-  "view": { "style": "profile" },
   "mark": "point"
 }
 ```
 
-The plot is 200 pixels wide and 120 pixels high. GenomeSpy merges the
-objects from left to right into a single configuration for that view.
-Later properties replace earlier ones, including entire arrays such as lists
-of style names. Nested objects merge property by property. At an import,
-the imported root's configuration takes precedence over the import site.
+The second object changes the point opacity to 0.8 and keeps the size at 80.
+GenomeSpy merges the objects from left to right into a single configuration
+for that view. Nested objects merge property by property. Later entries
+replace entire arrays, including lists of style names. At an import, the
+imported root's configuration takes precedence over the import site.
 
 ## Reactive colors
 
@@ -232,9 +231,9 @@ GenomeSpy also provides built-in title styles such as `"track-title"` and
 
 See also [Titles](./title.md).
 
-View background defaults come from `config.view` and from styles referenced by
-`view.style`. GenomeSpy also supports the implicit `"cell"` style model for view
-backgrounds.
+View backgrounds inherit defaults from `config.view` and the implicit
+`cell` style. The implicit style affects only the background. Styles you
+name in `view.style` can also set the plot size.
 
 ## View size defaults
 
@@ -258,13 +257,34 @@ SCHEMA ViewConfig continuousWidth discreteWidth continuousHeight discreteHeight 
 }
 ```
 
-For a unit, layer or multiscale plot, `"view": { "style": "profile" }`
-selects the dimensions defined by the named style. Only explicitly named
-styles affect size. The implicit `cell` style applies to backgrounds.
-An explicit `width` or `height` overrides that dimension in the style, which
-in turn overrides `config.view`. Styled dimensions accept the same sizes and
-expressions as explicit dimensions.
-
 When no size is specified, GenomeSpy uses `"container"`. See
 [child sizing](./composition/concat.md#child-sizing) for details about
 `"container"` and other size shorthands.
+
+### Sizing plots with named styles
+
+You can give several plots the same default height by defining a named style
+in `config.style`. This example defines a style called `compact-plot` and
+applies it with `view.style`.
+
+```json
+{
+  "config": {
+    "style": {
+      "compact-plot": { "height": 80 }
+    }
+  },
+  "view": { "style": "compact-plot" },
+  "mark": "point"
+}
+```
+
+The plot is 80 pixels high. Its width follows the usual view size defaults.
+
+GenomeSpy resolves width and height independently, using the first available
+value in this order.
+
+1. The `width` or `height` set directly on the view
+2. The corresponding dimension from `view.style`
+3. The applicable default from `config.view`
+4. `"container"`
