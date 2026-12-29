@@ -1443,8 +1443,11 @@ test("only the final debounced host replay dispatches a new worker count", async
         vi.advanceTimersByTime(6);
     }
     expect(sent).toHaveLength(1);
+    expect(readout("count").isPublicationReady()).toBe(false);
     vi.advanceTimersByTime(4);
+    expect(readout("count").isPublicationReady()).toBe(false);
     reply();
+    expect(readout("count").isPublicationReady()).toBe(true);
     expect(firstRow(readout("count")).count).toBe(1);
 });
 

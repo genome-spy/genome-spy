@@ -801,11 +801,14 @@ test("binds a hidden outer value producer and owns independent replay timers", a
         await root.paramRuntime.whenPropagated();
         expect(root.paramRuntime.getValue("cutoff")).toEqual([3]);
         expect(values(immediate)).toEqual([3, 5]);
-        expect(values(fast)).toEqual([1, 3, 5]);
-        expect(values(slow)).toEqual([1, 3, 5]);
+        // The chart can still display the old rows, but strict reads must wait.
+        expect(Array.from(slowReadout.getData(), (d) => d.value)).toEqual([
+            1, 3, 5,
+        ]);
+        expect(() => values(fast)).toThrow(/not ready/);
         await vi.advanceTimersByTimeAsync(10);
         expect(values(fast)).toEqual([3, 5]);
-        expect(values(slow)).toEqual([1, 3, 5]);
+        expect(() => values(slow)).toThrow(/not ready/);
 
         root.paramRuntime.runInTransaction(() => {
             views.root().datasets.set("limits", [{ value: 4 }]);
