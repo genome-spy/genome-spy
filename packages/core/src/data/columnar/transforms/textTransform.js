@@ -8,7 +8,7 @@ import { wrapText } from "../../../fonts/wrapText.js";
 
 /**
  * @param {import("../../../spec/transform.js").SizedTruncateTextParams | import("../../../spec/transform.js").SizedWrapTextParams} spec
- * @param {import("./measureText.js").TextMeasure} measure
+ * @param {import("../../../fonts/textMetrics.js").FontMeasurement["measureWidth"]} measure
  * @param {import("../expressions/scalar.js").ExpressionCompiler} [compile]
  * @param {import("../fields.js").LocateField} [locate]
  * @returns {import("../operator.js").Operator}

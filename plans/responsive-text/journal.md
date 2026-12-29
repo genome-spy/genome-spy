@@ -57,3 +57,20 @@ strings. Median milliseconds for seven warm runs after two warmups follow.
 These are wrapping times without GPU drawing or browser layout. Chromium with
 WebGPU confirmed that changing line height alone caused zero width calls.
 The repeated-prefix cost still matters on long inputs with few repeated pairs.
+
+## Incremental width measurement
+
+Chrome sampling during font-size changes attributed about 79% of non-idle
+samples to TrueType line measurement. V8 optimized glyph and pair lookups.
+Repeated candidate scans dominated even after optimization. Wrapping now
+passes fresh scratch space for each growing line. WebGL and WebGPU resume at
+the previous UTF-16 boundary in font units. WebGPU carries the last glyph ID
+for pair adjustments. Native providers can ignore the state and measure the
+entire candidate. A fitting line still returns before allocating state.
+
+In Chrome 159 with the prepared WebGPU font, 64 copies of the example
+paragraph and alternating 24 and 25 px sizes, the median of 30 warm wraps
+at a 1920 px limit fell from 5.4 to 0.8 ms. At 3840 px it fell from 10.3
+to 0.8 ms. Separate comparisons against complete measurement matched for
+5,000 randomized cases per GPU provider. V8 traces in Node 26 still showed
+startup deoptimizations and none during 90 subsequent wraps after warmup.

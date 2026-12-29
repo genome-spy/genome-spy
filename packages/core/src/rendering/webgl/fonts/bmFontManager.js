@@ -131,9 +131,9 @@ export default class BmFontManager {
         const getFontMetrics = () =>
             entry.metrics ?? this._defaultFontEntry.metrics;
         return {
-            /** @param {string} text @param {number} fontSize */
-            measureWidth: (text, fontSize) =>
-                getFontMetrics().measureWidth(text, fontSize),
+            /** @type {import("../../../fonts/textMetrics.js").FontMeasurement["measureWidth"]} */
+            measureWidth: (text, fontSize, prefix) =>
+                getFontMetrics().measureWidth(text, fontSize, prefix),
             /** @param {number} fontSize */
             getHeight: (fontSize) => {
                 const metrics = getFontMetrics();

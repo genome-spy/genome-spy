@@ -195,8 +195,10 @@ export function loadTrueTypeFont(url) {
  * @param {ReturnType<typeof createTrueTypeFont>} font
  * @param {string} text
  * @param {number} fontSize
+ * @param {{ length?: number, width?: number, lastGlyphId?: number }} [prefix] Growing single-line prefix only.
  */
-export function measureTrueTypeTextWidth(font, text, fontSize) {
+export function measureTrueTypeTextWidth(font, text, fontSize, prefix) {
+    if (prefix) return measureTrueTypeLineWidth(font, text, fontSize, prefix);
     let width = 0;
     for (const line of text.split("\n")) {
         width = Math.max(width, measureTrueTypeLineWidth(font, line, fontSize));

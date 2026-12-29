@@ -11,7 +11,7 @@ const MAX_ASCII = 127;
  * @typedef {import("./bmFont.js").Char} Char
  *
  * @typedef {object} BMFontMetrics
- * @prop {(text: string, fontSize?: number) => number} measureWidth
+ * @prop {(text: string, fontSize?: number, prefix?: import("../../../fonts/textMetrics.js").WidthPrefix) => number} measureWidth
  * @prop {(charCode: number) => Char} getCharByCode
  * @prop {(char: string) => Char} getChar
  * @prop {number} xHeight
@@ -88,13 +88,18 @@ export default function getMetrics(bmFont) {
      *
      * @param {string} text text to measure
      * @param {number} fontSize
+     * @param {import("../../../fonts/textMetrics.js").WidthPrefix} [prefix]
      */
-    function measureWidth(text, fontSize = 1.0) {
-        let width = 0;
-        for (let i = 0; i < text.length; i++) {
+    function measureWidth(text, fontSize = 1.0, prefix) {
+        let width = prefix?.width ?? 0;
+        for (let i = prefix?.length ?? 0; i < text.length; i++) {
             width += getCharByCode(text.charCodeAt(i)).xadvance;
         }
 
+        if (prefix) {
+            prefix.length = text.length;
+            prefix.width = width;
+        }
         return (width / base) * fontSize;
     }
 

@@ -6,8 +6,11 @@
  *     fontStyle?: FontStyle,
  *     fontWeight?: FontWeight,
  * }} FontConfig
+ * @typedef {{ length?: number, width?: number }} WidthPrefix
+ * Optional scratch space for successively longer prefixes of one line.
+ * Providers can retain the UTF-16 length and unscaled width or ignore it.
  * @typedef {{
- *     measureWidth: (text: string, fontSize: number) => number,
+ *     measureWidth: (text: string, fontSize: number, prefix?: WidthPrefix) => number,
  *     getHeight: (fontSize: number) => number,
  * }} FontMeasurement
  * @typedef {{

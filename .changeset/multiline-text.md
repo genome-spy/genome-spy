@@ -18,4 +18,5 @@ Wrap labels at word boundaries with `wrapText`. Share named text styles with
 example, `{"expr": "width - 16"}` leaves room for eight pixels of padding on
 each side as the plot resizes.
 
-WebGPU reuses kerning adjustments to speed up text measurement and wrapping.
+WebGL and WebGPU reuse measured text as each line grows during word wrapping.
+WebGPU also reuses kerning adjustments across labels.
