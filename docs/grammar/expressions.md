@@ -187,7 +187,15 @@ using JavaScript `Set` equality. Typed arrays retain their type.
 [`substring`](https://vega.github.io/vega/docs/expressions/#substring),
 [`trim`](https://vega.github.io/vega/docs/expressions/#trim),
 [`btoa`](https://vega.github.io/vega/docs/expressions/#btoa),
-[`atob`](https://vega.github.io/vega/docs/expressions/#atob)
+[`atob`](https://vega.github.io/vega/docs/expressions/#atob),
+[`encodeURIComponent`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/encodeURIComponent)
+
+When building a link, encode each query value separately so that characters such
+as `&` and `+` remain part of the value.
+
+```js
+'https://www.ncbi.nlm.nih.gov/gene/?term=' + encodeURIComponent(datum.gene)
+```
 
 #### Formatting Functions
 

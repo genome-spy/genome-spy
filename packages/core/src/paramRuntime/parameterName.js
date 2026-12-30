@@ -1,3 +1,5 @@
+import { constants } from "vega-expression";
+
 /**
  * Validates a parameter name. If the name is invalid, throws an error.
  * Otherwise, returns the name.
@@ -11,6 +13,12 @@ export function validateParameterName(name) {
             "Invalid parameter name: " +
                 name +
                 ". Must be a valid JavaScript identifier."
+        );
+    }
+
+    if (Object.hasOwn(constants, name)) {
+        throw new Error(
+            `Invalid parameter name: "${name}" is a built-in expression constant.`
         );
     }
 

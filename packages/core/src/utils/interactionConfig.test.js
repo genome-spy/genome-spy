@@ -33,6 +33,15 @@ describe("createEventPredicate", () => {
         expect(predicate(/** @type {any} */ ({ type: "click" }))).toBe(true);
     });
 
+    test("rejects unknown identifiers before an event occurs", () => {
+        expect(() =>
+            createEventPredicate({
+                type: "click",
+                filter: "event.shiftKey && enabled",
+            })
+        ).toThrow('Unknown identifier "enabled" in event filter');
+    });
+
     test("evaluates configured event filter expressions", () => {
         const predicate = createEventPredicate({
             type: "click",

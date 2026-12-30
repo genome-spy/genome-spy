@@ -22,10 +22,9 @@ export interface ExprRef {
 
 export interface ParameterBase {
     /**
-     * A unique name for the variable parameter. Parameter names should be valid
-     * JavaScript identifiers: they should contain only alphanumeric characters
-     * (or "$", or "_") and may not start with a digit. Reserved keywords that
-     * may not be used as parameter names are: "datum".
+     * A unique parameter name. Names may contain ASCII letters, digits,
+     * `$`, and `_` and must not start with a digit. The name `datum` and
+     * built-in expression constants such as `PI` and `E` are reserved.
      */
     name: string;
 
