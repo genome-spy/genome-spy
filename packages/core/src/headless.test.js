@@ -260,25 +260,50 @@ test("generator imports keep independent scopes at startup and after insertion",
 
 test("generator errors identify the authored import", async () => {
     const site = { import: { generator: "range" } };
+    const options = {
+        generators: {
+            range() {
+                throw new Error("Missing endpoints");
+            },
+        },
+        /** @param {object} source */
+        getSpecOrigin: (source) => (source === site ? "panel" : undefined),
+    };
+    const failure = {
+        message: expect.stringContaining(
+            'generator "range": Missing endpoints'
+        ),
+        specLocation: { origin: "panel", path: ["import"] },
+    };
+    await expect(
+        createHeadless({ vconcat: [site] }, options)
+    ).rejects.toMatchObject(failure);
+
+    const instance = await createHeadless({ vconcat: [] }, options);
+    onTestFinished(instance.finalize);
+    await expect(instance.views.insert("root", site)).rejects.toMatchObject(
+        failure
+    );
+});
+
+test("rejects unsupported generator calls before constructing a view", async () => {
+    const site = { import: { generator: "panel" } };
+    // These mistakes are possible in plain JavaScript or unvalidated JSON.
+    // @ts-expect-error Root specifications cannot be imports.
+    await expect(createHeadless(site)).rejects.toThrow(/parent view/);
     await expect(
         createHeadless(
             { vconcat: [site] },
             {
                 generators: {
-                    range: () => {
-                        throw new Error("Missing endpoints");
+                    // @ts-expect-error Async generators are unsupported.
+                    panel: async () => {
+                        throw new Error("unexpected");
                     },
                 },
-                getSpecOrigin: (source) =>
-                    source === site ? "panel" : undefined,
             }
         )
-    ).rejects.toMatchObject({
-        message: expect.stringContaining(
-            'generator "range": Missing endpoints'
-        ),
-        specLocation: { origin: "panel", path: ["import"] },
-    });
+    ).rejects.toThrow(/must be synchronous/);
 });
 
 test("generated views must fit the receiving container", async () => {

@@ -246,6 +246,10 @@ export class ViewFactory {
      * @param {View} parent
      */
     #generateView(source, spec, parent) {
+        if (!parent) {
+            throw new Error("Generator imports require a parent view.");
+        }
+
         const { generator, args = {} } = source;
         const generate = this.#generators.get(generator);
         if (!generate) {
@@ -259,8 +263,14 @@ export class ViewFactory {
                 throw new Error("Expected an object for args.");
             }
             const result = generate(structuredClone(args));
+            if (result instanceof Promise) {
+                // A mistaken async callback can still reject after we report
+                // the contract error to the caller.
+                void result.catch(() => {});
+                throw new Error("Generators must be synchronous.");
+            }
             if (!isObject(result) || !this.isViewSpec(result)) {
-                throw new Error("Expected a synchronous view specification.");
+                throw new Error("Expected a view specification.");
             }
             // Import overrides mutate the root. A generator may reuse
             // declarations across instances.
