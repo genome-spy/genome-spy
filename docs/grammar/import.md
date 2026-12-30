@@ -180,7 +180,9 @@ channel. Nested turns and triangle projections are unsupported.
 
 ## Import-site config
 
-Set `config` alongside `import` to customize one imported view.
+Set `config` alongside `import` to customize one imported view. Both the
+imported view and the import site can use
+[named configurations](config.md#named-configurations) from the host.
 When the imported root and the import site set the same property, the
 import site wins. Other properties keep their defaults.
 

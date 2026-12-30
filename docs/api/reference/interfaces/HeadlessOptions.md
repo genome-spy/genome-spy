@@ -6,9 +6,23 @@ Options for loading a Core specification in Node.
 
 ## Extends
 
-- `Pick`<[`EmbedOptions`](EmbedOptions.md), `"namedDataProvider"` \| `"getSpecOrigin"` \| `"generators"`\>
+- `Pick`<[`EmbedOptions`](EmbedOptions.md), `"namedDataProvider"` \| `"getSpecOrigin"` \| `"generators"` \| `"configs"`\>
 
 ## Properties
+
+### configs?
+
+> `optional` **configs?**: `Record`<`string`, `GenomeSpyConfig`\>
+
+Configuration objects that views can select by name in `config`.
+Registering a name does not apply its defaults. The names are local
+to this instance and independent of built-in themes.
+
+#### Inherited from
+
+[`EmbedOptions`](EmbedOptions.md).[`configs`](EmbedOptions.md#configs)
+
+***
 
 ### generators?
 

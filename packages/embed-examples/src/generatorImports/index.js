@@ -17,7 +17,7 @@ function rangePlot({ start, end, endpoints = false }) {
 
     /** @param {string} field @returns {import("@genome-spy/core/spec/view.js").UnitSpec} */
     const dot = (field) => ({
-        mark: { type: "point", color: "#126963", size: 75 },
+        mark: "point",
         encoding: { x: { field, type: "quantitative" } },
     });
 
@@ -29,7 +29,7 @@ function rangePlot({ start, end, endpoints = false }) {
         },
         layer: [
             {
-                mark: { type: "rule", color: "#37a89a", size: 4 },
+                mark: "rule",
                 encoding: {
                     x: { field: start, type: "quantitative" },
                     x2: { field: end },
@@ -41,4 +41,12 @@ function rangePlot({ start, end, endpoints = false }) {
 }
 
 const spec = new URL("./spec.json?no-inline", import.meta.url);
-await embed("#container", spec.href, { generators: { rangePlot } });
+await embed("#container", spec.href, {
+    generators: { rangePlot },
+    configs: {
+        ocean: {
+            point: { color: "#126963", size: 75 },
+            rule: { color: "#37a89a", size: 4 },
+        },
+    },
+});
