@@ -23,6 +23,23 @@ refTSS, VISION footprints, MethBase or another public hg38 hub. Try
 searching MethBase for `K562` and filtering by data type. Hub discovery
 starts when you request the catalogue.
 
+To add a hub to the example picker, pass a third argument to `hubPicker`
+in [signalTracks/index.js](src/signalTracks/index.js). Each entry adds a
+button and can supply a [formatter](src/signalTracks/hubTitles.js) for that
+hub URL. The formatter also applies when you paste the URL.
+
+```js
+hubPicker(assembly, add, {
+    "Lab tracks": {
+        url: "https://example.org/hub.txt",
+        format(track, defaults) {
+            const tissue = track.subgroups.tissue?.label;
+            if (tissue) return { ...defaults, title: tissue + " " + track.title };
+        },
+    },
+});
+```
+
 In **Tracks + Figure**, hub tracks show a subtitle when the row is tall enough.
 The other themes show the heading alone. Choose **Tracks + Top titles** to
 give long headings the full plot width above each track.

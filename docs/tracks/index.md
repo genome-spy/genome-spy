@@ -565,6 +565,36 @@ for other restrictions.
 Hub metadata and track files must allow cross-origin requests from the embedding site.
 An entry can be listed even if its data server blocks range requests.
 
+### Customize hub track titles
+
+If a hub reuses short labels such as “Reads” for several samples, use
+`labelTracks()` to include the sample in each heading. Pass a formatter for
+that catalogue. Return `undefined` to keep the generic heading for a track.
+
+```js
+import { labelTracks } from "@genome-spy/tracks/ucsc";
+
+function formatTrack(track, defaults) {
+    const tissue = track.subgroups.tissue?.label;
+    if (!tissue) return;
+    return {
+        ...defaults,
+        title: tissue + " " + track.title,
+        fullTitle: tissue + " " + (track.description || track.title),
+        subtitle: track.id,
+    };
+}
+
+const rows = labelTracks(hub, formatTrack);
+```
+
+Each row contains the original `track`, a `label` and a `shared` flag that
+warns when different labels refer to the same file. Apply the label after
+any BigBed inspection with `{ ...result.preset, ...row.label }`.
+The track's local `trackInfo` parameter keeps the original labels alongside
+`compactTitle`, `fullTitle` and `subtitle`. The expanded title defaults to
+the compact one. The example themes currently display the compact title.
+
 ### Run locally
 
 The package is private to the repository while its API evolves. To experiment

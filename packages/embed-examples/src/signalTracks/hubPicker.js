@@ -3,11 +3,11 @@ import { html, render } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { live } from "lit/directives/live.js";
 
-import { examples, labelTracks } from "./hubTitles.js";
+import { examples } from "./hubTitles.js";
 
-/** @typedef {import("./hubTitles.js").Catalogue} Catalogue */
-/** @typedef {import("./hubTitles.js").HubTrack} HubTrack */
-/** @typedef {ReturnType<typeof labelTracks>[number]} Entry */
+/** @typedef {Awaited<ReturnType<typeof import("@genome-spy/tracks/ucsc").loadHub>>} Catalogue */
+/** @typedef {Catalogue["tracks"][number]} HubTrack */
+/** @typedef {ReturnType<typeof import("@genome-spy/tracks/ucsc").labelTracks>[number]} Entry */
 
 // Build searchable text once, including raw UCSC codes and file accessions.
 // Different composites may use different codes for the same display label.
@@ -19,6 +19,7 @@ function indexTrack(entry) {
     if (groups.length) facets.set("Collection", groups[0]);
     const text = [
         label.title,
+        label.trackInfo.fullTitle,
         label.trackInfo.subtitle,
         track.title,
         track.id,
@@ -46,8 +47,13 @@ function heading(field) {
  * the live stack, so loading a different catalogue leaves existing tracks alone.
  * @param {string} assembly
  * @param {(preset: import("@genome-spy/tracks/ucsc").HubPreset) => Promise<void>} add
+ * @param {Record<string, import("./hubTitles.js").HubExample>} [extraHubs]
  */
-export default function hubPicker(assembly, add) {
+export default function hubPicker(assembly, add, extraHubs = {}) {
+    const hubs = { ...examples, ...extraHubs };
+    const formatters = new Map(
+        Object.values(hubs).map(({ url, format }) => [url, format])
+    );
     const panel = document.createElement("details");
     panel.className = "hub";
     /** @type {Catalogue} */
@@ -117,13 +123,15 @@ export default function hubPicker(assembly, add) {
         filter = "";
         refresh();
         try {
-            const { loadHub } = await import("@genome-spy/tracks/ucsc");
+            const { loadHub, labelTracks } =
+                await import("@genome-spy/tracks/ucsc");
             const catalogue = await loadHub(
                 url,
                 assembly,
                 AbortSignal.timeout(60000)
             );
-            entries = labelTracks(catalogue).map(indexTrack);
+            const format = formatters.get(url) ?? formatters.get(catalogue.url);
+            entries = labelTracks(catalogue, format).map(indexTrack);
             hub = catalogue;
             status = "";
         } catch (error) {
@@ -381,7 +389,7 @@ const preset = { ...${source}.preset, ...${JSON.stringify(label)} };`;
                         aria-label="Hub URL"
                         required
                         name="url"
-                        value=${examples.refTSS}
+                        value=${hubs.refTSS.url}
                         ?disabled=${loading}
                     />
                     <button ?disabled=${loading}>
@@ -390,8 +398,8 @@ const preset = { ...${source}.preset, ...${JSON.stringify(label)} };`;
                 </form>
                 <div class="hub-examples">
                     Try
-                    ${Object.entries(examples).map(
-                        ([name, url]) => html`
+                    ${Object.entries(hubs).map(
+                        ([name, { url }]) => html`
                             <button
                                 ?disabled=${loading}
                                 @click=${() => {

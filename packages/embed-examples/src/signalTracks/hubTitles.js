@@ -1,34 +1,23 @@
-/** @typedef {Awaited<ReturnType<typeof import("@genome-spy/tracks/ucsc").loadHub>>} Catalogue */
-/** @typedef {Catalogue["tracks"][number]} HubTrack */
-/** @typedef {{title:string, subtitle?:string, sample?:string, assay?:string, measurement?:string, accession?:string, source?:string}} Label */
+/** @typedef {import("@genome-spy/tracks/ucsc").HubTrackFormatter} HubTrackFormatter */
+/** @typedef {{url: string, format?: HubTrackFormatter}} HubExample */
 
 export const examples = {
-    refTSS: "https://hgdownload.soe.ucsc.edu/hubs/reftss/hub.txt",
-    "VISION footprints":
-        "https://hgdownload.soe.ucsc.edu/hubs/vision/VISION_stamTracks/hub.txt",
-    MethBase: "https://hgdownload.soe.ucsc.edu/hubs/methbase/v1/hub.txt",
+    refTSS: {
+        url: "https://hgdownload.soe.ucsc.edu/hubs/reftss/hub.txt",
+        format: refTSS,
+    },
+    "VISION footprints": {
+        url: "https://hgdownload.soe.ucsc.edu/hubs/vision/VISION_stamTracks/hub.txt",
+        format: vision,
+    },
+    MethBase: {
+        url: "https://hgdownload.soe.ucsc.edu/hubs/methbase/v1/hub.txt",
+        format: methBase,
+    },
 };
 
-/** @param {HubTrack} track @returns {Label} */
-function generic(track) {
-    const { assay, biosample, sample, view } = track.subgroups;
-    const specimen = (biosample ?? sample)?.label;
-    const title =
-        assay && specimen
-            ? assay.label + ", " + specimen
-            : track.title || track.description || track.id;
-    const parent = track.groups.findLast((g) => g.title && g.title !== title);
-    return {
-        title,
-        sample: specimen,
-        assay: assay?.label,
-        measurement: view?.label,
-        subtitle: view && view.label !== title ? view.label : parent?.title,
-    };
-}
-
-/** @param {HubTrack} track @returns {Label} */
-function refTSS(track) {
+/** @type {HubTrackFormatter} */
+function refTSS(track, defaults) {
     // The short label sometimes truncates or even misidentifies the accession.
     const source = /^Source of (refTSS\S+): (reprocessed )?(.+)$/.exec(
         track.description
@@ -52,17 +41,16 @@ function refTSS(track) {
             subtitle: "Reference transcription start sites",
         };
     }
-    const label = generic(track);
-    return { ...label, title: label.title.replaceAll("_", " ") };
+    return { ...defaults, title: defaults.title.replaceAll("_", " ") };
 }
 
-/** @param {HubTrack} track @returns {Label} */
+/** @type {HubTrackFormatter} */
 function vision(track) {
     const match =
         /^(.+)-(DS\d+) (?:DNaseI per nt \((.+)\)|footprints \(fdr([\d.]+)\))$/.exec(
             track.description
         );
-    if (!match) return generic(track);
+    if (!match) return;
     const [, name, accession, signal, fdr] = match;
     // The final token identifies the cell marker or line. Keep the full
     // biosample and experimental conditions available to other themes.
@@ -86,12 +74,12 @@ function vision(track) {
     };
 }
 
-/** @param {HubTrack} track @returns {Label} */
+/** @type {HubTrackFormatter} */
 function methBase(track) {
     const view = track.subgroups.view;
     const study = track.groups.at(-2)?.title;
     const kind = track.groups.at(-1)?.title;
-    if (!view || !study || !kind || !track.title) return generic(track);
+    if (!view || !study || !kind || !track.title) return;
     const metric =
         track.type === "bigWig"
             ? view.label.replace("methylation level", "methylation")
@@ -114,71 +102,4 @@ function methBase(track) {
         assay: "DNA methylation",
         measurement: view.label,
     };
-}
-
-/** @type {Map<string, (track: HubTrack) => Label>} */
-const formatters = new Map([
-    [examples.refTSS, refTSS],
-    [examples["VISION footprints"], vision],
-    [examples.MethBase, methBase],
-]);
-
-/** @param {Catalogue} hub */
-export function labelTracks(hub) {
-    const format = formatters.get(hub.url) ?? generic;
-    const rows = hub.tracks.map((track) => {
-        const {
-            title,
-            subtitle = "",
-            sample = "",
-            assay = "",
-            measurement = "",
-            accession = "",
-            source = hub.title,
-        } = format(track);
-        // Keep catalogue labels intact even when the displayed heading is abbreviated.
-        const {
-            id,
-            title: shortLabel,
-            description: longLabel,
-            groups,
-            subgroups,
-        } = track;
-        const trackInfo = {
-            subtitle,
-            sample,
-            assay,
-            measurement,
-            accession,
-            source,
-            hub: hub.title,
-            assembly: hub.assembly,
-            id,
-            shortLabel,
-            longLabel,
-            groups,
-            subgroups,
-        };
-        return { track, label: { title, trackInfo }, shared: false };
-    });
-    // The same file can appear under multiple browsing paths. Warn when
-    // distinct sample or study labels actually point to the same data.
-    for (const [url, aliases] of Map.groupBy(
-        rows,
-        ({ track }) => "url" in track && track.url
-    )) {
-        const first = aliases[0];
-        if (
-            url &&
-            aliases.some(
-                ({ track, label }) =>
-                    track.description !== first.track.description ||
-                    label.title !== first.label.title ||
-                    label.trackInfo.source !== first.label.trackInfo.source
-            )
-        ) {
-            for (const row of aliases) row.shared = true;
-        }
-    }
-    return rows;
 }

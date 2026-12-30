@@ -6,6 +6,9 @@ import {
 } from "@gmod/ucsc-hub";
 import { bedSettings, trackPreset } from "./ucscTrack.js";
 
+export { labelTracks } from "./hubLabels.js";
+/** @typedef {import("./hubLabels.js").HubTrackFormatter} HubTrackFormatter */
+/** @typedef {import("./hubLabels.js").HubTrackLabel} HubTrackLabel */
 export { resolveBigBed } from "./ucscTrack.js";
 
 /** @typedef {import("./ucscTrack.js").HubPreset} HubPreset */

@@ -604,3 +604,14 @@ there, preserve explicit properties including `separator: false`, and leave
 surround layout alone. Test zero spacing and separator overrides with SVG.
 Document the config and add the theme to the tracks guide. The shared
 configuration has no dependency on the track generators.
+
+### Custom hub headings
+
+Expose the existing catalogue labelling step in `@genome-spy/tracks/ucsc`
+with an optional per-catalogue callback. Keep hub conventions in the
+embedding example. Each picker can add its own URL and formatter together.
+Avoid global registration so two editors can label the same hub differently.
+Keep the original catalogue, BigBed resolution and Core unchanged. The callback
+returns data for the existing track generator, including an optional expanded
+heading. Check generic fallback, copied metadata, shared files and the three
+existing examples. Document the callback in the tracks guide.
