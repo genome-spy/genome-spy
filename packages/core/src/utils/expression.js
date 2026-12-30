@@ -51,10 +51,10 @@ function sequence(value) {
 
 /** @param {unknown} value */
 function isNonEmpty(value) {
-    return functionContext.isValid(value) && value !== "";
+    return expressionFunctions.isValid(value) && value !== "";
 }
 
-const functionContext = {
+const expressionFunctions = {
     selectionActive: isSelectionActive,
     selectionValues,
     selectionContains,
@@ -69,6 +69,14 @@ const functionContext = {
     formatUnit,
     compact(/** @type {unknown} */ seq) {
         return array(seq).filter(isNonEmpty);
+    },
+    unique(/** @type {unknown} */ seq) {
+        const seen = new Set();
+        return array(seq).filter((/** @type {unknown} */ value) => {
+            if (seen.has(value)) return false;
+            seen.add(value);
+            return true;
+        });
     },
     /**
      * Vega's expression docs list these as basic sequence helpers, but the
@@ -152,6 +160,14 @@ const functionContext = {
     smoothstep,
 };
 
+// Keep compiler-only helpers out of the expression function list.
+const functionContext = {
+    ...expressionFunctions,
+    validOrUndefined(/** @type {unknown} */ value) {
+        return expressionFunctions.isValid(value) ? value : undefined;
+    },
+};
+
 /**
  * Finds scale helper calls and referenced parameters without binding the
  * expression to a parameter scope or scale resolution.
@@ -199,9 +215,19 @@ function createExpressionCodegen(scaleCall) {
         fieldvar: "datum",
         functions: (visit) => {
             const fn = /** @type {any} */ (functions(visit));
-            for (const name in functionContext) {
+            for (const name in expressionFunctions) {
                 fn[name] = `this.${name}`;
             }
+
+            // Visit every argument for dependencies. Native ?? short-circuits
+            // at runtime after invalid values have been mapped to undefined.
+            fn.coalesce = (/** @type {any[]} */ args) => {
+                if (!args.length) return "undefined";
+                const values = args.map(
+                    (arg) => `this.validOrUndefined(${visit(arg)})`
+                );
+                return `(${values.join(" ?? ")})`;
+            };
 
             // A scale helper binds to its resolution at compile time.
             for (const kind of /** @type {const} */ ([
