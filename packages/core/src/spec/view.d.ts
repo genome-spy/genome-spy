@@ -297,7 +297,7 @@ export interface ViewSpecBase extends ResolveSpec {
      * Configures defaults for this view subtree.
      *
      * Properties in child views override properties inherited from ancestors.
-     * An array merges defaults from left to right into one object.
+     * An array merges objects and registered configuration names from left to right.
      */
     config?: ConfigSpec;
 
@@ -791,8 +791,8 @@ export interface ImportSpec {
 
     /**
      * Overrides matching properties in the imported root's `config` for this
-     * instance. Other defaults are preserved. An array merges from left to
-     * right before the overrides are applied.
+     * instance. An array merges objects and registered configuration names
+     * from left to right before the overrides are applied.
      */
     config?: ConfigSpec;
 

@@ -53,6 +53,13 @@ export interface FontCatalogEntry {
 
 export interface EmbedOptions {
     /**
+     * Configuration objects that views can select by name in `config`.
+     * Registering a name does not apply its defaults. The names are local
+     * to this instance and independent of built-in themes.
+     */
+    configs?: Record<string, GenomeSpyConfig>;
+
+    /**
      * Trusted functions that JSON views can call by name through
      * `import.generator`. Each function validates its own options and
      * synchronously returns a serializable view specification. Any spec

@@ -42,7 +42,7 @@ export interface RootConfig {
      *
      * The configuration is inherited by descendant views and can be overridden
      * by view-local `config`.
-     * An array merges defaults from left to right into one object.
+     * An array merges objects and registered configuration names from left to right.
      */
     config?: ConfigSpec;
 

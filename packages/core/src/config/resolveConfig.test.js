@@ -100,14 +100,17 @@ describe("resolveConfig", () => {
             axis: { style: ["old", "extra"] },
         };
         const merged = resolveImportedSpecConfig(
-            [
-                { point: { tooltip: null } },
-                {
-                    point: { tooltip: { handler: "site" } },
-                    axis: { style: ["new"] },
-                },
-            ],
-            panel
+            {
+                config: [
+                    { point: { tooltip: null } },
+                    {
+                        point: { tooltip: { handler: "site" } },
+                        axis: { style: ["new"] },
+                    },
+                ],
+            },
+            { config: "panel" },
+            { namedConfigs: new Map([["panel", panel]]) }
         );
 
         // The intermediate reset is local to the import-site array.

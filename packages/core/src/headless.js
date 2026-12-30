@@ -36,6 +36,7 @@ export async function createHeadless(spec, options = {}) {
                 wrapRoot: true,
                 generators: options.generators,
             },
+            configs: options.configs,
             baseConfig: resolveCoreBaseConfig(rootSpec.theme),
             genomeStore: createRootGenomeStore(rootSpec),
             getNamedDataFromProvider: options.namedDataProvider,

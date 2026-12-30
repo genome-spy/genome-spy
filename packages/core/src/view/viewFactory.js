@@ -342,6 +342,11 @@ export class ViewFactory {
                 throw new Error("Invalid import: " + JSON.stringify(spec));
             }
 
+            importedSpec.config = resolveImportedSpecConfig(
+                spec,
+                importedSpec,
+                context
+            );
             rotate = spec.import.transpose === true;
             if (rotate) {
                 if (getResolvedTriangleDirection(dataParent)) {
@@ -580,8 +585,6 @@ function applyParamsToImportedSpec(
     if (importSpec.zindex != null) {
         importedSpec.zindex = importSpec.zindex;
     }
-
-    local.config = resolveImportedSpecConfig(importSpec.config, local.config);
 
     const params = isArray(importSpec.params)
         ? importSpec.params

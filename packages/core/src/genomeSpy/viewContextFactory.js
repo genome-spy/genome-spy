@@ -8,6 +8,7 @@
  * what they need while keeping production usage explicit.
  *
  * @param {Partial<ViewContext> & {
+ *   configs?: import("../types/embedApi.js").EmbedOptions["configs"],
  *   createOrImportViewWithContext?: (context: ViewContext, spec: import("../spec/view.js").ViewSpec | import("../spec/view.js").ImportSpec, layoutParent?: import("../view/containerView.js").default, dataParent?: import("../view/view.js").default, defaultName?: string, validator?: (spec: import("../spec/view.js").ViewSpec) => void, options?: import("../types/viewContext.js").CreateViewOptions) => Promise<import("../view/view.js").default>
  * }} options
  * @returns {ViewContext}
@@ -17,8 +18,17 @@ export function createViewContext(options) {
     const missing = (name) => {
         throw new Error("ViewContext." + name + " is not configured.");
     };
+
+    const namedConfigs = new Map(Object.entries(options.configs ?? {}));
+    for (const [name, config] of namedConfigs) {
+        if (!config || typeof config !== "object" || Array.isArray(config)) {
+            throw new Error(`Expected one configuration object for "${name}".`);
+        }
+    }
+
     /** @type {Partial<ViewContext>} */
     const context = {
+        namedConfigs,
         dataFlow: options.dataFlow ?? missing("dataFlow"),
         getMarkRenderingDebugState: options.getMarkRenderingDebugState,
         layoutMotion: options.layoutMotion,

@@ -244,7 +244,7 @@ export default class View {
         this.#configScopes = dataParent
             ? dataParent.getConfigScopes()
             : context.getBaseConfig().slice();
-        const localScope = normalizeConfig(spec.config);
+        const localScope = normalizeConfig(spec, context);
         if (localScope) this.#configScopes.push(localScope);
 
         if ("view" in spec && spec.view?.style) {
