@@ -375,3 +375,26 @@ them. The grid theme draws foreground dividers in the same color as plot
 borders. Switching themes reloads the editor. Verified the three-signal example
 and the mixed editor in Chrome, including dark mode, inserting another
 translation track and reopening the exported JSON without named themes.
+
+### Hub title prototype
+
+Keep label formatting in the example picker while testing the conventions of
+the three hg38 hubs. Use the complete catalogue to distinguish otherwise
+identical headings before filtering. Apply the result after BigBed inspection,
+including in the copied preset. Search still uses the original metadata.
+Chromium showed question marks for middle dots in the chart font. Commas and
+parentheses render correctly.
+
+The sampled refTSS, VISION and MethBase catalogues yielded 20, 268 and 2,497
+distinct headings respectively. Distinct names do not establish distinct data.
+The [VISION declarations](https://hgdownload.soe.ucsc.edu/hubs/vision/VISION_stamTracks/hg38/footprints_trackDb.ra)
+reuse seven file URLs across 38 samples. The
+[MethBase declarations](https://hgdownload.soe.ucsc.edu/hubs/methbase/v1/hg38/trackDb.txt)
+also reuse files across studies. Flag a shared URL when headings differ.
+Do not infer which sample a file represents from its label.
+
+Checked the generic formatter on the ENCODE integrative and Cotney hubs.
+Different browsing paths often lead to the same data. The generic heading
+can still be very wide, especially when ENCODE repeats file accessions.
+Avoid parsing these as universal naming conventions. Test more catalogues
+before deciding whether any of this belongs in the Tracks API.

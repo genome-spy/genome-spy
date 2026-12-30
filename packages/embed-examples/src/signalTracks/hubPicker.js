@@ -3,24 +3,23 @@ import { html, render } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { live } from "lit/directives/live.js";
 
-/** @typedef {Awaited<ReturnType<typeof import("@genome-spy/tracks/ucsc").loadHub>>} Catalogue */
-/** @typedef {Catalogue["tracks"][number]} HubTrack */
+import { examples, labelTracks } from "./hubTitles.js";
 
-const examples = {
-    refTSS: "https://hgdownload.soe.ucsc.edu/hubs/reftss/hub.txt",
-    "VISION footprints":
-        "https://hgdownload.soe.ucsc.edu/hubs/vision/VISION_stamTracks/hub.txt",
-    MethBase: "https://hgdownload.soe.ucsc.edu/hubs/methbase/v1/hub.txt",
-};
+/** @typedef {import("./hubTitles.js").Catalogue} Catalogue */
+/** @typedef {import("./hubTitles.js").HubTrack} HubTrack */
+/** @typedef {ReturnType<typeof labelTracks>[number]} Entry */
 
 // Build searchable text once, including raw UCSC codes and file accessions.
 // Different composites may use different codes for the same display label.
-/** @param {HubTrack} track */
-function indexTrack(track) {
+/** @param {Entry} entry */
+function indexTrack(entry) {
+    const { track, label } = entry;
     const groups = track.groups.map((group) => group.title);
     const facets = new Map([["Format", track.type.split(/\s+/)[0]]]);
     if (groups.length) facets.set("Collection", groups[0]);
     const text = [
+        label.title,
+        label.subtitle,
         track.title,
         track.id,
         track.description,
@@ -34,7 +33,7 @@ function indexTrack(track) {
         text.push(key + "=" + value, title, label);
         facets.set("subgroup:" + title, label);
     }
-    return { track, facets, text: text.join(" ").toLowerCase() };
+    return { ...entry, facets, text: text.join(" ").toLowerCase() };
 }
 
 /** @param {string} field */
@@ -70,8 +69,8 @@ export default function hubPicker(assembly, add) {
     const inspections = new WeakMap();
     let controller = new AbortController();
 
-    /** @param {HubTrack} track */
-    async function select(track) {
+    /** @param {Entry} entry */
+    async function select({ track, label }) {
         if ("reason" in track) return;
         let result = inspections.get(track)?.result;
         if ("bed" in track && !result) {
@@ -103,7 +102,7 @@ export default function hubPicker(assembly, add) {
             update();
         }
         const resolved = result ?? track;
-        if ("preset" in resolved) await add(resolved.preset);
+        if ("preset" in resolved) await add({ ...resolved.preset, ...label });
     }
 
     /** @param {string} url */
@@ -124,7 +123,7 @@ export default function hubPicker(assembly, add) {
                 assembly,
                 AbortSignal.timeout(60000)
             );
-            entries = catalogue.tracks.map(indexTrack);
+            entries = labelTracks(catalogue).map(indexTrack);
             hub = catalogue;
             status = "";
         } catch (error) {
@@ -194,8 +193,9 @@ export default function hubPicker(assembly, add) {
         </div>`;
     }
 
-    /** @param {HubTrack} track */
-    function row(track) {
+    /** @param {Entry} entry */
+    function row(entry) {
+        const { track, label, shared } = entry;
         const inspection = inspections.get(track);
         const resolved = inspection?.result ?? track;
         const isBed = "bed" in track;
@@ -220,6 +220,12 @@ if (!("bed" in track)) throw new Error("Expected a BigBed track");
 const schema = await inspectBigBed(track.url);
 const result = resolveBigBed(track, schema);`;
         }
+        if ("preset" in resolved) {
+            const source = isBed ? "result" : "track";
+            code += `
+if (!("preset" in ${source})) throw new Error(${source}.reason);
+const preset = { ...${source}.preset, ...${JSON.stringify(label)} };`;
+        }
         /** @param {Event} event */
         async function copy(event) {
             const button = /** @type {HTMLButtonElement} */ (
@@ -235,11 +241,13 @@ const result = resolveBigBed(track, schema);`;
         return html`<li>
             <div class="hub-item">
                 <div>
-                    <strong>${track.title}</strong>
+                    <strong>${label.title}</strong>
                     <span class="format">${track.type}</span>
                     <small class="filename">${file}</small>
+                    <small>${label.subtitle}</small>
+                    ${shared ? html`<div>Other tracks in this hub use the same file URL.</div>` : null}
                     <small>${path.join(" › ")}</small>
-                    ${track.description && track.description !== track.title ? html`<div>${track.description}</div>` : null}
+                    ${track.description && track.description !== label.title ? html`<div>${track.description}</div>` : null}
                     <small
                         >${Object.values(track.subgroups)
                             .map(({ title, label }) => title + " · " + label)
@@ -252,15 +260,15 @@ const result = resolveBigBed(track, schema);`;
                 </div>
                 <button
                     ?disabled=${"reason" in resolved || inspection?.pending}
-                    aria-label=${action + " " + track.title}
-                    @click=${() => select(track)}
+                    aria-label=${action + " " + label.title}
+                    @click=${() => select(entry)}
                 >
                     ${action}
                 </button>
             </div>
             <details>
                 <summary>Source &amp; JavaScript</summary>
-                <small>${url || track.source}</small>
+                <small>${track.title} · ${url || track.source}</small>
                 <pre>${code}</pre>
                 <button @click=${copy}>Copy JavaScript</button>
             </details>
@@ -341,7 +349,7 @@ const result = resolveBigBed(track, schema);`;
                     ${repeat(
                         matches.slice(0, limit),
                         ({ track }) => track.id,
-                        ({ track }) => row(track)
+                        row
                     )}
                     ${
                         matches.length > limit
