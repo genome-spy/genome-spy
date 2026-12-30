@@ -109,6 +109,19 @@ view is running, the generator can declare [parameters](parameters.md) and
 reference them in expressions. The import site can override those values through
 `params` alongside `import`.
 
+!!! warning "Expression scope in generator arguments"
+
+    Core passes `args` to the generator without evaluating expressions.
+    If the generator places an [expression reference](expressions.md) on a
+    mark, the expression runs in that mark's view. The same rule applies
+    when calling the generator directly from JavaScript.
+
+    For example, suppose the caller passes `{ "expr": "barColor" }` and
+    defines `barColor` as red. If the generated view declares its own
+    `barColor` as blue, the mark uses blue because the nearest declaration
+    wins. Likewise, `width` refers to the width of the view containing the
+    mark.
+
 Only applications that register the requested name can open the compact
 specification. Any specification loaded by that instance, including an external
 URL import, can call the function. Register trusted functions and validate their

@@ -750,6 +750,8 @@ export interface GeneratorImport {
 
     /**
      * Options passed to the generator once when creating this instance.
+     * Core passes expression references through unevaluated. Their scope
+     * depends on where the generator uses them in the returned view.
      * Omit to pass an empty object.
      */
     args?: Record<string, unknown>;
