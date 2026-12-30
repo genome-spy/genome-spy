@@ -129,9 +129,15 @@ export function resolveScalePropsBase({
             throw new Error(
                 "An identity color scale cannot specify range, scheme or reverse."
             );
+        props.reverse = false;
         props.type = "ordinal";
         props.range = /** @type {string[]} */ (domain);
     }
+
+    if (props.labelRange !== undefined)
+        throw new Error(
+            "Specify labelRange alongside a domain on the scale, outside config.scale."
+        );
 
     const labeled = propArray.find((scale) => scale.labelRange !== undefined);
     if (labeled) {

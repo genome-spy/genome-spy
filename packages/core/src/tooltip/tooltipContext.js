@@ -84,8 +84,9 @@ function labelRows(mark, rows, configured) {
  * Only derive a default row when all inputs of the expression are public.
  * @param {import("../marks/mark.js").default} mark
  * @param {Record<string, any>} visible
+ * @param {Record<string, any>} datum
  */
-function defaultRows(mark, visible) {
+function defaultRows(mark, visible, datum) {
     const rows = labelRows(mark, flattenDatumRows(visible), false);
     for (const encoder of Object.values(mark.encoders)) {
         if (!encoder?.scale) continue;
@@ -97,6 +98,8 @@ function defaultRows(mark, visible) {
             mark.unitView.getEncodingScaleResolution(scaleChannel).labels;
         if (
             !labels ||
+            encoder.branches.find((branch) => branch.predicate(datum))
+                ?.accessor !== accessor ||
             datumRoots === "*" ||
             !Array.from(datumRoots).every(
                 (root) => !root.startsWith("_") && Object.hasOwn(visible, root)
@@ -190,7 +193,7 @@ export default function createTooltipContext(
         tooltipRows: tooltipRows && labelRows(mark, tooltipRows, true),
         hiddenRowKeys: [...hiddenRowKeys],
         genomicRows,
-        flattenDatumRows: () => defaultRows(mark, visible),
+        flattenDatumRows: () => defaultRows(mark, visible, datum),
         formatGenomicLocus: (axis, continuousPos) =>
             formatGenomicLocus(mark, axis, continuousPos),
         formatGenomicInterval: (axis, interval) =>
@@ -298,7 +301,10 @@ function createCellTooltipContext(
         rasterCell: cell,
         tooltipRows: tooltipRows && labelRows(mark, tooltipRows, true),
         genomicRows,
-        flattenDatumRows: () => [...indexRows, ...defaultRows(mark, visible)],
+        flattenDatumRows: () => [
+            ...indexRows,
+            ...defaultRows(mark, visible, datum),
+        ],
         formatGenomicLocus: (axis, position) =>
             formatGenomicLocus(mark, scaleAxis(axis), position),
         formatGenomicInterval: (axis, interval) =>

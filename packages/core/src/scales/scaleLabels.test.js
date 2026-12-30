@@ -115,6 +115,7 @@ test("conflicting guide labels keep separate keys and the raw tooltip value", as
 
 test("BED expression colors share one fixed key and respect public tooltip fields", async () => {
     const { view } = await createHeadlessEngine({
+        config: { scale: { nominal: { reverse: true } } },
         mark: "rect",
         data: { values: [{ reserved: 16711680 }] },
         encoding: {
@@ -154,5 +155,36 @@ test("BED expression colors share one fixed key and respect public tooltip field
     expect(
         createTooltipContext({ reserved: null }, view.mark).flattenDatumRows()
     ).toEqual([{ key: "reserved", value: null }]);
+    view.disposeSubtree();
+});
+
+test("inactive color expressions do not add a default tooltip label", async () => {
+    const { view } = await createHeadlessEngine({
+        params: [{ name: "picked", select: { type: "point" } }],
+        data: { values: [{ reserved: 16711680 }] },
+        mark: "point",
+        encoding: {
+            color: {
+                condition: {
+                    param: "picked",
+                    empty: false,
+                    expr: "bedColor(datum.reserved)",
+                    type: "nominal",
+                    scale: {
+                        type: "identity",
+                        domain: ["#ff0000"],
+                        labelRange: ["Promoter"],
+                    },
+                },
+                value: "gray",
+            },
+        },
+    });
+    if (!(view instanceof UnitView)) throw new Error("Expected unit view");
+    const datum = Array.from(view.getDataReadout().getData())[0];
+    expect(view.mark.encoders.fill(datum)).toBe("gray");
+    expect(createTooltipContext(datum, view.mark).flattenDatumRows()).toEqual([
+        { key: "reserved", value: 16711680 },
+    ]);
     view.disposeSubtree();
 });

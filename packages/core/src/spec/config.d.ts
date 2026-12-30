@@ -139,31 +139,33 @@ export type AxisConfig = Partial<Axis & GenomeAxis>;
 
 type ColorSchemeConfig = string | SchemeParams;
 
-export interface ScaleConfig extends Partial<Scale> {
+type ScaleDefaults = Omit<Scale, "labelRange">;
+
+export interface ScaleConfig extends ScaleDefaults {
     /**
      * Defaults for nominal scales.
      */
-    nominal?: Partial<Scale>;
+    nominal?: ScaleDefaults;
 
     /**
      * Defaults for ordinal scales.
      */
-    ordinal?: Partial<Scale>;
+    ordinal?: ScaleDefaults;
 
     /**
      * Defaults for quantitative scales.
      */
-    quantitative?: Partial<Scale>;
+    quantitative?: ScaleDefaults;
 
     /**
      * Defaults for GenomeSpy's `index` scales.
      */
-    index?: Partial<Scale>;
+    index?: ScaleDefaults;
 
     /**
      * Defaults for GenomeSpy's `locus` scales.
      */
-    locus?: Partial<Scale>;
+    locus?: ScaleDefaults;
 
     /**
      * Default color scheme for nominal color scales.
