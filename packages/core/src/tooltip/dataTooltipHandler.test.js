@@ -272,6 +272,7 @@ test("Uses the active conditional color branch for point tooltip legends", async
         getType: () => "point",
         unitView: {
             getTitleText: () => "",
+            getEncodingScaleResolution: () => ({}),
             paramRuntime,
         },
     });

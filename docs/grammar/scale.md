@@ -77,6 +77,26 @@ Currently, the following scales are **not** supported: `"time"`, `"utc"`,
     implementations for the actual scale transformations, ensuring high
     rendering performance.
 
+### Category labels
+
+A discrete scale can give short codes readable names. For example, this color
+scale shows “Wild type” wherever the category `WT` appears in the legend or a
+matching [tooltip field](mark/index.md). Selecting the entry still selects `WT`.
+
+```json
+{
+  "domain": ["WT", "HET", "HOM"],
+  "range": ["gray", "orange", "purple"],
+  "labelRange": ["Wild type", "Heterozygous", "Homozygous"]
+}
+```
+
+On ordinal, band and point scales, provide one string per value in a literal
+domain of unique values. Shared scales need the same domain order and labels
+across declarations. Axis ticks and legend entries prefer these labels over
+their usual formatting. Values without a label keep their usual formatting.
+Expressions can look up a label with [`scaleLabel()`](expressions.md#scaleLabel).
+
 ### Color schemes
 
 GenomeSpy provides two color schemes for Hi-C contact maps alongside the

@@ -1,0 +1,114 @@
+import { expect, test } from "vitest";
+import { createHeadlessEngine } from "../view/testUtils.js";
+import UnitView from "../view/unitView.js";
+import createTooltipContext from "../tooltip/tooltipContext.js";
+import AxisTickSource from "../data/sources/lazy/axisTickSource.js";
+
+const scale = { domain: [1, "1"], labelRange: ["Number", "Text"] };
+
+test("a shared scale labels different tooltip fields without replacing their data", async () => {
+    const { view } = await createHeadlessEngine({
+        data: { values: [{ name: 1, state: "1" }] },
+        resolve: { scale: { color: "shared" } },
+        scales: { color: scale },
+        vconcat: [
+            {
+                mark: "rect",
+                encoding: { color: { field: "name", type: "nominal" } },
+            },
+            {
+                mark: "rect",
+                encoding: {
+                    color: { field: "state", type: "nominal" },
+                    tooltip: [
+                        { field: "state", title: "State" },
+                        {
+                            expr: "scaleLabel('color', datum.state)",
+                            title: "Label",
+                        },
+                        { expr: "datum.state", title: "Raw" },
+                    ],
+                },
+            },
+        ],
+    });
+    const [a, b] = view.getDescendants().filter((v) => v instanceof UnitView);
+    const datum = { name: 1, state: "1" };
+    expect(createTooltipContext(datum, a.mark).flattenDatumRows()).toEqual([
+        { key: "name", value: "Number", formatted: true },
+        { key: "state", value: "1" },
+    ]);
+    expect(
+        createTooltipContext(datum, b.mark).tooltipRows.map((row) => row.value)
+    ).toEqual(["Text", "Text", "1"]);
+    expect(
+        createTooltipContext({ state: 2 }, b.mark).tooltipRows.map(
+            (row) => row.value
+        )
+    ).toEqual([2, 2, 2]);
+    view.disposeSubtree();
+});
+
+test("band tick labels follow values in a subset and refresh after relabeling", async () => {
+    const { view } = await createHeadlessEngine({
+        data: { values: [{ x: 1 }] },
+        scales: { x: scale },
+        mark: "point",
+        encoding: { x: { field: "x", type: "nominal", axis: null } },
+    });
+    const ticks = new AxisTickSource(
+        { type: "axisTicks", channel: "x", axis: { values: ["1"] } },
+        view
+    );
+    await ticks.load();
+    expect(ticks.tickLabels).toEqual(["Text"]);
+    view.getScaleResolution("x").attachViewLevelScaleProps(view, {
+        ...scale,
+        labelRange: ["N", "T"],
+    });
+    expect(ticks.tickLabels).toEqual(["T"]);
+    ticks.dispose();
+    view.disposeSubtree();
+});
+
+test.each([
+    { domain: [1] },
+    { domain: [1, 1] },
+    { domain: { expr: "[1,2]" } },
+    {},
+])("rejects ambiguous label pairs %j", async (props) => {
+    await expect(
+        createHeadlessEngine({
+            mark: "point",
+            encoding: {
+                color: {
+                    field: "x",
+                    type: "nominal",
+                    scale: { ...props, labelRange: ["A", "B"] },
+                },
+            },
+        })
+    ).rejects.toThrow(/labelRange/);
+});
+
+test("conflicting guide labels keep separate keys and the raw tooltip value", async () => {
+    const { view } = await createHeadlessEngine({
+        data: { values: [{ x: 1 }] },
+        mark: "point",
+        encoding: {
+            color: { field: "x", type: "nominal", scale, legend: {} },
+            shape: {
+                field: "x",
+                type: "nominal",
+                scale: { ...scale, labelRange: ["A", "B"] },
+                legend: {},
+            },
+        },
+    });
+    if (!(view instanceof UnitView)) throw new Error("Expected unit view");
+    expect(view.getLegendResolution("shape").getLegendDefs()).toHaveLength(1);
+    expect(
+        createTooltipContext({ x: 1 }, view.mark).flattenDatumRows()
+    ).toEqual([{ key: "x", value: 1 }]);
+    view.disposeSubtree();
+});

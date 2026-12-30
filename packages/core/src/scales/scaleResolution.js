@@ -1178,10 +1178,37 @@ export default class ScaleResolution {
                 getOwnerScaleResolution: (channel) =>
                     this.#resolutionView.getScaleResolution(channel),
             });
+            this.#labels = undefined;
+            if (props.labelRange) {
+                const { labelRange } = props;
+                const domain = this.domainSources.next().value?.domain;
+                if (
+                    !Array.isArray(domain) ||
+                    this.domainSources.some(
+                        (source) => !deepEqual(source.domain, domain)
+                    )
+                )
+                    throw new Error(
+                        "labelRange requires a single shared domain."
+                    );
+                this.#labels = new Map(
+                    domain.map((value, i) => [value, labelRange[i]])
+                );
+                delete props.labelRange;
+            }
             this.#validateLinkedSelectionConfiguration(props);
             this.#validateViewportDomainConfiguration(props);
             return props;
         });
+    }
+
+    /** @type {ReadonlyMap<unknown, string> | undefined} */
+    #labels;
+
+    /** The configured keys stay fixed as the viewport changes. */
+    get labels() {
+        this.#getMergedScaleProps();
+        return this.#labels;
     }
 
     #invalidateMergedScaleProps() {

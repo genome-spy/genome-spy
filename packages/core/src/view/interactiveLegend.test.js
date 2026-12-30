@@ -68,7 +68,10 @@ function spec() {
                     shape: {
                         field: "cell",
                         type: "nominal",
-                        scale: { domain: ["T", "B"] },
+                        scale: {
+                            domain: ["T", "B"],
+                            labelRange: ["T cell", "B cell"],
+                        },
                     },
                     color: {
                         field: "state",
@@ -129,6 +132,7 @@ test("legend input and feedback share typed native membership and preserve base 
         (legend) => feedback(legend).rows[0].value === "T"
     );
     const { symbol, label, rows } = feedback(shape);
+    expect(rows.map((row) => row.label)).toEqual(["T cell", "B cell"]);
     expect(rows.map((row) => symbol.mark.encoders.strokeOpacity(row))).toEqual([
         0.8,
         expect.closeTo(0.28),

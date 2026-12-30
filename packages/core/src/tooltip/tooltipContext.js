@@ -12,7 +12,8 @@ import {
 } from "../data/copyDatum.js";
 import { isColorChannel } from "../encoder/channels.js";
 import { asArray } from "../utils/arrayUtils.js";
-import { getEncoderDataAccessor } from "../encoder/encoder.js";
+import { splitAccessPath } from "vega-util";
+import { getEncoderDataAccessor, isFieldDef } from "../encoder/encoder.js";
 import { getConfiguredTooltipRows } from "./configuredTooltipRows.js";
 import { flattenDatumRows } from "./flattenDatumRows.js";
 
@@ -35,6 +36,47 @@ const GENOMIC_MODES = new Set([
 const linearizationMappingCache = new WeakMap();
 
 /**
+ * Match direct fields only. An expression can read a field and produce a
+ * completely different domain value.
+ * @param {import("../marks/mark.js").default} mark
+ * @param {TooltipRow[]} rows
+ * @param {boolean} configured
+ */
+function labelRows(mark, rows, configured) {
+    for (const row of rows) {
+        if (row.formatted || (configured && !row.sourceField)) continue;
+        const field = row.sourceField
+            ? splitAccessPath(row.sourceField).join(".")
+            : row.key;
+        let label;
+        for (const encoder of Object.values(mark.encoders)) {
+            if (!encoder?.scale) continue;
+            const accessor = getEncoderDataAccessor(encoder);
+            if (
+                !accessor?.scaleChannel ||
+                !isFieldDef(accessor.channelDef) ||
+                splitAccessPath(accessor.channelDef.field).join(".") !== field
+            )
+                continue;
+            const candidate = mark.unitView
+                .getEncodingScaleResolution(accessor.scaleChannel)
+                .labels?.get(row.value);
+            if (candidate === undefined) continue;
+            if (label !== undefined && label !== candidate) {
+                label = undefined;
+                break;
+            }
+            label = candidate;
+        }
+        if (label !== undefined) {
+            row.value = label;
+            row.formatted = true;
+        }
+    }
+    return rows;
+}
+
+/**
  * Creates a stable context object for tooltip handlers.
  *
  * @param {Record<string, any>} datum
@@ -52,6 +94,7 @@ export default function createTooltipContext(
     visible = datum
 ) {
     const mappingByLinearizedField = getLinearizationMappings(mark);
+    const tooltipRows = getConfiguredTooltipRows(datum, mark);
 
     const xGenomic = buildGenomicRowsForAxis(
         "x",
@@ -105,10 +148,11 @@ export default function createTooltipContext(
 
     return {
         facetId: facetId?.slice(),
-        tooltipRows: getConfiguredTooltipRows(datum, mark),
+        tooltipRows: tooltipRows && labelRows(mark, tooltipRows, true),
         hiddenRowKeys: [...hiddenRowKeys],
         genomicRows,
-        flattenDatumRows: () => flattenDatumRows(visible),
+        flattenDatumRows: () =>
+            labelRows(mark, flattenDatumRows(visible), false),
         formatGenomicLocus: (axis, continuousPos) =>
             formatGenomicLocus(mark, axis, continuousPos),
         formatGenomicInterval: (axis, interval) =>
@@ -173,6 +217,7 @@ function createCellTooltipContext(
 ) {
     /** @type {TooltipRow[]} */
     const indexRows = [];
+    const tooltipRows = getConfiguredTooltipRows(datum, mark);
     /** @type {TooltipRow[]} */
     const genomicRows = [];
     for (const { axis, start, end } of axes) {
@@ -213,9 +258,12 @@ function createCellTooltipContext(
     return {
         facetId: facetId?.slice(),
         rasterCell: cell,
-        tooltipRows: getConfiguredTooltipRows(datum, mark),
+        tooltipRows: tooltipRows && labelRows(mark, tooltipRows, true),
         genomicRows,
-        flattenDatumRows: () => [...indexRows, ...flattenDatumRows(visible)],
+        flattenDatumRows: () => [
+            ...indexRows,
+            ...labelRows(mark, flattenDatumRows(visible), false),
+        ],
         formatGenomicLocus: (axis, position) =>
             formatGenomicLocus(mark, scaleAxis(axis), position),
         formatGenomicInterval: (axis, interval) =>

@@ -72,7 +72,7 @@ function makeMark({ encoders, encoding = {}, parent }) {
 describe("Tooltip context rows", () => {
     test("Reports the index position of the hovered raster cell", () => {
         const mark = makeMark({
-            encoders: { x: { scale: { type: "index" } } },
+            encoders: { x: { scale: { type: "index" }, branches: [] } },
             encoding: {
                 x: { dimension: "column", type: "index", title: "pos" },
             },

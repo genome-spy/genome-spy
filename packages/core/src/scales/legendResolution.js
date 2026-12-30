@@ -411,6 +411,14 @@ function canMergeSymbolChannels(primary, secondary, legendParent) {
         primaryDef.field === secondaryDef.field &&
         primaryResolution &&
         secondaryResolution &&
+        ((!primaryResolution.labels && !secondaryResolution.labels) ||
+            primaryResolution
+                .getDomain()
+                .every(
+                    (value) =>
+                        primaryResolution.labels?.get(value) ===
+                        secondaryResolution.labels?.get(value)
+                )) &&
         shallowArrayEquals(
             primaryResolution.getDomain(),
             secondaryResolution.getDomain()

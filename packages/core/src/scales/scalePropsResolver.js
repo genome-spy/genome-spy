@@ -6,6 +6,7 @@ import {
     isPrimaryPositionalChannel,
 } from "../encoder/channels.js";
 import { isNestedDiscreteOffsetDef } from "../encoder/channelDef.js";
+import deepEqual from "../utils/deepEqual.js";
 import mergeObjects from "../utils/mergeObjects.js";
 import {
     getConfiguredScaleConfig,
@@ -67,7 +68,10 @@ export function resolveScalePropsBase({
               .filter((props) => props !== undefined);
 
     // TODO: Disabled scale: https://vega.github.io/vega-lite/docs/scale.html#disable
-    const mergedProps = mergeObjects(propArray, "scale", ["domain"]);
+    const mergedProps = mergeObjects(propArray, "scale", [
+        "domain",
+        "labelRange",
+    ]);
     if (mergedProps === null || mergedProps.type == "null") {
         return /** @type {Scale} */ ({ type: "null" });
     }
@@ -92,6 +96,39 @@ export function resolveScalePropsBase({
         // natural starting point for a Vega-Lite-like band-vs-point choice,
         // including future rect-backed marks such as "bar".
         props.type = getDefaultScaleType(channel, dataType);
+    }
+
+    const labeled = propArray.find((scale) => scale.labelRange !== undefined);
+    if (labeled) {
+        const { domain, labelRange } = labeled;
+        if (
+            !isDiscrete(props.type) ||
+            !Array.isArray(domain) ||
+            domain.some(
+                (value) =>
+                    !["string", "number", "boolean"].includes(typeof value)
+            ) ||
+            new Set(/** @type {unknown[]} */ (domain)).size !== domain.length ||
+            !Array.isArray(labelRange) ||
+            labelRange.some((label) => typeof label !== "string") ||
+            labelRange.length !== domain.length
+        )
+            throw new Error(
+                "labelRange requires one string per unique value in an explicit literal discrete domain."
+            );
+
+        for (const scale of propArray) {
+            if (
+                (scale.domain !== undefined &&
+                    !deepEqual(scale.domain, domain)) ||
+                (scale.labelRange !== undefined &&
+                    !deepEqual(scale.labelRange, labelRange))
+            )
+                throw new Error(
+                    "Shared scales require matching domains and labelRange values."
+                );
+        }
+        props.labelRange = labelRange;
     }
 
     const hasNestedOffset =
