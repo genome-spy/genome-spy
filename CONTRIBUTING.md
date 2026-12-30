@@ -46,8 +46,24 @@ Start the App development server from the repository root:
 npm start
 ```
 
-See [Bootstrapping and running](README.md#bootstrapping-and-running) for example
-URLs and instructions for developing Core on its own.
+See [Local development servers](README.md#local-development-servers) for the
+full list of workspace commands.
+
+App and Core both default to port `8080`. To run them together, set a different
+port on one command, for example `PORT=8081 npm -w @genome-spy/core run dev`.
+
+App and Core serve the shared `examples/` directory. Try
+[the first Core example](http://localhost:8080/?spec=examples/core/first.json).
+Keep local experiments in the repository-root `private/` directory and open them
+with a URL such as `http://localhost:8080/?spec=private/foo.json`.
+
+- Open the Inspector from the Playground toolbar or the Cohort App menu.
+- Preview the React Component at `/reactComponent/` on the Embed Examples
+  server.
+- Preview the Documentation Embed component on the
+  [local docs site](#documentation).
+- List the command-line dataflow benchmark scripts with
+  `npm -w @genome-spy/dataflow-bench run`.
 
 ### Editing examples with local schemas
 
@@ -107,8 +123,9 @@ visualization grammar, the typings and their documentation in the
 [`packages/core/src/spec/`](packages/core/src/spec/) directory should also be
 updated.
 
-The docs build uses a repo-local Python virtual environment managed by `uv`.
-From the repo root, run:
+The docs build uses [Zensical](https://zensical.org/) in a repo-local Python
+virtual environment managed by [uv](https://docs.astral.sh/uv/). From the repo
+root, run:
 
 ```sh
 npm run docs:install
@@ -116,7 +133,9 @@ npm run docs:serve
 ```
 
 Use `npm run build:docs` when you want the same one-shot docs build that CI
-runs. If CairoSVG cannot find `cairo`, install the native libraries first:
+runs. It clears the Zensical Markdown cache in `.cache`.
+
+If CairoSVG cannot find `cairo`, install the native libraries first:
 `brew install cairo` on macOS, or
 `apt-get install libcairo2-dev libfreetype6-dev libffi-dev libjpeg-dev libpng-dev zlib1g-dev`
 on Ubuntu/Debian.
@@ -258,8 +277,8 @@ unsolicited, fully automated PRs without a detailed review.
 ### First-time contributors
 
 Welcome! If this is your first contribution to GenomeSpy, please add a sentence
-or two at the end of your PR description about what brought you to GenomeSpy
-and why you chose to work on this particular change.
+or two at the end of your PR description about what brought you to GenomeSpy and
+why you chose to work on this particular change.
 
 Maybe you use GenomeSpy in your research, you're exploring visualization
 techniques, or you simply spotted an interesting problem you'd like to solve.
@@ -353,8 +372,8 @@ Use the fixed-group release version, then configure the package's trusted
 publisher for subsequent releases.
 
 For each of `@genome-spy/core`, `@genome-spy/app`, `@genome-spy/cli`,
-`@genome-spy/inspector`, and `@genome-spy/react-component`, open its npm package settings and add a GitHub
-Actions trusted publisher with:
+`@genome-spy/inspector`, and `@genome-spy/react-component`, open its npm package
+settings and add a GitHub Actions trusted publisher with:
 
 - Organization: `genome-spy`
 - Repository: `genome-spy`
