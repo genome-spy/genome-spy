@@ -344,3 +344,20 @@ test("config names belong to one instance and report the failing array entry", a
         first.views.insert("root", { mark: "point", config: "constructor" })
     ).rejects.toThrow(/Unknown configuration "constructor"/);
 });
+
+test("unknown config names keep the authored root location", async () => {
+    // Both headless startup and multiscale normalization copy the root.
+    /** @type {import("./spec/view.js").MultiscaleSpec} */
+    const root = {
+        config: "missing",
+        multiscale: [{ mark: "point" }],
+        stops: [],
+    };
+    await expect(
+        createHeadless(root, {
+            getSpecOrigin: (source) => (source === root ? "root" : undefined),
+        })
+    ).rejects.toMatchObject({
+        specLocation: { origin: "root", path: ["config"] },
+    });
+});

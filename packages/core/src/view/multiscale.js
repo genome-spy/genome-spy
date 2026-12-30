@@ -1,5 +1,6 @@
 import { isArray, isObject } from "vega-util";
 import { isExprRef } from "../paramRuntime/exprRef.js";
+import { inheritSpecOrigin } from "../utils/specOrigin.js";
 import { setPostScaleParams } from "./postScaleParams.js";
 
 export { isMultiscaleSpec } from "./viewSpecGuards.js";
@@ -65,10 +66,7 @@ export function normalizeMultiscaleSpec(spec) {
     delete passThrough.multiscale;
     delete passThrough.stops;
 
-    return {
-        ...passThrough,
-        layer,
-    };
+    return inheritSpecOrigin(spec, { ...passThrough, layer });
 }
 
 /**
