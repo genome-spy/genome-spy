@@ -5,11 +5,49 @@
 ![npm version](https://img.shields.io/npm/v/@genome-spy/core)
 [![DOI](https://zenodo.org/badge/153765756.svg)](https://zenodo.org/doi/10.5281/zenodo.7852281)
 
-GenomeSpy is a visualization toolkit for genomic (and other) data. It features a
-visualization grammar inspired by [Vega-Lite](https://vega.github.io/vega-lite/)
-and a high-performance, WebGL-powered graphics renderer.
+GenomeSpy is a toolkit for creating interactive visualizations of genomic and
+other data in the web browser. It combines a declarative visualization grammar,
+a high-performance columnar dataflow engine, and GPU-accelerated rendering.
 
-Documentation and examples can be found at https://genomespy.app/
+Visualizations range from simple statistical graphics to custom genome browsers
+and interactive explorers for large cancer cohorts.
+
+- **Visualization grammar.** Inspired by
+  [Vega-Lite](https://vega.github.io/vega-lite/), GenomeSpy's JSON-based grammar
+  describes data sources, transformations, visual encodings, and interactions.
+  Genomic coordinates, semantic zooming, and composable views make it
+  particularly suited to genomic visualization.
+- **Columnar dataflow.** A reactive, column-oriented dataflow engine handles
+  filtering, aggregation, and other data transformations directly in the
+  browser. Dependency tracking avoids unnecessary recomputation during
+  interaction.
+- **GPU-accelerated rendering.** GenomeSpy dynamically generates WebGL shaders
+  that evaluate scales, conditional encodings, and selections directly on the
+  GPU. This keeps zooming, panning, brushing, and highlighting responsive even
+  with millions of data points.
+- **Data formats.** GenomeSpy reads CSV, TSV, JSON, Apache Arrow, and Parquet
+  files, as well as genomic formats such as BED and BEDPE. For wide Parquet
+  tables, column projection can reduce both the amount of data downloaded and
+  the work required to decode it.
+- **On-demand data loading.** As you navigate the genome, GenomeSpy retrieves
+  data for the visible region from BigWig, BigBed, BAM, indexed FASTA, 2bit,
+  Tabix-indexed TSV, VCF, and GFF3 files, as well as Hi-C contact matrices.
+- **Cohort analysis.** The GenomeSpy App brings genomic measurements and sample
+  metadata together in a single interactive visualization. Thousands of samples
+  can be sorted, filtered, and grouped, with a history of analysis steps and
+  shareable bookmarks.
+- **JavaScript API.** Applications embedding GenomeSpy have programmatic access
+  to the view hierarchy, transformed data, scales, parameters, and selections.
+  Tracks can be added, removed, and rearranged at runtime, and visualizations
+  exported as SVG or raster images.
+
+GenomeSpy specifications can also be authored in
+[Python](https://genomespy.app/genome-spy-python/) or interactively in the
+[Playground](https://genomespy.app/playground/).
+
+**[Documentation and examples](https://genomespy.app/)** |
+[Playground](https://genomespy.app/playground/) |
+[JavaScript API](https://genomespy.app/docs/api/)
 
 For agent-assisted authoring, see
 [Using GenomeSpy with coding agents](https://genomespy.app/docs/using-genomespy-with-coding-agents/)
@@ -21,8 +59,8 @@ GenomeSpy is organized into [npm workspaces](./packages/).
 
 ### Core
 
-The [core](./packages/core/) library provides the visualization grammar and a
-WebGL-powered rendering engine.
+The [core](./packages/core/) library provides the visualization grammar,
+columnar dataflow engine, and WebGL renderer.
 
 ### Cohort App
 
