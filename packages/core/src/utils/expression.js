@@ -51,10 +51,10 @@ function sequence(value) {
 
 /** @param {unknown} value */
 function isNonEmpty(value) {
-    return functionContext.isValid(value) && value !== "";
+    return expressionFunctions.isValid(value) && value !== "";
 }
 
-const functionContext = {
+const expressionFunctions = {
     selectionActive: isSelectionActive,
     selectionValues,
     selectionContains,
@@ -160,6 +160,14 @@ const functionContext = {
     smoothstep,
 };
 
+// Keep compiler-only helpers out of the expression function list.
+const functionContext = {
+    ...expressionFunctions,
+    validOrUndefined(/** @type {unknown} */ value) {
+        return expressionFunctions.isValid(value) ? value : undefined;
+    },
+};
+
 /**
  * Finds scale helper calls and referenced parameters without binding the
  * expression to a parameter scope or scale resolution.
@@ -207,18 +215,18 @@ function createExpressionCodegen(scaleCall) {
         fieldvar: "datum",
         functions: (visit) => {
             const fn = /** @type {any} */ (functions(visit));
-            for (const name in functionContext) {
+            for (const name in expressionFunctions) {
                 fn[name] = `this.${name}`;
             }
 
-            // Visit every argument for dependencies, but evaluate only as far
-            // as needed. Nested calls finish before the outer assignment.
+            // Visit every argument for dependencies. Native ?? short-circuits
+            // at runtime after invalid values have been mapped to undefined.
             fn.coalesce = (/** @type {any[]} */ args) => {
-                const tests = args.map(
-                    (arg) =>
-                        `this.isValid(coalesced = ${visit(arg)}) ? coalesced : `
+                if (!args.length) return "undefined";
+                const values = args.map(
+                    (arg) => `this.validOrUndefined(${visit(arg)})`
                 );
-                return "(" + tests.join("") + "undefined)";
+                return `(${values.join(" ?? ")})`;
             };
 
             // A scale helper binds to its resolution at compile time.
@@ -549,7 +557,6 @@ function compileBlockLoop({ code, declarations = "" }, errorPrefix, kind) {
         "selection",
         `"use strict";
         try {
-            let coalesced;
             ${declarations}
             ${body}
         } catch (cause) {
@@ -647,7 +654,6 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
 
         const createEvaluator = compileDatumAccessor(
             `try {
-                let coalesced;
                 return (${generatedCode.code});
             } catch (cause) {
                 throw new Error(${errorPrefix} + cause.message, { cause });
