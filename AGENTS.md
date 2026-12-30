@@ -47,6 +47,9 @@ and APIs more consistent and composable, including through breaking changes.
   of decisions, results and out-of-scope findings, especially workarounds.
 - When reviewing a change that adds or widens a feature boundary, apply the
   [deletability check](.agents/skills/plan-genomespy-change/SKILL.md#review-for-deletability).
+- When reviewing a change or PR, include any documentation it affects. Follow the
+  [documentation review guidance](.agents/skills/write-genomespy-docs/SKILL.md#review-in-context)
+  to assess accuracy, placement and flow in the surrounding text.
 - For localized fixes that preserve public APIs, ownership, and architecture,
   make the smallest coherent change and extend existing regression coverage.
   Existing discussion can satisfy the architectural check; do not create plans,
