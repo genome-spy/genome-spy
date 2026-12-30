@@ -47,10 +47,10 @@ hubPicker(assembly, add, [
 
 In **Tracks + Figure**, hub tracks show a subtitle when the row is tall enough.
 The other themes show the heading alone. Choose **Tracks + Top titles** to
-give long headings the full plot width above each track.
+show the expanded heading above each plot.
 
-The generated JSON keeps the original hub
-labels and subgroup information in each track's `trackInfo` parameter. To show a
+The generated JSON keeps the original hub labels and subgroup information
+in each track's `trackInfo` parameter. To show a
 different subtitle, append an override to the exported `config` array. For
 example, the following style uses the original short label.
 

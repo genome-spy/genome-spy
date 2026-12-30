@@ -22,8 +22,10 @@ test("keeps the assay and sample in dense footprint headings", () => {
         },
         vision.format
     );
-    expect(entry.label.title).toBe("CD19+ footprints");
-    expect(entry.label.trackInfo.subtitle).toBe("FDR 0.05, DS17186");
+    expect(entry.label.title).toBe("CD19+ footprints (0.05)");
+    expect(entry.label.trackInfo.fullTitle).toBe(
+        "B cells CD19+ footprints (FDR 0.05)"
+    );
 });
 
 test("keeps study names in subtitles when MethBase reuses a file", () => {
@@ -42,6 +44,9 @@ test("keeps study names in subtitles when MethBase reuses a file", () => {
         "Akalin 2012",
         "Blattler 2014",
     ]);
+    expect(entries[0].label.trackInfo.fullTitle).toBe(
+        "Partially methylated domain, HCT116"
+    );
     expect(entries.every((entry) => entry.shared)).toBe(true);
 });
 
@@ -58,6 +63,9 @@ test("uses the refTSS source accession without rewriting catalogue metadata", ()
         refTss.format
     );
     expect(entry.label.title).toBe("refTSS4 ReCappable-seq");
+    expect(entry.label.trackInfo.fullTitle).toBe(
+        "refTSS4 ReCappable-seq (PRJNA548673)"
+    );
     expect(entry.label.trackInfo.accession).toBe("PRJNA548673");
     expect(entry.label.trackInfo.shortLabel).toBe(track.title);
     expect(track.title).toBe("PRJNA597322");

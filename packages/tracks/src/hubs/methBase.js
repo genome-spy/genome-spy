@@ -20,9 +20,13 @@ export const methBase = {
             )
             .replaceAll("_", " ")
             .replace("-Human-", " ");
+        /** @param {string} name */
+        const heading = (name) =>
+            name[0].toUpperCase() + name.slice(1) + ", " + sample;
         return {
             // Long sample names may be ellipsized. Keep the measurement visible.
-            title: metric[0].toUpperCase() + metric.slice(1) + ", " + sample,
+            title: heading(metric),
+            fullTitle: heading(view.label),
             subtitle: source,
             sample,
             source,

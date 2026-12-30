@@ -388,6 +388,7 @@ keep their usual labels.
 | `sequence-track` | Reference sequence height (20 px) |
 | `translation-track` | Six reading frames (102 px) or their zoom hint (20 px) |
 | `track-title` | Track titles |
+| `hub-track-title` | [Hub headings and subtitles](#customize-hub-track-titles) that can read the track's local metadata |
 | `track-label` | Labels beside packed genes and intervals |
 | `zoom-hint` | Messages shown when zoomed out |
 | `signal-bar` | Signal bars |
@@ -608,9 +609,33 @@ const customRows = labelTracks(await loadHub(myHubUrl, "hg38"), formatTrack);
 Each row contains the original `track`, a `label` and a `shared` flag that
 warns when different labels refer to the same file. Apply the label after
 any BigBed inspection with `{ ...result.preset, ...row.label }`.
+
 The track's local `trackInfo` parameter keeps the original labels alongside
-`compactTitle`, `fullTitle` and `subtitle`. The expanded title defaults to
-the compact one. The example themes currently display the compact title.
+`compactTitle`, `fullTitle` and `subtitle`. Tracks and Grid use the compact
+heading. Figure adds a subtitle when the row is tall enough. Top titles
+uses the expanded heading above the plot. For example, **HMR, HCT116**
+becomes **Hypomethylated regions, HCT116**. If the formatter omits
+`fullTitle`, the compact heading works in both layouts.
+
+To choose different content, append a style override to the stack's
+`config` array. This one keeps the compact heading and shows the original
+hub label underneath it.
+
+```json
+{
+  "style": {
+    "hub-track-title": {
+      "text": { "expr": "trackInfo.compactTitle" },
+      "subtitle": { "expr": "trackInfo.shortLabel" }
+    }
+  }
+}
+```
+
+The generator treats a `title` matching `trackInfo.compactTitle` as the
+catalogue default. A different `title` overrides the theme. To pin the
+exact wording on a single generated view, set its `title.text` directly.
+Without a theme, the view still displays the compact heading.
 
 ### Run locally
 

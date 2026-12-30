@@ -8,17 +8,22 @@ export function checkUrl(url, source) {
     }
 }
 
-/** @typedef {{subtitle: string, [key: string]: unknown}} TrackInfo */
+/** @typedef {{compactTitle?: string, fullTitle?: string, subtitle: string, [key: string]: unknown}} TrackInfo */
 
 /** @param {{title?: string, subtitle?: string, trackInfo?: TrackInfo}} options */
 export function trackTitle({ title, subtitle, trackInfo } = {}) {
+    // Keep the catalogue heading as a standalone fallback below theme styles.
+    // A renamed track supplies explicit text above the style instead.
+    const compact = trackInfo?.compactTitle;
+    const automatic = compact && (title === undefined || title === compact);
     return {
         ...(trackInfo && {
             params: [{ name: "trackInfo", value: trackInfo, persist: false }],
         }),
-        ...(title && {
+        ...(automatic && { config: { title: { text: compact } } }),
+        ...((title || automatic) && {
             title: {
-                text: title,
+                ...(!automatic && { text: title }),
                 style: trackInfo ? "hub-track-title" : "track-title",
                 ...(subtitle !== undefined && { subtitle }),
             },

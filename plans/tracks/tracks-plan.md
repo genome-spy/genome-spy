@@ -622,3 +622,26 @@ Read file identifiers from the linked file, preserving combinations of
 inputs for derived regions. Verify the four formatters on hg38 catalogues
 and exercise picker selection with custom and built-in descriptors. Compare
 the DNA and RNA metadata across browsing paths before adding more presets.
+
+### Theme-selected heading text
+
+1. **Core** (`feat(core): resolve title text from styles and config`). Make
+   `Title.text` optional. Reuse the existing style order in `titleView.js`
+   for both display and `View.getTitleText()`. Require an explicit title
+   declaration and skip missing or empty literal text after resolution.
+   Keep explicit text, including an empty string, authoritative. Bind
+   expressions in the consuming view as subtitles already do. Test ordinary
+   titles, scoped siblings, omitted declarations, reactive fitting, facets,
+   schema and docs. Keep this commit independent of Tracks.
+2. **Tracks** (`feat(tracks): let themes choose compact or full hub headings`).
+   Preserve standalone compact text via a generated fallback and select
+   `trackInfo.fullTitle` above the plot. Preserve user overrides and keep
+   generic tracks free of hub expressions. Test promoted and custom
+   formatters, dense intervals and signal titles. Replay the 16-track
+   stack at two widths with all four themes and inspect the results.
+   Document the behavior and any limits in the guide.
+
+Reuse normal styles and the existing per-track parameter. Avoid a special
+fallback property or a new expression scope. The key risks are losing a
+standalone title, masking overrides, or leaking another track's metadata.
+Leave hub resolution conveniences and browser UI out of this change.

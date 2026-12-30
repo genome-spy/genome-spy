@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { resolveCoreBaseConfig } from "@genome-spy/core/config/resolveConfig.js";
 import "@genome-spy/core/data/sources/lazy/registerCoreLazySources.js";
 import { createHeadlessEngine } from "@genome-spy/core/genomeSpy/headlessBootstrap.js";
@@ -14,6 +14,7 @@ import {
     compactSignalAxes,
 } from "./theme.js";
 import { bedIntervals } from "./bedIntervals.js";
+import { labelTracks } from "./ucsc.js";
 import { translation } from "./sequence.js";
 import { signal } from "./signal.js";
 
@@ -343,22 +344,90 @@ test("figure tracks align titles and separators without losing the shared locus 
     }
 });
 
+/**
+ * Replay a serialized stack with different themes on the same generated views.
+ * @param {import("@genome-spy/core/spec/view.js").ViewSpec[]} vconcat
+ * @param {import("@genome-spy/core/spec/config.js").GenomeSpyConfig[]} config
+ */
+async function renderHeadings(vconcat, config) {
+    const { view } = await createHeadlessEngine(
+        {
+            assembly: "hg38",
+            config,
+            scales: { x: { type: "locus", domain: [0, 100] } },
+            vconcat: JSON.parse(JSON.stringify(vconcat)),
+        },
+        { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
+    );
+    onTestFinished(() => view.disposeSubtree());
+    const { svg } = createSvg({
+        viewRoot: view,
+        logicalWidth: 550,
+        logicalHeight: 450,
+    });
+    /** @param {string} name */
+    const labels = (name) =>
+        Array.from(
+            svg.querySelectorAll(`[data-name="${name}"] text`),
+            (node) => node.textContent
+        );
+    const first = view.getDescendants().find((v) => v instanceof TitleView);
+    return {
+        svg,
+        first,
+        titles: labels("title"),
+        subtitles: labels("subtitle"),
+    };
+}
+
+test("standalone hub headings survive export and a renamed track keeps its title", async () => {
+    const [row] = labelTracks(
+        { tracks: [{ title: "Reads", groups: [], subgroups: {} }] },
+        () => ({ title: "K562", fullTitle: "K562 read coverage" })
+    );
+    const options = { url: "sample.bw", ...row.label };
+    const data = { values: [{ chrom: "chr1", start: 5, end: 25, score: 60 }] };
+    const vconcat = [
+        { ...signal(options), data },
+        { ...signal({ ...options, title: "Manual" }), data },
+        { ...signal({ url: "other.bw", title: "Ordinary" }), data },
+    ];
+    const standalone = await renderHeadings(vconcat, []);
+    expect(standalone.titles).toEqual(["K562", "Manual", "Ordinary"]);
+    const themed = await renderHeadings(vconcat, [
+        tracksTheme,
+        topTitleTracksTheme,
+    ]);
+    expect(themed.titles).toEqual(["K562 read coverage", "Manual", "Ordinary"]);
+});
+
 test("hub headings fit the theme and resolve metadata in each track's own scope", async () => {
     const tracks = ["K562", "CD34+"].map((sample) => ({
         ...signal({
             title: sample + " coverage",
             url: "sample.bw",
-            trackInfo: { sample, subtitle: "Study of " + sample },
+            trackInfo: {
+                sample,
+                compactTitle: sample + " coverage",
+                subtitle: "Study of " + sample,
+            },
         }),
         data: { values: [{ chrom: "chr1", start: 5, end: 25, score: 60 }] },
     }));
     // This heading fits above the plot but exceeds the side margin limit.
     const heading = "Methylation, Mouse Front Cortex Non Neuron Female12Mo";
+    const fullTitle =
+        "Methylation level, Mouse Front Cortex Non Neuron Female12Mo";
     const dense = bedIntervals({
         title: heading,
         url: "intervals.bb",
         layout: "dense",
-        trackInfo: { sample: "K562", subtitle: "Hidden study" },
+        trackInfo: {
+            sample: "K562",
+            compactTitle: heading,
+            fullTitle,
+            subtitle: "Hidden study",
+        },
     });
     dense.layer[1].data = {
         values: [{ chrom: "chr1", chromStart: 10, chromEnd: 15 }],
@@ -377,45 +446,27 @@ test("hub headings fit the theme and resolve metadata in each track's own scope"
             ["K562", "CD34+"],
         ],
     ]) {
-        const { view } = await createHeadlessEngine(
-            {
-                assembly: "hg38",
-                config: [tracksTheme, ...themes],
-                scales: { x: { type: "locus", domain: [0, 100] } },
-                vconcat: structuredClone([dense, ...tracks]),
-            },
-            { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
+        const { svg, first, titles, subtitles } = await renderHeadings(
+            [dense, ...tracks],
+            [tracksTheme, ...themes]
         );
-        try {
-            const { svg } = createSvg({
-                viewRoot: view,
-                logicalWidth: 550,
-                logicalHeight: 300,
-            });
+        expect(subtitles).toEqual(expected);
+        if (themes.includes(topTitleTracksTheme)) {
+            const plot = first.dataParent.placementBounds;
+            expect(first.placementBounds.x).toBe(plot.x);
+            expect(first.placementBounds.y2).toBeLessThan(plot.y);
+            expect(titles).toEqual([
+                fullTitle,
+                "K562 coverage",
+                "CD34+ coverage",
+            ]);
             expect(
-                Array.from(
-                    svg.querySelectorAll('[data-name="subtitle"] text'),
-                    (node) => node.textContent
-                )
-            ).toEqual(expected);
-            const first = view
-                .getDescendants()
-                .find((v) => v instanceof TitleView);
-            const label = svg.querySelector('[data-name="title"] text');
-            if (themes.includes(topTitleTracksTheme)) {
-                const plot = first.dataParent.placementBounds;
-                expect(first.placementBounds.x).toBe(plot.x);
-                expect(first.placementBounds.y2).toBeLessThan(plot.y);
-                expect(label.textContent).toBe(heading);
-                expect(
-                    svg.querySelector('[data-name^="separatorHorizontal"]')
-                ).toBeNull();
-            } else {
-                expect(first.placementBounds.width).toBeLessThanOrEqual(200);
-                expect(label.textContent).toMatch(/\.\.\.$/);
-            }
-        } finally {
-            view.disposeSubtree();
+                svg.querySelector('[data-name^="separatorHorizontal"]')
+            ).toBeNull();
+        } else {
+            expect(first.placementBounds.width).toBeLessThanOrEqual(200);
+            expect(titles[0]).toMatch(/\.\.\.$/);
+            expect(first.dataParent.getTitleText()).toBe(heading);
         }
     }
 });

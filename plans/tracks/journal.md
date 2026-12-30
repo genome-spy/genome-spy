@@ -467,3 +467,26 @@ limit use from HTTPS pages. Requests for the first 64 bytes of the first
 three BigWigs in each of the three ENCODE catalogues returned HTTP 405
 from the local example in this environment. Verify signal access before
 adding more ENCODE examples. Formatters leave data URLs untouched.
+
+### Theme-selected heading text
+
+Core resolves title content from an explicit declaration, its styles and
+the title configuration. The same property lookup serves unabridged text
+for search, export and tooltips. The standalone Core commit applied to a
+temporary copy of `origin/master` at `be0f1f137` with the multiline title
+changes. All 213 focused tests passed there.
+
+A generated hub view keeps its compact heading in local `config.title.text`
+so the spec still works without the Tracks theme. The theme can select
+different wording with `hub-track-title.text`. The current preset API copies
+the compact string into `title`, so a matching value means the default and
+a different value means an author override. Set the generated view's
+`title.text` directly to pin even the original compact wording.
+
+Rebuilt the 16-track chr19 stack from the same catalogue IDs and inspected
+BigBed headers in Chromium. Replayed serialized specs with Tracks, Grid,
+Figure and Top titles at 550 and 1058 px. All 16 data sources loaded in each
+run. SVG export showed 16 headings per stack, with all expanded titles fitting
+above the plots and nine subtitles in Figure. Side headings still truncate
+at 200 px. Include the VISION footprint threshold in the compact heading
+because dense tracks have no room for a subtitle.

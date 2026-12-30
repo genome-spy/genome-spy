@@ -7,7 +7,10 @@ export const tracksTheme = {
     style: {
         // Keep tracks responsive even when a chart theme sets a fixed width.
         track: { width: "container" },
-        "hub-track-title": { style: "hub-side-title" },
+        "hub-track-title": {
+            style: "hub-side-title",
+            text: { expr: "trackInfo.compactTitle" },
+        },
         "hub-side-title": {
             style: "track-title",
             frame: "margin",
@@ -69,7 +72,10 @@ export const topTitleTracksTheme = {
     style: {
         "signal-axis": { grid: false, tickCount: 3 },
         // Skip the side title's 200 px limit. The top margin fits the plot.
-        "hub-track-title": { style: "track-title" },
+        "hub-track-title": {
+            style: "track-title",
+            text: { expr: "trackInfo.fullTitle || trackInfo.compactTitle" },
+        },
         "track-title": {
             style: "group-title",
             frame: "margin",

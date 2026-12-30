@@ -11,8 +11,10 @@ export const refTss = {
             const [, version, processed, name] = source;
             const project = /^(PRJ\w+|DRA\d+) (.+)$/.exec(name);
             const assay = (project?.[2] ?? name).replaceAll("_", " ");
+            const title = project ? version + " " + assay : assay;
             return {
-                title: project ? version + " " + assay : assay,
+                title,
+                fullTitle: `${title} (${project?.[1] ?? version})`,
                 subtitle: project?.[1] ?? version,
                 accession: project?.[1],
                 assay,
@@ -23,6 +25,8 @@ export const refTss = {
         if (track.title?.startsWith("refTSS")) {
             return {
                 title: track.title,
+                fullTitle:
+                    track.title + ", reference transcription start sites",
                 subtitle: "Reference transcription start sites",
             };
         }

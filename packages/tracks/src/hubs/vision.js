@@ -11,18 +11,22 @@ export const vision = {
         const [, name, accession, signal, fdr] = match;
         // The final token identifies the cell marker or line. Keep the full
         // biosample and experimental conditions available to other themes.
-        const sample = name.replaceAll("_", " ").replace(/\bh\./, "");
+        const sample = name
+            .replaceAll("_", " ")
+            .replace(/\bh\./, "")
+            .replace(/^([BT])cells /, "$1 cells ");
         const marker = name.split(" ").at(-1).replace(/^h\./, "").split("_")[0];
         const assay = signal ? "DNase I" : "footprints";
         const measurement = signal ?? "FDR " + fdr;
         const metric = signal
             ? "DNase I " + signal.replace("windowed -ln p", "-ln p")
-            : assay;
+            : `footprints (${fdr})`;
         return {
             title: marker + " " + metric,
-            subtitle: signal
-                ? "StamLab, " + accession
-                : measurement + ", " + accession,
+            fullTitle: signal
+                ? `${sample} DNase I per nt (${signal})`
+                : `${sample} footprints (${measurement})`,
+            subtitle: "StamLab, " + accession,
             sample,
             assay,
             measurement,
