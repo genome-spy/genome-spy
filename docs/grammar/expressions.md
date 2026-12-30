@@ -168,31 +168,13 @@ the input and reverses by Unicode code point rather than UTF-16 code unit.
 
 <a name="compact" href="#compact">#</a>
 <b>compact</b>(<i>array</i>)<br/>
-Returns a new array without `null`, `undefined`, `NaN` or empty strings.
-It keeps `0` and `false` and preserves the order of the remaining values.
-A typed array produces a typed array of the same kind.
-
-Combine `compact` with `join` to skip missing label parts without leaving
-extra separators.
-
-```javascript
-join(compact(['HBB', null, 0]), ' / ') // 'HBB / 0'
-```
+Returns a copy of the input array without `null`, `undefined`, `NaN` or empty
+strings. Typed arrays retain their type.
 
 <a name="unique" href="#unique">#</a>
 <b>unique</b>(<i>array</i>)<br/>
-Returns a new array containing the first occurrence of each value in input
-order. It uses JavaScript `Set` equality, so repeated `NaN` values count as one.
-A typed array produces a typed array of the same kind.
-
-`unique` keeps missing values. Apply `compact` first to omit them and empty
-strings from a label.
-
-<!-- prettier-ignore -->
-```javascript
-unique([1, null, 1, null]) // [1, null]
-join(unique(compact(['HBB', null, 'HBB', 'RNA'])), ', ') // 'HBB, RNA'
-```
+Returns a new array with the first occurrence of each value in input order,
+using JavaScript `Set` equality. Typed arrays retain their type.
 
 #### String Functions
 
