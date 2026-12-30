@@ -112,6 +112,7 @@ test.each(
         { name: "same", value: 2 },
         { name: "same", expr: "span(domain('x'))" },
         { name: "", value: 2 },
+        { name: "PI", value: 3 },
         { name: "bad.name", expr: "span(domain('x'))" },
     ])
 )("locates invalid or duplicate param names: %j", async (declaration) => {

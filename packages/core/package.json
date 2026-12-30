@@ -90,7 +90,7 @@
     "internmap": "^2.0.3",
     "lit": "^3.3.0",
     "twgl.js": "^4.19.1",
-    "vega-expression": "^6.1.0",
+    "vega-expression": "^6.2.6",
     "vega-format": "^2.1.3",
     "vega-scale": "^8.1.0",
     "vega-util": "2.1.0"

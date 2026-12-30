@@ -704,9 +704,12 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
 }
 
 const eventFilterCg = codegenExpression({
-    forbidden: [],
     allowed: ["event"],
-    globalvar: "globalObject",
+    globalvar(name) {
+        throw new Error(
+            `Unknown identifier "${name}" in event filter. Only "event" is in scope.`
+        );
+    },
 });
 
 /**
@@ -721,7 +724,6 @@ export function createEventFilterFunction(expr, location) {
 
         const fn = Function(
             "event",
-            "globalObject",
             `"use strict";
             try {
                 return !!(${generatedCode.code});
