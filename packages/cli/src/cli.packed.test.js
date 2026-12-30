@@ -80,6 +80,28 @@ beforeAll(async () => {
     bin = join(project, "node_modules", ".bin", "genomespy");
 });
 
+test("packed Core supports strict TypeScript consumers", async () => {
+    await write(
+        "index.mts",
+        'import { embed } from "@genome-spy/core"; void embed'
+    );
+    await exec(
+        "tsc",
+        [
+            "--strict",
+            "--noEmit",
+            "--module",
+            "nodenext",
+            "--target",
+            "esnext",
+            "--skipLibCheck",
+            "false",
+            "index.mts",
+        ],
+        { cwd: project }
+    );
+});
+
 afterAll(async () => {
     if (temporary) await rm(temporary, { recursive: true, force: true });
 });

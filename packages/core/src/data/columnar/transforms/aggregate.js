@@ -23,7 +23,7 @@ import {
 } from "../fields.js";
 import { getContiguousGroups } from "../ordering.js";
 
-/** @typedef {import("../../../spec/transform.js").AggregateParams["ops"][number]} AggregateOp */
+/** @typedef {NonNullable<import("../../../spec/transform.js").AggregateParams["ops"]>[number]} AggregateOp */
 /** @type {Record<Exclude<AggregateOp, "count">, (values: any[]) => unknown>} */
 const reducers = {
     values: (values) => values,

@@ -10,12 +10,11 @@ import { html } from "lit";
 // Lean core entry point: shares the embed API, but skips optional renderer,
 // eager format, and lazy data-source registrations.
 import GenomeSpy from "./genomeSpyBase.js";
-import icon from "./img/bowtie.svg";
-import favIcon from "./img/genomespy-favicon.svg";
 import { createEmbed } from "./embedFactory.js";
 import "./data/sources/lazy/registerCoreLazySources.js";
 
-export { GenomeSpy, html, icon, favIcon };
+export { GenomeSpy, html };
+export { icon, favIcon } from "./icons.js";
 
 export const embed = /* @__PURE__ */ createEmbed(GenomeSpy);
 

@@ -93,6 +93,8 @@ export { INDEX, LOCUS, NOMINAL, ORDINAL, QUANTITATIVE };
  * }} ViewLevelScaleProps
  */
 
+/** @import { ScaleResolutionApi } from "../types/scaleResolutionApi.js" */
+
 /**
  * Resolves a shared scale for a channel by merging scale properties and domains
  * across participating views, then coordinating range updates and zoom/pan
@@ -117,7 +119,6 @@ export default class ScaleResolution {
     static #pendingMemberRemovals = new WeakMap();
 
     /**
-     * @typedef {import("../types/scaleResolutionApi.js").ScaleResolutionApi} ScaleResolutionApi
      * @typedef {import("../types/scaleResolutionApi.js").ScaleResolutionEventType} ScaleResolutionEventType
      * @typedef {import("../spec/channel.js").Channel} Channel
      * @typedef {import("../spec/channel.js").ChannelWithScale} ChannelWithScale

@@ -838,6 +838,7 @@ export default class GenomeSpy {
     /**
      * @param {{ x: number, y: number }} point
      * @param {import("./view/view.js").default} [scopeView]
+     * @returns {ReturnType<import("./types/interactionApi.js").InteractionApi["pick"]>}
      */
     pick(point, scopeView) {
         return this.#interactionController.pick(point, scopeView);
