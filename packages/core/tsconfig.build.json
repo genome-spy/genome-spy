@@ -7,6 +7,10 @@
     "node_modules",
     "**/*.test.js",
     "src/**/tests/**/*",
-    "src/rendering/webgpu/**/*"
+    "src/rendering/webgpu/**/*",
+    // Keep the handwritten declarations copied by scripts/build.mjs.
+    "src/genome/scaleIndex.js",
+    "src/genome/scaleLocus.js",
+    "src/scales/scaleBand.js"
   ]
 }

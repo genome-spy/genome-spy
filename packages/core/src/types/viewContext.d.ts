@@ -6,6 +6,7 @@ import GenomeStore from "../genome/genomeStore.js";
 import { TextMetricsProvider } from "../fonts/textMetrics.js";
 import Mark from "../marks/mark.js";
 import { Datum } from "../data/dataReadout.js";
+import { GenomeSpyConfig } from "../spec/config.js";
 import { ImportSpec, ViewSpec } from "../spec/view.js";
 import ContainerView from "../view/containerView.js";
 import { BroadcastEventType } from "../genomeSpy.js";
