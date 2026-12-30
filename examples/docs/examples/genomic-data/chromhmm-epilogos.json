@@ -326,7 +326,7 @@
               "legend": {
                 "title": "Chromatin state",
                 "orient": "bottom",
-                "columns": 2,
+                "columns": 3,
                 "direction": "vertical",
                 "titleOrient": "top",
                 "labelLimit": 220,
