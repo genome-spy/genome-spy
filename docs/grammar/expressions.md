@@ -62,6 +62,21 @@ And an equivalent `if` construct:
 if(datum.foo < 5, 'small', 'large')
 ```
 
+<a name="coalesce" href="#coalesce">#</a>
+<b>coalesce</b>(<i>...values</i>)<br/>
+Returns the first value that passes `isValid`, or `undefined` if none does.
+It skips `null`, `undefined` and `NaN` but keeps `0`, `false` and empty strings.
+An array counts as one value.
+
+Arguments are evaluated from left to right until a valid value is found.
+Static top-level fields must still be present, even in unused fallbacks.
+
+<!-- prettier-ignore -->
+```javascript
+coalesce(NaN, 0, 42) // 0
+coalesce(datum.title, datum.name, 'Untitled')
+```
+
 ## Provided constants and functions
 
 Common mathematical functions are supported:
@@ -162,6 +177,21 @@ extra separators.
 
 ```javascript
 join(compact(['HBB', null, 0]), ' / ') // 'HBB / 0'
+```
+
+<a name="unique" href="#unique">#</a>
+<b>unique</b>(<i>array</i>)<br/>
+Returns a new array containing the first occurrence of each value in input
+order. It uses JavaScript `Set` equality, so repeated `NaN` values count as one.
+A typed array produces a typed array of the same kind.
+
+`unique` keeps missing values. Apply `compact` first to omit them and empty
+strings from a label.
+
+<!-- prettier-ignore -->
+```javascript
+unique([1, null, 1, null]) // [1, null]
+join(unique(compact(['HBB', null, 'HBB', 'RNA'])), ', ') // 'HBB, RNA'
 ```
 
 #### String Functions

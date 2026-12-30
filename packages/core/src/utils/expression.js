@@ -70,6 +70,14 @@ const functionContext = {
     compact(/** @type {unknown} */ seq) {
         return array(seq).filter(isNonEmpty);
     },
+    unique(/** @type {unknown} */ seq) {
+        const seen = new Set();
+        return array(seq).filter((/** @type {unknown} */ value) => {
+            if (seen.has(value)) return false;
+            seen.add(value);
+            return true;
+        });
+    },
     /**
      * Vega's expression docs list these as basic sequence helpers, but the
      * bundled `vega-expression` version does not currently include them in the
@@ -202,6 +210,16 @@ function createExpressionCodegen(scaleCall) {
             for (const name in functionContext) {
                 fn[name] = `this.${name}`;
             }
+
+            // Visit every argument for dependencies, but evaluate only as far
+            // as needed. Nested calls finish before the outer assignment.
+            fn.coalesce = (/** @type {any[]} */ args) => {
+                const tests = args.map(
+                    (arg) =>
+                        `this.isValid(coalesced = ${visit(arg)}) ? coalesced : `
+                );
+                return "(" + tests.join("") + "undefined)";
+            };
 
             // A scale helper binds to its resolution at compile time.
             for (const kind of /** @type {const} */ ([
@@ -531,6 +549,7 @@ function compileBlockLoop({ code, declarations = "" }, errorPrefix, kind) {
         "selection",
         `"use strict";
         try {
+            let coalesced;
             ${declarations}
             ${body}
         } catch (cause) {
@@ -628,6 +647,7 @@ export default function createFunction(expr, globalObject = {}, context = {}) {
 
         const createEvaluator = compileDatumAccessor(
             `try {
+                let coalesced;
                 return (${generatedCode.code});
             } catch (cause) {
                 throw new Error(${errorPrefix} + cause.message, { cause });

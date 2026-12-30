@@ -265,11 +265,73 @@ describe("expression helpers", () => {
         );
     });
 
-    test("compact skips absent label parts before joining", () => {
+    test("unique keeps first occurrences, including missing values", () => {
+        const unique = createFunction("unique(datum.values)");
+        const values = Object.freeze([
+            "B",
+            null,
+            "A",
+            "B",
+            undefined,
+            null,
+            "",
+        ]);
+        expect(unique({ values })).toEqual(["B", null, "A", undefined, ""]);
+
+        const typed = Float32Array.of(NaN, -0, NaN, 0, 3);
+        expect(unique({ values: typed })).toStrictEqual(
+            Float32Array.of(NaN, -0, 3)
+        );
+        expect(typed).toEqual(Float32Array.of(NaN, -0, NaN, 0, 3));
+    });
+
+    test("coalesce accepts falsy values and treats arrays as single values", () => {
+        const first = createFunction(
+            "coalesce(null, undefined, NaN, datum.value, 42)"
+        );
+        for (const value of [0, false, "", [null, 1]]) {
+            expect(first({ value })).toBe(value);
+        }
+        expect(createFunction("coalesce()")()).toBeUndefined();
+        expect(createFunction("coalesce(null, NaN)")()).toBeUndefined();
+    });
+
+    test("coalesce skips fallback reads but retains dependencies and field checks", () => {
+        const read = vi.fn(() => "A");
         const label = createFunction(
-            "join(compact([datum.gene, datum.transcript, datum.score]), ' / ')"
+            "coalesce(info.title, fallback, datum.extra.name)",
+            {
+                info: {
+                    get title() {
+                        return read();
+                    },
+                },
+                fallback: null,
+            }
+        );
+        expect(label.globals).toEqual(["info", "fallback"]);
+        expect(label({ extra: null })).toBe("A");
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(() => label({})).toThrow('Invalid field "extra"');
+    });
+
+    test("coalesce short-circuits per row in optimized block expressions", () => {
+        const formula = createFunction(
+            "coalesce(values[datum], coalesce(hypot(3, 4), join(null)))"
+        ).createBlockEvaluator("formula");
+        expect(formula({ values: [0, null, 2] }, 3, undefined)).toEqual(
+            Float64Array.of(0, 5, 2)
+        );
+    });
+
+    test("joins distinct nonempty label parts", () => {
+        const label = createFunction(
+            "join(unique(compact([datum.gene, datum.transcript, datum.score])), ' / ')"
         );
         expect(label({ gene: "HBB", transcript: null, score: 0 })).toBe(
+            "HBB / 0"
+        );
+        expect(label({ gene: "HBB", transcript: "HBB", score: 0 })).toBe(
             "HBB / 0"
         );
         expect(label({ gene: "", transcript: null, score: NaN })).toBe("");
