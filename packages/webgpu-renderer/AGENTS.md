@@ -1,17 +1,19 @@
 # WebGPU Renderer (package notes)
 
-This package is a low-level WebGPU renderer extracted from GenomeSpy. It is
-developed around the current and planned rendering needs of
-`@genome-spy/core` (referred to below as Core) while remaining independently
-usable.
+GenomeSpy Core (`@genome-spy/core`) drives development of this low-level WebGPU
+renderer. A concrete use case from another consumer can justify a rendering
+feature even when Core has no immediate need for it. Keep public APIs,
+documentation, and examples usable without Core. For Core-driven features, use
+the planned integration to define acceptance criteria and validate the renderer
+API before exposing it through Core's adapter and visualization grammar.
 
-New capabilities are typically implemented and validated through a
-renderer-generic API before Core exposes them through its adapter and
-visualization grammar. The planned Core integration supplies the motivating use
-case and acceptance criteria. Public APIs, documentation, and examples must be
-usable without Core. External use cases are welcome when they align with this
-architecture; do not expand the package into a general charting, interaction,
-layout, or graphics framework merely for completeness.
+**Prefer tree-shakeable features.** Consumers who omit an optional feature
+should pay little or no cost in bundle size, initialization time, GPU memory, or
+rendering performance. Prefer explicit imports, as with marks and scales. Keep
+optional shader code, assets, and dependencies with the feature and avoid
+registries that pull every implementation into the bundle. Even when bundlers
+can remove a feature, weigh its value against the complexity it adds to the
+shared API and rendering paths.
 
 This package is unpublished work in progress. The experimental Core WebGPU
 adapter is its sole consumer. Large refactors are welcome; the API can be broken
@@ -76,6 +78,9 @@ Follow the monorepo-wide conventions in `AGENTS.md`.
 - Unit tests: `npx vitest --run --config vitest.config.js --root packages/webgpu-renderer`
 - Lint: `npx eslint packages/webgpu-renderer/`
 - GPU tests (Playwright): `npm -w @genome-spy/webgpu-renderer run test:gpu`
+- Tree-shaking: `npm -w @genome-spy/webgpu-renderer run test:bundle`. Run when
+  adding substantial optional features or changing import boundaries. Extend the
+  fixtures when existing bundles do not cover the new dependency.
 
 ## Storybook examples
 

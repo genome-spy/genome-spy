@@ -22,6 +22,8 @@ description: Prepare GenomeSpy commits and pull requests for delivery. Use when 
   against the final diff: native contract, ownership, affected consumers and
   composition evidence. Resolve mismatches; passing CI or fewer files is not proof.
 - Verify required plans and reviews using the same planning skill.
+- Before delivery, [review changed documentation in context](../write-genomespy-docs/SKILL.md#review-in-context)
+  against the final behavior, including examples and generated property descriptions.
 - Keep commits focused. Casual intermediate commits are acceptable on feature
   branches when the user wants them.
 
