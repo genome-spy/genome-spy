@@ -24,6 +24,17 @@ describe("generated core schema", () => {
         }).compile(schema);
     }, 30000);
 
+    test("config accepts names and objects in a flat list", () => {
+        const view = { config: "base", mark: "point" };
+        expect(
+            validate({
+                config: ["base", { point: { size: 5 } }],
+                vconcat: [view],
+            })
+        ).toBe(true);
+        expect(validate({ ...view, config: [["base"]] })).toBe(false);
+    });
+
     test("generator imports accept an options object inside import", () => {
         const generator = "example.range";
         expect(

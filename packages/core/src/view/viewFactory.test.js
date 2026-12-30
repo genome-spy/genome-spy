@@ -5,7 +5,11 @@ import {
     ViewFactory,
     VIEW_ROOT_NAME,
 } from "./viewFactory.js";
-import { create, createTestViewContext } from "./testUtils.js";
+import {
+    create,
+    createTestViewContext,
+    createHeadlessEngine,
+} from "./testUtils.js";
 import { initializeColumnarViewData } from "../data/columnarViewBinding.js";
 import HiGlassTileSource from "../data/sources/lazy/hiGlassTileSource.js";
 import UnitView from "./unitView.js";
@@ -295,17 +299,22 @@ test("ImportSpec.zindex overrides imported view zindex", async () => {
 });
 
 test("import-site config overrides only the requested defaults for one instance", async () => {
-    const context = createTestViewContext({
-        allowImport: true,
-        wrapRoot: false,
-    });
+    const context = createTestViewContext(
+        { wrapRoot: false },
+        {
+            configs: {
+                defaults: { point: { size: 42 } },
+                highlight: { style: { series: { color: "blue" } } },
+            },
+        }
+    );
     /** @type {import("../spec/view.js").VConcatSpec} */
     const spec = {
         config: { point: { size: 10 } },
         templates: {
             panel: {
                 config: [
-                    { point: { size: 42 } },
+                    "defaults",
                     { style: { series: { color: "red", opacity: 0.6 } } },
                 ],
                 mark: { type: "point", style: "series", filled: false },
@@ -314,10 +323,7 @@ test("import-site config overrides only the requested defaults for one instance"
         vconcat: [
             {
                 import: { template: "panel" },
-                config: [
-                    { point: { size: 80, filled: true } },
-                    { style: { series: { color: "blue" } } },
-                ],
+                config: [{ point: { size: 80, filled: true } }, "highlight"],
             },
             { import: { template: "panel" } },
         ],
@@ -422,4 +428,54 @@ test("does not wrap an authored concat root", async () => {
     expect(root).toBeInstanceOf(ConcatView);
     expect(root.name).toBe(VIEW_ROOT_NAME);
     expect(getTopLevelSpecView(root)).toBe(root);
+});
+
+test("named styles in generated views resolve reactive sizes in each instance", async () => {
+    const context = createTestViewContext(
+        {
+            generators: {
+                panel: () => ({
+                    config: "panel",
+                    view: { style: "row" },
+                    params: [{ name: "rowHeight", value: 20 }],
+                    mark: "point",
+                }),
+            },
+        },
+        {
+            configs: {
+                defaults: { style: { row: { width: 70 } } },
+                panel: { style: { row: { height: { expr: "rowHeight" } } } },
+                narrow: { style: { row: { width: 30 } } },
+            },
+        }
+    );
+    const source = { generator: "panel" };
+    const { view } = await createHeadlessEngine(
+        {
+            config: ["defaults", { style: { row: { width: 80 } } }],
+            data: { values: [{}] },
+            vconcat: [{ name: "a", import: source }],
+        },
+        { context }
+    );
+    const root = /** @type {ConcatView} */ (view);
+    try {
+        const first = root.children[0];
+        const second = await root.addChildSpec({
+            name: "b",
+            import: source,
+            config: "narrow",
+            params: { rowHeight: 40 },
+        });
+        expect(first.getSize().width.px).toBe(80);
+        expect(second.getSize().width.px).toBe(30);
+        expect(second.getSize().height.px).toBe(40);
+        second.paramRuntime.setValue("rowHeight", 55);
+        await second.paramRuntime.whenPropagated();
+        expect(second.getSize().height.px).toBe(55);
+        expect(first.getSize().height.px).toBe(20);
+    } finally {
+        root.disposeSubtree();
+    }
 });

@@ -109,6 +109,27 @@ properties still take precedence.
 
 See also [Config, Themes, and Styles](../grammar/config.md).
 
+## Named configurations
+
+The `configs` option makes configuration objects available by name to a
+single instance of `embed()` or `createHeadless()`. They take effect only
+where a view selects them in [`config`](../grammar/config.md#named-configurations).
+
+```js
+await embed(container, spec, {
+  configs: {
+    ocean: {
+      point: { color: "#126963", size: 75 },
+      rule: { color: "#37a89a", size: 4 },
+    },
+  },
+});
+```
+
+Each name maps to one configuration object. Views can combine several
+names and inline objects in their own `config` array. The same names are
+available to imported views and views inserted later.
+
 ## Custom tooltip handlers
 
 GenomeSpy provides two built-in tooltip handlers.

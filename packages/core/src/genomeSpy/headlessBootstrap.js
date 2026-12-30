@@ -81,6 +81,7 @@ function createHeadlessAnimator() {
  *   reportError?: ViewContext["reportError"],
  *   publicFieldPolicy?: ViewContext["publicFieldPolicy"],
  *   dataflowWorkerFactory?: ViewContext["dataflowWorkerFactory"],
+ *   configs?: import("../types/embedApi.js").EmbedOptions["configs"],
  *   baseConfig?: ReturnType<typeof resolveBaseConfig>,
  *   getNamedDataFromProvider?: (name: string) => any[] | undefined,
  *   getCurrentHover?: () => any,
@@ -149,6 +150,7 @@ export function createHeadlessViewContext(options = {}) {
             ((view) => view.isVisibleInSpec()),
         isViewSpec:
             options.isViewSpec ?? viewFactory.isViewSpec.bind(viewFactory),
+        configs: options.configs,
         getBaseConfig: () => baseConfig,
         createOrImportViewWithContext: (
             context,

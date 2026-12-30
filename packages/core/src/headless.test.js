@@ -316,3 +316,48 @@ test("generated views must fit the receiving container", async () => {
         )
     ).rejects.toThrow(/LayerView accepts only/);
 });
+
+test("config names belong to one instance and report the failing array entry", async () => {
+    const site = { import: { template: "dot" }, config: [{}, "dark"] };
+    const options = {
+        /** @param {object} source */
+        getSpecOrigin: (source) => (source === site ? "child" : undefined),
+    };
+    /** @type {import("./spec/view.js").VConcatSpec} */
+    const root = {
+        templates: { dot: { mark: "point" } },
+        data: { values: [{}] },
+        vconcat: [site],
+    };
+    const first = await createHeadless(root, {
+        ...options,
+        configs: { dark: { point: { color: "red" } } },
+    });
+    onTestFinished(first.finalize);
+
+    // A built-in theme name doesn't register a configuration in another host.
+    await expect(createHeadless(root, options)).rejects.toMatchObject({
+        message: expect.stringContaining('Unknown configuration "dark"'),
+        specLocation: { origin: "child", path: ["config", 1] },
+    });
+    await expect(
+        first.views.insert("root", { mark: "point", config: "constructor" })
+    ).rejects.toThrow(/Unknown configuration "constructor"/);
+});
+
+test("unknown config names keep the authored root location", async () => {
+    // Both headless startup and multiscale normalization copy the root.
+    /** @type {import("./spec/view.js").MultiscaleSpec} */
+    const root = {
+        config: "missing",
+        multiscale: [{ mark: "point" }],
+        stops: [],
+    };
+    await expect(
+        createHeadless(root, {
+            getSpecOrigin: (source) => (source === root ? "root" : undefined),
+        })
+    ).rejects.toMatchObject({
+        specLocation: { origin: "root", path: ["config"] },
+    });
+});

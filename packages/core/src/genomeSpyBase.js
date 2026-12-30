@@ -524,6 +524,7 @@ export default class GenomeSpy {
             },
             isViewConfiguredVisible: this.viewVisibilityPredicate,
             isViewSpec: (spec) => this.viewFactory.isViewSpec(spec),
+            configs: this.options.configs,
             getBaseConfig: () => baseConfig,
             createOrImportViewWithContext: (
                 ctx,

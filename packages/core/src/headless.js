@@ -6,6 +6,7 @@ import { resolveCoreBaseConfig } from "./config/resolveConfig.js";
 import { createRootGenomeStore } from "./genome/rootGenomeConfig.js";
 import { createHeadlessEngine } from "./genomeSpy/headlessBootstrap.js";
 import { createEmbedParamNamespace } from "./paramRuntime/embedParamApi.js";
+import { inheritSpecOrigin } from "./utils/specOrigin.js";
 import { logError } from "./utils/errorPresentation.js";
 import { getTopLevelSpecView } from "./view/viewFactory.js";
 import {
@@ -25,10 +26,10 @@ export { getSpecErrorLocation } from "./utils/specError.js";
  * @returns {Promise<import("./types/headless.js").HeadlessResult>}
  */
 export async function createHeadless(spec, options = {}) {
-    const rootSpec = {
+    const rootSpec = inheritSpecOrigin(spec, {
         ...spec,
         baseUrl: options.baseUrl ?? spec.baseUrl ?? "",
-    };
+    });
     const { view, context } = await createHeadlessEngine(rootSpec, {
         contextOptions: {
             viewFactoryOptions: {
@@ -36,6 +37,7 @@ export async function createHeadless(spec, options = {}) {
                 wrapRoot: true,
                 generators: options.generators,
             },
+            configs: options.configs,
             baseConfig: resolveCoreBaseConfig(rootSpec.theme),
             genomeStore: createRootGenomeStore(rootSpec),
             getNamedDataFromProvider: options.namedDataProvider,

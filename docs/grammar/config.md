@@ -17,7 +17,7 @@ EXAMPLE examples/docs/grammar/config/config-overview.json height=220
 | Property | What it controls | What you can combine |
 | --- | --- | --- |
 | `theme` | The starting appearance of the whole visualization | Built-in theme names |
-| `config` | Defaults for a view and its descendants | Configuration objects |
+| `config` | Defaults for a view and its descendants | Configuration objects and registered names |
 | `style` | Properties of a mark, axis, legend, title or view | Style names |
 
 Each property accepts a single value or an ordered list. A package can
@@ -57,7 +57,7 @@ while keeping the shared color.
 
 ### Combine configurations
 
-A `config` array combines several objects into **one scope**. GenomeSpy
+A `config` array combines several configurations into **one scope**. GenomeSpy
 merges the objects from left to right, property by property. Later values
 replace earlier ones, including entire arrays such as lists of style names.
 
@@ -81,13 +81,37 @@ over `axis.labelColor` within one scope, regardless of array order.
 A child view's `axis.labelColor` can override its parent's
 `axisX.labelColor`. See [Axis defaults](#axis-defaults).
 
+### Named configurations
+
+An application can register reusable configuration objects with the
+[`configs` option](../api/embed-options.md#named-configurations). For example,
+a host can provide a color palette called `ocean` for JSON authors to use
+throughout a visualization or in individual panels.
+
+```json
+{
+  "config": ["ocean", { "point": { "size": 100 } }],
+  "data": { "values": [{}] },
+  "mark": "point"
+}
+```
+
+Here the point inherits its color from `ocean` and uses the inline size.
+For the palette alone, write `"config": "ocean"`. A name has the same
+effect as placing its object at that position. Expressions in the object
+follow the same scope rules as inline expressions.
+
+The host must register every name used in `config`. Built-in themes such
+as `"dark"` are selected separately with `theme`. To share the specification
+with a host that lacks the palette, replace `"ocean"` with its object.
+
 ### Imported specifications
 
 At an [import site](./import.md#import-site-config), `config` overrides
 matching properties in the imported root's `config` for that instance.
-Either side can supply an object or an array. GenomeSpy resolves each
-array first, then merges the two configurations into one scope. Views
-inside the import can still set their own defaults.
+Either side can supply a name, an object or a mixture of both in an array.
+GenomeSpy resolves each array first, then merges the two configurations
+into one scope. Views inside the import can still set their own defaults.
 
 ## Named styles and resets
 

@@ -205,6 +205,9 @@ export default interface ViewContext {
      */
     getBaseConfig: () => GenomeSpyConfig[];
 
+    /** Configurations available to this instance by name. */
+    namedConfigs: ReadonlyMap<string, GenomeSpyConfig>;
+
     /**
      *
      * @param spec

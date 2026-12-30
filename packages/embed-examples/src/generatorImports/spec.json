@@ -1,4 +1,5 @@
 {
+  "config": "ocean",
   "data": {
     "values": [
       { "day": "Mon", "low": 8, "high": 16 },

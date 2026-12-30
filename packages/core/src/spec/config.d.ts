@@ -247,8 +247,12 @@ export type StyleConfig = Partial<
     height?: ViewSize;
 };
 
-/** Defaults for a single scope. Arrays merge from left to right. */
-export type ConfigSpec = GenomeSpyConfig | GenomeSpyConfig[];
+/**
+ * Defaults for one scope. Combine configuration objects and names registered
+ * with the host's `configs` option in left-to-right order.
+ */
+export type ConfigSpec =
+    GenomeSpyConfig | string | (GenomeSpyConfig | string)[];
 
 export interface GenomeSpyConfig {
     /**
