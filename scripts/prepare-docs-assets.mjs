@@ -11,6 +11,7 @@ import {
 import { constants } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stageTrackExample } from "./prepare-track-docs.mjs";
 import {
     parseStableVersion,
     preparePublishedExample,
@@ -159,7 +160,17 @@ async function stageExampleAssets(sourceDir, targetDir, versions) {
         );
 
         await mkdir(path.dirname(targetPath), { recursive: true });
-        if (path.extname(sourcePath) === ".json") {
+        if (
+            path.dirname(relativePath) === path.join("docs", "tracks") &&
+            path.extname(relativePath) === ".js"
+        ) {
+            await stageTrackExample(
+                sourcePath,
+                targetPath,
+                docsGeneratedSnippetsDir,
+                versions
+            );
+        } else if (path.extname(sourcePath) === ".json") {
             const portableRelativePath = relativePath.split(path.sep).join("/");
             const content = await readFile(sourcePath, "utf8");
             await writeFile(

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="stylesheet" href="../style.scss" />
+        <style>
+            nav {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 0.5rem;
+            }
+            nav span {
+                margin-left: auto;
+                color: var(--muted-text);
+                font-variant-numeric: tabular-nums;
+            }
+        </style>
+        <title>Compare BigBed files · GenomeSpy</title>
+    </head>
+    <body>
+        <a class="back-link" href="../">← All embedding examples</a>
+        <h1>Compare BigBed files</h1>
+        <p>
+            Three calls to <code>bedIntervals()</code> share one view of the
+            human α-globin locus. Drag to pan, scroll to zoom or hover over a
+            feature to inspect its record.
+        </p>
+        <nav aria-label="Zoom to region">
+            <button id="summits">CTCF summits</button>
+            <button id="blocks">HBA1 blocks</button>
+            <button id="overview">α-globin locus</button>
+            <span>hg38 · <output aria-label="Visible region"></output></span>
+        </nav>
+        <div id="container" class="visualization-surface"></div>
+        <h2>Reading the tracks</h2>
+        <p>
+            <strong>ENCODE cCREs · BED9+6</strong><br />
+            Each color identifies a class of candidate regulatory elements.
+            Compare their boundaries with the peaks below.
+        </p>
+        <p>
+            <strong>K562 CTCF · BED6+4</strong><br />
+            The narrowPeak file supplies a summit offset for each called peak.
+            The dark tick marks that base within the green interval.
+        </p>
+        <p>
+            <strong>GENCODE v49 · BED12+15</strong><br />
+            Set <strong>GENCODE labels</strong> to <strong>Both</strong> to
+            distinguish transcripts that share a gene symbol. A thin line
+            connects the exons of each transcript. Coding regions are thick and
+            untranslated flanks are thin. A transcript with no coding range
+            stays at full height in this generic interval display.
+        </p>
+        <script type="module" src="./index.js"></script>
+    </body>
+</html>

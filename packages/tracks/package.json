@@ -1,0 +1,26 @@
+{
+  "name": "@genome-spy/tracks",
+  "description": "Typed generators for genomic views in GenomeSpy.",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./hubs": "./src/hubs/index.js",
+    "./ucsc": "./src/ucsc.js"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:tsc": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@genome-spy/core": "*"
+  },
+  "dependencies": {
+    "@gmod/bbi": "^9.3.3",
+    "@gmod/bed": "^2.3.1",
+    "@gmod/ucsc-hub": "^2.2.0",
+    "generic-filehandle2": "^2.5.1"
+  }
+}

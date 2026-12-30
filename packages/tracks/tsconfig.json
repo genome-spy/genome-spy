@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "skipLibCheck": true },
+  "include": ["src", "../../examples/docs/tracks"],
+  "exclude": ["**/*.test.js"]
+}

@@ -26,7 +26,7 @@
         "headPlacement": "inside",
         "headShape": "open",
         "size": 1,
-        "color": "black",
+        "color": { "expr": "defaultThemeColors.foreground" },
         "headWidth": 10,
         "headAngle": 90,
         "yOffset": 2,

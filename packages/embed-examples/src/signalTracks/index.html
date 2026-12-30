@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Genome browser · GenomeSpy</title>
+        <link rel="stylesheet" href="./style.css" />
+    </head>
+    <body>
+        <header>
+            <a href="../">← Embedding examples</a>
+            <div class="toolbar">
+                <label for="track-theme">Theme</label>
+                <select id="track-theme">
+                    <option value="tracks">Tracks</option>
+                    <option value="grid" selected>Tracks + Grid</option>
+                    <option value="figure">Tracks + Figure</option>
+                    <option value="top">Tracks + Top titles</option>
+                </select>
+                <label><input id="theme" type="checkbox" /> Dark mode</label>
+            </div>
+        </header>
+        <main>
+            <h1>Genome browser</h1>
+            <p>
+                Choose a region, drag to pan or scroll to zoom. Compare CTCF
+                peaks with the signal above them, or jump to HBB bases to see
+                all six reading frames.
+            </p>
+            <section aria-label="Genome browser">
+                <div class="toolbar">
+                    <strong>hg38</strong>
+                    <output id="locus"></output>
+                    <nav
+                        id="bookmarks"
+                        class="toolbar"
+                        aria-label="Jump to region"
+                    ></nav>
+                </div>
+                <div class="viewport">
+                    <div id="chart"></div>
+                </div>
+                <p id="empty" hidden>
+                    No visible tracks. Add a track or show a hidden one.
+                </p>
+            </section>
+            <p role="alert"></p>
+            <fieldset id="editor" aria-label="Track settings"></fieldset>
+            <details id="spec">
+                <summary>Generated JSON</summary>
+                <p>
+                    Copy the current locus, track order and settings into
+                    Playground. The specification works without the tracks
+                    package.
+                </p>
+                <button id="copy">Copy JSON</button>
+                <pre></pre>
+            </details>
+            <footer>
+                hg38 reference, cytobands, GC content and ENCODE cCREs via
+                GenomeSpy. GENCODE v49, ENCODE H3K27ac and 470-way phyloP from
+                UCSC. K562 CTCF signal and peaks from
+                <a href="https://www.encodeproject.org/experiments/ENCSR000EGM/"
+                    >ENCODE</a
+                >. Zoomed-out scores may be means.
+            </footer>
+        </main>
+        <script type="module" src="./index.js"></script>
+    </body>
+</html>

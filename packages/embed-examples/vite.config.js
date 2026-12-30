@@ -26,6 +26,8 @@ export default defineConfig({
                 "dataReadback/index": "dataReadback/index.html",
                 "transformAnalysis/index": "transformAnalysis/index.html",
                 "brushLinkingApi/index": "brushLinkingApi/index.html",
+                "signalTracks/index": "signalTracks/index.html",
+                "bedIntervals/index": "bedIntervals/index.html",
                 "viewMutationApi/index": "viewMutationApi/index.html",
                 "viewVisibilityApi/index": "viewVisibilityApi/index.html",
                 "inspectorOverlay/index": "inspectorOverlay/index.html",
