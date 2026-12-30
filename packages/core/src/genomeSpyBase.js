@@ -148,7 +148,7 @@ export default class GenomeSpy {
         /** Root level configuration object */
         this.spec = spec;
 
-        this.viewFactory = new ViewFactory();
+        this.viewFactory = new ViewFactory({ generators: options.generators });
 
         /** @type {(function(string):object[])[]} */
         this.namedDataProviders = [];

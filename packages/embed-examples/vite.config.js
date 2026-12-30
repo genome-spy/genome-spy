@@ -18,6 +18,7 @@ export default defineConfig({
             // Build every example page so refactors break CI instead of the examples site.
             input: {
                 index: "index.html",
+                "generatorImports/index": "generatorImports/index.html",
                 "scaleApi/index": "scaleApi/index.html",
                 "coordinates/index": "coordinates/index.html",
                 "datumSearch/index": "datumSearch/index.html",

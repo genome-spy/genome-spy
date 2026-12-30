@@ -401,6 +401,10 @@ See the [FormulaParams documentation](transform/formula.md#parameters).
 
 See the [Generator documentation](data/eager/index.md#sequence-generator).
 
+## GeneratorImport
+
+See the [GeneratorImport documentation](import.md#generatorimport).
+
 ## GenomeAxis
 
 See the [GenomeAxis documentation](axis.md#genome-axis-properties).

@@ -24,6 +24,18 @@ describe("generated core schema", () => {
         }).compile(schema);
     }, 30000);
 
+    test("generator imports accept an options object inside import", () => {
+        const generator = "example.range";
+        expect(
+            validate({
+                vconcat: [{ import: { generator, args: { start: 5 } } }],
+            })
+        ).toBe(true);
+        expect(
+            validate({ vconcat: [{ import: { generator, args: [5] } }] })
+        ).toBe(false);
+    });
+
     test("retain accepts only field definitions, a wildcard or cancellation", () => {
         const field = { field: "_id" };
         for (const retain of [field, [field, { field: "name" }], "*", null]) {

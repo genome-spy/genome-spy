@@ -44,6 +44,7 @@
   "FoldParams": "/grammar/transform/fold/#parameters",
   "FormulaParams": "/grammar/transform/formula/#parameters",
   "Generator": "/grammar/data/eager/#sequence-generator",
+  "GeneratorImport": "/grammar/import/#generatorimport",
   "GenomeAxis": "/grammar/axis/#genome-axis-properties",
   "GenomeSpyConfig": "/grammar/config/#properties",
   "Gff3Data": "/grammar/data/lazy/gff3/#parameters",

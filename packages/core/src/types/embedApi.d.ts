@@ -53,6 +53,14 @@ export interface FontCatalogEntry {
 
 export interface EmbedOptions {
     /**
+     * Trusted functions that JSON views can call by name through
+     * `import.generator`. Each function validates its own options and
+     * synchronously returns a serializable view specification. Any spec
+     * loaded by this instance can invoke these functions.
+     */
+    generators?: Record<string, (args: any) => ViewSpec>;
+
+    /**
      * Test public records limited to direct encodings and retained fields.
      * @experimental
      * @internal

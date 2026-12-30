@@ -1,13 +1,9 @@
 # Importing Views
 
-GenomeSpy facilitates reusing views by allowing them to be imported from the
-same specification by name or from external specification files by a URL. The
-files can be placed flexibly – it may be practical to split large specifications
-into multiple files and place them in the same directory. On the other hand, if
-you have created, for example, an annotation track that you would like the share
-with the research community, you can upload the specification file and the
-associated data to a publicly accessible web server. The imported views, both
-named and URLs, can be parameterized to allow for customization.
+A view can reuse a [named template](#repeating-with-named-templates), load a
+[specification from a URL](#importing-from-a-url) or call a
+[registered generator](#calling-a-registered-generator). All three forms support
+instance names, parameter overrides and local configuration.
 
 ## Properties
 
@@ -20,6 +16,10 @@ SCHEMA UrlImport
 ### TemplateImport
 
 SCHEMA TemplateImport
+
+### GeneratorImport
+
+SCHEMA GeneratorImport
 
 ## Importing from a URL
 
@@ -72,6 +72,66 @@ different parameters and choosing which instance is shown by default.
 
 EXAMPLE examples/docs/grammar/import/named-template-repeat.json height=250
 
+## Calling a registered generator
+
+A generator builds a view when the application loads a specification or
+[inserts a view](../api/views.md#mutating-views). For example, a range plot can
+include endpoint marks only when requested. A JSON author chooses the generator
+and supplies its options inside `import`.
+
+```json
+{
+  "data": { "values": [{ "day": "Mon", "low": 8, "high": 16 }] },
+  "vconcat": [
+    {
+      "name": "forecast",
+      "import": {
+        "generator": "rangePlot",
+        "args": { "start": "low", "end": "high", "endpoints": true }
+      }
+    }
+  ]
+}
+```
+
+The embedding application supplies the function through the `generators` option
+of `embed()` or `createHeadless()`. The function receives a copy of the
+arguments and returns a view synchronously. Each instance has its own copy of
+the result. Relative data URLs resolve in the containing view as they do for a
+named template.
+
+```js
+await embed("#chart", spec, { generators: { rangePlot } });
+```
+
+Use `args` to choose the structure once. For values that should change while the
+view is running, the generator can declare [parameters](parameters.md) and
+reference them in expressions. The import site can override those values through
+`params` alongside `import`.
+
+!!! warning "Expression scope in generator arguments"
+
+    Core passes `args` to the generator without evaluating expressions.
+    If the generator places an [expression reference](expressions.md) on a
+    mark, the expression runs in that mark's view. The same rule applies
+    when calling the generator directly from JavaScript.
+
+    For example, suppose the caller passes `{ "expr": "barColor" }` and
+    defines `barColor` as red. If the generated view declares its own
+    `barColor` as blue, the mark uses blue because the nearest declaration
+    wins. Likewise, `width` refers to the width of the view containing the
+    mark.
+
+Only applications that register the requested name can open the compact
+specification. Any specification loaded by that instance, including an external
+URL import, can call the function. Register trusted functions and validate their
+arguments. The schema checks the shape of the import and leaves
+generator-specific options to the function.
+
+See the
+[range plot example](https://github.com/genome-spy/genome-spy/tree/master/packages/embed-examples/src/generatorImports)
+for a complete generator and two calls that share a dataset.
+
 ## Vertical tracks
 
 Set `"transpose": true` inside `import` to reuse a horizontal track vertically.
@@ -120,9 +180,9 @@ channel. Nested turns and triangle projections are unsupported.
 
 ## Import-site config
 
-Set `config` alongside `import` to customize one instance of a template or
-URL import. When the imported root and the import site set the same
-property, the import site wins. Other properties keep their defaults.
+Set `config` alongside `import` to customize one imported view.
+When the imported root and the import site set the same property, the
+import site wins. Other properties keep their defaults.
 
 For example, the `myTrack` template below defines a style called `series`
 with blue points of size 120. The first import changes the size to 40 and
