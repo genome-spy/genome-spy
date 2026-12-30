@@ -62,3 +62,18 @@ synchronous result using the existing view guards. Attach the authored
 import location to callback and contract errors. Test failures through
 headless initialization. Check the generated API and schema type links as
 well as the grammar introduction. App already forwards embed options.
+
+## Outcome
+
+Implemented both milestones. The Core diff has a single import variant,
+per-factory registration and a generic embedding example. All Tracks code
+stays on a separate local integration branch. Existing specs need no changes.
+
+The implementation review caught three problems. Live insertion now retains
+source locations when requested. A generator at the root fails before the
+callback runs. A rejected Promise from an accidental async callback no longer
+leaks an unhandled rejection. The tests cover these paths.
+
+See the [verification journal](journal.md) for the comparison with direct
+calls. Generator-specific schemas, async work, named configurations and
+portable expansion remain separate proposals.
