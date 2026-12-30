@@ -17,23 +17,30 @@ export default function bedColor(value, fallback = null) {
             `bedColor() expected a CSS fallback color, got ${JSON.stringify(fallback)}.`
         );
     }
-    if (value === "0" || value === 0) {
-        return "#000000";
-    }
 
-    const match =
-        typeof value === "string" && /^(\d+),(\d+),(\d+)$/.exec(value);
-    if (match) {
-        const red = Number(match[1]);
-        const green = Number(match[2]);
-        const blue = Number(match[3]);
-        if (red <= 255 && green <= 255 && blue <= 255) {
-            const rgb = (red << 16) | (green << 8) | blue;
-            return "#" + rgb.toString(16).padStart(6, "0");
+    // AutoSQL can expose the same packed RGB as a uint or decimal text.
+    if (typeof value === "string") {
+        const match = /^(\d+),(\d+),(\d+)$/.exec(value);
+        if (match) {
+            const red = Number(match[1]);
+            const green = Number(match[2]);
+            const blue = Number(match[3]);
+            if (red <= 255 && green <= 255 && blue <= 255)
+                value = (red << 16) | (green << 8) | blue;
+        } else if (/^\d+$/.test(value)) {
+            value = Number(value);
         }
     }
 
+    if (
+        typeof value === "number" &&
+        Number.isInteger(value) &&
+        value >= 0 &&
+        value <= 0xffffff
+    )
+        return "#" + value.toString(16).padStart(6, "0");
+
     throw new Error(
-        `bedColor() expected 0 or three comma-separated integers from 0 to 255, got ${JSON.stringify(value)}.`
+        `bedColor() expected a 24-bit RGB integer or three comma-separated integers from 0 to 255, got ${JSON.stringify(value)}.`
     );
 }
