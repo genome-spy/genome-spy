@@ -85,3 +85,18 @@ export function mergeStyledConfigs(scopes, buckets, style) {
     if (style) layers.push(...getStyleLayers(scopes, style));
     return mergeConfigScopes(layers);
 }
+
+/**
+ * Resolve title properties for both layout and consumers of the unabridged
+ * text. Visibility and fitting only affect the rendered title.
+ * @param {GenomeSpyConfig[]} scopes
+ * @param {import("../spec/title.js").Title} title
+ * @param {import("../spec/config.js").TitleConfig} [defaults] Facet defaults.
+ * @returns {import("../spec/title.js").Title}
+ */
+export function getConfiguredTitle(scopes, title, defaults) {
+    const config = mergeStyledConfigs(scopes, getBucketLayers(scopes, "title"));
+    const fallback = config.style === undefined ? "group-title" : undefined;
+    const style = getConfiguredStyleConfig(scopes, title.style ?? fallback);
+    return mergeConfigScopes([config, defaults, style, title]);
+}

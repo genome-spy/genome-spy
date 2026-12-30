@@ -89,6 +89,23 @@ function getTextMark(spec) {
 }
 
 describe("title config precedence", () => {
+    test("a declared title takes its text from config, styles or an explicit override", () => {
+        const scopes = resolveCoreBaseConfig(undefined, {
+            title: { text: "Default" },
+            style: { caption: { text: "Caption" } },
+        });
+        const styled = { style: "caption" };
+        expect(createTitleView({}, scopes).titleSpec.text).toBe("Default");
+        expect(createTitleView(styled, scopes).titleSpec.text).toBe("Caption");
+        expect(
+            createTitleView({ ...styled, text: "Mine" }, scopes).titleSpec.text
+        ).toBe("Mine");
+        expect(
+            createTitleViewOrUndefined({ ...styled, text: "" }, scopes)
+        ).toBeUndefined();
+        expect(createTitleViewOrUndefined(styled)).toBeUndefined();
+    });
+
     test("title defaults merge across scopes", () => {
         const view = createTitleView("Hello", [
             INTERNAL_DEFAULT_CONFIG,

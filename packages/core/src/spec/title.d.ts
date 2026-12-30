@@ -18,12 +18,13 @@ export type TitleFrame = "bounds" | "group" | "margin";
 
 export interface Title extends ZIndexProps {
     /**
-     * The title text.
+     * Text to display. If omitted, the title uses text from a named style
+     * or `config.title`. An empty string clears the heading and keeps the subtitle.
      */
-    text: string | ExprRef;
+    text?: string | ExprRef;
 
     /**
-     * The subtitle text.
+     * Secondary text. An empty string clears the subtitle and its gap.
      */
     subtitle?: string | ExprRef;
 

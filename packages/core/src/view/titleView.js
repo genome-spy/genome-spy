@@ -15,8 +15,7 @@ import Padding from "./layout/padding.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
 import {
     getConfiguredStyleConfig,
-    getBucketLayers,
-    mergeStyledConfigs,
+    getConfiguredTitle,
 } from "../config/styleUtils.js";
 
 /** @typedef {import("../spec/title.js").Title} Title */
@@ -36,7 +35,6 @@ const ANCHOR_TO_ALIGN = {
     end: "right",
 };
 
-const DEFAULT_TITLE_STYLE = "group-title";
 const DEFAULT_SUBTITLE_STYLE = "group-subtitle";
 
 /**
@@ -65,39 +63,22 @@ export function getTitleAnchor(spec) {
  * @returns {Title}
  */
 export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
-    if (!title) {
+    if (title == null) {
         return;
     }
 
     /** @type {Title} */
     const titleSpec = isString(title) ? { text: title } : title;
 
-    if (!titleSpec.text) {
+    const resolved = getConfiguredTitle(configScopes, titleSpec, defaults);
+    if (
+        (!hasText(resolved.text) && !hasText(resolved.subtitle)) ||
+        resolved.orient == "none"
+    ) {
         return;
     }
 
-    const titleConfig = mergeStyledConfigs(
-        configScopes,
-        getBucketLayers(configScopes, "title")
-    );
-    const fallback =
-        titleConfig.style === undefined ? DEFAULT_TITLE_STYLE : undefined;
-    const styleConfig = /** @type {import("../spec/config.js").TitleConfig} */ (
-        getConfiguredStyleConfig(configScopes, titleSpec.style ?? fallback)
-    );
-    /** @type {Title} */
-    const resolved = {
-        ...titleConfig,
-        ...defaults,
-        ...styleConfig,
-        ...titleSpec,
-    };
-
-    if (resolved.orient == "none") {
-        return;
-    }
-
-    if (resolved.subtitle) {
+    if (hasText(resolved.subtitle)) {
         const style = getConfiguredStyleConfig(
             configScopes,
             DEFAULT_SUBTITLE_STYLE
@@ -132,6 +113,14 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
         baseline: orient === "bottom" ? "top" : "alphabetic",
         ...resolved,
     };
+}
+
+/**
+ * Zero and false are valid labels from styles or expressions.
+ * @param {unknown} text
+ */
+function hasText(text) {
+    return text != null && text !== "";
 }
 
 /** @param {Title} spec */
@@ -243,7 +232,7 @@ export function getTitleOffsets(spec, context, subtitle = false) {
     if (!orient || orient === "none") return { xOffset: 0, yOffset: 0 };
     const before = orient === "top" || orient === "left";
     let distance = spec.offset + inwardSpan(spec, subtitle);
-    if (spec.subtitle && before !== subtitle) {
+    if (before !== subtitle && hasText(subtitle ? spec.text : spec.subtitle)) {
         distance +=
             blockExtent(spec, context, !subtitle) + (spec.subtitlePadding ?? 0);
     }
@@ -268,8 +257,13 @@ export function getTitleOverhang(spec, context, extentFraction = 1) {
     ) {
         return Padding.zero();
     }
-    let extent = blockExtent(spec, context, false);
-    if (spec.subtitle) {
+
+    const hasHeading = hasText(spec.text);
+    const hasSubtitle = hasText(spec.subtitle);
+    if (!hasHeading && !hasSubtitle) return Padding.zero();
+
+    let extent = blockExtent(spec, context, !hasHeading);
+    if (hasHeading && hasSubtitle) {
         const second = blockExtent(spec, context, true);
         // Side margins stack vertically, so both lines share the same width.
         extent =
@@ -323,7 +317,7 @@ function createTitleUnitSpecs(spec) {
           }
         : getTitleAnchor(spec);
 
-    const names = spec.subtitle ? ["title", "subtitle"] : ["title"];
+    const names = hasText(spec.subtitle) ? ["title", "subtitle"] : ["title"];
     return names.map((name) => {
         const subtitle = name === "subtitle";
         const mark = createTitleTextMark(spec, xy, subtitle);
@@ -489,14 +483,16 @@ export default class TitleView extends ContainerView {
             let width = 0;
             let height = 0;
             lines = this.#children.map((_, i) => {
-                if (i && (!height || !spec.subtitle)) return;
+                if (!hasText(i ? spec.subtitle : spec.text)) return;
+                // Give a nonempty heading priority even when it cannot fit.
+                if (i && hasText(spec.text) && !height) return;
                 const line = measureBlock(
                     spec,
                     this.context,
                     i === 1,
                     coords.width
                 );
-                const top = i ? height + (spec.subtitlePadding ?? 0) : 0;
+                const top = height ? height + (spec.subtitlePadding ?? 0) : 0;
                 if (top + line.height > coords.height) return;
                 width = Math.max(width, line.width);
                 height = top + line.height;
@@ -531,6 +527,7 @@ export default class TitleView extends ContainerView {
                     .translate(0, line.top)
                     .modify({ height: line.height });
             } else {
+                if (!hasText(i ? spec.subtitle : spec.text)) continue;
                 const { xOffset, yOffset } = getTitleOffsets(
                     spec,
                     this.context,

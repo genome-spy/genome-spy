@@ -20,7 +20,10 @@ import { isExprRef } from "../paramRuntime/exprRef.js";
 import { InternMap } from "internmap";
 import facetKey from "../data/columnar/facetKey.js";
 import { endWithSlash } from "../utils/addBaseUrl.js";
-import { getConfiguredStyleConfig } from "../config/styleUtils.js";
+import {
+    getConfiguredStyleConfig,
+    getConfiguredTitle,
+} from "../config/styleUtils.js";
 import { normalizeConfig } from "../config/resolveConfig.js";
 import { mergeConfigScopes } from "../config/mergeConfig.js";
 import {
@@ -1793,13 +1796,17 @@ export default class View {
 
     getTitleText() {
         const title = this.spec.title;
-        if (title) {
-            return isString(title)
-                ? title
-                : isExprRef(title.text)
-                  ? this.paramRuntime.evaluateAndGet(title.text)
-                  : title.text;
-        }
+        if (title == null) return;
+
+        const text = isString(title)
+            ? title
+            : (title.text ??
+              getConfiguredTitle(this.#configScopes, title).text);
+        const value = isExprRef(text)
+            ? this.paramRuntime.evaluateAndGet(text)
+            : text;
+        if (value == null || value === "") return;
+        return String(value);
     }
 
     /**

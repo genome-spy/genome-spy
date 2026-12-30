@@ -3,7 +3,7 @@
 import { expect, test, onTestFinished } from "vitest";
 import { resolveCoreBaseConfig } from "../../config/resolveConfig.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";
-import { createSvg } from "./index.js";
+import { analyzeSvgExport, createSvg } from "./index.js";
 
 import TitleView from "../../view/titleView.js";
 import horizontal from "../../../../../examples/core/layout/hconcat-titles.json" with { type: "json" };
@@ -79,14 +79,123 @@ test("aligns top and bottom edges of complete title blocks", async () => {
     expect(f.y).toBeLessThan(d.y);
 });
 
+/** @param {SVGSVGElement} svg */
+function headings(svg) {
+    return Array.from(svg.querySelectorAll("text"), (node) => node.textContent);
+}
+
+test("inherited title text binds to each plot and only to declared titles", async () => {
+    const { view, draw } = await layout({
+        config: {
+            title: { text: { expr: "missing" } },
+            style: { caption: { text: { expr: "sample" } } },
+        },
+        vconcat: [
+            ...["A", "B"].map((value) => ({
+                ...point,
+                name: value,
+                params: [{ name: "sample", value }],
+                title: { style: "caption" },
+            })),
+            { ...point, title: { style: "caption", text: "Override" } },
+            point,
+        ],
+    });
+    expect(headings(draw())).toEqual(["A", "B", "Override"]);
+    const plot = view.getDescendants().find((v) => v.name === "B");
+    plot.paramRuntime.setValue("sample", "Revised");
+    expect(headings(draw())).toEqual(["A", "Revised", "Override"]);
+    expect(plot.getTitleText()).toBe("Revised");
+});
+
+test.each(/** @type {const} */ (["group", "margin"]))(
+    "empty headings and subtitles collapse independently in the %s frame",
+    async (frame) => {
+        const { view, draw } = await layout({
+            params: [
+                { name: "heading", value: "A" },
+                { name: "detail", value: "B" },
+            ],
+            config: {
+                title: {
+                    frame,
+                    text: { expr: "heading" },
+                    subtitle: { expr: "detail" },
+                    // Either line alone should reserve the same space.
+                    fontSize: 14,
+                    subtitleFontSize: 14,
+                },
+            },
+            vconcat: [{ ...point, name: "plot", title: {} }],
+        });
+        const plot = view.getDescendants().find((v) => v.name === "plot");
+        /** @param {string[]} expected */
+        const plotTop = (expected) => {
+            expect(headings(draw())).toEqual(expected);
+            return plot.placementBounds.y;
+        };
+
+        const both = plotTop(["A", "B"]);
+        view.paramRuntime.setValue("heading", "");
+        const single = plotTop(["B"]);
+        expect(single).toBeGreaterThan(0);
+        expect(single).toBeLessThan(both);
+        view.paramRuntime.setValue("detail", "");
+        expect(plotTop([])).toBe(0);
+        view.paramRuntime.setValue("heading", "A");
+        expect(plotTop(["A"])).toBe(single);
+        view.paramRuntime.setValue("detail", "B");
+        expect(plotTop(["A", "B"])).toBe(both);
+    }
+);
+
+test("a short track can show the subtitle alone when the heading is cleared", async () => {
+    const { draw } = await layout({
+        config: {
+            title: {
+                frame: "margin",
+                orient: "left",
+                text: "Default",
+                subtitle: "Detail",
+            },
+        },
+        vconcat: [
+            { ...point, height: 18, title: "" },
+            { ...point, height: 18, title: { text: "" } },
+            // A present heading that cannot fit still takes priority.
+            { ...point, height: 18, title: { fontSize: 40 } },
+        ],
+    });
+    expect(headings(draw())).toEqual(["Detail", "Detail"]);
+});
+
+test("scalar style labels render and export as strings", async () => {
+    const { view, draw } = await layout({
+        config: { style: { zero: { text: 0 }, negative: { text: false } } },
+        vconcat: [
+            { ...point, title: { style: "zero" } },
+            { ...point, title: { style: "negative" } },
+        ],
+    });
+    expect(headings(draw())).toEqual(["0", "false"]);
+    const { layers } = await analyzeSvgExport({
+        viewRoot: view,
+        logicalWidth: 520,
+        logicalHeight: 360,
+    });
+    expect(
+        layers.filter((l) => l.markType === "point").map((l) => l.viewTitle)
+    ).toEqual(["0", "false"]);
+});
+
 test("fits reactive titles to the plot on resize without losing the source text", async () => {
     const value = "An initially very long title";
     const { view, draw } = await layout({
         params: [{ name: "heading", value }],
-        config: { title: { frame: "margin", limit: 120 } },
-        vconcat: [
-            { ...point, name: "plot", title: { text: { expr: "heading" } } },
-        ],
+        config: {
+            title: { frame: "margin", limit: 120, text: { expr: "heading" } },
+        },
+        vconcat: [{ ...point, name: "plot", title: {} }],
     });
     const plot = view.getDescendants().find((v) => v.name === "plot");
     const narrow = draw(55).querySelector("text").textContent;

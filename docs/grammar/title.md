@@ -102,6 +102,46 @@ If both `config.title.style` and `title.style` are omitted, GenomeSpy applies
 the built-in `"group-title"` style. See [Config and Themes](./config.md) for
 more about configuration scopes and named styles.
 
+### Reuse title text
+
+A view can request a title with `"title": {}` to use `config.title.text`,
+or select a named style that supplies the text. In this example, both plots
+use the same style. Each heading reads the local `sample` parameter of the
+plot it labels.
+
+```json
+{
+  "config": {
+    "style": {
+      "sample-heading": { "text": { "expr": "sample + ' coverage'" } }
+    }
+  },
+  "data": { "values": [{}] },
+  "vconcat": [
+    {
+      "params": [{ "name": "sample", "value": "A" }],
+      "title": { "style": "sample-heading" },
+      "mark": "point"
+    },
+    {
+      "params": [{ "name": "sample", "value": "B" }],
+      "title": { "style": "sample-heading" },
+      "mark": "point"
+    }
+  ]
+}
+```
+
+An explicit string or `title.text` overrides the heading from the style.
+A view without a `title` declaration stays untitled.
+
+To clear an inherited subtitle, set `"subtitle": ""`. To keep just the
+subtitle, set `"text": ""`. An empty string takes no space, even when it
+comes from an expression. The gap appears only when both parts have text.
+Set `"orient": "none"` to hide the whole title block.
+
+### Style names and defaults
+
 GenomeSpy includes built-in title styles for common layout patterns:
 
 - `"group-title"` for ordinary view and group titles
