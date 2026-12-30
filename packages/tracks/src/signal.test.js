@@ -9,6 +9,7 @@ import {
     tracksTheme,
     gridTracksTheme,
     figureTracksTheme,
+    topTitleTracksTheme,
     gridTrackLayout,
     compactSignalAxes,
 } from "./theme.js";
@@ -342,7 +343,7 @@ test("figure tracks align titles and separators without losing the shared locus 
     }
 });
 
-test("hub subtitles follow the theme and resolve metadata in each track's own scope", async () => {
+test("hub headings fit the theme and resolve metadata in each track's own scope", async () => {
     const tracks = ["K562", "CD34+"].map((sample) => ({
         ...signal({
             title: sample + " coverage",
@@ -351,9 +352,10 @@ test("hub subtitles follow the theme and resolve metadata in each track's own sc
         }),
         data: { values: [{ chrom: "chr1", start: 5, end: 25, score: 60 }] },
     }));
-    // A dense row hides the subtitle, but still measures the bounded heading.
+    // This heading fits above the plot but exceeds the side margin limit.
+    const heading = "Methylation, Mouse Front Cortex Non Neuron Female12Mo";
     const dense = bedIntervals({
-        title: "Very long sample name ".repeat(5),
+        title: heading,
         url: "intervals.bb",
         layout: "dense",
         trackInfo: { sample: "K562", subtitle: "Hidden study" },
@@ -367,6 +369,7 @@ test("hub subtitles follow the theme and resolve metadata in each track's own sc
         },
     };
     for (const [themes, expected] of [
+        [[topTitleTracksTheme], []],
         [[gridTracksTheme], []],
         [[figureTracksTheme], ["Study of K562", "Study of CD34+"]],
         [
@@ -398,10 +401,19 @@ test("hub subtitles follow the theme and resolve metadata in each track's own sc
             const first = view
                 .getDescendants()
                 .find((v) => v instanceof TitleView);
-            expect(first.placementBounds.width).toBeLessThanOrEqual(200);
-            expect(
-                svg.querySelector('[data-name="title"] text').textContent
-            ).toMatch(/\.\.\.$/);
+            const label = svg.querySelector('[data-name="title"] text');
+            if (themes.includes(topTitleTracksTheme)) {
+                const plot = first.dataParent.placementBounds;
+                expect(first.placementBounds.x).toBe(plot.x);
+                expect(first.placementBounds.y2).toBeLessThan(plot.y);
+                expect(label.textContent).toBe(heading);
+                expect(
+                    svg.querySelector('[data-name^="separatorHorizontal"]')
+                ).toBeNull();
+            } else {
+                expect(first.placementBounds.width).toBeLessThanOrEqual(200);
+                expect(label.textContent).toMatch(/\.\.\.$/);
+            }
         } finally {
             view.disposeSubtree();
         }

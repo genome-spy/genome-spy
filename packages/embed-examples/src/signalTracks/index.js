@@ -9,6 +9,7 @@ import {
     gridTracksTheme,
     sequence,
     signal,
+    topTitleTracksTheme,
     tracksTheme,
     translation,
 } from "@genome-spy/tracks";
@@ -61,6 +62,7 @@ const presetsByTheme = {
     tracks: [tracksTheme],
     grid: [tracksTheme, gridTracksTheme],
     figure: [tracksTheme, figureTracksTheme],
+    top: [tracksTheme, topTitleTracksTheme],
 };
 const selection = new URLSearchParams(location.search).get("theme");
 theme.value =

@@ -354,6 +354,11 @@ The first signal inherits teal bars. The second explicitly selects blue.
 To adjust all [dividers](../grammar/composition/concat.md#separators),
 override `config.style.separator`.
 
+For narrow plots or long titles, use `config: [tracksTheme, topTitleTracksTheme]`.
+Each title starts at the left edge of the plot and uses the full plot width
+above the track. The theme uses regular 12 px text and leaves space between
+tracks without drawing dividers.
+
 ### Combine layout and axis presets
 
 The [signal example](#compare-signals-at-the-same-locus) uses
@@ -448,8 +453,9 @@ The [scale bar](../grammar/scale.md#responsive-genomic-scale-bars) and
 They share the same locus scale as the generated tracks, so the bar shows
 the genomic distance at the current zoom level.
 
-- Switch **Theme** between **Tracks**, **Tracks + Grid** and
-  [**Tracks + Figure**](/docs/api/embed-examples/signalTracks/?theme=figure) to compare layouts.
+- Use **Theme** to compare **Tracks**, **Tracks + Grid**,
+  [**Tracks + Figure**](/docs/api/embed-examples/signalTracks/?theme=figure)
+  and [**Tracks + Top titles**](/docs/api/embed-examples/signalTracks/?theme=top).
   Switching reloads the example and resets the editor.
 - Choose **CTCF peaks** to compare the summit ticks with the K562 signal.
 - Choose **HBB bases** to see how the start codon on the reverse strand

@@ -7,7 +7,8 @@ export const tracksTheme = {
     style: {
         // Keep tracks responsive even when a chart theme sets a fixed width.
         track: { width: "container" },
-        "hub-track-title": {
+        "hub-track-title": { style: "hub-side-title" },
+        "hub-side-title": {
             style: "track-title",
             frame: "margin",
             limit: 200,
@@ -56,6 +57,32 @@ export const compactSignalAxes = {
 export const gridTracksTheme = {
     ...gridTrackLayout,
     style: { ...gridTrackLayout.style, ...compactSignalAxes.style },
+};
+
+/**
+ * Use the plot width for left-aligned headings above each track.
+ * @satisfies {import("@genome-spy/core/spec/config.js").GenomeSpyConfig}
+ */
+export const topTitleTracksTheme = {
+    concat: { spacing: 12, separator: false },
+    axisX: { grid: false },
+    style: {
+        "signal-axis": { grid: false, tickCount: 3 },
+        // Skip the side title's 200 px limit. The top margin fits the plot.
+        "hub-track-title": { style: "track-title" },
+        "track-title": {
+            style: "group-title",
+            frame: "margin",
+            orient: "top",
+            anchor: "start",
+            align: "left",
+            baseline: "alphabetic",
+            fontSize: 12,
+            fontWeight: "normal",
+            fontStyle: "normal",
+            offset: 6,
+        },
+    },
 };
 
 /**

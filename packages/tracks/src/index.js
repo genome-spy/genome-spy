@@ -4,6 +4,7 @@ export {
     gridTrackLayout,
     compactSignalAxes,
     figureTracksTheme,
+    topTitleTracksTheme,
 } from "./theme.js";
 export * from "./signal.js";
 export * from "./genes.js";

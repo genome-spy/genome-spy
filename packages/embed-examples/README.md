@@ -24,7 +24,10 @@ searching MethBase for `K562` and filtering by data type. Hub discovery
 starts when you request the catalogue.
 
 In **Tracks + Figure**, hub tracks show a subtitle when the row is tall enough.
-Tracks and Grid use the heading alone. The generated JSON keeps the original hub
+The other themes show the heading alone. Choose **Tracks + Top titles** to
+give long headings the full plot width above each track.
+
+The generated JSON keeps the original hub
 labels and subgroup information in each track's `trackInfo` parameter. To show a
 different subtitle, append an override to the exported `config` array. For
 example, the following style uses the original short label.
