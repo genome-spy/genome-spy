@@ -62,7 +62,10 @@ test("band tick labels follow values in a subset and refresh after relabeling", 
     );
     await ticks.load();
     expect(ticks.tickLabels).toEqual(["Text"]);
-    view.getScaleResolution("x").attachViewLevelScaleProps(view, {
+    const x = view.getScaleResolution("x");
+    await x.zoomToViewport([1, 2]);
+    expect(ticks.tickLabels).toEqual(["Text"]);
+    x.attachViewLevelScaleProps(view, {
         ...scale,
         labelRange: ["N", "T"],
     });
@@ -89,6 +92,19 @@ test.each([
             },
         })
     ).rejects.toThrow(/labelRange/);
+});
+
+test("shared labels require the same domain order on each scale", async () => {
+    await expect(
+        createHeadlessEngine({
+            layer: [scale, { ...scale, domain: ["1", 1] }].map((color) => ({
+                mark: "point",
+                encoding: {
+                    color: { field: "x", type: "nominal", scale: color },
+                },
+            })),
+        })
+    ).rejects.toThrow(/matching domains/);
 });
 
 test("conflicting guide labels keep separate keys and the raw tooltip value", async () => {

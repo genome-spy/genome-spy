@@ -40,80 +40,69 @@ const GENOMIC_MODES = new Set([
 const linearizationMappingCache = new WeakMap();
 
 /**
- * Match direct fields only. An expression can read a field and produce a
- * completely different domain value.
+ * A field may have several encodings. Keep its raw value if their labels
+ * disagree. Only derive extra expression rows from public default inputs.
  * @param {import("../marks/mark.js").default} mark
- * @param {TooltipRow[]} rows
- * @param {boolean} configured
- */
-function labelRows(mark, rows, configured) {
-    for (const row of rows) {
-        if (row.formatted || (configured && !row.sourceField)) continue;
-        const field = row.sourceField
-            ? splitAccessPath(row.sourceField).join(".")
-            : row.key;
-        let label;
-        for (const encoder of Object.values(mark.encoders)) {
-            if (!encoder?.scale) continue;
-            const accessor = getEncoderDataAccessor(encoder);
-            if (
-                !accessor?.scaleChannel ||
-                !isFieldDef(accessor.channelDef) ||
-                splitAccessPath(accessor.channelDef.field).join(".") !== field
-            )
-                continue;
-            const candidate = mark.unitView
-                .getEncodingScaleResolution(accessor.scaleChannel)
-                .labels?.get(row.value);
-            if (candidate === undefined) continue;
-            if (label !== undefined && label !== candidate) {
-                label = undefined;
-                break;
-            }
-            label = candidate;
-        }
-        if (label !== undefined) {
-            row.value = label;
-            row.formatted = true;
-        }
-    }
-    return rows;
-}
-
-/**
- * Only derive a default row when all inputs of the expression are public.
- * @param {import("../marks/mark.js").default} mark
- * @param {Record<string, any>} visible
  * @param {Record<string, any>} datum
+ * @param {Record<string, any>} [visible] Present only for default rows.
  */
-function defaultRows(mark, visible, datum) {
-    const rows = labelRows(mark, flattenDatumRows(visible), false);
+function labelRows(mark, datum, visible) {
+    const rows = visible
+        ? flattenDatumRows(visible)
+        : getConfiguredTooltipRows(datum, mark);
+    if (!rows) return;
+
+    /** @type {Map<TooltipRow, string | null>} */
+    const matches = new Map();
     for (const encoder of Object.values(mark.encoders)) {
         if (!encoder?.scale) continue;
         const accessor = getEncoderDataAccessor(encoder);
-        if (!accessor?.scaleChannel || !isExprDef(accessor.channelDef))
-            continue;
-        const { datumRoots, scaleChannel, channelDef } = accessor;
+        if (!accessor?.scaleChannel) continue;
+        const { channelDef, scaleChannel, datumRoots } = accessor;
         const labels =
             mark.unitView.getEncodingScaleResolution(scaleChannel).labels;
-        if (
-            !labels ||
-            encoder.branches.find((branch) => branch.predicate(datum))
-                ?.accessor !== accessor ||
-            datumRoots === "*" ||
-            !Array.from(datumRoots).every(
-                (root) => !root.startsWith("_") && Object.hasOwn(visible, root)
-            )
-        )
-            continue;
+        if (!labels) continue;
 
-        const value = labels.get(accessor(visible));
-        if (value !== undefined)
-            rows.push({
-                key: channelDef.title ?? scaleChannel,
-                value,
-                formatted: true,
-            });
+        if (isFieldDef(channelDef)) {
+            const field = splitAccessPath(channelDef.field).join(".");
+            for (const row of rows) {
+                if (row.formatted) continue;
+                const source = row.sourceField
+                    ? splitAccessPath(row.sourceField).join(".")
+                    : visible && row.key;
+                if (source !== field) continue;
+                const label = labels.get(row.value);
+                if (label === undefined) continue;
+                const conflict = matches.has(row) && matches.get(row) !== label;
+                matches.set(row, conflict ? null : label);
+            }
+        } else if (
+            visible &&
+            isExprDef(channelDef) &&
+            datumRoots !== "*" &&
+            datumRoots
+                .values()
+                .every(
+                    (root) =>
+                        !root.startsWith("_") && Object.hasOwn(visible, root)
+                ) &&
+            encoder.branches.find((branch) => branch.predicate(datum))
+                ?.accessor === accessor
+        ) {
+            const value = labels.get(accessor(visible));
+            if (value !== undefined)
+                rows.push({
+                    key: channelDef.title ?? scaleChannel,
+                    value,
+                    formatted: true,
+                });
+        }
+    }
+    for (const [row, label] of matches) {
+        if (label !== null) {
+            row.value = label;
+            row.formatted = true;
+        }
     }
     return rows;
 }
@@ -136,7 +125,6 @@ export default function createTooltipContext(
     visible = datum
 ) {
     const mappingByLinearizedField = getLinearizationMappings(mark);
-    const tooltipRows = getConfiguredTooltipRows(datum, mark);
 
     const xGenomic = buildGenomicRowsForAxis(
         "x",
@@ -190,10 +178,10 @@ export default function createTooltipContext(
 
     return {
         facetId: facetId?.slice(),
-        tooltipRows: tooltipRows && labelRows(mark, tooltipRows, true),
+        tooltipRows: labelRows(mark, datum),
         hiddenRowKeys: [...hiddenRowKeys],
         genomicRows,
-        flattenDatumRows: () => defaultRows(mark, visible, datum),
+        flattenDatumRows: () => labelRows(mark, datum, visible),
         formatGenomicLocus: (axis, continuousPos) =>
             formatGenomicLocus(mark, axis, continuousPos),
         formatGenomicInterval: (axis, interval) =>
@@ -258,7 +246,6 @@ function createCellTooltipContext(
 ) {
     /** @type {TooltipRow[]} */
     const indexRows = [];
-    const tooltipRows = getConfiguredTooltipRows(datum, mark);
     /** @type {TooltipRow[]} */
     const genomicRows = [];
     for (const { axis, start, end } of axes) {
@@ -299,11 +286,11 @@ function createCellTooltipContext(
     return {
         facetId: facetId?.slice(),
         rasterCell: cell,
-        tooltipRows: tooltipRows && labelRows(mark, tooltipRows, true),
+        tooltipRows: labelRows(mark, datum),
         genomicRows,
         flattenDatumRows: () => [
             ...indexRows,
-            ...defaultRows(mark, visible, datum),
+            ...labelRows(mark, datum, visible),
         ],
         formatGenomicLocus: (axis, position) =>
             formatGenomicLocus(mark, scaleAxis(axis), position),

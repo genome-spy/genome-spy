@@ -6,6 +6,19 @@ mapping for guides and tooltips. A reader hovering over a `Pr-A` interval in the
 should see “Active promoter” in both tracks and in the legend. The dataflow must
 still count, join, filter and select `Pr-A`.
 
+## Implementation outcome
+
+All three milestones are implemented. The ChromHMM legend uses three vertical
+columns at the user's request. Narrow screens may clip it. The categorical
+identity key is exhaustive, so unlisted colors are unmapped. Use `scale: null`
+for unrestricted color passthrough. Legend selection uses a formula-derived
+field. Direct selection projections on expressions remain outside this change.
+
+Chromium checks covered matching legend and tooltip text in both tracks, 49 of
+66 profiles in Hc-P at the landmark, and a BED legend click selecting `#ff0000`.
+Review fixes guard against inherited reversal, labels inherited from
+configuration and inactive expression branches.
+
 ## Contract and ownership
 
 - Add optional `labelRange?: string[]` to `packages/core/src/spec/scale.d.ts`.
@@ -20,8 +33,8 @@ still count, join, filter and select `Pr-A`.
   metadata out of Vega scale configuration in `scale/scale.js`.
 - Let `scales/scaleResolution.js` own a typed value-to-label Map for the
   lifetime of the resolved properties. Rebuild on property invalidation. Lookup
-  returns undefined for unknown values. Never zip against `getDomain()`, which
-  returns the visible window. Preserve numeric and string keys separately. No
+  returns undefined for unknown values. Build the mapping before tick filtering
+  or viewport changes. Preserve numeric and string keys separately. No
   additional serialized state or renderer lookup.
 - Prefer the mapped label when available, falling back to existing formatting.
   [Vega-Lite's legend labelExpr](https://vega.github.io/vega-lite/docs/legend.html#legend-properties)
@@ -106,8 +119,8 @@ coverage, background lookup, S1 calculation and tissue axis unchanged. Explain
 the shared mapping in the adjacent docs page under GenomeSpy Features. Follow
 `examples/README.md` and validate the shared example against the schema.
 
-At the 480 px docs embed, check long labels at desktop and narrow widths. Adjust
-the five-column layout or embed height as needed to avoid clipping. Hover both
+At the 480 px docs embed, check long labels at desktop and narrow widths. Keep
+the agreed three-column layout even when the narrow embed clips it. Hover both
 panels at the marked Gata4 start, checking active promoter in heart and
 Polycomb-associated heterochromatin in forebrain against the legend and pooled
 segments. Confirm the latter still reports 49 of 66 profiles, with unchanged
@@ -121,10 +134,8 @@ Tentative commit `feat(core): support categorical identity color legends`.
 This is independent of the ChromHMM rollout. In a headless probe the numeric
 identity scale converted all three hex domain entries to NaN. An ordinal scale
 with matching domain and range preserved listed colors but returned undefined
-for an unlisted color. Decide before implementation whether an explicit key is
-exhaustive. Prefer preserving unlisted colors without growing the legend. If
-that requires renderer changes, review the color mapping contract across SVG,
-WebGL and WebGPU before choosing a representation.
+for an unlisted color. The explicit key is exhaustive. This uses the existing
+ordinal rendering path in SVG, WebGL and WebGPU.
 
 Limit this extension to nominal or ordinal color channels with explicit CSS
 color domains. Preserve numeric identity behavior. Verify both labeled and

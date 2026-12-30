@@ -39,31 +39,21 @@ export default class LegendEntriesSource extends DataSource {
 
         const publish = () => this.#publishEntries();
         this.scaleResolution.addEventListener("domain", publish);
-        if (params.dataType !== "quantitative") {
+        const refresh = () => {
+            if (this.#deferRangeUpdateIfSuspended()) return;
+            this.#domain = undefined;
+            publish();
+        };
+        if (params.dataType !== "quantitative")
             this.registerDisposer(
                 this.scaleResolution.getConfigurationRef().subscribe(() => {
-                    if (this.completed) {
-                        this.#domain = undefined;
-                        publish();
-                    }
+                    if (this.completed) refresh();
                 })
             );
-        }
-        if (params.channel == "size") {
-            const publishSizeEntries = () => {
-                if (this.#deferRangeUpdateIfSuspended()) {
-                    return;
-                }
-
-                this.#domain = undefined;
-                this.#publishEntries();
-            };
-            this.scaleResolution.addEventListener("range", publishSizeEntries);
+        if (params.channel === "size") {
+            this.scaleResolution.addEventListener("range", refresh);
             this.registerDisposer(() =>
-                this.scaleResolution.removeEventListener(
-                    "range",
-                    publishSizeEntries
-                )
+                this.scaleResolution.removeEventListener("range", refresh)
             );
         }
         this.registerDisposer(() =>
