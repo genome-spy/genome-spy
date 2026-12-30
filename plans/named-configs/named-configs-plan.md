@@ -50,3 +50,34 @@ Resolve both sides before rotation, on the imported root. Use source
 locations directly because config resolution precedes the view parameter
 runtime. Include the array index for missing names, check empty names and
 keep the built-in theme namespace separate. Include the embed options guide.
+
+## Outcome and verification
+
+All milestones are complete. Names resolve in the same normalization path
+as objects. The instance owns the name table. The registered configuration
+objects remain ordinary objects, so authors should treat them as immutable.
+Removing the feature would affect config normalization, the two options
+interfaces and context plumbing, with no lifecycle or renderer changes.
+
+Implementation review found a missing location when the root was copied.
+Confirmed the failing headless case, preserved the authored origin through
+both headless startup and multiscale normalization, and added a regression.
+The full Core suite passed (5,282 tests). Type checks, lint on changed code,
+Core and App schema generation, API documentation generation and release
+checks passed. The changeset requests a minor release.
+
+In Chromium, the production range plot example matched the original
+screenshot after moving both mark defaults into a registered palette.
+The local Tracks integration branch loaded its JSON directly, selecting
+the base and figure configurations. Compared against the previous inline
+screenshots at hg38 chr11 positions 5222000–5239000, 5226990–5227050 and
+5286000–5294000. All three PNGs matched byte for byte. Inserted a second
+signal with a named config and inline height override, changed its color
+independently, then removed it without moving the locus. Both versions
+logged a ResizeObserver notification during rapid layout changes.
+
+All 57 Tracks tests and three local integration checks passed. The latter
+covered the mixed stack, an inherited base URL and a transposed signal
+with a named import-site config. Its local height resolved to 86 pixels,
+its x scale followed the host y scale and SVG output was rotated. Tracks
+changes stay on the local integration branch.
