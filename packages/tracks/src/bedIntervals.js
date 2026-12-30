@@ -18,6 +18,7 @@ import { formula } from "./shared.js";
  * @typedef {object} BedIntervalsOptions
  * @property {string} url BigBed file with at least the three BED coordinate columns.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
+ * @property {import("./shared.js").TrackInfo} [trackInfo] Supply a local `trackInfo` parameter and select the `hub-track-title` style.
  * @property {string} [subtitle] Additional title text, such as a unit or sample name. Figure places it on a second line.
  * @property {"pack" | "squish" | "dense"} [layout="pack"] Pack overlapping intervals into lanes, squish into shorter unlabeled lanes, or draw one dense row.
  * @property {string | ExprRef | null} [label] Field name or expression returning text for each packed interval. Omit or set to null to hide labels.

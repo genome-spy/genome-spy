@@ -302,7 +302,11 @@ input[type="url"] {
 .actions {
     grid-column: -2;
 }
-.track strong {
+.track-name small {
+    display: block;
+    color: var(--muted);
+}
+.track-name {
     overflow-wrap: anywhere;
 }
 .track label {

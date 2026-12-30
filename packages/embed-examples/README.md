@@ -23,6 +23,20 @@ refTSS, VISION footprints, MethBase or another public hg38 hub. Try
 searching MethBase for `K562` and filtering by data type. Hub discovery
 starts when you request the catalogue.
 
+In **Tracks + Figure**, hub tracks show a subtitle when the row is tall enough.
+Tracks and Grid use the heading alone. The generated JSON keeps the original hub
+labels and subgroup information in each track's `trackInfo` parameter. To show a
+different subtitle, append an override to the exported `config` array. For
+example, the following style uses the original short label.
+
+```json
+{
+  "style": {
+    "hub-track-title": { "subtitle": { "expr": "trackInfo.shortLabel" } }
+  }
+}
+```
+
 The `cooperativeWheel/` example demonstrates page scrolling, scrollable Core
 viewports, and App overview/closeup behavior with inline data. Its host page
 provides the Ctrl-zoom instructions and enables `wheelBehavior: "cooperative"`

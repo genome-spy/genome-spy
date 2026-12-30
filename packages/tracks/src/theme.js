@@ -7,6 +7,11 @@ export const tracksTheme = {
     style: {
         // Keep tracks responsive even when a chart theme sets a fixed width.
         track: { width: "container" },
+        "hub-track-title": {
+            style: "track-title",
+            frame: "margin",
+            limit: 200,
+        },
         "signal-track": { style: "track", height: 76 },
         // Half of the centered rule is clipped at the plot edge.
         "signal-overflow": { color: "#ff00ff", size: 6, minLength: 1 },
@@ -64,9 +69,11 @@ export const figureTracksTheme = {
     style: {
         separator: { color: "#bdccda", strokeDash: [4, 4] },
         "track-title": { style: "figure-title" },
+        "hub-track-title": { subtitle: { expr: "trackInfo.subtitle" } },
         "figure-title": {
             frame: "margin",
             orient: "left",
+            limit: 200,
             baseline: "alphabetic",
             fontSize: 15,
             fontWeight: "bold",

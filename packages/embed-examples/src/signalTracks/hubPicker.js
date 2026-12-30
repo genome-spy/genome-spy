@@ -19,7 +19,7 @@ function indexTrack(entry) {
     if (groups.length) facets.set("Collection", groups[0]);
     const text = [
         label.title,
-        label.subtitle,
+        label.trackInfo.subtitle,
         track.title,
         track.id,
         track.description,
@@ -244,7 +244,7 @@ const preset = { ...${source}.preset, ...${JSON.stringify(label)} };`;
                     <strong>${label.title}</strong>
                     <span class="format">${track.type}</span>
                     <small class="filename">${file}</small>
-                    <small>${label.subtitle}</small>
+                    <small>${label.trackInfo.subtitle}</small>
                     ${shared ? html`<div>Other tracks in this hub use the same file URL.</div>` : null}
                     <small>${path.join(" › ")}</small>
                     ${track.description && track.description !== label.title ? html`<div>${track.description}</div>` : null}

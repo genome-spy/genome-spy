@@ -32,6 +32,7 @@ import signalExample, {
 
 /**
  * @typedef {{kind:"signal", url:string, title:string, subtitle?:string, color?:string,
+ * trackInfo?:import("@genome-spy/tracks").SignalOptions["trackInfo"],
  * negativeColor?:string, height?:number, domain?:[number,number], visible:boolean}} SignalSettings
  * @typedef {(({kind:"genes"} & import("@genome-spy/tracks").GenesOptions)
  * | ({kind:"bedIntervals"} & import("@genome-spy/tracks").BedIntervalsOptions)) & {visible:boolean}} AnnotationSettings
@@ -270,14 +271,16 @@ async function insert(
  * @returns {ReturnType<typeof signal>} */
 function editableSignal(settings) {
     const { color, negativeColor, height } = settings;
+    const view = signal({
+        ...settings,
+        color: { expr: "barColor" },
+        negativeColor: negativeColor && { expr: "belowColor" },
+        height: { expr: "plotHeight" },
+    });
     return {
-        ...signal({
-            ...settings,
-            color: { expr: "barColor" },
-            negativeColor: negativeColor && { expr: "belowColor" },
-            height: { expr: "plotHeight" },
-        }),
+        ...view,
         params: [
+            ...(view.params ?? []),
             { name: "barColor", value: color ?? defaultBarColor },
             { name: "plotHeight", value: height ?? defaultHeight },
             ...(negativeColor
@@ -499,7 +502,10 @@ function row(track, index) {
         <button @click=${() => edit(() => toggle(track))}>
             ${s.visible ? "Hide" : "Show"}
         </button>
-        <strong class=${s.visible ? "" : "muted"}>${s.title}</strong>
+        <div class="track-name">
+            <strong class=${s.visible ? "" : "muted"}>${s.title}</strong>
+            ${s.kind !== "view" && s.trackInfo?.subtitle ? html`<small>${s.trackInfo.subtitle}</small>` : null}
+        </div>
         ${controls}
         <div class="actions">
             <button

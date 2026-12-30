@@ -11,11 +11,11 @@ test("keeps the assay and sample in dense footprint headings", () => {
             },
         ],
     });
-    expect(entry.label.title).toBe("CD19+ B cells footprints, FDR 0.05");
-    expect(entry.label.subtitle).toContain("DS17186");
+    expect(entry.label.title).toBe("CD19+ footprints");
+    expect(entry.label.trackInfo.subtitle).toBe("FDR 0.05, DS17186");
 });
 
-test("distinguishes studies even when MethBase reuses a file", () => {
+test("keeps study names in subtitles when MethBase reuses a file", () => {
     const tracks = ["Akalin 2012", "Blattler 2014"].map((study) => ({
         title: "HCT116",
         url: "https://example.org/Human_HCT116.pmd.bb",
@@ -23,9 +23,13 @@ test("distinguishes studies even when MethBase reuses a file", () => {
         subgroups: { view: { label: "partially methylated domain" } },
     }));
     const entries = labelTracks({ url: examples.MethBase, tracks });
-    expect(entries.map((entry) => entry.label.title)).toEqual([
-        "HCT116 PMD (Akalin 2012)",
-        "HCT116 PMD (Blattler 2014)",
+    expect(entries.map(({ label }) => label.title)).toEqual([
+        "PMD, HCT116",
+        "PMD, HCT116",
+    ]);
+    expect(entries.map(({ label }) => label.trackInfo.subtitle)).toEqual([
+        "Akalin 2012",
+        "Blattler 2014",
     ]);
     expect(entries.every((entry) => entry.shared)).toBe(true);
 });
@@ -37,7 +41,9 @@ test("uses the refTSS source accession without rewriting catalogue metadata", ()
             "Source of refTSS4: reprocessed PRJNA548673 ReCappable-seq",
     };
     const [entry] = labelTracks({ url: examples.refTSS, tracks: [track] });
-    expect(entry.label.title).toBe("PRJNA548673 ReCappable-seq");
+    expect(entry.label.title).toBe("refTSS4 ReCappable-seq");
+    expect(entry.label.trackInfo.accession).toBe("PRJNA548673");
+    expect(entry.label.trackInfo.shortLabel).toBe(track.title);
     expect(track.title).toBe("PRJNA597322");
 });
 

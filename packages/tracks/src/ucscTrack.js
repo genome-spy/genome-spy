@@ -4,7 +4,7 @@
 import { bedStrand, bedStrandLabel, datumField } from "./bigBed.js";
 
 /**
- * @typedef {({kind:"signal", color?:string, negativeColor?:string} & Pick<SignalOptions, "url"|"domain">)
+ * @typedef {({kind:"signal", color?:string, negativeColor?:string} & Pick<SignalOptions, "url"|"domain"|"trackInfo">)
  * | ({kind:"bedIntervals"} & BedIntervalsOptions)
  * | ({kind:"genes"} & GenesOptions)} Options
  * @typedef {Options & {title:string}} HubPreset

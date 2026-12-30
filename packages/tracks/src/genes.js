@@ -7,6 +7,7 @@ import { buildBedIntervals } from "./bedIntervals.js";
  * @typedef {object} GenesOptions
  * @property {string} url BigBed file with BED12 or bigGenePred transcript records.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
+ * @property {import("./shared.js").TrackInfo} [trackInfo] Supply a local `trackInfo` parameter and select the `hub-track-title` style.
  * @property {string} [subtitle] Additional title text, such as a unit or sample name. Figure places it on a second line.
  * @property {"pack" | "squish"} [layout="pack"] Pack with labels (default) or squish into shorter, unlabeled lanes.
  * @property {string | ExprRef | null} [label="name"] Field name or expression returning text for each packed transcript. Set to null to hide labels.

@@ -341,3 +341,69 @@ test("figure tracks align titles and separators without losing the shared locus 
         view.disposeSubtree();
     }
 });
+
+test("hub subtitles follow the theme and resolve metadata in each track's own scope", async () => {
+    const tracks = ["K562", "CD34+"].map((sample) => ({
+        ...signal({
+            title: sample + " coverage",
+            url: "sample.bw",
+            trackInfo: { sample, subtitle: "Study of " + sample },
+        }),
+        data: { values: [{ chrom: "chr1", start: 5, end: 25, score: 60 }] },
+    }));
+    // A dense row hides the subtitle, but still measures the bounded heading.
+    const dense = bedIntervals({
+        title: "Very long sample name ".repeat(5),
+        url: "intervals.bb",
+        layout: "dense",
+        trackInfo: { sample: "K562", subtitle: "Hidden study" },
+    });
+    dense.layer[1].data = {
+        values: [{ chrom: "chr1", chromStart: 10, chromEnd: 15 }],
+    };
+    const custom = {
+        style: {
+            "hub-track-title": { subtitle: { expr: "trackInfo.sample" } },
+        },
+    };
+    for (const [themes, expected] of [
+        [[gridTracksTheme], []],
+        [[figureTracksTheme], ["Study of K562", "Study of CD34+"]],
+        [
+            [figureTracksTheme, custom],
+            ["K562", "CD34+"],
+        ],
+    ]) {
+        const { view } = await createHeadlessEngine(
+            {
+                assembly: "hg38",
+                config: [tracksTheme, ...themes],
+                scales: { x: { type: "locus", domain: [0, 100] } },
+                vconcat: structuredClone([dense, ...tracks]),
+            },
+            { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
+        );
+        try {
+            const { svg } = createSvg({
+                viewRoot: view,
+                logicalWidth: 550,
+                logicalHeight: 300,
+            });
+            expect(
+                Array.from(
+                    svg.querySelectorAll('[data-name="subtitle"] text'),
+                    (node) => node.textContent
+                )
+            ).toEqual(expected);
+            const first = view
+                .getDescendants()
+                .find((v) => v instanceof TitleView);
+            expect(first.placementBounds.width).toBeLessThanOrEqual(200);
+            expect(
+                svg.querySelector('[data-name="title"] text').textContent
+            ).toMatch(/\.\.\.$/);
+        } finally {
+            view.disposeSubtree();
+        }
+    }
+});

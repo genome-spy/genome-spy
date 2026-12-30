@@ -23,10 +23,12 @@ export function bigBedTrack(options, { name, description, detail, size }) {
     }
 
     const { params = [], ...dimensions } = size;
+    const heading = trackTitle(options);
     return {
         description,
-        ...trackTitle(options),
+        ...heading,
         params: [
+            ...(heading.params ?? []),
             { name: "windowSize", value: windowSize },
             { name: "spanBp", expr: "abs(span(domain('x')))" },
             { name: "showDetail", expr: "spanBp <= windowSize" },

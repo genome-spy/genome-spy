@@ -398,3 +398,22 @@ Different browsing paths often lead to the same data. The generic heading
 can still be very wide, especially when ENCODE repeats file accessions.
 Avoid parsing these as universal naming conventions. Test more catalogues
 before deciding whether any of this belongs in the Tracks API.
+
+### Theme-controlled hub subtitles
+
+Removed catalogue-wide disambiguation. Keep a short heading on the view and
+the suggested subtitle, normalized fields and original catalogue labels in
+the track's local `trackInfo` parameter. Only hub titles select the
+`hub-track-title` style. Tracks and Grid use one line. Figure reads
+`trackInfo.subtitle` and Core drops that line when the row is too short.
+The editor still shows the subtitle for dense intervals, where e.g. different
+footprint thresholds can have the same title.
+
+Compared 16 hg38 tracks at chr19:12,706,500–12,814,500 in Chromium. Used
+four refTSS, four VISION and eight MethBase entries, with different URLs.
+Replayed the generated stack with the three theme configurations at 1058 px
+and Figure at 550 px. A long mouse sample name initially pushed the
+measurement out of view. MethBase now puts the measurement first. At 550 px
+the title, gap, axis and outer padding take roughly half the view. Packed
+RAMPAGE feature labels can clip at the plot boundaries independently of the
+title. No Core changes were needed for the title experiment.

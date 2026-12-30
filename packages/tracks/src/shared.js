@@ -8,17 +8,22 @@ export function checkUrl(url, source) {
     }
 }
 
-/** @param {{title?: string, subtitle?: string}} options */
-export function trackTitle({ title, subtitle } = {}) {
-    return title
-        ? {
-              title: {
-                  text: title,
-                  style: "track-title",
-                  ...(subtitle !== undefined && { subtitle }),
-              },
-          }
-        : {};
+/** @typedef {{subtitle: string, [key: string]: unknown}} TrackInfo */
+
+/** @param {{title?: string, subtitle?: string, trackInfo?: TrackInfo}} options */
+export function trackTitle({ title, subtitle, trackInfo } = {}) {
+    return {
+        ...(trackInfo && {
+            params: [{ name: "trackInfo", value: trackInfo, persist: false }],
+        }),
+        ...(title && {
+            title: {
+                text: title,
+                style: trackInfo ? "hub-track-title" : "track-title",
+                ...(subtitle !== undefined && { subtitle }),
+            },
+        }),
+    };
 }
 
 /** @param {string | ExprRef} text @returns {UnitSpec} */

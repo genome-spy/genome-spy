@@ -7,6 +7,7 @@ import { checkUrl, trackTitle } from "./shared.js";
  * @typedef {object} SignalOptions
  * @property {string} url BigWig file for the host assembly.
  * @property {string} [title] Track label styled by `config.style["track-title"]`.
+ * @property {import("./shared.js").TrackInfo} [trackInfo] Supply a local `trackInfo` parameter and select the `hub-track-title` style.
  * @property {string} [subtitle] Additional title text, such as a unit or sample name. Figure places it on a second line.
  * @property {number | ExprRef} [height] Override the `signal-track` plot height in pixels.
  * @property {string | ExprRef} [color] Bar color. Defaults to the theme unless `negativeColor` is set, in which case the positive color defaults to `#287da1`.
@@ -26,6 +27,7 @@ import { checkUrl, trackTitle } from "./shared.js";
 export function signal({
     url,
     title,
+    trackInfo,
     subtitle,
     height,
     color,
@@ -51,7 +53,7 @@ export function signal({
     const view = {
         description:
             "Bars extend from zero to the BigWig score. At broad zoom levels the score can be a mean over bases with data.",
-        ...trackTitle({ title, subtitle }),
+        ...trackTitle({ title, subtitle, trackInfo }),
         view: { style: "signal-track" },
         ...(height !== undefined && { height }),
         data: { lazy: { type: "bigwig", url } },
