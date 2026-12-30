@@ -258,14 +258,6 @@ export default class SampleGroupView extends LayerView {
     /**
      * @override
      */
-    async initializeChildren() {
-        await super.initializeChildren();
-        this.registerSizeExpressions();
-    }
-
-    /**
-     * @override
-     */
     isConfiguredVisible() {
         return this.#groupDepth > 0 && super.isConfiguredVisible();
     }

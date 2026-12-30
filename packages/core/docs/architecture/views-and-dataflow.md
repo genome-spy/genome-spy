@@ -38,10 +38,11 @@ before dependent reads.
 
 View-owned subscriptions compare effective scalar and step demand after
 streaming and scale publications, before render effects. Changed demand requests
-reflow, including when a fixed viewport keeps the same outer size. Directly
-created views such as App's `SampleGroupView` register size expressions
-explicitly. Disposing a view removes its subscriptions and cancels pending
-sizing work.
+reflow, including when a fixed viewport keeps the same outer size.
+`configurePostScaleParams()` binds size expressions after scale initialization
+so they can read domains backed by view-level assemblies. This also applies to
+dynamically inserted and directly constructed views in the hierarchy. Disposing
+a view removes its subscriptions and cancels pending sizing work.
 
 Surrounds and their implicit side concats align exported plotting intervals.
 `getAlignment(channel)` measures an anchor `SizeDef` and fixed before/after

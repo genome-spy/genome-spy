@@ -849,7 +849,7 @@ export default class View {
         );
     }
 
-    registerSizeExpressions() {
+    #registerSizeExpressions() {
         for (const dimension of /** @type {const} */ ([
             "width",
             "height",
@@ -1469,8 +1469,9 @@ export default class View {
         const pendingParams = this.#pendingPostScaleParams;
         if (pendingParams === undefined) return;
 
-        // Mapping observation materializes scales; guides and assemblies must
-        // already be configured before these subscriptions are installed.
+        // Both size expressions and step mappings can read scale domains.
+        // Bind them only after view-level scales and assemblies are ready.
+        this.#registerSizeExpressions();
         this.#observeStepSize("width", "x");
         this.#observeStepSize("height", "y");
 

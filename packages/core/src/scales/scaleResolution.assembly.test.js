@@ -8,11 +8,12 @@ import { createTestViewContext } from "../view/testUtils.js";
 import { getRequiredScaleResolution } from "./scaleResolutionTestUtils.js";
 
 describe("Scale resolution genome assembly", () => {
-    test("view-level locus scale can use inline contigs without root assembly", async () => {
+    test("size expressions use each view's locus assembly at startup and on insertion", async () => {
         const genomeStore = new GenomeStore(".");
 
         /** @type {import("../spec/view.js").UnitSpec} */
         const spec = {
+            height: { expr: "span(domain('x'))" },
             data: {
                 values: [{ chrom: "chrA", pos: 1 }],
             },
@@ -37,13 +38,17 @@ describe("Scale resolution genome assembly", () => {
             },
         };
 
-        const { view } = await createHeadlessEngine(spec, {
-            contextOptions: { genomeStore },
-        });
+        const { view } = await createHeadlessEngine(
+            { hconcat: [spec] },
+            { contextOptions: { genomeStore } }
+        );
 
-        expect(getRequiredScaleResolution(view, "x").getDomain()).toEqual([
-            0, 12,
-        ]);
+        const other = structuredClone(spec);
+        other.scales.x.assembly.contigs[0].size = 20;
+        const inserted = await view.addChildSpec(other);
+
+        expect(view.children[0].getSize().height.px).toBe(12);
+        expect(inserted.getSize().height.px).toBe(27);
     });
 
     test("view-level locus type and assembly are compatible with locus members", async () => {
