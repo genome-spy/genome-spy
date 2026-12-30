@@ -10,16 +10,18 @@ still count, join, filter and select `Pr-A`.
 
 The branch delivers discrete labels and the ChromHMM example. Three vertical
 columns keep more tissue rows visible. Narrow screens may clip the legend. The
-original identity color experiment is preserved at `718d6a896` on
-`codex/identity-colors-prototype` for separate consideration.
+identity color experiment is deferred. Configured tooltip fields match direct
+color fields by parsed path. Automatically flattened rows still lose the
+distinction between literal dots and nested fields.
 
 ## Contract and ownership
 
 - Add optional `labelRange?: string[]` to `packages/core/src/spec/scale.d.ts`.
-  Pair entries by index with an explicit literal domain on ordinal, band and
-  point scales. Require equal lengths and unique domain values. Allow repeated
-  labels. Reject dynamic domains, inferred domains and unsupported types with
-  actionable errors. Existing specs without labels retain their formatting.
+  For nominal or ordinal data, pair entries by index with an explicit literal
+  domain on ordinal, band and point scales. Require equal lengths and unique
+  domain values. Allow repeated labels. Reject dynamic domains, inferred domains
+  and unsupported types with actionable errors. Existing specs without labels
+  retain their formatting.
 - Use normal scale-property merging for label arrays. Validate the resolved
   labels against the explicit domain sources before union. Different domain
   orders would pair codes with the wrong labels and are rejected. Keep label
@@ -56,8 +58,8 @@ The default handler in `tooltip/dataTooltipHandler.js` resolves the label
 alongside the swatch for a directly encoded color, fill or stroke field. Keep
 raw context rows intact for custom handlers. Preserve explicit numeric formats.
 No other channels or expression dependencies generate automatic tooltip labels
-or extra rows. For explicit lookup use `scaleLabel('color', datum.state)` to the
-literal-channel helper machinery in `utils/expression.js`. Depend on
+or extra rows. For explicit lookup, `scaleLabel('color', datum.state)` uses the
+existing channel helpers in `utils/expression.js`. Depend on
 `getConfigurationRef()` for this static lookup so panning alone does not
 invalidate expressions. Return the raw input on a miss. Verify scoped access
 through the configured tooltip accessor and reject invalid channels as for

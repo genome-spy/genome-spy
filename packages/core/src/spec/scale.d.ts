@@ -111,10 +111,10 @@ export interface Scale {
         | DomainValueArray;
 
     /**
-     * Display labels for an explicit, literal ordinal, band or point domain.
-     * Provide one string per distinct domain value, in domain order. Legends,
-     * axis ticks and tooltip fields with color swatches share these labels. Selections
-     * and data transformations retain the original values.
+     * Display labels for nominal or ordinal data on ordinal, band or point
+     * scales. Provide one string per distinct value in a literal domain, in
+     * domain order. Legends, axis ticks and tooltip fields with color swatches
+     * share these labels. Selections and transforms retain the original values.
      */
     labelRange?: string[];
 

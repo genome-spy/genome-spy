@@ -339,3 +339,38 @@ test("a shared scale labels different tooltip fields without replacing their dat
     expect(datum).toEqual({ name: 1, state: "1" });
     view.disposeSubtree();
 });
+
+test.each([
+    ["a\\.b", "['a.b']", "a.b"],
+    ["a.b", "a['b']", "a\\.b"],
+])(
+    "matches configured tooltip paths for color field %s",
+    async (field, same, other) => {
+        // The two fields have the same value and flattened name but distinct paths.
+        const datum = { "a.b": "A", a: { b: "A" } };
+        const { view } = await createHeadlessEngine({
+            data: { values: [datum] },
+            mark: "rect",
+            encoding: {
+                color: {
+                    field,
+                    type: "nominal",
+                    scale: {
+                        domain: ["A"],
+                        range: ["red"],
+                        labelRange: ["Annotated"],
+                    },
+                },
+                tooltip: [{ field: same }, { field: other }],
+            },
+        });
+        if (!(view instanceof UnitView)) throw new Error("Expected unit view");
+        const table = toContainer(await dataTooltipHandler(datum, view.mark));
+        const [match, unrelated] = table.querySelectorAll("td");
+        expect(match.textContent.trim()).toBe("Annotated");
+        expect(match.querySelector(".color-legend")).not.toBeNull();
+        expect(unrelated.textContent.trim()).toBe("A");
+        expect(unrelated.querySelector(".color-legend")).toBeNull();
+        view.disposeSubtree();
+    }
+);

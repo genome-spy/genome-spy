@@ -1,6 +1,7 @@
 import { html } from "lit";
 import { splitAccessPath } from "vega-util";
 import { getEncoderDataAccessor, isFieldDef } from "../encoder/encoder.js";
+import { shallowArrayEquals } from "../utils/arrayUtils.js";
 import formatObject from "../utils/formatObject.js";
 import { flattenDatumRows } from "./flattenDatumRows.js";
 import { isColorChannel } from "../encoder/channels.js";
@@ -35,13 +36,23 @@ export default async function dataTooltipHandler(datum, mark, params, context) {
         const field = sourceField ?? key;
         for (const [channel, encoder] of colors) {
             const accessor = encoder && getEncoderDataAccessor(encoder);
-            if (
-                !accessor?.fields.some(
-                    (path) =>
-                        path === field || normalizeFieldPath(path) === field
-                )
-            )
-                continue;
+            if (!accessor) continue;
+
+            // Configured rows retain the original path, including literal dots.
+            const { channelDef } = accessor;
+            const direct = isFieldDef(channelDef);
+            const matches =
+                sourceField && direct
+                    ? shallowArrayEquals(
+                          splitAccessPath(channelDef.field),
+                          splitAccessPath(sourceField)
+                      )
+                    : accessor.fields.some(
+                          (path) =>
+                              path === field ||
+                              normalizeFieldPath(path) === field
+                      );
+            if (!matches) continue;
 
             const color = swatches ? swatches.get(channel) : encoder(datum);
             if (color != null) {
@@ -50,9 +61,7 @@ export default async function dataTooltipHandler(datum, mark, params, context) {
                     style=${"background-color: " + String(color)}
                 ></span>`;
                 const label =
-                    !formatted &&
-                    (sourceField || !tooltipRows) &&
-                    isFieldDef(accessor.channelDef)
+                    !formatted && (sourceField || !tooltipRows) && direct
                         ? mark.unitView
                               .getEncodingScaleResolution(accessor.scaleChannel)
                               .labels?.get(value)

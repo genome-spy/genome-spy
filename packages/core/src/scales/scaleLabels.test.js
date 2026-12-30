@@ -81,3 +81,25 @@ test("conflicting color and shape labels keep separate keys", async () => {
     expect(view.getLegendResolution("shape").getLegendDefs()).toHaveLength(1);
     view.disposeSubtree();
 });
+
+test("an ordinal scale cannot label quantitative legend entries", async () => {
+    await expect(
+        createHeadlessEngine({
+            data: { values: [{ x: 1 }] },
+            mark: "point",
+            encoding: {
+                size: {
+                    field: "x",
+                    type: "quantitative",
+                    scale: {
+                        type: "ordinal",
+                        domain: [1, 2],
+                        labelRange: ["Small", "Large"],
+                        range: [10, 20],
+                    },
+                    legend: {},
+                },
+            },
+        })
+    ).rejects.toThrow(/labelRange.*nominal or ordinal/);
+});

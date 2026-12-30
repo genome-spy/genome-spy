@@ -91,11 +91,11 @@ matching [tooltip field](mark/index.md). Selecting the entry still selects `WT`.
 }
 ```
 
-On ordinal, band and point scales, provide one string per value in a literal
-domain of unique values. For shared scales, declare the domain and labels
-together on the parent view. All explicit domains must have the same order.
-Axis ticks and legend entries prefer these labels over
-their usual formatting. Values without a label keep their usual formatting.
+`labelRange` requires nominal or ordinal data and an ordinal, band or point
+scale. Provide one string per value in a literal domain of unique values.
+For shared scales, declare the domain and labels together on the parent view.
+All explicit domains must have the same order. Axis ticks and legend entries
+use these labels when available and keep their usual formatting otherwise.
 Expressions can look up a label with [`scaleLabel()`](expressions.md#scaleLabel).
 
 ### Color schemes

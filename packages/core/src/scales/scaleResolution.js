@@ -1182,6 +1182,10 @@ export default class ScaleResolution {
             const { labelRange } = props;
             this.#labels = undefined;
             if (labelRange !== undefined) {
+                if (this.type !== NOMINAL && this.type !== ORDINAL)
+                    throw new Error(
+                        "labelRange requires nominal or ordinal data."
+                    );
                 const domains = this.domainSources;
                 const domain = domains.next().value?.domain;
                 if (
