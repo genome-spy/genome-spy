@@ -478,10 +478,9 @@ changes. All 213 focused tests passed there.
 
 A generated hub view keeps its compact heading in local `config.title.text`
 so the spec still works without the Tracks theme. The theme can select
-different wording with `hub-track-title.text`. The current preset API copies
-the compact string into `title`, so a matching value means the default and
-a different value means an author override. Set the generated view's
-`title.text` directly to pin even the original compact wording.
+different wording with `hub-track-title.text`. The initial preset API copied
+the compact string into `title`, so it could not distinguish a default
+from an explicit override with the same wording.
 
 Rebuilt the 16-track chr19 stack from the same catalogue IDs and inspected
 BigBed headers in Chromium. Replayed serialized specs with Tracks, Grid,
@@ -490,3 +489,29 @@ run. SVG export showed 16 headings per stack, with all expanded titles fitting
 above the plots and nine subtitles in Figure. Side headings still truncate
 at 200 px. Include the VISION footprint threshold in the compact heading
 because dense tracks have no room for a subtitle.
+
+### Tracks after Core #1117
+
+Rebased onto `8e2b9344c` and dropped the earlier Core title commit. The
+separate packed RGB change in `bedColor()` is still on this branch.
+
+UCSC presets now carry the short label in `trackInfo.compactTitle`.
+`labelTracks()` returns `{ track, trackInfo, shared }`. Pass the formatted
+`trackInfo` over the preset after any BigBed inspection. Generator `title`
+and `subtitle` are always explicit, including a pinned compact title or
+an empty string. The picker and copied JavaScript use the same metadata.
+Checked the editor by adding refTSS4.1 and the CD19+ observed signal,
+then inspecting the generated JSON.
+
+Repeated the chr19 comparison in Chromium with the live catalogues and
+file headers. All 16 sources loaded and SVG contained 16 headings in
+each of the eight runs. Figure showed nine subtitles. The longest
+MethBase label was shortened at the 200 px limit in all three side
+layouts at both widths. Top titles fit all expanded headings. At
+550 px, the plots started around x = 265 px with side titles and
+x = 62 px with top titles. Grid used the least vertical space.
+
+Explicit line breaks fit the long MethBase heading and study subtitle in
+an 86 px Figure signal row. Keep this optional because a multiline heading
+would not fit the 16–18 px dense rows. Core's `wrapText` transform acts on
+data fields, while titles use parameters. No extra title API was needed.

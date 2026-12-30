@@ -6,7 +6,7 @@ import { checkUrl, trackTitle } from "./shared.js";
 /**
  * @typedef {object} SignalOptions
  * @property {string} url BigWig file for the host assembly.
- * @property {string} [title] Track label styled by `config.style["track-title"]`.
+ * @property {string} [title] Override the heading chosen by the theme. An empty string clears just the heading.
  * @property {import("./shared.js").TrackInfo} [trackInfo] Supply a local `trackInfo` parameter and select the `hub-track-title` style.
  * @property {string} [subtitle] Additional title text, such as a unit or sample name. Figure places it on a second line.
  * @property {number | ExprRef} [height] Override the `signal-track` plot height in pixels.

@@ -8,26 +8,26 @@ export function checkUrl(url, source) {
     }
 }
 
-/** @typedef {{compactTitle?: string, fullTitle?: string, subtitle: string, [key: string]: unknown}} TrackInfo */
+/** @typedef {{compactTitle: string, fullTitle?: string, subtitle: string, [key: string]: unknown}} TrackInfo */
 
-/** @param {{title?: string, subtitle?: string, trackInfo?: TrackInfo}} options */
+/**
+ * @param {{title?: string, subtitle?: string, trackInfo?: TrackInfo}} options
+ * @returns {Pick<UnitSpec, "title" | "config" | "params">}
+ */
 export function trackTitle({ title, subtitle, trackInfo } = {}) {
-    // Keep the catalogue heading as a standalone fallback below theme styles.
-    // A renamed track supplies explicit text above the style instead.
-    const compact = trackInfo?.compactTitle;
-    const automatic = compact && (title === undefined || title === compact);
+    if (!trackInfo && title === undefined && subtitle === undefined) return {};
+
     return {
         ...(trackInfo && {
             params: [{ name: "trackInfo", value: trackInfo, persist: false }],
+            // A standalone view still has a heading when no theme selects one.
+            config: { title: { text: trackInfo.compactTitle } },
         }),
-        ...(automatic && { config: { title: { text: compact } } }),
-        ...((title || automatic) && {
-            title: {
-                ...(!automatic && { text: title }),
-                style: trackInfo ? "hub-track-title" : "track-title",
-                ...(subtitle !== undefined && { subtitle }),
-            },
-        }),
+        title: {
+            style: trackInfo ? "hub-track-title" : "track-title",
+            ...(title !== undefined && { text: title }),
+            ...(subtitle !== undefined && { subtitle }),
+        },
     };
 }
 

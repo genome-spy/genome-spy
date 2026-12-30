@@ -628,15 +628,16 @@ the DNA and RNA metadata across browsing paths before adding more presets.
 1. **Core** (`feat(core): resolve title text from styles and config`). Make
    `Title.text` optional. Reuse the existing style order in `titleView.js`
    for both display and `View.getTitleText()`. Require an explicit title
-   declaration and skip missing or empty literal text after resolution.
-   Keep explicit text, including an empty string, authoritative. Bind
+   declaration. Collapse empty headings and subtitles independently for
+   literal and computed text, as merged in #1117. Bind
    expressions in the consuming view as subtitles already do. Test ordinary
    titles, scoped siblings, omitted declarations, reactive fitting, facets,
    schema and docs. Keep this commit independent of Tracks.
 2. **Tracks** (`feat(tracks): let themes choose compact or full hub headings`).
    Preserve standalone compact text via a generated fallback and select
-   `trackInfo.fullTitle` above the plot. Preserve user overrides and keep
-   generic tracks free of hub expressions. Test promoted and custom
+   `trackInfo.fullTitle` above the plot. Keep catalogue labels in
+   `trackInfo` and reserve generator `title` and `subtitle` for explicit
+   overrides. Keep generic tracks free of hub expressions. Test promoted and custom
    formatters, dense intervals and signal titles. Replay the 16-track
    stack at two widths with all four themes and inspect the results.
    Document the behavior and any limits in the guide.

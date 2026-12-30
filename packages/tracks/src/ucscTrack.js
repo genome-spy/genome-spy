@@ -4,10 +4,10 @@
 import { bedStrand, bedStrandLabel, datumField } from "./bigBed.js";
 
 /**
- * @typedef {({kind:"signal", color?:string, negativeColor?:string} & Pick<SignalOptions, "url"|"domain"|"trackInfo">)
+ * @typedef {({kind:"signal", color?:string, negativeColor?:string} & Pick<SignalOptions, "url"|"domain">)
  * | ({kind:"bedIntervals"} & BedIntervalsOptions)
  * | ({kind:"genes"} & GenesOptions)} Options
- * @typedef {Options & {title:string}} HubPreset
+ * @typedef {Options & {trackInfo: import("./shared.js").TrackInfo}} HubPreset
  */
 
 const ignoredSettings = [
@@ -94,7 +94,7 @@ export function resolveBigBed(track, schema) {
 export function trackPreset(fields, url, visibility, schema) {
     const [format] = (fields.type || "unknown").split(/\s+/);
     if (!url) return { reason: "Missing bigDataUrl" };
-    const title = fields.shortLabel;
+    const trackInfo = { compactTitle: fields.shortLabel, subtitle: "" };
     /** @type {string[]} */
     const warnings = [];
 
@@ -118,7 +118,7 @@ export function trackPreset(fields, url, visibility, schema) {
     switch (type) {
         case "bigwig": {
             /** @type {HubPreset} */
-            const preset = { kind: "signal", title, url };
+            const preset = { kind: "signal", trackInfo, url };
             if (color) preset.color = color;
             const negativeColor = rgb(fields.altColor);
             if (fields.altColor && !negativeColor)
@@ -155,7 +155,7 @@ export function trackPreset(fields, url, visibility, schema) {
             return {
                 preset: {
                     kind: "genes",
-                    title,
+                    trackInfo,
                     url,
                     offsets,
                     ...(label !== undefined && { label }),
@@ -219,7 +219,7 @@ export function trackPreset(fields, url, visibility, schema) {
             return {
                 preset: {
                     kind: "bedIntervals",
-                    title,
+                    trackInfo,
                     url,
                     layout,
                     ...(blocks && { blocks }),

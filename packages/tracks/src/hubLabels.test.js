@@ -21,16 +21,16 @@ test("a hub formatter can specialize some entries without changing the catalogue
                 subtitle: "Replicate 1",
             };
     });
-    expect(signal.label.trackInfo).toMatchObject({
+    expect(signal.trackInfo).toMatchObject({
         compactTitle: "K562 reads",
         fullTitle: "K562 ATAC read coverage",
         subtitle: "Replicate 1",
         assay: "ATAC",
         shortLabel: "signal",
     });
-    expect(peaks.label.title).toBe("ATAC, K562");
-    expect(peaks.label.trackInfo.fullTitle).toBe(peaks.label.title);
-    expect(labelTracks(hub)[0].label.title).toBe("ATAC, K562");
+    expect(peaks.trackInfo.compactTitle).toBe("ATAC, K562");
+    expect(peaks.trackInfo.fullTitle).toBe(peaks.trackInfo.compactTitle);
+    expect(labelTracks(hub)[0].trackInfo.compactTitle).toBe("ATAC, K562");
 });
 
 test("keeps aliases of one file stable across unrelated browsing paths", () => {
@@ -43,7 +43,8 @@ test("keeps aliases of one file stable across unrelated browsing paths", () => {
     const entries = labelTracks({ url: "https://example.org/hub.txt", tracks });
     expect(
         entries.every(
-            (entry) => entry.label.title === "K562 CTCF" && !entry.shared
+            (entry) =>
+                entry.trackInfo.compactTitle === "K562 CTCF" && !entry.shared
         )
     ).toBe(true);
 });

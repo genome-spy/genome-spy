@@ -84,7 +84,7 @@ bigDataIndex indexes/variants.tbi`,
     });
     expect(signal(reads.preset)).toEqual(
         signal({
-            title: "Signal",
+            trackInfo: { compactTitle: "Signal", subtitle: "" },
             url: "https://example.org/data/reads.bw",
             color: "#008040",
             negativeColor: "#800000",
@@ -174,7 +174,7 @@ bigDataUrl starts.bb`,
     expect(calls.preset.kind).toBe("bedIntervals");
     expect(bedIntervals(calls.preset)).toEqual(
         bedIntervals({
-            title: "calls",
+            trackInfo: { compactTitle: "calls", subtitle: "" },
             url: "https://example.org/peaks.bb",
             layout: "dense",
             summitOffset: "peak",
@@ -182,7 +182,7 @@ bigDataUrl starts.bb`,
     );
     expect(genes(transcripts.preset)).toEqual(
         genes({
-            title: "transcripts",
+            trackInfo: { compactTitle: "transcripts", subtitle: "" },
             url: "https://example.org/genes.bb",
             offsets: "chromStarts",
         })
@@ -279,7 +279,7 @@ bigDataUrl bad.bb`,
     ]);
     expect(bedIntervals(resolved.preset)).toEqual(
         bedIntervals({
-            title: "short",
+            trackInfo: { compactTitle: "short", subtitle: "" },
             url: short.url,
             layout: "pack",
             color: "#010203",

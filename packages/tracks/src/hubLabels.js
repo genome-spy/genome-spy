@@ -40,7 +40,7 @@ function generic(track) {
 
 /**
  * Label the catalogue before filtering so warnings cover all aliases of a file.
- * Spread each row's label over the final preset after any BigBed inspection.
+ * Pass the row's trackInfo to the generator after any BigBed inspection.
  * @param {Catalogue} hub
  * @param {HubTrackFormatter} [format]
  */
@@ -82,7 +82,7 @@ export function labelTracks(hub, format) {
             groups,
             subgroups,
         };
-        return { track, label: { title, trackInfo }, shared: false };
+        return { track, trackInfo, shared: false };
     });
     // The same file can appear under multiple browsing paths. Warn when
     // distinct sample or study labels actually point to the same data.
@@ -94,10 +94,10 @@ export function labelTracks(hub, format) {
         if (
             url &&
             aliases.some(
-                ({ track, label }) =>
+                ({ track, trackInfo }) =>
                     track.description !== first.track.description ||
-                    label.title !== first.label.title ||
-                    label.trackInfo.source !== first.label.trackInfo.source
+                    trackInfo.compactTitle !== first.trackInfo.compactTitle ||
+                    trackInfo.source !== first.trackInfo.source
             )
         ) {
             for (const row of aliases) row.shared = true;

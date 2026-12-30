@@ -20,14 +20,14 @@ import {
 // Different composites may use different codes for the same display label.
 /** @param {Entry} entry */
 function indexTrack(entry) {
-    const { track, label } = entry;
+    const { track, trackInfo } = entry;
     const groups = track.groups.map((group) => group.title);
     const facets = new Map([["Format", track.type.split(/\s+/)[0]]]);
     if (groups.length) facets.set("Collection", groups[0]);
     const text = [
-        label.title,
-        label.trackInfo.fullTitle,
-        label.trackInfo.subtitle,
+        trackInfo.compactTitle,
+        trackInfo.fullTitle,
+        trackInfo.subtitle,
         track.title,
         track.id,
         track.description,
@@ -83,7 +83,7 @@ export default function hubPicker(
     let controller = new AbortController();
 
     /** @param {Entry} entry */
-    async function select({ track, label }) {
+    async function select({ track, trackInfo }) {
         if ("reason" in track) return;
         let result = inspections.get(track)?.result;
         if ("bed" in track && !result) {
@@ -115,7 +115,7 @@ export default function hubPicker(
             update();
         }
         const resolved = result ?? track;
-        if ("preset" in resolved) await add({ ...resolved.preset, ...label });
+        if ("preset" in resolved) await add({ ...resolved.preset, trackInfo });
     }
 
     /** @param {string} url @param {HubDescriptor} [selectedHub] */
@@ -216,7 +216,7 @@ export default function hubPicker(
 
     /** @param {Entry} entry */
     function row(entry) {
-        const { track, label, shared } = entry;
+        const { track, trackInfo, shared } = entry;
         const inspection = inspections.get(track);
         const resolved = inspection?.result ?? track;
         const isBed = "bed" in track;
@@ -245,7 +245,7 @@ const result = resolveBigBed(track, schema);`;
             const source = isBed ? "result" : "track";
             code += `
 if (!("preset" in ${source})) throw new Error(${source}.reason);
-const preset = { ...${source}.preset, ...${JSON.stringify(label)} };`;
+const preset = { ...${source}.preset, trackInfo: ${JSON.stringify(trackInfo)} };`;
         }
         /** @param {Event} event */
         async function copy(event) {
@@ -262,13 +262,13 @@ const preset = { ...${source}.preset, ...${JSON.stringify(label)} };`;
         return html`<li>
             <div class="hub-item">
                 <div>
-                    <strong>${label.title}</strong>
+                    <strong>${trackInfo.compactTitle}</strong>
                     <span class="format">${track.type}</span>
                     <small class="filename">${file}</small>
-                    <small>${label.trackInfo.subtitle}</small>
+                    <small>${trackInfo.subtitle}</small>
                     ${shared ? html`<div>Other tracks in this hub use the same file URL.</div>` : null}
                     <small>${path.join(" › ")}</small>
-                    ${track.description && track.description !== label.title ? html`<div>${track.description}</div>` : null}
+                    ${track.description && track.description !== trackInfo.compactTitle ? html`<div>${track.description}</div>` : null}
                     <small
                         >${Object.values(track.subgroups)
                             .map(({ title, label }) => title + " · " + label)
@@ -281,7 +281,7 @@ const preset = { ...${source}.preset, ...${JSON.stringify(label)} };`;
                 </div>
                 <button
                     ?disabled=${"reason" in resolved || inspection?.pending}
-                    aria-label=${action + " " + label.title}
+                    aria-label=${action + " " + trackInfo.compactTitle}
                     @click=${() => select(entry)}
                 >
                     ${action}

@@ -380,31 +380,54 @@ async function renderHeadings(vconcat, config) {
     };
 }
 
-test("standalone hub headings survive export and a renamed track keeps its title", async () => {
+test("an explicit compact heading stays pinned even when the theme selects full titles", async () => {
     const [row] = labelTracks(
         { tracks: [{ title: "Reads", groups: [], subgroups: {} }] },
         () => ({ title: "K562", fullTitle: "K562 read coverage" })
     );
-    const options = { url: "sample.bw", ...row.label };
+    const options = { url: "sample.bw", trackInfo: row.trackInfo };
     const data = { values: [{ chrom: "chr1", start: 5, end: 25, score: 60 }] };
     const vconcat = [
         { ...signal(options), data },
-        { ...signal({ ...options, title: "Manual" }), data },
+        { ...signal({ ...options, title: "K562" }), data },
         { ...signal({ url: "other.bw", title: "Ordinary" }), data },
     ];
     const standalone = await renderHeadings(vconcat, []);
-    expect(standalone.titles).toEqual(["K562", "Manual", "Ordinary"]);
+    expect(standalone.titles).toEqual(["K562", "K562", "Ordinary"]);
     const themed = await renderHeadings(vconcat, [
         tracksTheme,
         topTitleTracksTheme,
     ]);
-    expect(themed.titles).toEqual(["K562 read coverage", "Manual", "Ordinary"]);
+    expect(themed.titles).toEqual(["K562 read coverage", "K562", "Ordinary"]);
+});
+
+test("explicit empty lines override the Figure theme independently", async () => {
+    const tracks = [
+        { title: "" },
+        { subtitle: "" },
+        { title: "", subtitle: "" },
+    ].map((override, index) => ({
+        ...signal({
+            url: "sample.bw",
+            trackInfo: {
+                compactTitle: "Reads " + index,
+                subtitle: "Study " + index,
+            },
+            ...override,
+        }),
+        data: { values: [{ chrom: "chr1", start: 5, end: 25, score: 60 }] },
+    }));
+    const { titles, subtitles } = await renderHeadings(tracks, [
+        tracksTheme,
+        figureTracksTheme,
+    ]);
+    expect(titles).toEqual(["Reads 1"]);
+    expect(subtitles).toEqual(["Study 0"]);
 });
 
 test("hub headings fit the theme and resolve metadata in each track's own scope", async () => {
     const tracks = ["K562", "CD34+"].map((sample) => ({
         ...signal({
-            title: sample + " coverage",
             url: "sample.bw",
             trackInfo: {
                 sample,
@@ -419,7 +442,6 @@ test("hub headings fit the theme and resolve metadata in each track's own scope"
     const fullTitle =
         "Methylation level, Mouse Front Cortex Non Neuron Female12Mo";
     const dense = bedIntervals({
-        title: heading,
         url: "intervals.bb",
         layout: "dense",
         trackInfo: {

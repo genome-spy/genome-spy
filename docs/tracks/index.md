@@ -573,18 +573,56 @@ formatter for its naming conventions. Choose `refTss`, `vision` (VISION
 footprints), `methBase` (legacy MethBase) or `encodeIntegrative`.
 
 ```js
-import { encodeIntegrative } from "@genome-spy/tracks/hubs";
+import { signal } from "@genome-spy/tracks";
+import { vision } from "@genome-spy/tracks/hubs";
 import { labelTracks, loadHub } from "@genome-spy/tracks/ucsc";
 
-const hub = await loadHub(encodeIntegrative.url, "hg38");
-const rows = labelTracks(hub, encodeIntegrative.format);
+const hub = await loadHub(vision.url, "hg38");
+const rows = labelTracks(hub, vision.format);
+const { track, trackInfo } = rows.find(
+    ({ track }) => track.id === "CD19+-DS17186_DNaseI_per_nt_Observed"
+);
+const view = signal({ ...track.preset, trackInfo });
 ```
 
-For example, an ENCODE Integrative signal can have the heading **CTCF, A549**
-and subtitle **lung, ENCFF744LTW**. The formatter reads the accession from
-the signal file name. For cCRE regions derived from multiple inputs, it keeps
-all the input accessions. Check these identifiers when several tracks have
-the same heading.
+Each row contains the original `track`, its formatted `trackInfo` and a
+`shared` flag that warns when different labels refer to the same file.
+For BigBed tracks, pass `trackInfo` after inspecting the file, as in
+`bedIntervals({ ...result.preset, trackInfo })`.
+
+The theme chooses the heading from the track's local `trackInfo` parameter.
+Tracks and Grid show **CD19+ DNase I observed**. Figure adds **StamLab,
+DS17186** when the row is tall enough. With Top titles, **B cells CD19+
+DNase I per nt (observed)** appears above the plot. Without a theme,
+the view keeps the compact heading.
+
+To pin the compact heading in every theme, pass `title: trackInfo.compactTitle`
+to the generator. Explicit `title` and `subtitle` options always win. Set
+either to `""` to clear just that part. A tall signal track can also
+accommodate [line breaks](../grammar/title.md#margin-titles) in a long
+heading, for example `title: "Methylation, Mouse\nFront Cortex Non Neuron\nFemale12Mo"`.
+
+To choose different content, append a style override to the stack's
+`config` array. This one keeps the compact heading and shows the original
+hub label underneath it.
+
+```json
+{
+  "style": {
+    "hub-track-title": {
+      "text": { "expr": "trackInfo.compactTitle" },
+      "subtitle": { "expr": "trackInfo.shortLabel" }
+    }
+  }
+}
+```
+
+The parameter also keeps the original labels, groups and subgroups.
+Check the file identifiers when several tracks have the same heading.
+For example, the ENCODE Integrative formatter reads the accession from
+the signal file name and keeps all input accessions for derived cCRE regions.
+
+#### Write a formatter
 
 For a hub that reuses short labels such as “Reads” for several tissues,
 pass your own formatter to `labelTracks()`. This example uses a `tissue`
@@ -606,36 +644,8 @@ function formatTrack(track, defaults) {
 const customRows = labelTracks(await loadHub(myHubUrl, "hg38"), formatTrack);
 ```
 
-Each row contains the original `track`, a `label` and a `shared` flag that
-warns when different labels refer to the same file. Apply the label after
-any BigBed inspection with `{ ...result.preset, ...row.label }`.
-
-The track's local `trackInfo` parameter keeps the original labels alongside
-`compactTitle`, `fullTitle` and `subtitle`. Tracks and Grid use the compact
-heading. Figure adds a subtitle when the row is tall enough. Top titles
-uses the expanded heading above the plot. For example, **HMR, HCT116**
-becomes **Hypomethylated regions, HCT116**. If the formatter omits
+The formatter's `title` becomes `trackInfo.compactTitle`. If you omit
 `fullTitle`, the compact heading works in both layouts.
-
-To choose different content, append a style override to the stack's
-`config` array. This one keeps the compact heading and shows the original
-hub label underneath it.
-
-```json
-{
-  "style": {
-    "hub-track-title": {
-      "text": { "expr": "trackInfo.compactTitle" },
-      "subtitle": { "expr": "trackInfo.shortLabel" }
-    }
-  }
-}
-```
-
-The generator treats a `title` matching `trackInfo.compactTitle` as the
-catalogue default. A different `title` overrides the theme. To pin the
-exact wording on a single generated view, set its `title.text` directly.
-Without a theme, the view still displays the compact heading.
 
 ### Run locally
 

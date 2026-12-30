@@ -32,7 +32,7 @@ import signalExample, {
 } from "../../../../examples/docs/tracks/signal.js";
 
 /**
- * @typedef {{kind:"signal", url:string, title:string, subtitle?:string, color?:string,
+ * @typedef {{kind:"signal", url:string, title?:string, subtitle?:string, color?:string,
  * trackInfo?:import("@genome-spy/tracks").SignalOptions["trackInfo"],
  * negativeColor?:string, height?:number, domain?:[number,number], visible:boolean}} SignalSettings
  * @typedef {(({kind:"genes"} & import("@genome-spy/tracks").GenesOptions)
@@ -493,6 +493,7 @@ function annotationControls(settings, index) {
 /** @param {Track} track @param {number} index */
 function row(track, index) {
     const { settings: s, handle } = track;
+    const info = s.kind === "view" ? undefined : s.trackInfo;
     const controls =
         s.kind === "signal"
             ? signalControls(s, handle, index)
@@ -505,8 +506,10 @@ function row(track, index) {
             ${s.visible ? "Hide" : "Show"}
         </button>
         <div class="track-name">
-            <strong class=${s.visible ? "" : "muted"}>${s.title}</strong>
-            ${s.kind !== "view" && s.trackInfo?.subtitle ? html`<small>${s.trackInfo.subtitle}</small>` : null}
+            <strong class=${s.visible ? "" : "muted"}
+                >${s.title || info?.compactTitle}</strong
+            >
+            ${info?.subtitle ? html`<small>${info.subtitle}</small>` : null}
         </div>
         ${controls}
         <div class="actions">
@@ -570,8 +573,7 @@ const picker = hubPicker(browser.assembly, (preset) =>
                 ? defaults(preset)
                 : { ...preset, visible: true }
         );
-        message.textContent =
-            "Added " + preset.title + " to the bottom of the stack.";
+        message.textContent = `Added ${preset.trackInfo.compactTitle} to the bottom of the stack.`;
     })
 );
 

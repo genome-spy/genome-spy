@@ -22,8 +22,8 @@ test("keeps the assay and sample in dense footprint headings", () => {
         },
         vision.format
     );
-    expect(entry.label.title).toBe("CD19+ footprints (0.05)");
-    expect(entry.label.trackInfo.fullTitle).toBe(
+    expect(entry.trackInfo.compactTitle).toBe("CD19+ footprints (0.05)");
+    expect(entry.trackInfo.fullTitle).toBe(
         "B cells CD19+ footprints (FDR 0.05)"
     );
 });
@@ -36,15 +36,15 @@ test("keeps study names in subtitles when MethBase reuses a file", () => {
         subgroups: { view: { label: "partially methylated domain" } },
     }));
     const entries = labelTracks({ url: methBase.url, tracks }, methBase.format);
-    expect(entries.map(({ label }) => label.title)).toEqual([
+    expect(entries.map(({ trackInfo }) => trackInfo.compactTitle)).toEqual([
         "PMD, HCT116",
         "PMD, HCT116",
     ]);
-    expect(entries.map(({ label }) => label.trackInfo.subtitle)).toEqual([
+    expect(entries.map(({ trackInfo }) => trackInfo.subtitle)).toEqual([
         "Akalin 2012",
         "Blattler 2014",
     ]);
-    expect(entries[0].label.trackInfo.fullTitle).toBe(
+    expect(entries[0].trackInfo.fullTitle).toBe(
         "Partially methylated domain, HCT116"
     );
     expect(entries.every((entry) => entry.shared)).toBe(true);
@@ -62,12 +62,12 @@ test("uses the refTSS source accession without rewriting catalogue metadata", ()
         { url: refTss.url, tracks: [track] },
         refTss.format
     );
-    expect(entry.label.title).toBe("refTSS4 ReCappable-seq");
-    expect(entry.label.trackInfo.fullTitle).toBe(
+    expect(entry.trackInfo.compactTitle).toBe("refTSS4 ReCappable-seq");
+    expect(entry.trackInfo.fullTitle).toBe(
         "refTSS4 ReCappable-seq (PRJNA548673)"
     );
-    expect(entry.label.trackInfo.accession).toBe("PRJNA548673");
-    expect(entry.label.trackInfo.shortLabel).toBe(track.title);
+    expect(entry.trackInfo.accession).toBe("PRJNA548673");
+    expect(entry.trackInfo.shortLabel).toBe(track.title);
     expect(track.title).toBe("PRJNA597322");
 });
 
@@ -100,14 +100,14 @@ test("Integrative uses the linked signal accession and retains all cCRE inputs",
         { tracks },
         encodeIntegrative.format
     );
-    expect(signal.label.title).toBe("CTCF, A549");
-    expect(signal.label.trackInfo).toMatchObject({
+    expect(signal.trackInfo.compactTitle).toBe("CTCF, A549");
+    expect(signal.trackInfo).toMatchObject({
         fullTitle: "CTCF signal, A549",
         subtitle: "lung, ENCFF744LTW",
         accession: "ENCFF744LTW",
     });
-    expect(regions.label.trackInfo.accession).toBe(
+    expect(regions.trackInfo.accession).toBe(
         "ENCFF645TWL, ENCFF640PJT, ENCFF744LTW"
     );
-    expect(all.label.title).toBe(tracks[2].title);
+    expect(all.trackInfo.compactTitle).toBe(tracks[2].title);
 });
