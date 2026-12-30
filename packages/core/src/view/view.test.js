@@ -6,7 +6,10 @@ import {
     createAndInitialize,
     createTestViewContext,
 } from "./testUtils.js";
-import { createHeadlessEngine } from "../genomeSpy/headlessBootstrap.js";
+import {
+    createHeadlessEngine,
+    prepareViewHierarchy,
+} from "../genomeSpy/headlessBootstrap.js";
 import { toRegularArray as r } from "../utils/domainArray.js";
 import ConcatView from "./concatView.js";
 import PointMark from "../marks/point.js";
@@ -1567,6 +1570,7 @@ describe("Step sizing and domain updates", () => {
             { requestLayoutReflow }
         );
         onTestFinished(() => view.disposeSubtree());
+        prepareViewHierarchy(view);
         expect(view.children[0].getSize().width.px).toBe(100);
         requestLayoutReflow.mockClear();
 

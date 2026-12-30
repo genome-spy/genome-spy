@@ -436,8 +436,6 @@ export class ViewFactory {
                 topLevelSpecViews.set(view, implicitRoot.children[0]);
             }
 
-            view.registerSizeExpressions();
-
             return view;
         } catch (error) {
             view.disposeSubtree({ checkDependencies: false });
