@@ -13,7 +13,11 @@ import {
 import { isColorChannel } from "../encoder/channels.js";
 import { asArray } from "../utils/arrayUtils.js";
 import { splitAccessPath } from "vega-util";
-import { getEncoderDataAccessor, isFieldDef } from "../encoder/encoder.js";
+import {
+    getEncoderDataAccessor,
+    isFieldDef,
+    isExprDef,
+} from "../encoder/encoder.js";
 import { getConfiguredTooltipRows } from "./configuredTooltipRows.js";
 import { flattenDatumRows } from "./flattenDatumRows.js";
 
@@ -72,6 +76,41 @@ function labelRows(mark, rows, configured) {
             row.value = label;
             row.formatted = true;
         }
+    }
+    return rows;
+}
+
+/**
+ * Only derive a default row when all inputs of the expression are public.
+ * @param {import("../marks/mark.js").default} mark
+ * @param {Record<string, any>} visible
+ */
+function defaultRows(mark, visible) {
+    const rows = labelRows(mark, flattenDatumRows(visible), false);
+    for (const encoder of Object.values(mark.encoders)) {
+        if (!encoder?.scale) continue;
+        const accessor = getEncoderDataAccessor(encoder);
+        if (!accessor?.scaleChannel || !isExprDef(accessor.channelDef))
+            continue;
+        const { datumRoots, scaleChannel, channelDef } = accessor;
+        const labels =
+            mark.unitView.getEncodingScaleResolution(scaleChannel).labels;
+        if (
+            !labels ||
+            datumRoots === "*" ||
+            !Array.from(datumRoots).every(
+                (root) => !root.startsWith("_") && Object.hasOwn(visible, root)
+            )
+        )
+            continue;
+
+        const value = labels.get(accessor(visible));
+        if (value !== undefined)
+            rows.push({
+                key: channelDef.title ?? scaleChannel,
+                value,
+                formatted: true,
+            });
     }
     return rows;
 }
@@ -151,8 +190,7 @@ export default function createTooltipContext(
         tooltipRows: tooltipRows && labelRows(mark, tooltipRows, true),
         hiddenRowKeys: [...hiddenRowKeys],
         genomicRows,
-        flattenDatumRows: () =>
-            labelRows(mark, flattenDatumRows(visible), false),
+        flattenDatumRows: () => defaultRows(mark, visible),
         formatGenomicLocus: (axis, continuousPos) =>
             formatGenomicLocus(mark, axis, continuousPos),
         formatGenomicInterval: (axis, interval) =>
@@ -260,10 +298,7 @@ function createCellTooltipContext(
         rasterCell: cell,
         tooltipRows: tooltipRows && labelRows(mark, tooltipRows, true),
         genomicRows,
-        flattenDatumRows: () => [
-            ...indexRows,
-            ...labelRows(mark, flattenDatumRows(visible), false),
-        ],
+        flattenDatumRows: () => [...indexRows, ...defaultRows(mark, visible)],
         formatGenomicLocus: (axis, position) =>
             formatGenomicLocus(mark, scaleAxis(axis), position),
         formatGenomicInterval: (axis, interval) =>

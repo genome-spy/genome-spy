@@ -112,3 +112,47 @@ test("conflicting guide labels keep separate keys and the raw tooltip value", as
     ).toEqual([{ key: "x", value: 1 }]);
     view.disposeSubtree();
 });
+
+test("BED expression colors share one fixed key and respect public tooltip fields", async () => {
+    const { view } = await createHeadlessEngine({
+        mark: "rect",
+        data: { values: [{ reserved: 16711680 }] },
+        encoding: {
+            color: {
+                expr: "bedColor(datum.reserved)",
+                type: "nominal",
+                title: "State",
+                scale: {
+                    type: "identity",
+                    domain: ["#ff0000", "#ffa700"],
+                    labelRange: ["Promoter", "Enhancer"],
+                },
+                legend: { title: null },
+            },
+        },
+    });
+    if (!(view instanceof UnitView)) throw new Error("Expected unit view");
+    const resolution = view.getScaleResolution("color");
+    expect(resolution.getDomain()).toEqual(["#ff0000", "#ffa700"]);
+    expect(view.mark.encoders.fill({ reserved: "0,0,255" })).toBeUndefined();
+    for (const reserved of [16711680, "255,0,0"]) {
+        const row = { reserved };
+        expect(view.mark.encoders.fill(row)).toBe("#ff0000");
+        expect(
+            createTooltipContext(row, view.mark).flattenDatumRows()
+        ).toContainEqual({ key: "State", value: "Promoter", formatted: true });
+        expect(
+            createTooltipContext(
+                row,
+                view.mark,
+                undefined,
+                undefined,
+                {}
+            ).flattenDatumRows()
+        ).toEqual([]);
+    }
+    expect(
+        createTooltipContext({ reserved: null }, view.mark).flattenDatumRows()
+    ).toEqual([{ key: "reserved", value: null }]);
+    view.disposeSubtree();
+});

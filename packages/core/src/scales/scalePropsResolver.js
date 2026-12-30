@@ -1,3 +1,4 @@
+import { color } from "d3-color";
 import { isDiscrete } from "vega-scale";
 import {
     getOffsetChannel,
@@ -96,6 +97,40 @@ export function resolveScalePropsBase({
         // natural starting point for a Vega-Lite-like band-vs-point choice,
         // including future rect-backed marks such as "bar".
         props.type = getDefaultScaleType(channel, dataType);
+    }
+
+    // A categorical color key has a finite domain. Use the same ordinal
+    // mapping for the legend, selection, and all rendering backends.
+    if (
+        props.type === "identity" &&
+        isColorChannel(channel) &&
+        (dataType === "nominal" || dataType === "ordinal")
+    ) {
+        const domain = propArray.find(
+            (scale) => scale.domain !== undefined
+        )?.domain;
+        if (
+            !Array.isArray(domain) ||
+            !domain.length ||
+            !domain.every(
+                (value) => typeof value === "string" && color(value)
+            ) ||
+            new Set(/** @type {unknown[]} */ (domain)).size !== domain.length ||
+            propArray.some(
+                (scale) =>
+                    scale.domain !== undefined &&
+                    !deepEqual(scale.domain, domain)
+            )
+        )
+            throw new Error(
+                "An identity color scale requires an explicit domain of unique CSS colors shared by all contributors."
+            );
+        if (mergedProps.range || mergedProps.scheme || mergedProps.reverse)
+            throw new Error(
+                "An identity color scale cannot specify range, scheme or reverse."
+            );
+        props.type = "ordinal";
+        props.range = /** @type {string[]} */ (domain);
     }
 
     const labeled = propArray.find((scale) => scale.labelRange !== undefined);

@@ -91,7 +91,9 @@ matching [tooltip field](mark/index.md). Selecting the entry still selects `WT`.
 }
 ```
 
-On ordinal, band and point scales, provide one string per value in a literal
+On ordinal, band, point and
+[categorical identity color scales](data/lazy/bigbed.md#naming-item-colors),
+provide one string per value in a literal
 domain of unique values. Shared scales need the same domain order and labels
 across declarations. Axis ticks and legend entries prefer these labels over
 their usual formatting. Values without a label keep their usual formatting.

@@ -26,6 +26,34 @@ as an integer. Missing colors become `null`. To use either format, pass the fiel
 { "color": { "expr": "bedColor(datum.reserved)", "scale": null } }
 ```
 
+### Naming item colors
+
+For a fixed color key, a categorical identity scale maps each listed color to
+itself. The legend stays complete as you pan. The default tooltip shows the
+label when the expression inputs are visible. A configured tooltip can request
+it with `scaleLabel('color', bedColor(datum.reserved))`.
+
+```json
+{
+  "color": {
+    "expr": "bedColor(datum.reserved)",
+    "title": "Feature",
+    "type": "nominal",
+    "scale": {
+      "type": "identity",
+      "domain": ["#ff0000", "#ffa700", "#ffcd00"],
+      "labelRange": ["Promoter", "Proximal enhancer", "Distal enhancer"]
+    },
+    "legend": { "title": null }
+  }
+}
+```
+
+List every color in the lowercase six-digit hex form returned by `bedColor()`.
+Unlisted values are unmapped. For a legend-bound point selection, compute
+`bedColor(datum.reserved)` in a [formula](../../transform/formula.md) and
+encode the resulting field. Clicking “Promoter” then selects `#ff0000`.
+
 ## Parameters
 
 SCHEMA BigBedData
