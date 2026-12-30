@@ -271,6 +271,8 @@ Title defaults come from `config.title`, including its `style` references.
 A title can apply additional styles with `title.style`. When neither selects a
 style, GenomeSpy applies `"group-title"`. Other built-in
 [title styles](./title.md) include `"track-title"` and `"overlay-title"`.
+Both the configuration and the style can [supply title text](./title.md#reuse-title-text)
+for views that declare a title.
 
 ### View backgrounds
 

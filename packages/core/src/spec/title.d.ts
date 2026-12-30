@@ -18,9 +18,10 @@ export type TitleFrame = "bounds" | "group" | "margin";
 
 export interface Title extends ZIndexProps {
     /**
-     * The title text.
+     * Text to display. If omitted, the title uses text from a named style
+     * or `config.title`. Without any text, the title takes no space.
      */
-    text: string | ExprRef;
+    text?: string | ExprRef;
 
     /**
      * The subtitle text.

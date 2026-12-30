@@ -79,14 +79,40 @@ test("aligns top and bottom edges of complete title blocks", async () => {
     expect(f.y).toBeLessThan(d.y);
 });
 
+test("inherited title text binds to each plot and only to declared titles", async () => {
+    const { view, draw } = await layout({
+        config: {
+            title: { text: { expr: "missing" } },
+            style: { caption: { text: { expr: "sample" } } },
+        },
+        vconcat: [
+            ...["A", "B"].map((value) => ({
+                ...point,
+                name: value,
+                params: [{ name: "sample", value }],
+                title: { style: "caption" },
+            })),
+            { ...point, title: { style: "caption", text: "Override" } },
+            point,
+        ],
+    });
+    const headings = () =>
+        Array.from(draw().querySelectorAll("text"), (node) => node.textContent);
+    expect(headings()).toEqual(["A", "B", "Override"]);
+    const plot = view.getDescendants().find((v) => v.name === "B");
+    plot.paramRuntime.setValue("sample", "Revised");
+    expect(headings()).toEqual(["A", "Revised", "Override"]);
+    expect(plot.getTitleText()).toBe("Revised");
+});
+
 test("fits reactive titles to the plot on resize without losing the source text", async () => {
     const value = "An initially very long title";
     const { view, draw } = await layout({
         params: [{ name: "heading", value }],
-        config: { title: { frame: "margin", limit: 120 } },
-        vconcat: [
-            { ...point, name: "plot", title: { text: { expr: "heading" } } },
-        ],
+        config: {
+            title: { frame: "margin", limit: 120, text: { expr: "heading" } },
+        },
+        vconcat: [{ ...point, name: "plot", title: {} }],
     });
     const plot = view.getDescendants().find((v) => v.name === "plot");
     const narrow = draw(55).querySelector("text").textContent;

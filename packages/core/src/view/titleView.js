@@ -15,8 +15,7 @@ import Padding from "./layout/padding.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
 import {
     getConfiguredStyleConfig,
-    getBucketLayers,
-    mergeStyledConfigs,
+    getConfiguredTitle,
 } from "../config/styleUtils.js";
 
 /** @typedef {import("../spec/title.js").Title} Title */
@@ -36,7 +35,6 @@ const ANCHOR_TO_ALIGN = {
     end: "right",
 };
 
-const DEFAULT_TITLE_STYLE = "group-title";
 const DEFAULT_SUBTITLE_STYLE = "group-subtitle";
 
 /**
@@ -72,28 +70,8 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
     /** @type {Title} */
     const titleSpec = isString(title) ? { text: title } : title;
 
-    if (!titleSpec.text) {
-        return;
-    }
-
-    const titleConfig = mergeStyledConfigs(
-        configScopes,
-        getBucketLayers(configScopes, "title")
-    );
-    const fallback =
-        titleConfig.style === undefined ? DEFAULT_TITLE_STYLE : undefined;
-    const styleConfig = /** @type {import("../spec/config.js").TitleConfig} */ (
-        getConfiguredStyleConfig(configScopes, titleSpec.style ?? fallback)
-    );
-    /** @type {Title} */
-    const resolved = {
-        ...titleConfig,
-        ...defaults,
-        ...styleConfig,
-        ...titleSpec,
-    };
-
-    if (resolved.orient == "none") {
+    const resolved = getConfiguredTitle(configScopes, titleSpec, defaults);
+    if (!resolved.text || resolved.orient == "none") {
         return;
     }
 

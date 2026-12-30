@@ -214,7 +214,7 @@ export interface RangeConfig {
     diverging?: ColorSchemeConfig;
 }
 
-export type TitleConfig = Partial<Omit<Title, "text">>;
+export type TitleConfig = Partial<Title>;
 
 type MergeProps<A, B> = {
     [K in keyof A | keyof B]:
@@ -391,7 +391,7 @@ export interface GenomeSpyConfig {
     range?: RangeConfig;
 
     /**
-     * Defaults for view titles.
+     * Defaults for views that declare a title. Use `title: {}` on a view to accept all defaults.
      */
     title?: TitleConfig;
 
