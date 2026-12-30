@@ -4,6 +4,17 @@
 
 ## Properties
 
+### generators?
+
+> `optional` **generators?**: `Record`<`string`, (`args`) => `ViewSpec`\>
+
+Trusted functions that JSON views can call by name through
+`import.generator`. Each function validates its own options and
+synchronously returns a serializable view specification. Any spec
+loaded by this instance can invoke these functions.
+
+***
+
 ### initialVisibilityOverrides?
 
 > `optional` **initialVisibilityOverrides?**: readonly [`ViewVisibilityOverride`](../type-aliases/ViewVisibilityOverride.md)[]

@@ -1,0 +1,30 @@
+{
+  "data": {
+    "values": [
+      { "day": "Mon", "low": 8, "high": 16 },
+      { "day": "Tue", "low": 11, "high": 20 },
+      { "day": "Wed", "low": 10, "high": 18 },
+      { "day": "Thu", "low": 6, "high": 15 },
+      { "day": "Fri", "low": 9, "high": 19 }
+    ]
+  },
+  "scales": { "x": { "type": "linear", "domain": [0, 22] } },
+  "resolve": { "axis": { "x": "shared" } },
+  "axes": { "x": { "title": "Temperature (°C)" } },
+  "vconcat": [
+    {
+      "name": "ranges",
+      "import": {
+        "generator": "rangePlot",
+        "args": { "start": "low", "end": "high" }
+      }
+    },
+    {
+      "name": "forecast",
+      "import": {
+        "generator": "rangePlot",
+        "args": { "start": "low", "end": "high", "endpoints": true }
+      }
+    }
+  ]
+}
