@@ -417,3 +417,53 @@ measurement out of view. MethBase now puts the measurement first. At 550 px
 the title, gap, axis and outer padding take roughly half the view. Packed
 RAMPAGE feature labels can clip at the plot boundaries independently of the
 title. No Core changes were needed for the title experiment.
+
+### Reusable hub descriptors and ENCODE
+
+The picker uses the same named descriptors that authors can import from
+`@genome-spy/tracks/hubs`. A button selects its descriptor directly. For a
+pasted URL, try the requested URL first and then the resolved one. The
+first match wins. Moving the original callbacks preserved all 2,785 labels
+in the three hg38 samples. No Core changes were needed.
+
+In [Integrative](https://storage.googleapis.com/gcp.wenglab.org/hubs/integrative52/hub.txt),
+a signal label may list multiple accessions and repeat one. Its linked
+BigWig identifies the actual file. Derived cCRE files list one or more
+inputs. The formatter covered 2,520 signals and 1,682 cCRE rows, leaving
+the cell-type-agnostic entry to the generic formatter. Among the 4,203
+rows, no complete heading and subtitle pair referred to different file
+URLs. Compact headings alone can still repeat. Long subtitles can be
+clipped or hidden by a theme, so keep the identifiers in the picker.
+
+#### Can ENCODE DNA and RNA share a formatter?
+
+Yes, with a shared step that groups entries by exact file URL and small
+assay-specific rules. Compared the hg38 catalogues from
+[DNA](https://storage.googleapis.com/gcp.wenglab.org/hubs/dna20/hub.txt)
+and [RNA](https://storage.googleapis.com/gcp.wenglab.org/hubs/rna22/hub.txt)
+using `loadHub`. Counts include all browsing paths.
+
+| Hub | Rows | File URLs | Files with an assay | Files with a data type | Files with two biosample labels |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| DNA | 21,699 | 8,981 | 8,981 | 7,949 | 2,789 |
+| RNA | 28,778 | 9,315 | 9,315 | 9,315 | 104 |
+
+Each file had one ontology entry with an assay. Other paths supplied
+`data_type` and sometimes `target`. Within each URL, all titles and
+descriptions agreed, but biosamples could differ in detail, e.g. spleen
+vs. spleen with age and sex. Use the short sample for the heading and keep
+the ontology label for additional context. Preserve the file accession
+even when the experiment ID is available. Multiple files can share an
+experiment, sample, assay, strand and replicate.
+
+For a future prototype, build a lookup once per catalogue and close over
+it in a formatter. Keep this specific to these two hubs. DNA needs peak
+and methylation context and a fallback for 1,032 files without data types.
+RNA needs strand and replicate information. Neither preset ships yet.
+
+Chromium loaded Integrative metadata, inspected the A549 cCRE BigBed and
+exported all three input accessions. Some cCRE URLs use HTTP, which can
+limit use from HTTPS pages. Requests for the first 64 bytes of the first
+three BigWigs in each of the three ENCODE catalogues returned HTTP 405
+from the local example in this environment. Verify signal access before
+adding more ENCODE examples. Formatters leave data URLs untouched.

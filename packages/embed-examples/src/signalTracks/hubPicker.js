@@ -3,7 +3,14 @@ import { html, render } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { live } from "lit/directives/live.js";
 
-import { examples } from "./hubTitles.js";
+import {
+    encodeIntegrative,
+    methBase,
+    refTss,
+    vision,
+} from "@genome-spy/tracks/hubs";
+
+/** @typedef {import("@genome-spy/tracks/hubs").HubDescriptor} HubDescriptor */
 
 /** @typedef {Awaited<ReturnType<typeof import("@genome-spy/tracks/ucsc").loadHub>>} Catalogue */
 /** @typedef {Catalogue["tracks"][number]} HubTrack */
@@ -47,13 +54,13 @@ function heading(field) {
  * the live stack, so loading a different catalogue leaves existing tracks alone.
  * @param {string} assembly
  * @param {(preset: import("@genome-spy/tracks/ucsc").HubPreset) => Promise<void>} add
- * @param {Record<string, import("./hubTitles.js").HubExample>} [extraHubs]
+ * @param {HubDescriptor[]} [hubs]
  */
-export default function hubPicker(assembly, add, extraHubs = {}) {
-    const hubs = { ...examples, ...extraHubs };
-    const formatters = new Map(
-        Object.values(hubs).map(({ url, format }) => [url, format])
-    );
+export default function hubPicker(
+    assembly,
+    add,
+    hubs = [refTss, vision, methBase, encodeIntegrative]
+) {
     const panel = document.createElement("details");
     panel.className = "hub";
     /** @type {Catalogue} */
@@ -111,8 +118,8 @@ export default function hubPicker(assembly, add, extraHubs = {}) {
         if ("preset" in resolved) await add({ ...resolved.preset, ...label });
     }
 
-    /** @param {string} url */
-    async function load(url) {
+    /** @param {string} url @param {HubDescriptor} [selectedHub] */
+    async function load(url, selectedHub) {
         controller.abort();
         controller = new AbortController();
         loading = true;
@@ -130,8 +137,14 @@ export default function hubPicker(assembly, add, extraHubs = {}) {
                 assembly,
                 AbortSignal.timeout(60000)
             );
-            const format = formatters.get(url) ?? formatters.get(catalogue.url);
-            entries = labelTracks(catalogue, format).map(indexTrack);
+            // A button can select a particular formatter even for a shared URL.
+            const descriptor =
+                selectedHub ??
+                hubs.find((h) => h.url === url) ??
+                hubs.find((h) => h.url === catalogue.url);
+            entries = labelTracks(catalogue, descriptor?.format).map(
+                indexTrack
+            );
             hub = catalogue;
             status = "";
         } catch (error) {
@@ -389,7 +402,7 @@ const preset = { ...${source}.preset, ...${JSON.stringify(label)} };`;
                         aria-label="Hub URL"
                         required
                         name="url"
-                        value=${hubs.refTSS.url}
+                        value=${hubs[0]?.url ?? ""}
                         ?disabled=${loading}
                     />
                     <button ?disabled=${loading}>
@@ -397,17 +410,18 @@ const preset = { ...${source}.preset, ...${JSON.stringify(label)} };`;
                     </button>
                 </form>
                 <div class="hub-examples">
-                    Try
-                    ${Object.entries(hubs).map(
-                        ([name, { url }]) => html`
+                    ${hubs.length ? "Try" : null}
+                    ${hubs.map(
+                        (entry) => html`
                             <button
                                 ?disabled=${loading}
                                 @click=${() => {
-                                    panel.querySelector("input").value = url;
-                                    void load(url);
+                                    panel.querySelector("input").value =
+                                        entry.url;
+                                    void load(entry.url, entry);
                                 }}
                             >
-                                ${name}
+                                ${entry.name}
                             </button>
                         `
                     )}

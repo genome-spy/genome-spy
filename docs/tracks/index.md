@@ -567,13 +567,30 @@ An entry can be listed even if its data server blocks range requests.
 
 ### Customize hub track titles
 
-If a hub reuses short labels such as “Reads” for several samples, use
-`labelTracks()` to include the sample in each heading. Pass a formatter for
-that catalogue. Return `undefined` to keep the generic heading for a track.
+Use a preset from `@genome-spy/tracks/hubs` to pair a hub URL with a
+formatter for its naming conventions. Choose `refTss`, `vision` (VISION
+footprints), `methBase` (legacy MethBase) or `encodeIntegrative`.
 
 ```js
-import { labelTracks } from "@genome-spy/tracks/ucsc";
+import { encodeIntegrative } from "@genome-spy/tracks/hubs";
+import { labelTracks, loadHub } from "@genome-spy/tracks/ucsc";
 
+const hub = await loadHub(encodeIntegrative.url, "hg38");
+const rows = labelTracks(hub, encodeIntegrative.format);
+```
+
+For example, an ENCODE Integrative signal can have the heading **CTCF, A549**
+and subtitle **lung, ENCFF744LTW**. The formatter reads the accession from
+the signal file name. For cCRE regions derived from multiple inputs, it keeps
+all the input accessions. Check these identifiers when several tracks have
+the same heading.
+
+For a hub that reuses short labels such as “Reads” for several tissues,
+pass your own formatter to `labelTracks()`. This example uses a `tissue`
+subgroup and returns `undefined` to keep the generic heading when the
+subgroup is missing.
+
+```js
 function formatTrack(track, defaults) {
     const tissue = track.subgroups.tissue?.label;
     if (!tissue) return;
@@ -585,7 +602,7 @@ function formatTrack(track, defaults) {
     };
 }
 
-const rows = labelTracks(hub, formatTrack);
+const customRows = labelTracks(await loadHub(myHubUrl, "hg38"), formatTrack);
 ```
 
 Each row contains the original `track`, a `label` and a `shared` flag that

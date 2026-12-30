@@ -9,7 +9,8 @@ Try the experimental genome browser in the embedding examples.
 Explore hg38 from chromosome bands down to individual bases. Compare CTCF
 summits with signal, adjust gene and interval layouts, and toggle six-frame
 translation independently of the reference sequence. Search a UCSC hub by name
-or metadata and copy a track lookup. Add a hub to the picker with a custom
+or metadata and copy a track lookup. Use the refTSS, VISION footprints, MethBase
+and ENCODE Integrative presets or add a hub to the picker with a custom
 JavaScript title formatter. Side headings for hub tracks fit within 200 pixels.
 Tracks + Figure shows additional details when the row is tall enough. Customize
 subtitles with the local `trackInfo` parameter. The picker flags different

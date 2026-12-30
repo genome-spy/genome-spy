@@ -79,6 +79,8 @@ column counts and any embedded AutoSQL field definitions.
 The optional `@genome-spy/tracks/ucsc` entry point lets you browse a UCSC track
 hub programmatically and resolve supported tracks into generator options. Check
 the returned warnings for settings such as unapplied filters.
+Import [hub presets](../../docs/tracks/index.md#customize-hub-track-titles)
+from `@genome-spy/tracks/hubs` for ready-to-use URLs and title formatters.
 
 ## Run the examples
 

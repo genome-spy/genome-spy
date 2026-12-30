@@ -608,10 +608,17 @@ configuration has no dependency on the track generators.
 ### Custom hub headings
 
 Expose the existing catalogue labelling step in `@genome-spy/tracks/ucsc`
-with an optional per-catalogue callback. Keep hub conventions in the
-embedding example. Each picker can add its own URL and formatter together.
+with an optional per-catalogue callback. Offer reusable conventions separately
+in `@genome-spy/tracks/hubs`. Each picker selects its own list of named URL
+and formatter pairs.
 Avoid global registration so two editors can label the same hub differently.
 Keep the original catalogue, BigBed resolution and Core unchanged. The callback
 returns data for the existing track generator, including an optional expanded
 heading. Check generic fallback, copied metadata, shared files and the three
 existing examples. Document the callback in the tracks guide.
+
+Promote refTSS, VISION and legacy MethBase and add ENCODE Integrative.
+Read file identifiers from the linked file, preserving combinations of
+inputs for derived regions. Verify the four formatters on hg38 catalogues
+and exercise picker selection with custom and built-in descriptors. Compare
+the DNA and RNA metadata across browsing paths before adding more presets.

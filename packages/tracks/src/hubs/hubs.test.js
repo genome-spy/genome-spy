@@ -1,11 +1,16 @@
 import { expect, test } from "vitest";
 import { labelTracks } from "@genome-spy/tracks/ucsc";
-import { examples } from "./hubTitles.js";
+import {
+    encodeIntegrative,
+    methBase,
+    refTss,
+    vision,
+} from "@genome-spy/tracks/hubs";
 
 test("keeps the assay and sample in dense footprint headings", () => {
     const [entry] = labelTracks(
         {
-            url: examples["VISION footprints"].url,
+            url: vision.url,
             tracks: [
                 {
                     title: "fdr0.05",
@@ -15,7 +20,7 @@ test("keeps the assay and sample in dense footprint headings", () => {
                 },
             ],
         },
-        examples["VISION footprints"].format
+        vision.format
     );
     expect(entry.label.title).toBe("CD19+ footprints");
     expect(entry.label.trackInfo.subtitle).toBe("FDR 0.05, DS17186");
@@ -28,10 +33,7 @@ test("keeps study names in subtitles when MethBase reuses a file", () => {
         groups: [{ title: study }, { title: "PMD" }],
         subgroups: { view: { label: "partially methylated domain" } },
     }));
-    const entries = labelTracks(
-        { url: examples.MethBase.url, tracks },
-        examples.MethBase.format
-    );
+    const entries = labelTracks({ url: methBase.url, tracks }, methBase.format);
     expect(entries.map(({ label }) => label.title)).toEqual([
         "PMD, HCT116",
         "PMD, HCT116",
@@ -52,11 +54,52 @@ test("uses the refTSS source accession without rewriting catalogue metadata", ()
             "Source of refTSS4: reprocessed PRJNA548673 ReCappable-seq",
     };
     const [entry] = labelTracks(
-        { url: examples.refTSS.url, tracks: [track] },
-        examples.refTSS.format
+        { url: refTss.url, tracks: [track] },
+        refTss.format
     );
     expect(entry.label.title).toBe("refTSS4 ReCappable-seq");
     expect(entry.label.trackInfo.accession).toBe("PRJNA548673");
     expect(entry.label.trackInfo.shortLabel).toBe(track.title);
     expect(track.title).toBe("PRJNA597322");
+});
+
+test("Integrative uses the linked signal accession and retains all cCRE inputs", () => {
+    // The short label lists several accessions, including a duplicate.
+    const inputs = "ENCFF645TWL_ENCFF640PJT_ENCFF744LTW";
+    const groups = [{ title: "cCREs grouped by tissue" }, { title: "lung" }];
+    const tracks = [
+        {
+            title: inputs + "_ENCFF744LTW CTCF of A549 signal",
+            url: "https://example.org/ENCFF744LTW.bigWig",
+            groups,
+            subgroups: {
+                assay: { label: "CTCF" },
+                biosample: { label: "A549" },
+            },
+        },
+        {
+            title: inputs + " cCREs active in A549",
+            url: "https://example.org/" + inputs + ".7group.bigBed",
+            groups,
+            subgroups: {
+                assay: { label: "cCREs" },
+                biosample: { label: "A549" },
+            },
+        },
+        { title: "all cCREs (cell type agnostic)", groups: [], subgroups: {} },
+    ];
+    const [signal, regions, all] = labelTracks(
+        { tracks },
+        encodeIntegrative.format
+    );
+    expect(signal.label.title).toBe("CTCF, A549");
+    expect(signal.label.trackInfo).toMatchObject({
+        fullTitle: "CTCF signal, A549",
+        subtitle: "lung, ENCFF744LTW",
+        accession: "ENCFF744LTW",
+    });
+    expect(regions.label.trackInfo.accession).toBe(
+        "ENCFF645TWL, ENCFF640PJT, ENCFF744LTW"
+    );
+    expect(all.label.title).toBe(tracks[2].title);
 });
