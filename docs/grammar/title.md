@@ -132,10 +132,13 @@ plot it labels.
 }
 ```
 
-An explicit string or `title.text` overrides the style. A view without a
-`title` declaration stays untitled. If the resolved title has no text or
-specifies an empty string, GenomeSpy skips the whole title block, including
-the subtitle.
+An explicit string or `title.text` overrides the heading from the style.
+A view without a `title` declaration stays untitled.
+
+To clear an inherited subtitle, set `"subtitle": ""`. To keep just the
+subtitle, set `"text": ""`. An empty string takes no space, even when it
+comes from an expression. The gap appears only when both parts have text.
+Set `"orient": "none"` to hide the whole title block.
 
 ### Style names and defaults
 

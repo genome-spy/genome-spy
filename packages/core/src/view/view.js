@@ -1796,12 +1796,17 @@ export default class View {
 
     getTitleText() {
         const title = this.spec.title;
-        if (!title) return;
-        if (isString(title)) return title;
+        if (title == null) return;
 
-        const text =
-            title.text ?? getConfiguredTitle(this.#configScopes, title).text;
-        return isExprRef(text) ? this.paramRuntime.evaluateAndGet(text) : text;
+        const text = isString(title)
+            ? title
+            : (title.text ??
+              getConfiguredTitle(this.#configScopes, title).text);
+        const value = isExprRef(text)
+            ? this.paramRuntime.evaluateAndGet(text)
+            : text;
+        if (value == null || value === "") return;
+        return String(value);
     }
 
     /**

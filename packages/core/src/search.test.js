@@ -254,6 +254,24 @@ test("metadata revisions refresh after replacement, insertion, removal, and fina
     expect(() => search.listSearchableViews()).toThrow(/finalized/);
 });
 
+test("search falls back to view names when headings are cleared", async () => {
+    const { views } = await createTestEmbed({
+        config: { title: { text: "Default" } },
+        data: { values: [{ symbol: "TP53" }] },
+        encoding: { search: { field: "symbol" } },
+        vconcat: [
+            { name: "literal", mark: "point", title: "" },
+            {
+                name: "computed",
+                mark: "point",
+                title: { text: { expr: "''" } },
+            },
+        ],
+    });
+    const results = createDatumSearch(views).listSearchableViews();
+    expect(results.map((view) => view.title)).toEqual(["literal", "computed"]);
+});
+
 test("reports uninitialized searchable views without loading their records", async () => {
     const { view } = await createHeadlessViewHierarchy(genes("pending"));
     onTestFinished(() => view.disposeSubtree());

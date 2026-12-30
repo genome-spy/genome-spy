@@ -208,16 +208,16 @@ export default class GridChild {
             );
         }
 
-        this.title = view.spec.title
-            ? TitleView.create(
-                  view.spec.title,
-                  view.getConfigScopes(),
-                  layoutParent.context,
-                  layoutParent,
-                  view,
-                  "title" + serial
-              )
-            : undefined;
+        if (spec.title != null) {
+            this.title = TitleView.create(
+                spec.title,
+                view.getConfigScopes(),
+                layoutParent.context,
+                layoutParent,
+                view,
+                "title" + serial
+            );
+        }
 
         // TODO: More specific getter for this
         if (view.spec.viewportWidth != null) {
