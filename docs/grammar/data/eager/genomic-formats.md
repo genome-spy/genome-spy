@@ -62,8 +62,6 @@ The [`bedColor()`](../../expressions.md#bedColor) expression function converts B
 `bedColor(datum.itemRgb, '#4c78a8')` in a color encoding with `scale: null` to
 apply the color directly to the mark. The second argument supplies a fallback
 for intervals without an item color. A value of `0` produces black.
-For a fixed set of colors, [name the colors](../lazy/bigbed.md#naming-item-colors)
-with a categorical identity scale and substitute `itemRgb` for `reserved`.
 
 The BED3 track below uses the blue fallback, while the BED9 and BED12 tracks
 use their item colors from column 9. All three tracks share a reusable

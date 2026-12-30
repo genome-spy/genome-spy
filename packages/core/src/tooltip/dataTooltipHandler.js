@@ -1,6 +1,6 @@
 import { html } from "lit";
 import { splitAccessPath } from "vega-util";
-import { getEncoderDataAccessor } from "../encoder/encoder.js";
+import { getEncoderDataAccessor, isFieldDef } from "../encoder/encoder.js";
 import formatObject from "../utils/formatObject.js";
 import { flattenDatumRows } from "./flattenDatumRows.js";
 import { isColorChannel } from "../encoder/channels.js";
@@ -31,12 +31,12 @@ export default async function dataTooltipHandler(datum, mark, params, context) {
     );
 
     /** @param {import("./tooltipHandler.js").TooltipRow} row */
-    function legend({ sourceField, key, value }) {
+    function legend({ sourceField, key, value, formatted }) {
         const field = sourceField ?? key;
         for (const [channel, encoder] of colors) {
-            const fields = encoder && getEncoderDataAccessor(encoder)?.fields;
+            const accessor = encoder && getEncoderDataAccessor(encoder);
             if (
-                !fields?.some(
+                !accessor?.fields.some(
                     (path) =>
                         path === field || normalizeFieldPath(path) === field
                 )
@@ -44,16 +44,28 @@ export default async function dataTooltipHandler(datum, mark, params, context) {
                 continue;
 
             const color = swatches ? swatches.get(channel) : encoder(datum);
-            if (color != null)
-                return html`<span
+            if (color != null) {
+                const swatch = html`<span
                     class="color-legend"
                     style=${"background-color: " + String(color)}
                 ></span>`;
+                const label =
+                    !formatted &&
+                    (sourceField || !tooltipRows) &&
+                    isFieldDef(accessor.channelDef)
+                        ? mark.unitView
+                              .getEncodingScaleResolution(accessor.scaleChannel)
+                              .labels?.get(value)
+                        : undefined;
+                return { swatch, label };
+            }
             // An unmapped value gets an outline. Missing values have no swatch.
             if (value != null && !Number.isNaN(value))
-                return html`<span
-                    class="color-legend color-legend-unmapped"
-                ></span>`;
+                return {
+                    swatch: html`<span
+                        class="color-legend color-legend-unmapped"
+                    ></span>`,
+                };
             return;
         }
     }
@@ -64,11 +76,11 @@ export default async function dataTooltipHandler(datum, mark, params, context) {
     const sampleKey =
         sampleField == null ? undefined : normalizeFieldPath(sampleField);
     const tableContents = orderedRows.map((row, index) => {
-        const valueLegend = legend(row);
+        const { swatch, label } = legend(row) ?? {};
         if (
             !tooltipRows &&
             index >= genomicRows.length &&
-            !valueLegend &&
+            !swatch &&
             hiddenRowKeys?.includes(row.key)
         )
             return;
@@ -85,7 +97,7 @@ export default async function dataTooltipHandler(datum, mark, params, context) {
         return html`
             <tr>
                 <th>${row.key}</th>
-                <td>${value} ${valueLegend}</td>
+                <td>${label ?? value} ${swatch}</td>
             </tr>
         `;
     });

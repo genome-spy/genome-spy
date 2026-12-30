@@ -209,11 +209,12 @@ the hovered datum's properties. If `null`, raw datum rows are hidden for the
 mark. The `mark.tooltip` property is separate and selects or disables the
 tooltip handler.
 
-A field shown in the default or configured tooltip uses its
-[scale label](../scale.md#category-labels) when a direct encoding supplies
-an unambiguous label. An explicit numeric format takes precedence. Expressions
-keep their own results, so `datum.state` shows the raw code and
-`scaleLabel('color', datum.state)` requests the color scale's label.
+When a field directly encodes color, fill or stroke, the default tooltip
+handler shows its [scale label](../scale.md#category-labels) beside the color
+swatch. This also applies to field rows in `encoding.tooltip`. An explicit
+numeric format takes precedence. For other channels or computed values, use
+an expression such as `scaleLabel('shape', datum.state)`. To show a raw
+code, use `datum.state`.
 
 ```json
 {

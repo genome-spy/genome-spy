@@ -1,4 +1,3 @@
-import { color } from "d3-color";
 import { isDiscrete } from "vega-scale";
 import {
     getOffsetChannel,
@@ -7,8 +6,6 @@ import {
     isPrimaryPositionalChannel,
 } from "../encoder/channels.js";
 import { isNestedDiscreteOffsetDef } from "../encoder/channelDef.js";
-import { isScalar } from "../utils/variableTools.js";
-import deepEqual from "../utils/deepEqual.js";
 import mergeObjects from "../utils/mergeObjects.js";
 import {
     getConfiguredScaleConfig,
@@ -41,7 +38,7 @@ import { INDEX, LOCUS } from "./scaleResolutionConstants.js";
  * @param {boolean} options.isExplicitDomain
  * @param {import("../spec/config.js").GenomeSpyConfig[]} options.configScopes
  * @param {(channel: import("../spec/channel.js").ChannelWithScale) => import("./scaleResolution.js").default | undefined} [options.getOwnerScaleResolution]
- * @returns {Scale & { labels?: ReadonlyMap<unknown, string> }}
+ * @returns {Scale}
  */
 export function resolveScalePropsBase({
     channel,
@@ -70,10 +67,7 @@ export function resolveScalePropsBase({
               .filter((props) => props !== undefined);
 
     // TODO: Disabled scale: https://vega.github.io/vega-lite/docs/scale.html#disable
-    const mergedProps = mergeObjects(propArray, "scale", [
-        "domain",
-        "labelRange",
-    ]);
+    const mergedProps = mergeObjects(propArray, "scale", ["domain"]);
     if (mergedProps === null || mergedProps.type == "null") {
         return /** @type {Scale} */ ({ type: "null" });
     }
@@ -98,77 +92,6 @@ export function resolveScalePropsBase({
         // natural starting point for a Vega-Lite-like band-vs-point choice,
         // including future rect-backed marks such as "bar".
         props.type = getDefaultScaleType(channel, dataType);
-    }
-
-    if (props.labelRange !== undefined)
-        throw new Error(
-            "Specify labelRange on the scale, outside config.scale."
-        );
-
-    const identityColor =
-        props.type === "identity" &&
-        isColorChannel(channel) &&
-        (dataType === "nominal" || dataType === "ordinal");
-    const labeled = propArray.find((scale) => scale.labelRange !== undefined);
-    /** @type {ReadonlyMap<unknown, string> | undefined} */
-    let labels;
-    if (identityColor || labeled) {
-        const { domain, labelRange } =
-            labeled ??
-            propArray.find((scale) => scale.domain !== undefined) ??
-            {};
-        if (
-            !Array.isArray(domain) ||
-            !domain.every(isScalar) ||
-            new Set(/** @type {unknown[]} */ (domain)).size !== domain.length
-        )
-            throw new Error(
-                "labelRange and identity colors require an explicit domain of unique literal values."
-            );
-
-        for (const scale of propArray) {
-            if (
-                (scale.domain !== undefined &&
-                    !deepEqual(scale.domain, domain)) ||
-                (scale.labelRange !== undefined &&
-                    !deepEqual(scale.labelRange, labelRange))
-            )
-                throw new Error(
-                    "Shared scales require matching domains and labelRange values."
-                );
-        }
-
-        // Reuse the ordinal mapping for guides, selections and all renderers.
-        if (identityColor) {
-            if (
-                !domain.length ||
-                !domain.every(
-                    (value) => typeof value === "string" && color(value)
-                )
-            )
-                throw new Error(
-                    "An identity color domain must list CSS colors."
-                );
-            if (mergedProps.range || mergedProps.scheme || mergedProps.reverse)
-                throw new Error(
-                    "An identity color scale cannot specify range, scheme or reverse."
-                );
-            props.reverse = false;
-            props.type = "ordinal";
-            props.range = /** @type {string[]} */ (domain);
-        }
-        if (labeled) {
-            if (
-                !isDiscrete(props.type) ||
-                !Array.isArray(labelRange) ||
-                labelRange.length !== domain.length ||
-                labelRange.some((label) => typeof label !== "string")
-            )
-                throw new Error(
-                    "labelRange requires one string per discrete domain value."
-                );
-            labels = new Map(domain.map((value, i) => [value, labelRange[i]]));
-        }
     }
 
     const hasNestedOffset =
@@ -321,5 +244,10 @@ export function resolveScalePropsBase({
             "Categorical scale navigation does not support round: true."
         );
 
-    return labels ? { ...props, labels } : props;
+    return props;
 }
+
+/**
+ * @param {Scale} props
+ * @param {Channel} channel
+ */

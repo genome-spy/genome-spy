@@ -43,9 +43,6 @@ export interface Scale {
      *
      * 3) [**Discretizing Scales**](https://vega.github.io/vega-lite/docs/scale.html#discretizing) -- mapping continuous domains to discrete output ranges [`"bin-ordinal"`](https://vega.github.io/vega-lite/docs/scale.html#bin-ordinal), [`"quantile"`](https://vega.github.io/vega-lite/docs/scale.html#quantile), [`"quantize"`](https://vega.github.io/vega-lite/docs/scale.html#quantize) and [`"threshold"`](https://vega.github.io/vega-lite/docs/scale.html#threshold).
      *
-     * On nominal and ordinal color channels, `"identity"` maps each listed CSS
-     * color to itself. Supply the complete literal domain. Other values are unmapped.
-     *
      * GenomeSpy also provides [index](https://genomespy.app/docs/grammar/scale/#index-scale) and [locus](https://genomespy.app/docs/grammar/scale/#locus-scale) scales for sequence and genomic coordinates.
      *
      * __Default value:__ please see the [Vega-Lite scale type table](https://vega.github.io/vega-lite/docs/scale.html#type).
@@ -114,9 +111,9 @@ export interface Scale {
         | DomainValueArray;
 
     /**
-     * Display labels for an explicit, literal ordinal, band, point or categorical identity color domain.
+     * Display labels for an explicit, literal ordinal, band or point domain.
      * Provide one string per distinct domain value, in domain order. Legends,
-     * axis ticks and matching tooltip fields share these labels. Selections
+     * axis ticks and tooltip fields with color swatches share these labels. Selections
      * and data transformations retain the original values.
      */
     labelRange?: string[];
