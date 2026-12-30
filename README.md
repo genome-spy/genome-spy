@@ -1,6 +1,6 @@
 # GenomeSpy
 
-![Teaser](https://raw.githubusercontent.com/genome-spy/genome-spy/master/docs/img/teaser.png)
+[![GenomeSpy examples including genome tracks, heatmaps, and sequence logos](./docs/img/genomespy-gallery.avif)](https://genomespy.app/docs/examples/)
 
 ![npm version](https://img.shields.io/npm/v/@genome-spy/core)
 [![DOI](https://zenodo.org/badge/153765756.svg)](https://zenodo.org/doi/10.5281/zenodo.7852281)
