@@ -155,3 +155,6 @@ GenomeSpy includes code copied or adapted from the following projects.
 - Vega and Vega-Lite
   ([LICENSE](https://github.com/vega/vega-lite/blob/master/LICENSE))
 - TWGL ([LICENSE](https://github.com/greggman/twgl.js/blob/master/LICENSE.md))
+
+GenomeSpy relies on packages from the [GMOD project](https://github.com/GMOD) to
+read genomic data formats including BAM, BigBed, BigWig, and VCF.
