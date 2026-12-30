@@ -79,6 +79,9 @@ export async function applyVisibilityUpdate(root, target, write) {
     );
     await (root.context.requestVisibilityRefresh?.(affected) ||
         refreshVisibility(root, affected));
+    await root.context.columnarBinding?.recheckRejectedViews(
+        affected.difference(before)
+    );
 }
 
 /**
