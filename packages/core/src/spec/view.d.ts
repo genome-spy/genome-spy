@@ -744,6 +744,20 @@ export interface TemplateImport {
     transpose?: boolean;
 }
 
+export interface GeneratorImport {
+    /** Name of a view generator registered by the embedding application. */
+    generator: string;
+
+    /**
+     * Options passed to the generator once when creating this instance.
+     * Omit to pass an empty object.
+     */
+    args?: Record<string, unknown>;
+
+    /** Turn an eligible generated track counterclockwise like a template import. */
+    transpose?: boolean;
+}
+
 export interface ImportSpec {
     /**
      * The name given to the imported view. This property overrides the name
@@ -783,7 +797,7 @@ export interface ImportSpec {
     /**
      * The method to import a specification.
      */
-    import: UrlImport | TemplateImport;
+    import: UrlImport | TemplateImport | GeneratorImport;
 }
 
 export interface ConcatBase extends ViewSpecBase, ConcatConfig {}

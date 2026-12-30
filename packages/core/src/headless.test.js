@@ -213,3 +213,81 @@ test("rejects a pending import when the instance is finalized", async () => {
     await rejected;
     expect(fetchResource).toHaveBeenCalledTimes(1);
 });
+
+test("generator imports keep independent scopes at startup and after insertion", async () => {
+    /** @param {{ value: number }} args @returns {import("./spec/view.js").UnitSpec} */
+    function point({ value }) {
+        return {
+            name: "dot",
+            data: { values: [{ value }] },
+            transform: [
+                { type: "formula", expr: "datum.value * factor", as: "scaled" },
+            ],
+            mark: "point",
+        };
+    }
+
+    // Reuse a definition to catch import-site overrides leaking into the next call.
+    /** @type {import("./spec/view.js").LayerSpec} */
+    const panel = {
+        params: [{ name: "factor", value: 1 }],
+        layer: [{ import: { generator: "point", args: { value: 7 } } }],
+    };
+    const source = { generator: "panel" };
+    const instance = await createHeadless(
+        { vconcat: [{ import: source, name: "a", params: { factor: 2 } }] },
+        { generators: { panel: () => panel, point } }
+    );
+    onTestFinished(instance.finalize);
+    const { views } = instance;
+    const second = await views.insert("root", { import: source, name: "b" });
+    /** @param {string} name */
+    const rows = (name) =>
+        views
+            .get({ scope: [name], view: "dot" })
+            .data.read({ scope: "all", limit: 1 }).rows;
+    expect(rows("b")).toEqual([{ value: 7, scaled: 7 }]);
+    second.params.get("factor").setValue(3);
+    await instance.whenPropagated();
+    expect(rows("b")).toEqual([{ value: 7, scaled: 21 }]);
+    expect(rows("a")).toEqual([{ value: 7, scaled: 14 }]);
+    await views.remove(second);
+    expect(rows("a")).toEqual([{ value: 7, scaled: 14 }]);
+    await expect(
+        createHeadless({ vconcat: [{ import: source }] })
+    ).rejects.toThrow(/Unknown view generator "panel"/);
+});
+
+test("generator errors identify the authored import", async () => {
+    const site = { import: { generator: "range" } };
+    await expect(
+        createHeadless(
+            { vconcat: [site] },
+            {
+                generators: {
+                    range: () => {
+                        throw new Error("Missing endpoints");
+                    },
+                },
+                getSpecOrigin: (source) =>
+                    source === site ? "panel" : undefined,
+            }
+        )
+    ).rejects.toMatchObject({
+        message: expect.stringContaining(
+            'generator "range": Missing endpoints'
+        ),
+        specLocation: { origin: "panel", path: ["import"] },
+    });
+});
+
+test("generated views must fit the receiving container", async () => {
+    await expect(
+        createHeadless(
+            { layer: [{ import: { generator: "pair" } }] },
+            {
+                generators: { pair: () => ({ vconcat: [{ mark: "point" }] }) },
+            }
+        )
+    ).rejects.toThrow(/LayerView accepts only/);
+});

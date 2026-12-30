@@ -60,6 +60,7 @@ export function getTopLevelSpecView(viewRoot) {
  * @typedef {object} ViewFactoryOptions
  * @property {boolean} [allowImport] allows imports from urls
  * @property {boolean} [wrapRoot]
+ * @property {import("../types/embedApi.js").EmbedOptions["generators"]} [generators]
  *
  * @typedef {import("../types/viewContext.js").CreateViewOptions} CreateViewOptions
  */
@@ -84,15 +85,18 @@ export class ViewFactory {
     /** @type {Map<SpecGuard, Factory>} */
     #types = new Map();
 
+    #generators;
+
     /**
      * @param {ViewFactoryOptions} [options]
      */
     constructor(options = {}) {
-        /** @type {Required<ViewFactoryOptions>} */
+        const { generators, ...settings } = options;
+        this.#generators = new Map(Object.entries(generators ?? {}));
         this.options = {
             allowImport: true,
             wrapRoot: true,
-            ...options,
+            ...settings,
         };
 
         const makeDefaultFactory =
@@ -237,6 +241,41 @@ export class ViewFactory {
     }
 
     /**
+     * @param {import("../spec/view.js").GeneratorImport} source
+     * @param {import("../spec/view.js").ImportSpec} spec
+     * @param {View} parent
+     */
+    #generateView(source, spec, parent) {
+        const { generator, args = {} } = source;
+        const generate = this.#generators.get(generator);
+        if (!generate) {
+            throw new ViewError(
+                `Unknown view generator "${generator}".`,
+                parent
+            ).withSpecLocation(spec, ["import", "generator"]);
+        }
+        try {
+            if (!isObject(args) || isArray(args)) {
+                throw new Error("Expected an object for args.");
+            }
+            const result = generate(structuredClone(args));
+            if (!isObject(result) || !this.isViewSpec(result)) {
+                throw new Error("Expected a synchronous view specification.");
+            }
+            // Import overrides mutate the root. A generator may reuse
+            // declarations across instances.
+            return structuredClone(result);
+        } catch (error) {
+            const message =
+                error instanceof Error ? error.message : String(error);
+            throw new ViewError(
+                `View generator "${generator}": ${message}`,
+                parent
+            ).withSpecLocation(spec, ["import"]);
+        }
+    }
+
+    /**
      * Creates a view from a spec, or imports it from an external source.
      * Also initializes child views.
      *
@@ -283,6 +322,12 @@ export class ViewFactory {
                 }
             } else if ("template" in spec.import) {
                 importedSpec = findTemplate(spec.import.template, dataParent);
+            } else if ("generator" in spec.import) {
+                importedSpec = this.#generateView(
+                    spec.import,
+                    spec,
+                    dataParent
+                );
             } else {
                 throw new Error("Invalid import: " + JSON.stringify(spec));
             }

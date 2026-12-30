@@ -3,7 +3,7 @@ import { EmbedOptions, EmbedResult } from "./embedApi.js";
 /** Options for loading a Core specification in Node. */
 export interface HeadlessOptions extends Pick<
     EmbedOptions,
-    "namedDataProvider" | "getSpecOrigin"
+    "namedDataProvider" | "getSpecOrigin" | "generators"
 > {
     /** Absolute HTTP(S) directory URL for relative resources. Overrides spec.baseUrl. */
     baseUrl?: string;
