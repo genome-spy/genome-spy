@@ -558,41 +558,27 @@ test("uses the current plot width on the first draw and after each resize", asyn
 });
 
 test("an overlay fits one background to both lines without reserving space", async () => {
+    const background = {
+        fill: "#abcdef",
+        padding: { expr: "pad" },
+        stroke: "black",
+        cornerRadius: 2,
+    };
+    const style = "overlay-title";
+    const title = {
+        style,
+        text: { expr: "label" },
+        subtitle: "A longer subtitle",
+    };
     const { draw, view } = await layout({
         params: [
             { name: "pad", value: 4 },
             { name: "label", value: "Sample A" },
         ],
-        config: {
-            style: {
-                "overlay-title": {
-                    background: {
-                        fill: "#abcdef",
-                        padding: { expr: "pad" },
-                        stroke: "black",
-                        cornerRadius: 2,
-                    },
-                },
-            },
-        },
+        config: { style: { [style]: { background } } },
         vconcat: [
-            {
-                ...point,
-                name: "plot",
-                title: {
-                    style: "overlay-title",
-                    text: { expr: "label" },
-                    subtitle: "A longer subtitle",
-                },
-            },
-            {
-                ...point,
-                title: {
-                    style: "overlay-title",
-                    text: "Plain",
-                    background: null,
-                },
-            },
+            { ...point, name: "plot", title },
+            { ...point, title: { style, text: "Plain", background: null } },
         ],
     });
     const svg = draw();
@@ -616,40 +602,32 @@ test("an overlay fits one background to both lines without reserving space", asy
         +box.getAttribute("width") + 8
     );
     expect(plot.placementBounds.y).toBe(0);
-    view.paramRuntime.setValue("label", "Long\nheading");
-    expect(draw(30).querySelector(selector)).toBeNull();
-    expect(draw().querySelector(selector)).not.toBeNull();
 });
 
 test("a full band reserves its padded height even above a short plot", async () => {
+    /** @type {import("../../spec/title.js").Title} */
+    const title = {
+        text: "Heading",
+        subtitle: { expr: "detail" },
+        anchor: "start",
+        frame: "margin",
+        // Moving the band must preserve its reserved height.
+        dy: 2,
+        offset: 0,
+        background: {
+            extent: "full",
+            fill: "#dceae0",
+            padding: 6,
+            stroke: "black",
+            strokeWidth: { expr: "border" },
+        },
+    };
     const { view, draw } = await layout({
         params: [
             { name: "border", value: 1 },
             { name: "detail", value: "Extra" },
         ],
-        vconcat: [
-            {
-                ...point,
-                name: "plot",
-                height: 12,
-                title: {
-                    text: "Heading",
-                    subtitle: { expr: "detail" },
-                    anchor: "start",
-                    frame: "margin",
-                    // A translation moves the band without reducing its reserved height.
-                    dy: 2,
-                    offset: 0,
-                    background: {
-                        extent: "full",
-                        fill: "#dceae0",
-                        padding: 6,
-                        stroke: "black",
-                        strokeWidth: { expr: "border" },
-                    },
-                },
-            },
-        ],
+        vconcat: [{ ...point, name: "plot", height: 12, title }],
     });
     const plot = view.getDescendants().find((v) => v.name === "plot");
     const svg = draw();
@@ -692,7 +670,7 @@ test("only facet dimension titles inherit a background", async () => {
 
 test("layout footprints follow a translated title as the frame shrinks", async () => {
     const title = {
-        text: "A long heading that needs truncation",
+        text: "A long heading\nthat needs truncation",
         dx: 25,
         background: { fill: "white" },
     };
@@ -704,11 +682,13 @@ test("layout footprints follow a translated title as the frame shrinks", async (
             .getLayoutFootprints()
             .filter((f) => f.chrome)
             .map((f) => f.coords);
-    draw(4);
+    // Below the ellipsis width only a newline survives truncation.
+    const selector = '[data-mark-type="rect"] rect';
+    expect(draw(54).querySelector(selector)).toBeNull();
     expect(chrome()).toEqual([]);
-    draw(120);
+    expect(draw(120).querySelector(selector)).not.toBeNull();
     expect(blocks()[0].x2).toBeLessThanOrEqual(120);
     expect(chrome()).toEqual([blocks()[0]]);
-    draw(4);
+    expect(draw(54).querySelector(selector)).toBeNull();
     expect(chrome()).toEqual([]);
 });

@@ -548,13 +548,10 @@ export default class TitleView extends ContainerView {
             anchor === 0.5
                 ? 2 * Math.abs(shift)
                 : Math.max(0, anchor === 0 ? shift : -shift);
-        let maxWidth = margin ? coords.width : Infinity;
-        let maxHeight = margin ? coords.height : Infinity;
-        if (side) maxHeight = coords.height - loss;
-        else maxWidth = coords.width - loss;
-
-        maxWidth -= inset.width;
-        maxHeight -= inset.height;
+        const span = (side ? coords.height : coords.width) - loss;
+        const depth = margin ? coords[side ? "width" : "height"] : Infinity;
+        const maxWidth = (side ? depth : span) - inset.width;
+        const maxHeight = (side ? span : depth) - inset.height;
 
         let width = 0;
         let height = 0;
@@ -571,19 +568,19 @@ export default class TitleView extends ContainerView {
             return { ...line, top };
         });
 
+        if (spec.background && !lines.some(Boolean)) return;
+
         width += inset.width;
         height += inset.height;
         let x = xy.x * (coords.width - width) + dx;
         let y = (1 - xy.y) * (coords.height - height) + dy;
         if (!margin) {
             // Negative offsets inset the box. Positive gaps put it outside.
-            const thickness = side ? width : height;
-            const inside =
-                spec.offset < 0 ||
-                (spec.reserve === false && spec.offset === 0);
-            const gap = inside ? spec.offset : spec.offset + thickness;
-            if (side) x += spec.orient === "left" ? -gap : gap;
-            else y += spec.orient === "top" ? -gap : gap;
+            const { offset, orient, reserve } = spec;
+            const inside = offset < 0 || (reserve === false && offset === 0);
+            const gap = inside ? offset : offset + (side ? width : height);
+            if (side) x += orient === "left" ? -gap : gap;
+            else y += orient === "top" ? -gap : gap;
         }
 
         // Extending the background along the frame leaves the text in place.
@@ -608,7 +605,7 @@ export default class TitleView extends ContainerView {
         }
         const spec = this.titleSpec;
         const fitted = this.isFitted ? this.#fitTitle(coords) : undefined;
-        if (spec.background && !fitted.lines.some(Boolean)) return;
+        if (this.#background && !fitted) return;
         const frame = fitted?.box ?? coords;
         super.arrange(context, frame, options);
         context.pushView(this, frame);

@@ -116,8 +116,8 @@ require a nonnegative offset. The `dx` and `dy` translations move the whole
 block. A full band stays aligned with its frame when the text moves along
 the edge.
 
-To give all overlays the same background, set it in
-`config.style["overlay-title"]`. An individual title can clear it with
+A background in `config.style["overlay-title"]` applies to titles that use
+that named style. An individual title can clear it with
 `"background": null`. A background requires an unrotated title. For a side
 title that would normally rotate, set `"angle": 0`.
 
