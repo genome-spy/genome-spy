@@ -11,12 +11,45 @@
 import { Align, Baseline, FontStyle, FontWeight } from "./font.js";
 import { ExprRef } from "./parameter.js";
 import { ZIndexProps } from "./decoration.js";
+import { RectProps } from "./mark.js";
+import { PaddingConfig } from "./view.js";
+
+/** A single rectangle behind the heading and subtitle. */
+export interface TitleBackground extends Pick<
+    RectProps,
+    | "fill"
+    | "fillOpacity"
+    | "stroke"
+    | "strokeWidth"
+    | "strokeOpacity"
+    | "cornerRadius"
+> {
+    /**
+     * Fit the text (`"content"`) or span the title frame along its edge (`"full"`).
+     *
+     * __Default value:__ `"content"`
+     */
+    extent?: "content" | "full";
+
+    /**
+     * Space inside the border in pixels. An expression sets all four sides.
+     *
+     * __Default value:__ `0`
+     */
+    padding?: PaddingConfig | ExprRef;
+}
 
 export type TitleOrient = "none" | "left" | "right" | "top" | "bottom";
 export type TitleAnchor = null | "start" | "middle" | "end";
 export type TitleFrame = "bounds" | "group" | "margin";
 
 export interface Title extends ZIndexProps {
+    /**
+     * Background shared by the heading and subtitle. Requires zero rotation.
+     * A stroke defaults to one pixel. Set to `null` to clear an inherited background.
+     */
+    background?: TitleBackground | null;
+
     /**
      * Text to display. If omitted, the title uses text from a named style
      * or `config.title`. An empty string clears the heading and keeps the subtitle.
@@ -52,8 +85,9 @@ export interface Title extends ZIndexProps {
     frame?: TitleFrame;
 
     /**
-     * Maximum width in pixels of each line in a margin title. Longer text
-     * ends in an ellipsis. Top and bottom titles also fit the plot width.
+     * Maximum line width in pixels for margin titles and titles with a
+     * background. Longer text ends in an ellipsis. Top and bottom titles
+     * also fit the available frame width.
      * @minimum 0
      */
     limit?: number;
@@ -103,6 +137,7 @@ export interface Title extends ZIndexProps {
 
     /**
      * Vertical text baseline for title and subtitle text. One of `"alphabetic"` (default), `"top"`, `"middle"`, or `"bottom"`.
+     * With a background, each line is centered vertically in its measured space.
      */
     baseline?: Baseline;
 

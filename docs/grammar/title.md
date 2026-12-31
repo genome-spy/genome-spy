@@ -95,6 +95,32 @@ The default subtitle text style comes from the built-in `"group-subtitle"`
 style. Override `config.style["group-subtitle"]` to change subtitle defaults
 without changing main title text.
 
+## Title backgrounds
+
+A background can keep an overlay title legible as data moves behind it.
+The first plot below adds a fitted box to the built-in `"overlay-title"`
+style. The plot keeps its full height. The second plot reserves space for
+a heading band with `"extent": "full"`.
+
+EXAMPLE examples/docs/grammar/title/backgrounds.json height=300
+
+The heading and subtitle share one box. Padding goes inside the border,
+and `subtitlePadding` separates the two lines. A full band spans the title
+frame along the chosen edge. For example, a top margin title spans the
+plot width, while a top title with `"frame": "bounds"` also spans the guides.
+
+For a decorated title, `offset` measures from the outside of the box.
+A positive offset leaves a gap outside the plot or guides. A negative offset
+moves the box inside the plot, as in `"overlay-title"`. Margin titles still
+require a nonnegative offset. The `dx` and `dy` translations move the whole
+block. A full band stays aligned with its frame when the text moves along
+the edge.
+
+A background in `config.style["overlay-title"]` applies to titles that use
+that named style. An individual title can clear it with
+`"background": null`. A background requires an unrotated title. For a side
+title that would normally rotate, set `"angle": 0`.
+
 ## Styling
 
 Title defaults come from `config.title` and from named styles in `config.style`.
@@ -189,6 +215,10 @@ scope:
 ## Properties
 
 SCHEMA Title
+
+### Background properties
+
+SCHEMA TitleBackground
 
 ### Config Properties
 
