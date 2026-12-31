@@ -93,16 +93,20 @@ Several plots can use the same palette while keeping independent domains.
 Define a [named style](./config.md#named-styles-and-resets) for the role of
 the palette and select it on a `color`, `fill` or `stroke` scale.
 
+Scales share `config.style` with marks, guides and views. In reusable
+themes, a domain prefix and a `-scale` suffix can help avoid name
+collisions. Both are optional.
+
 ```json
 {
-  "config": { "style": { "intensity-scale": { "scheme": "viridis" } } },
+  "config": { "style": { "assay-intensity-scale": { "scheme": "viridis" } } },
   "data": { "values": [{ "score": 0.6 }] },
   "mark": "rect",
   "encoding": {
     "fill": {
       "field": "score",
       "type": "quantitative",
-      "scale": { "style": "intensity-scale", "domain": [0, 1] }
+      "scale": { "style": "assay-intensity-scale", "domain": [0, 1] }
     }
   }
 }

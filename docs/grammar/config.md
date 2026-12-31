@@ -416,7 +416,11 @@ The existing precedence of direct properties still applies. For example,
 a configured range can override an inline scheme.
 
 A quantitative style replaces automatic heatmap, ramp and diverging
-palettes. To customize only heatmaps, set `config.range.heatmap` and leave
+palettes. Prefer a continuous `scheme` when the style covers scales both
+with and without `domainMid`. With a midpoint, a two-color `range` can
+map every value above the midpoint to the same color.
+
+To customize only heatmaps, set `config.range.heatmap` and leave
 the quantitative palette automatic. To keep the heatmap palette on one
 scale, select `"range": "heatmap"` there.
 
