@@ -8,9 +8,9 @@ Proposed Core 1.x fix for
 
 Resolve an expression parameter against the nearest declaration in its
 [data-parent scope chain](../../packages/core/docs/architecture/reactivity.md#scope-model).
-Every local declaration shadows its ancestors throughout the list. In the
-issue's panel, `label` starts blue and follows only the child's `accent`, even
-when `label` comes first. Keep control order as authored.
+Every local value or derived binding shadows its ancestors throughout the list.
+In the issue's panel, `label` starts blue and follows only the child's `accent`,
+even when `label` comes first. Keep control order as authored.
 
 This corrects silent ancestor capture. An external spec that used
 `{ "name": "accent", "expr": "accent" }` to read a parent now has a cycle.
@@ -21,9 +21,11 @@ Keep the scope chosen for inherited encodings and shared scales
 ([#599](https://github.com/genome-spy/genome-spy/issues/599)). Leave theme
 defaults, public types, imperative single-parameter registration, App
 persistence and renderer code alone. Preserve the existing eager alias behavior
-for `push: "outer"`, including ignoring an accompanying `expr`. Reserving that
-expression locally can make the alias find itself. Consider stricter validation
-separately for v2.
+for `push: "outer"`. The child owns the writer and the ancestor owns the value.
+Continue parsing an accompanying `expr` for syntax errors, but never bind or
+evaluate it, even if it mentions a scale. This consistently applies the eager
+behavior to cases that previously entered the deferred path. Consider rejecting
+the combination separately for v2.
 
 ## One implementation milestone
 
@@ -37,7 +39,12 @@ Tentative commit:
    configuration order. Register values, selections, rulers and outer aliases
    eagerly. Reserve each local expression through
    [ViewParamRuntime.registerParam](../../packages/core/src/paramRuntime/viewParamRuntime.js)
-   with `defer: true`. Keep duplicate and shape checks there.
+   with `defer: true`. Keep duplicate and shape checks there. In
+   `hasLocalParam()`, exclude outer aliases from the test for an expression
+   declaration. Otherwise the alias config alone makes `findRuntimeForParam()`
+   stop in the child, where there is no value ref. This also causes
+   `isPendingParam()` to delay visibility. Retain the authored configuration and
+   setter for interactions.
 2. Determine which reserved names must wait for scales. Analyze each expression
    once for scheduling, retaining its source location. Seed a worklist with
    scale-helper users and expressions reading pending inputs outside the local
@@ -59,9 +66,14 @@ Tentative commit:
 4. Check failure ownership during dynamic insertion.
    [ViewFactory](../../packages/core/src/view/viewFactory.js) can dispose a
    returned view, but a constructor can throw after registering an outer writer
-   and before returning. Exercise that path and dispose the new parameter scope
-   on registration or initialization failure if the caller cannot reach it.
-   Preserve normal subtree disposal for later failures and removal.
+   and before returning. Both the factory and
+   [dynamic insertion](../../packages/core/src/view/containerMutationHelper.js)
+   enter their cleanup blocks after construction. Use the runtime's existing
+   `dispose()` on early failure. Avoid dispatching subclass methods on a
+   partially constructed view. Preserve subtree disposal for later failures and
+   removal. Keep the
+   [shared output ownership rules](../../packages/core/src/data/flowOutput.push.test.js)
+   intact. A transform producer and its owner must be inserted together.
 
 ## Acceptance and delivery
 
@@ -76,17 +88,25 @@ behavior and focused runtime tests for lifecycle details.
   forward chain. Check a reversed chain ending in `domain('x')` across a parent
   and child at startup and after zoom. Check synchronous initial values and
   subsequent timing for debounced and transitioned expressions.
-- Check bound control order, writable aliases including the ignored expression,
-  and selection identity. Exercise linked brushing in
+- Check bound control order and selection identity. Exercise linked brushing in
   [two-way-linking.json](../../examples/docs/grammar/parameters/two-way-linking.json).
-  After failed insertion and successful removal, verify no stale subscriptions
-  or outer writers survive and a replacement child works.
-- Update the [parameter guide](../../docs/grammar/parameters.md) with lookup and
-  migration examples. Include a Core patch changeset describing shadowing and
-  the self-cycle case. Confirm the v1.x classification against any evidence of
-  supported order-dependent usage before release.
+- For an alias with a valid scale expression, check that the child reads the
+  parent's ref, a derived reader follows updates in both directions and initial
+  visibility sees the ancestor value immediately. A malformed expression must
+  still report its source location.
+- Insert a child with a parameter writer, an expression subscribed to a live
+  ancestor and a later unused cycle. Check that failure releases subscriptions
+  and writer registrations. Repeat after successful insertion and removal.
+  Verify writer cleanup directly using the existing
+  [runtime test](../../packages/core/src/paramRuntime/viewParamRuntime.output.test.js)
+  with an open owner. A replacement writer alone cannot prove cleanup because
+  multiple writers can coexist.
+- Update the [parameter guide](../../docs/grammar/parameters.md#expressions)
+  with lookup and migration examples. Include a Core patch changeset describing
+  shadowing and the self-cycle case. Confirm the v1.x classification against any
+  evidence of supported order-dependent usage before release.
 - Run the affected Vitest suites with `--reporter=agent`, Core type checking,
   lint and the applicable documentation and changeset checks.
 
-The open implementation question is whether existing insertion cleanup covers
-all early failures. Limit any new cleanup to the demonstrated ownership gap.
+Limit new cleanup to demonstrated leaks during parameter initialization. No
+general rollback of writes to ancestor values is proposed.
