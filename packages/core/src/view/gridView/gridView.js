@@ -23,6 +23,7 @@ import AxisGridView from "../axisGridView.js";
 import AxisView, { CHANNEL_ORIENTS } from "../axisView.js";
 import ContainerView from "../containerView.js";
 import ViewError from "../viewError.js";
+import { visitNonChromeViews } from "../viewSelectors.js";
 import { VISIT_SKIP } from "../visit.js";
 import {
     propagateInteraction,
@@ -758,26 +759,29 @@ export default class GridView extends ContainerView {
     /** @param {import("../../scales/axisResolution.js").default} resolution */
     #validateGridTracks(resolution) {
         const { channel } = resolution;
-        if (this.#getConcatSharedChannel() !== channel) {
-            throw new Error(
-                'gridExtent "container" requires a shared x axis in vconcat or a shared y axis in hconcat.'
-            );
-        }
-        for (const { view } of this.#children) {
+        const viewport = channel === "x" ? "viewportWidth" : "viewportHeight";
+        visitNonChromeViews(this, (view) => {
             if (
                 view.getAxisResolution(channel) !== resolution ||
                 view.getScaleResolution(channel) !==
                     resolution.scaleResolution ||
-                (channel === "x"
-                    ? view.spec.viewportWidth
-                    : view.spec.viewportHeight) != null
+                (view instanceof GridView &&
+                    (view.#getConcatSharedChannel() !== channel ||
+                        view.getConfiguredOrDefaultResolution(
+                            channel,
+                            "axis"
+                        ) !== "shared"))
             ) {
                 throw new Error(
-                    `gridExtent "container" requires a shared ${channel} axis across all tracks without scrolling along ${channel}.`
+                    `gridExtent "container" requires a shared ${channel} axis through every ${channel === "x" ? "vconcat" : "hconcat"} in the stack.`
                 );
             }
-            if (view instanceof GridView) view.#validateGridTracks(resolution);
-        }
+            if (view !== this && view.spec[viewport] != null) {
+                throw new Error(
+                    `gridExtent "container" cannot span tracks with ${viewport}.`
+                );
+            }
+        });
     }
 
     /**
@@ -1852,9 +1856,6 @@ export default class GridView extends ContainerView {
         );
 
         arrangement.arrange();
-        if (spanningGrid && layoutItems.length) {
-            this.getTrackPlotGeometry(this.#getConcatSharedChannel());
-        }
 
         const annotationLayer = this.getAnnotationLayer();
         const annotationGeometry = annotationLayer

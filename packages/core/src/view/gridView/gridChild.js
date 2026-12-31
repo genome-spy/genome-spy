@@ -616,6 +616,8 @@ export default class GridChild {
          * @param {import("../view.js").default} axisParent
          */
         const createAxisGrid = async (r, channel, axisParent) => {
+            if (r.hostView instanceof GridView && r.hostView.ownsGrid(channel))
+                return;
             const props = getAxisPropsWithDefaults(r, channel);
             if (!props) {
                 return;
@@ -637,8 +639,6 @@ export default class GridChild {
                 ...props,
             };
 
-            if (r.hostView instanceof GridView && r.hostView.ownsGrid(channel))
-                return;
             if (effectiveProps.gridExtent === "container") {
                 throw new Error(
                     'Set gridExtent "container" on the shared axis host.'

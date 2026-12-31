@@ -266,7 +266,24 @@ export default class ConcatView extends GridView {
      */
     async #syncMutationGuideViews(gridChildren) {
         resolveLegendBindings(this);
-        const guideRoots = new Set([/** @type {GridView} */ (this)]);
+        /** @type {Set<GridView>} */
+        const guideRoots = new Set([this]);
+        for (const ancestor of this.getDataAncestors()) {
+            if (
+                Object.values(ancestor.spec.resolve?.legend ?? {}).includes(
+                    "collected"
+                )
+            ) {
+                const host = ancestor
+                    .getLayoutAncestors()
+                    .find((view) => view instanceof GridView);
+                if (host && !guideRoots.has(host)) {
+                    await host.syncLegendViews();
+                    guideRoots.add(host);
+                }
+            }
+        }
+
         // An encoding can change a shared axis above the mutated concat.
         // Rebuild existing child guides only when grid ownership changes.
         let refresh;
@@ -290,22 +307,6 @@ export default class ConcatView extends GridView {
         } else {
             for (const child of gridChildren)
                 await syncViewGuideViews(child.view);
-        }
-
-        for (const ancestor of this.getDataAncestors()) {
-            if (
-                Object.values(ancestor.spec.resolve?.legend ?? {}).includes(
-                    "collected"
-                )
-            ) {
-                const host = ancestor
-                    .getLayoutAncestors()
-                    .find((view) => view instanceof GridView);
-                if (host && host !== this) {
-                    await host.syncLegendViews();
-                    guideRoots.add(host);
-                }
-            }
         }
 
         return guideRoots;

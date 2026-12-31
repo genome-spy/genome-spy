@@ -68,11 +68,44 @@ test("a single shared grid follows nested plots on the first frame and resize", 
     }
 });
 
+test("a declared shared axis can span tracks without positional encodings", async () => {
+    const view = await createAndInitialize(
+        {
+            resolve,
+            scales: { x: { type: "linear", domain: [0, 10] } },
+            axes: { x: config.axisX },
+            vconcat: [
+                {
+                    height: 40,
+                    data: { values: [{}] },
+                    mark: { type: "text", text: "A" },
+                },
+            ],
+        },
+        ConcatView
+    );
+    renderToLayout(view);
+    expect(grids(view)[0].coords.height).toBe(40);
+});
+
 test("sharing a scale alone or leaving nested axes independent cannot span plots", async () => {
-    for (const spec of [
+    /** @type {import("../../spec/view.js").VConcatSpec[]} */
+    const cases = [
         { vconcat: [track(), track()] },
+        {
+            resolve,
+            vconcat: [
+                track(),
+                {
+                    config: { axisX: { gridExtent: "view" } },
+                    resolve: { axis: { x: "independent" } },
+                    layer: [track(), track()],
+                },
+            ],
+        },
         { resolve, vconcat: [track(), { vconcat: [track(), track()] }] },
-    ]) {
+    ];
+    for (const spec of cases) {
         await expect(
             createAndInitialize({ ...spec, config }, ConcatView)
         ).rejects.toThrow(/gridExtent.*shared x axis/);
