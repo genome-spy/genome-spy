@@ -6,7 +6,6 @@ import {
     createHeadlessViewContext,
 } from "../genomeSpy/headlessBootstrap.js";
 import { getEncoderAccessors } from "../encoder/encoder.js";
-import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { createRegexExtract } from "../data/columnar/transforms/regexExtract.js";
 import UnitView from "../view/unitView.js";
 
@@ -414,22 +413,35 @@ test.each([
     });
 });
 
-test("locates deferred parameter dependency cycles at the responsible expression", () => {
-    const a = { name: "a", expr: "b + 1" };
-    const b = { name: "b", expr: "a + 1" };
-    const runtime = new ViewParamRuntime(undefined, undefined, undefined, {
-        getSpecOrigin: (fragment) => (fragment === b ? "b" : undefined),
-    });
-    runtime.registerParam(a, { defer: true });
-    runtime.registerParam(b, { defer: true });
-    expect(() => runtime.getValue("a")).toThrow(
-        expect.objectContaining({
-            message: expect.stringContaining("dependency cycle"),
-            specLocation: { origin: "b", path: ["expr"] },
-        })
-    );
-    runtime.dispose();
-});
+test.each([
+    { expr: "a", error: "dependency cycle" },
+    { expr: "b", error: "dependency cycle" },
+    {
+        expr: "1 +",
+        push: /** @type {const} */ ("outer"),
+        error: "Invalid expression",
+    },
+])(
+    "locates errors in unused parameter declarations: $expr",
+    async ({ error, ...definition }) => {
+        const a = { name: "a", ...definition };
+        const b = { name: "b", expr: "a" };
+        await expect(
+            createHeadlessEngine(
+                {
+                    params: [{ name: "a", value: 1 }],
+                    vconcat: [{ params: [b, a], mark: "point" }],
+                },
+                { context: locatedContext(a) }
+            )
+        ).rejects.toThrow(
+            expect.objectContaining({
+                message: expect.stringContaining(error),
+                specLocation: { origin: "declaration", path: ["expr"] },
+            })
+        );
+    }
+);
 
 test.each(
     ["missing + 1", "1 +"].flatMap((expr) =>

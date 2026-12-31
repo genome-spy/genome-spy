@@ -134,6 +134,52 @@ describe("View disposal", () => {
         }
     });
 
+    test("releases parameter readers and selection writers after failed insertion and removal", async () => {
+        const { view } = await createHeadlessEngine({
+            params: [{ name: "brush" }, { name: "source", value: { x: 1 } }],
+            hconcat: [{ mark: "point", data: { values: [{}] } }],
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const parent = /** @type {ConcatView} */ (view);
+        const runtime = parent.paramRuntime;
+        /** @type {import("../spec/view.js").UnitSpec} */
+        const child = {
+            params: [
+                { name: "brush", select: "point", push: "outer" },
+                { name: "copy", expr: "source.x" },
+            ],
+            data: { values: [{}] },
+            mark: "point",
+        };
+
+        // Observe evaluation through the input, without inspecting graph internals.
+        const read = vi.fn(() => 2);
+        const expectDetached = () => {
+            expect(runtime.findSelectionCapability("brush")).toBeUndefined();
+            read.mockClear();
+            runtime.setValue("source", {
+                get x() {
+                    return read();
+                },
+            });
+            expect(read).not.toHaveBeenCalled();
+        };
+
+        await expect(
+            parent.addChildSpec({
+                ...child,
+                params: [...child.params, { name: "loop", expr: "loop" }],
+            })
+        ).rejects.toThrow(/dependency cycle/);
+        expectDetached();
+
+        await parent.addChildSpec(child);
+        expect(read).toHaveBeenCalled();
+        expect(runtime.findSelectionCapability("brush")).toBeDefined();
+        await parent.removeChildAt(1);
+        expectDetached();
+    });
+
     test("disposes replaced grid children", () => {
         const context = createTestViewContext();
         const parent = new ConcatView(

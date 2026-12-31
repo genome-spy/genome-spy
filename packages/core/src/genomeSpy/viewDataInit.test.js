@@ -56,7 +56,7 @@ describe("viewDataInit", () => {
     });
 
     test.each([false, true])(
-        "uses a derived parameter's original binding when a later declaration shadows it (%s)",
+        "validates inherited visibility in the declaring scope (parent uses layout: %s)",
         async (parentUsesLayout) => {
             const parent = {
                 name: "p",
@@ -67,11 +67,11 @@ describe("viewDataInit", () => {
                 expr: parentUsesLayout ? "2" : "width",
             };
             const launch = createHeadlessEngine({
-                params: [parent],
+                params: [parent, { name: "show", expr: "p > 0" }],
                 vconcat: [
                     {
                         name: "detail",
-                        params: [{ name: "show", expr: "p > 0" }, shadow],
+                        params: [shadow],
                         visible: { expr: "show" },
                         mark: "point",
                         data: { values: [{}] },
@@ -103,13 +103,20 @@ describe("viewDataInit", () => {
                         ...(initiallyVisible ? { domain: [0, 9000] } : {}),
                     },
                 },
-                params: [{ name: "bases", expr: "span(domain('x'))" }],
+                params: [
+                    { name: "bases", expr: "span(viewport)" },
+                    { name: "viewport", expr: "domain('x')" },
+                ],
                 vconcat: [
                     {
                         name: "sequence",
+                        params: [
+                            { name: "small", expr: "size < 10000" },
+                            { name: "size", expr: "bases" },
+                        ],
                         visible: {
                             expr: initiallyVisible
-                                ? "bases < 10000"
+                                ? "small"
                                 : "span(domain('x')) < 10000",
                         },
                         mark: "point",
@@ -197,13 +204,19 @@ describe("viewDataInit", () => {
 
     test("restores loaded tracks to the shared domain and clears hidden root bounds", async () => {
         const { view: root } = await createHeadlessEngine({
-            params: [{ name: "mode", value: "wide" }],
+            params: [
+                { name: "mode", value: "wide" },
+                // The local declaration must hide this pending scale dependency.
+                { name: "excluded", expr: "domain('x')" },
+            ],
             visible: { expr: "mode !== 'hidden'" },
             resolve: { scale: { x: "shared" } },
             vconcat: [100, 10].map((x, i) => ({
-                visible: {
-                    expr: i === 0 ? "mode !== 'narrow'" : "mode !== 'wide'",
-                },
+                params: [
+                    { name: "show", expr: "mode !== excluded" },
+                    { name: "excluded", expr: i === 0 ? "'narrow'" : "'wide'" },
+                ],
+                visible: { expr: "show" },
                 mark: "point",
                 data: { values: [{ x }] },
                 encoding: {

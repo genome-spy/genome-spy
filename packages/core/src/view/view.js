@@ -159,9 +159,9 @@ export default class View {
 
     /**
      * Names to resolve during post-scale configuration. Undefined marks completion.
-     * @type {string[] | undefined}
+     * @type {Set<string> | undefined}
      */
-    #pendingPostScaleParams = [];
+    #pendingPostScaleParams = new Set();
 
     /**
      * @type {function(number):number}
@@ -358,26 +358,59 @@ export default class View {
             }
         }
 
+        try {
+            if (params.length) this.#initializeParams(params);
+        } catch (error) {
+            // The factory cannot dispose a view whose constructor never returned.
+            this.paramRuntime.dispose();
+            throw error;
+        }
+    }
+
+    /** @param {import("../spec/parameter.js").Parameter[]} params */
+    #initializeParams(params) {
+        const runtime = this.paramRuntime;
+        const pending = this.#pendingPostScaleParams;
+        /** @type {Map<string, string[]>} */
+        const consumers = new Map();
+
+        // Reserve all local names before binding expressions. Control order
+        // follows registration, even when dependencies resolve in reverse.
         for (const param of params) {
-            // TODO: If interval selection, validate `encodings` or provides defaults
-            if (isExprRef(param) && this.#needsResolvedScales(param)) {
-                this.paramRuntime.registerParam(param, { defer: true });
-                this.#pendingPostScaleParams.push(param.name);
-                continue;
+            const defer = isExprRef(param) && param.push !== "outer";
+            runtime.registerParam(param, { defer });
+            if (defer) consumers.set(param.name, []);
+        }
+
+        for (const param of params) {
+            if (!isExprRef(param)) continue;
+            const { usesScaleHelper, globals } = this.#analyzeExpression(param);
+            // Outer aliases retain syntax checks but own no expression.
+            if (param.push === "outer") continue;
+
+            if (usesScaleHelper) pending.add(param.name);
+            for (const input of globals) {
+                const local = consumers.get(input);
+                if (local) local.push(param.name);
+                else if (runtime.isPendingParam(input)) pending.add(param.name);
             }
-            this.paramRuntime.registerParam(param);
+        }
+
+        // Set iteration visits newly added consumers once. Only classify the
+        // phase here. ParamStore resolves dependencies and detects cycles.
+        for (const input of pending) {
+            for (const name of consumers.get(input)) pending.add(name);
+        }
+        for (const name of consumers.keys()) {
+            if (!pending.has(name)) runtime.getValue(name);
         }
     }
 
     /** @param {import("../spec/parameter.js").ExprRef} expr */
-    #needsResolvedScales(expr) {
-        const { usesScaleHelper, globals } = analyzeExpression(
+    #analyzeExpression(expr) {
+        return analyzeExpression(
             expr.expr,
             this.paramRuntime.getSpecLocation(expr, ["expr"])
-        );
-        return (
-            usesScaleHelper ||
-            globals.some((name) => this.paramRuntime.isPendingParam(name))
         );
     }
 
@@ -1062,14 +1095,18 @@ export default class View {
         if (this.#visibility) return this.#visibility.get();
 
         // Scale construction consults member visibility before domains are ready.
-        if (
-            this.#pendingPostScaleParams !== undefined &&
-            this.#needsResolvedScales(visible)
-        ) {
-            return false;
+        const runtime = this.paramRuntime;
+        if (this.#pendingPostScaleParams !== undefined) {
+            const { usesScaleHelper, globals } =
+                this.#analyzeExpression(visible);
+            if (
+                usesScaleHelper ||
+                globals.some((name) => runtime.isPendingParam(name))
+            ) {
+                return false;
+            }
         }
 
-        const runtime = this.paramRuntime;
         const expression = runtime.createExpression(visible);
         this.#validateVisibilityInputs(expression, visible);
         this.#visibility = runtime.computed(
@@ -1473,7 +1510,7 @@ export default class View {
         this.#observeStepSize("width", "x");
         this.#observeStepSize("height", "y");
 
-        if (pendingParams.length) {
+        if (pendingParams.size) {
             this.#postScaleParamDataReady = false;
 
             for (const name of pendingParams) {

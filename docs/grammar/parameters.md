@@ -43,9 +43,12 @@ EXAMPLE examples/docs/grammar/parameters/input-bindings.json height=250
 
 ## Expressions
 
-Parameters can be based on [expressions](./expressions.md), which can depend on
-other parameters. They are automatically re-evaluated when the dependent
-parameters change.
+A parameter [expression](./expressions.md) updates when its inputs change.
+It looks up names in the current view first, then in its ancestors, regardless
+of declaration order. In the example below, `C` can appear before `A` and `B`.
+
+A parameter cannot depend on itself, even indirectly. To derive a local
+`accent` from a parent parameter, name the parent input `baseAccent`.
 
 EXAMPLE examples/docs/grammar/parameters/expressions.json height=150
 
@@ -84,6 +87,9 @@ input bindings in the child write to the ancestor value.
 This pattern is useful when a child interaction controls shared state, such as
 a [reactive shared scale](./scale.md#parameter-scope). The ancestor must declare
 the target parameter before a child can push to it.
+
+Do not combine `push: "outer"` with `expr`. To derive a value from an ancestor
+parameter, use a separate parameter with a different name.
 
 ### Transform Outputs
 

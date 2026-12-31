@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import UnitView from "./unitView.js";
 
 import {
@@ -168,6 +168,92 @@ describe("Trivial creations and initializations", () => {
         view.paramRuntime.setValue("cursorMode", "grabbing");
 
         expect(view.getCursor()).toBe("grabbing");
+    });
+
+    test.each([true, false])(
+        "local expressions follow the nearest input in either order (parent: %s)",
+        async (parent) => {
+            const input = { name: "accent", value: "blue" };
+            const label = { name: "label", expr: "accent" };
+            const view = await create(
+                {
+                    params: parent ? [{ name: "accent", value: "red" }] : [],
+                    vconcat: [
+                        { params: [input, label], mark: "point" },
+                        { params: [label, input], mark: "point" },
+                    ],
+                },
+                ConcatView
+            );
+            onTestFinished(() => view.disposeSubtree());
+
+            const labels = () =>
+                view.children.map((child) =>
+                    child.paramRuntime.getValue("label")
+                );
+            expect(labels()).toEqual(["blue", "blue"]);
+            if (parent) {
+                view.paramRuntime.setValue("accent", "green");
+                expect(labels()).toEqual(["blue", "blue"]);
+            }
+            view.children[0].paramRuntime.setValue("accent", "purple");
+            view.children[1].paramRuntime.setValue("accent", "gold");
+            expect(labels()).toEqual(["purple", "gold"]);
+        }
+    );
+
+    test("outer aliases keep the ancestor ref even with an ignored expression", async () => {
+        const { view } = await createHeadlessEngine({
+            params: [{ name: "enabled", value: true }],
+            vconcat: [
+                {
+                    params: [
+                        { name: "show", expr: "enabled" },
+                        { name: "enabled", push: "outer", expr: "domain('x')" },
+                    ],
+                    visible: { expr: "show" },
+                    mark: "point",
+                    data: { values: [{}] },
+                },
+            ],
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const child = /** @type {ConcatView} */ (view).children[0];
+        const runtime = child.paramRuntime;
+        expect(runtime.getParamRef("enabled")).toBe(
+            view.paramRuntime.getParamRef("enabled")
+        );
+        expect(child.isConfiguredVisible()).toBe(true);
+        runtime.setValue("enabled", false);
+        expect(view.paramRuntime.getValue("enabled")).toBe(false);
+        expect(runtime.getValue("show")).toBe(false);
+        view.paramRuntime.setValue("enabled", true);
+        expect(runtime.getValue("show")).toBe(true);
+    });
+
+    test("initializes temporal expressions immediately and preserves control order", async () => {
+        const { view } = await createHeadlessEngine({
+            params: [
+                {
+                    name: "smooth",
+                    expr: "settled * 2",
+                    transition: { type: "lerp" },
+                },
+                { name: "first", value: 3, bind: { input: "range" } },
+                { name: "settled", expr: "first + second", debounce: 50 },
+                { name: "second", value: 4, bind: { input: "range" } },
+            ],
+            mark: "point",
+            data: { values: [{}] },
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const runtime = view.paramRuntime;
+        expect(runtime.getValue("smooth")).toBe(14);
+        expect(
+            Array.from(runtime.paramConfigs.values())
+                .filter((p) => "bind" in p)
+                .map((p) => p.name)
+        ).toEqual(["first", "second"]);
     });
 
     test("initializes scale-dependent params after scale resolution", async () => {
