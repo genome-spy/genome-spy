@@ -21,6 +21,7 @@ describe("SVG gradient legends", () => {
             {
                 config: {
                     legend: { disable: false },
+                    scale: { quantitative: { style: "signal" } },
                     style: { signal: { scheme: { expr: "palette" } } },
                 },
                 params: [{ name: "palette", value: "viridis" }],
@@ -31,7 +32,7 @@ describe("SVG gradient legends", () => {
                     fill: {
                         field: "value",
                         type: "quantitative",
-                        scale: { domain: [0, 1], style: "signal" },
+                        scale: { domain: [0, 1] },
                         legend: { orient: "right" },
                     },
                 },

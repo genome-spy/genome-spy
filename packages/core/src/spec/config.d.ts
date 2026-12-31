@@ -141,6 +141,12 @@ type ColorSchemeConfig = string | SchemeParams;
 
 export interface ScaleConfig extends Partial<Scale> {
     /**
+     * Default styles for color, fill and stroke scales. A matching data type
+     * can override this palette. An empty list clears the inherited selector.
+     */
+    style?: string | string[];
+
+    /**
      * Defaults for nominal scales.
      */
     nominal?: Partial<Scale>;

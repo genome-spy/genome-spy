@@ -3,6 +3,7 @@ import {
     isDiscreteChannel,
     isPositionalChannel,
 } from "../encoder/channels.js";
+import { getStyleMapping, keepLastStyle } from "./styleUtils.js";
 import { mergeConfigScopes } from "./mergeConfig.js";
 
 /** @type {Record<string, keyof import("../spec/config.js").ScaleConfig>} */
@@ -103,28 +104,45 @@ function getBaseScaleConfig(scaleConfig) {
 /**
  * @param {import("../spec/config.js").GenomeSpyConfig[]} scopes
  * @param {import("../spec/channel.js").Type} dataType
+ */
+function scaleBuckets(scopes, dataType) {
+    const key = getDataTypeBucket(dataType);
+    const general = scopes.map((scope) => scope.scale);
+    const typed = general.map((scale) =>
+        key
+            ? /** @type {import("../spec/scale.js").Scale} */ (scale?.[key])
+            : undefined
+    );
+    keepLastStyle(general);
+    keepLastStyle(typed);
+    return general.flatMap((scale, i) => [scale, typed[i]]);
+}
+
+/**
+ * @param {import("../spec/config.js").GenomeSpyConfig[]} scopes
+ * @param {import("../spec/channel.js").Type} dataType
  * @returns {import("../spec/config.js").ScaleConfig}
  */
 export function getConfiguredScaleConfig(scopes, dataType) {
-    const dataTypeBucket = getDataTypeBucket(dataType);
+    return mergeConfigScopes(scaleBuckets(scopes, dataType));
+}
 
-    return /** @type {import("../spec/config.js").ScaleConfig} */ (
-        mergeConfigScopes(
-            scopes.flatMap((scope) => {
-                const scale = /** @type {Record<string, any> | undefined} */ (
-                    scope.scale
-                );
-                const typedScale =
-                    scale && dataTypeBucket
-                        ? /** @type {Record<string, any> | undefined} */ (
-                              scale[dataTypeBucket]
-                          )
-                        : undefined;
-
-                return [scale, typedScale];
-            })
-        )
-    );
+/**
+ * Each bucket keeps its most recent reference at the scope that supplied it.
+ * A later direct mapping restores normal direct-property resolution.
+ * @param {import("../spec/config.js").GenomeSpyConfig[]} scopes
+ * @param {import("../spec/channel.js").Type} dataType
+ */
+export function getDefaultStyleMapping(scopes, dataType) {
+    let mapping;
+    for (const bucket of scaleBuckets(scopes, dataType)) {
+        if (!bucket) continue;
+        if (bucket.range !== undefined || bucket.scheme !== undefined)
+            mapping = undefined;
+        else if (bucket.style)
+            mapping = getStyleMapping(scopes, bucket.style) ?? mapping;
+    }
+    return mapping;
 }
 
 /**

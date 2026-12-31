@@ -21,6 +21,83 @@ function createMember(channel = "color", scale, markType = "point") {
 }
 
 describe("scale config defaults", () => {
+    test("clears inherited references by bucket before expanding styles", () => {
+        /** @param {import("../spec/config.js").ScaleConfig} scale */
+        const resolve = (scale) =>
+            resolveScalePropsBase({
+                channel: "fill",
+                dataType: "quantitative",
+                orderedMembers: [createMember("fill", undefined, "rect")],
+                isExplicitDomain: false,
+                configScopes: [
+                    INTERNAL_DEFAULT_CONFIG,
+                    {
+                        style: {
+                            base: { scheme: "magma" },
+                            typed: { style: "typed" },
+                            local: { scheme: "blues" },
+                        },
+                        scale: {
+                            style: "base",
+                            quantitative: { style: "typed" },
+                        },
+                    },
+                    { scale },
+                ],
+            });
+        expect(resolve({ quantitative: { style: [] } }).scheme).toBe("magma");
+        expect(resolve({ style: [], quantitative: { style: [] } }).scheme).toBe(
+            "yellowgreenblue"
+        );
+        expect(
+            resolve({ style: "local", quantitative: { style: "missing" } })
+                .scheme
+        ).toBe("blues");
+        expect(() => resolve({})).toThrow(/typed → typed/);
+    });
+
+    test("keeps direct range precedence and only replaces it for a winning style", () => {
+        /**
+         * @param {import("../spec/scale.js").Scale} scale
+         * @param {import("../spec/config.js").ScaleConfig} defaults
+         */
+        const resolve = (scale, defaults) =>
+            resolveScalePropsBase({
+                channel: "color",
+                dataType: "quantitative",
+                orderedMembers: [createMember("color", scale)],
+                isExplicitDomain: false,
+                configScopes: [
+                    {
+                        style: {
+                            ramp: { range: ["red", "green"] },
+                            heat: { scheme: "magma" },
+                        },
+                        scale: defaults,
+                    },
+                ],
+            });
+        const direct = {
+            quantitative: { style: "heat", range: ["white", "black"] },
+        };
+        for (const style of [
+            undefined,
+            /** @type {string[]} */ ([]),
+            "missing",
+            "heat",
+        ]) {
+            expect(resolve({ style, scheme: "blues" }, direct).range).toEqual([
+                "white",
+                "black",
+            ]);
+        }
+        expect(resolve({}, direct).range).toEqual(["white", "black"]);
+        expect(resolve({ style: "heat" }, direct).scheme).toBe("magma");
+        expect(resolve({ scheme: "blues" }, { style: "ramp" }).scheme).toBe(
+            "blues"
+        );
+    });
+
     test("uses nominal color scheme from config defaults", () => {
         const props = resolveScalePropsBase({
             channel: "color",

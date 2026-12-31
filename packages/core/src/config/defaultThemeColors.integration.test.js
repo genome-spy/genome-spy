@@ -21,6 +21,36 @@ const darkColors = {
     background: "#181818",
 };
 
+test("a host palette change recolors a default scale without changing size", async () => {
+    const { view, authored, palette } = await create({
+        config: {
+            scale: { quantitative: { style: "signal" } },
+            style: {
+                signal: {
+                    range: ["white", { expr: "defaultThemeColors.foreground" }],
+                },
+            },
+        },
+        data: { values: [{ v: 1 }] },
+        mark: "point",
+        encoding: {
+            color: { field: "v", type: "quantitative" },
+            size: { field: "v", type: "quantitative" },
+        },
+    });
+    try {
+        const color = authored.getScaleResolution("color").getScale();
+        const size = authored.getScaleResolution("size").getScale();
+        const before = size(1);
+        expect(color.range()[1]).toBe(DEFAULT_THEME_COLORS.foreground);
+        palette.setValue(darkColors);
+        expect(color.range()[1]).toBe(darkColors.foreground);
+        expect(size(1)).toBe(before);
+    } finally {
+        view.disposeSubtree();
+    }
+});
+
 /** @param {import("../spec/root.js").RootSpec} spec */
 async function create(spec) {
     /** @type {(() => void)[]} */

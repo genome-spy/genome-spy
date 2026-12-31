@@ -12,6 +12,7 @@ import deepEqual from "../utils/deepEqual.js";
 import mergeObjects from "../utils/mergeObjects.js";
 import {
     getConfiguredScaleConfig,
+    getDefaultStyleMapping,
     getConfiguredScaleDefaults,
     getConfiguredNamedRange,
     isConfigRangeName,
@@ -104,19 +105,6 @@ export function resolveScalePropsBase({
         return /** @type {Scale} */ ({ type: "null" });
     }
 
-    const props = {
-        ...getConfiguredScaleDefaults(configScopes, {
-            channel,
-            dataType,
-            isExplicitDomain,
-            markTypes: /** @type {import("../spec/mark.js").MarkType[]} */ (
-                markTypes
-            ),
-            hasDomainMid: mergedProps.domainMid !== undefined,
-        }),
-        ...mergedProps,
-    };
-
     if (style) {
         let direct;
         for (const declaration of propArray) {
@@ -131,15 +119,34 @@ export function resolveScalePropsBase({
             }
             direct = mapping;
         }
-        if (direct) {
-            Object.assign(props, direct);
-        } else {
-            const mapping = getStyleMapping(configScopes, style);
-            if (mapping) {
-                delete props.range;
-                delete props.scheme;
-                Object.assign(props, mapping);
-            }
+        Object.assign(mergedProps, direct);
+    }
+
+    const props = {
+        ...getConfiguredScaleDefaults(configScopes, {
+            channel,
+            dataType,
+            isExplicitDomain,
+            markTypes: /** @type {import("../spec/mark.js").MarkType[]} */ (
+                markTypes
+            ),
+            hasDomainMid: mergedProps.domainMid !== undefined,
+        }),
+        ...mergedProps,
+    };
+
+    if (
+        isColorChannel(channel) &&
+        mergedProps.range === undefined &&
+        mergedProps.scheme === undefined
+    ) {
+        const mapping =
+            (style && getStyleMapping(configScopes, style)) ??
+            getDefaultStyleMapping(configScopes, dataType);
+        if (mapping) {
+            delete props.range;
+            delete props.scheme;
+            Object.assign(props, mapping);
         }
     }
 

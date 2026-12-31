@@ -87,6 +87,11 @@ export function getConfiguredStyleConfig(scopes, style) {
 export function getBucketLayers(scopes, key) {
     /** @type {(Record<string, any> | undefined)[]} */
     const layers = scopes.map((scope) => scope[key]);
+    return keepLastStyle(layers);
+}
+
+/** @param {(Record<string, any> | undefined)[]} layers */
+export function keepLastStyle(layers) {
     const active = layers.findLastIndex((layer) => layer?.style !== undefined);
     for (let i = 0; i < active; i++) {
         if (layers[i]?.style) layers[i] = { ...layers[i], style: undefined };

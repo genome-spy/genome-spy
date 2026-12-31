@@ -19,6 +19,43 @@ import {
 } from "./viewLevelScaleProps.js";
 
 describe("view-level scale property mapping", () => {
+    test("an empty ordinal scale follows its first member's data type for style defaults", async () => {
+        const { view } = await createHeadlessEngine({
+            config: {
+                scale: {
+                    nominal: { style: "groups" },
+                    ordinal: { style: "grades" },
+                },
+                style: {
+                    groups: { range: ["red"] },
+                    grades: { range: ["blue"] },
+                },
+            },
+            resolve: { scale: { fill: "shared" } },
+            scales: { fill: { type: "ordinal", domain: ["A"] } },
+            vconcat: [],
+        });
+        const color = () => view.getScaleResolution("fill").getScale()("A");
+        /** @param {"ordinal"|"nominal"} type */
+        const insert = (type) =>
+            view.addChildSpec({
+                mark: "rect",
+                data: { values: [{ v: "A" }] },
+                encoding: { fill: { field: "v", type } },
+            });
+        try {
+            expect(color()).toBe("red");
+            await insert("ordinal");
+            expect(color()).toBe("blue");
+            await view.removeChildAt(0);
+            expect(color()).toBe("blue");
+            await insert("nominal");
+            expect(color()).toBe("red");
+        } finally {
+            view.disposeSubtree();
+        }
+    });
+
     test("chrome owns its declared scale across empty and populated states without contributing guides", async () => {
         const { view } = await createHeadlessViewHierarchy({
             resolve: { scale: { y: "shared" } },

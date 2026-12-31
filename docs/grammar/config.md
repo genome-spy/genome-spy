@@ -263,6 +263,7 @@ that supplies a value wins.
 | [Legend](./legend.md#track-like-legends) | In each user scope, `config.legendTrack` (tracks only), then `config.legend` | `legend.style` | `legend.orient` |
 | [Title](#title-defaults) | `config.title` | `title.style` or the `group-title` fallback | `title.color` |
 | [View background](#view-backgrounds) | `config.view`, then implicit `cell` in each scope | `view.style` | `view.fill` |
+| [Color scale](#scale-defaults) | Automatic palette, then general and data-type defaults in each scope | `scale.style` | `scale.range` or `scale.scheme` |
 | [Plot size](#view-size-defaults) | `config.view` size defaults | `view.style` | `width` or `height` |
 
 ### Mark defaults
@@ -376,6 +377,47 @@ defaults can be configured with `nominalColorScheme`, `ordinalColorScheme`, and
 Named ranges such as `"shape"`, `"size"`, `"angle"`, `"heatmap"`, `"ramp"`, and
 `"diverging"` are resolved through `config.range`.
 
+#### Default palettes for a subtree
+
+A theme can select a palette for every color scale in a view, including
+encodings that omit `scale`. This example gives nominal groups distinct
+colors and uses a continuous scheme for quantitative measurements.
+
+```json
+{
+  "config": {
+    "scale": {
+      "style": "ordered-scale",
+      "nominal": { "style": "groups-scale" },
+      "quantitative": { "style": "intensity-scale" }
+    },
+    "style": {
+      "ordered-scale": { "scheme": "blues" },
+      "groups-scale": { "scheme": "set2" },
+      "intensity-scale": { "scheme": "viridis" }
+    }
+  }
+}
+```
+
+Within one scope, including a [config array](#combine-configurations),
+the encoding data type takes precedence over the general style. Nominal
+and ordinal fields can therefore use different palettes even when both
+use an ordinal scale. A child view can override an inherited typed style
+with a local general style. Setting `config.scale.quantitative.style` to
+`[]` clears the inherited quantitative selector and reveals the general
+palette. Clearing both restores automatic selection in this example.
+
+A direct range or scheme takes precedence over the style in the same
+config bucket. On the scale itself, a direct mapping overrides all styles.
+The existing precedence of direct properties still applies. For example,
+a configured range can override an inline scheme.
+
+A quantitative style replaces automatic heatmap, ramp and diverging
+palettes. To customize only heatmaps, set `config.range.heatmap` and leave
+the quantitative palette automatic. To keep the heatmap palette on one
+scale, select `"range": "heatmap"` there.
+
 GenomeSpy keeps positional scale ranges as an internal invariant, so explicit
 or configured positional `range` values are ignored.
 
@@ -383,7 +425,7 @@ See also [Scale](./scale.md).
 
 ## Reactive colors
 
-Colors in mark properties, axes, chromosome guides, legends, titles, and view
+Colors in scale mappings, mark properties, axes, chromosome guides, legends, titles, and view
 backgrounds can use [expressions](./expressions.md). An object-valued
 [parameter](./parameters.md) can group these colors into a palette. Updating
 the palette changes an initialized visualization without reloading its data or
