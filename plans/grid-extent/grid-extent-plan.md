@@ -55,3 +55,17 @@ mixed compositions at the earliest point with reliable information.
 Review both milestones together and measure production lines against the
 branch base before and after simplifying. Preserve existing per-view
 behavior and avoid adding any renderer-specific path.
+
+## Review decisions
+
+- Use the resolved shared AxisView properties, including named styles and
+  orientation. Child-scoped config cannot override a container grid. Keep
+  per-plot styling for view extent. Check a conflicting local style.
+- Use GridChild.getAxisCoords on current viewports. Span the first to last
+  plot including internal gaps, excluding outer margins and guide overhang.
+  Reject misaligned ranges and scrolling along the shared dimension.
+  Check the first layout and first resize with a nested perpendicular axis.
+- Guide refresh can start at an inserted subtree. Refresh the owning axis
+  and affected existing grids when insertion or removal switches extent.
+  Exercise the sole contributing member coming and going. Check nested
+  mutations and avoid unconditional reconstruction of unrelated chrome.
