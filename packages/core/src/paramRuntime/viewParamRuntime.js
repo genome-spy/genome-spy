@@ -842,7 +842,9 @@ export default class ViewParamRuntime {
         return (
             this.#localRefs.has(paramName) ||
             this.#lazyExpressionNames.has(paramName) ||
-            (config !== undefined && "expr" in config)
+            (config !== undefined &&
+                "expr" in config &&
+                config.push !== "outer")
         );
     }
 

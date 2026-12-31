@@ -134,6 +134,52 @@ describe("View disposal", () => {
         }
     });
 
+    test("releases parameter readers and selection writers after failed insertion and removal", async () => {
+        const { view } = await createHeadlessEngine({
+            params: [{ name: "brush" }, { name: "source", value: { x: 1 } }],
+            hconcat: [{ mark: "point", data: { values: [{}] } }],
+        });
+        onTestFinished(() => view.disposeSubtree());
+        const parent = /** @type {ConcatView} */ (view);
+        const runtime = parent.paramRuntime;
+        /** @type {import("../spec/view.js").UnitSpec} */
+        const child = {
+            params: [
+                { name: "brush", select: "point", push: "outer" },
+                { name: "copy", expr: "source.x" },
+            ],
+            data: { values: [{}] },
+            mark: "point",
+        };
+
+        // Observe evaluation through the input, without inspecting graph internals.
+        const read = vi.fn(() => 2);
+        const updateSource = () =>
+            runtime.setValue("source", {
+                get x() {
+                    return read();
+                },
+            });
+        await expect(
+            parent.addChildSpec({
+                ...child,
+                params: [...child.params, { name: "loop", expr: "loop" }],
+            })
+        ).rejects.toThrow(/dependency cycle/);
+        expect(runtime.findSelectionCapability("brush")).toBeUndefined();
+        updateSource();
+        expect(read).not.toHaveBeenCalled();
+
+        await parent.addChildSpec(child);
+        expect(read).toHaveBeenCalled();
+        expect(runtime.findSelectionCapability("brush")).toBeDefined();
+        await parent.removeChildAt(1);
+        read.mockClear();
+        updateSource();
+        expect(read).not.toHaveBeenCalled();
+        expect(runtime.findSelectionCapability("brush")).toBeUndefined();
+    });
+
     test("disposes replaced grid children", () => {
         const context = createTestViewContext();
         const parent = new ConcatView(

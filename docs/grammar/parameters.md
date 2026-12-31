@@ -47,6 +47,23 @@ Parameters can be based on [expressions](./expressions.md), which can depend on
 other parameters. They are automatically re-evaluated when the dependent
 parameters change.
 
+A parameter expression looks for each name in the current view first, then
+in its ancestors. You can list parameters in any order. Here, `labelColor`
+uses the local blue `accent` even if a parent view defines a red `accent`.
+
+```json
+{
+  "params": [
+    { "name": "labelColor", "expr": "accent" },
+    { "name": "accent", "value": "blue" }
+  ]
+}
+```
+
+A parameter cannot depend on itself, even indirectly. To derive a local `accent`
+from a parent parameter, give the parent a distinct name such as `baseAccent`
+and use that name in the expression.
+
 EXAMPLE examples/docs/grammar/parameters/expressions.json height=150
 
 ### Debounced Expressions

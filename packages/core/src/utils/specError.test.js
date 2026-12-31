@@ -6,7 +6,6 @@ import {
     createHeadlessViewContext,
 } from "../genomeSpy/headlessBootstrap.js";
 import { getEncoderAccessors } from "../encoder/encoder.js";
-import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { createRegexExtract } from "../data/columnar/transforms/regexExtract.js";
 import UnitView from "../view/unitView.js";
 
@@ -414,22 +413,54 @@ test.each([
     });
 });
 
-test("locates deferred parameter dependency cycles at the responsible expression", () => {
-    const a = { name: "a", expr: "b + 1" };
-    const b = { name: "b", expr: "a + 1" };
-    const runtime = new ViewParamRuntime(undefined, undefined, undefined, {
-        getSpecOrigin: (fragment) => (fragment === b ? "b" : undefined),
+test("locates syntax errors in an outer alias expression", async () => {
+    const alias = /** @type {const} */ ({
+        name: "shared",
+        push: "outer",
+        expr: "1 +",
     });
-    runtime.registerParam(a, { defer: true });
-    runtime.registerParam(b, { defer: true });
-    expect(() => runtime.getValue("a")).toThrow(
+    await expect(
+        createHeadlessEngine(
+            {
+                params: [{ name: "shared", value: 1 }],
+                vconcat: [{ params: [alias], mark: "point" }],
+            },
+            { context: locatedContext(alias) }
+        )
+    ).rejects.toThrow(
         expect.objectContaining({
-            message: expect.stringContaining("dependency cycle"),
-            specLocation: { origin: "b", path: ["expr"] },
+            specLocation: { origin: "declaration", path: ["expr"] },
         })
     );
-    runtime.dispose();
 });
+
+test.each([true, false])(
+    "locates unused dependency cycles even with an ancestor (self: %s)",
+    async (self) => {
+        const closing = { name: self ? "a" : "b", expr: "a + 1" };
+        await expect(
+            createHeadlessEngine(
+                {
+                    params: [{ name: "a", value: 1 }],
+                    vconcat: [
+                        {
+                            params: self
+                                ? [closing]
+                                : [{ name: "a", expr: "b + 1" }, closing],
+                            mark: "point",
+                        },
+                    ],
+                },
+                { context: locatedContext(closing) }
+            )
+        ).rejects.toThrow(
+            expect.objectContaining({
+                message: expect.stringContaining("dependency cycle"),
+                specLocation: { origin: "declaration", path: ["expr"] },
+            })
+        );
+    }
+);
 
 test.each(
     ["missing + 1", "1 +"].flatMap((expr) =>
