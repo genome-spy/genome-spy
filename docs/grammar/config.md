@@ -50,7 +50,6 @@ EXAMPLE examples/docs/grammar/config/theme.json height=420
 A view inherits the configuration of its ancestors. When you set `config`
 on a child view, you create a new **scope**. The child can override
 individual properties for its subtree without affecting neighboring views.
-Only the root configuration can set the [canvas background](#canvas-and-view-backgrounds).
 
 For example, two panels can share a point color and size defined at the
 root. Setting `config.point.size` on just one panel changes the size there
@@ -491,34 +490,10 @@ For programmatic control through the `defaultThemeColors` parameter, see
 
 ### Canvas and view backgrounds
 
-Set `config.background` in a reusable theme to color the entire canvas,
-including the margins and gaps between plots. For example, this configuration
-puts white plots on a pale blue canvas.
-
-```json
-{
-  "config": {
-    "background": "#e9eff5",
-    "view": { "fill": "#ffffff" }
-  },
-  "padding": 24,
-  "data": { "values": [{}] },
-  "mark": "point"
-}
-```
-
-The root `config` follows the usual [resolution order](#resolution-order),
-including named configurations and arrays. An explicit root `background`
-overrides the result. Both properties accept a color or an expression in
-the root parameter scope. An expression returning `null` makes the canvas
-transparent.
-
-Setting a canvas color leaves the foreground colors unchanged. For example,
-when using a white canvas on a dark page, set `color-scheme: light` on
-the embed container to keep the default labels and axes dark.
-
-Applying the same configuration to a child leaves the canvas unchanged.
-Use `view.fill`, `config.view.fill` or a named view style to color a plot.
+At the root, `config.background` sets the canvas color unless `background`
+overrides it. Neither changes the foreground palette. A background expression
+can return `null` for transparency. Use `view.fill` or `config.view.fill` for
+individual plots.
 
 [Image exports](../api/instance.md#exporting-raster-images) use the canvas
 background when set and otherwise default to white. Set `background: null`
