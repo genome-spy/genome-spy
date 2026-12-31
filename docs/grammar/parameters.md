@@ -88,8 +88,8 @@ This pattern is useful when a child interaction controls shared state, such as
 a [reactive shared scale](./scale.md#parameter-scope). The ancestor must declare
 the target parameter before a child can push to it.
 
-GenomeSpy checks the syntax of an alias’s `expr` but never evaluates it.
-Use a separate parameter with a different name to derive a value.
+Do not combine `push: "outer"` with `expr`. To derive a value from an ancestor
+parameter, use a separate parameter with a different name.
 
 ### Transform Outputs
 
