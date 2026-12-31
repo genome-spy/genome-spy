@@ -134,24 +134,40 @@ test("switches between per-view and container grids as nested members change", a
     expect(grids(view)).toHaveLength(2);
 });
 
-test("a shared y grid crosses the horizontal gap", async () => {
+/** @param {number} aspectRatio */
+function horizontalStack(aspectRatio) {
     const plot = {
-        ...track(),
-        width: 120,
+        width: 100,
+        aspectRatio: 1,
+        mark: /** @type {const} */ ("point"),
+        data: track().data,
         encoding: { y: track().encoding.x },
     };
-    const view = await createAndInitialize(
+    const shared = /** @type {const} */ ({ axis: { y: "shared" } });
+    return createAndInitialize(
         {
             config: { axisY: config.axisX },
-            resolve: { axis: { y: "shared" } },
-            hconcat: [plot, structuredClone(plot)],
+            resolve: shared,
+            hconcat: [
+                plot,
+                { resolve: shared, hconcat: [plot, { ...plot, aspectRatio }] },
+            ],
         },
         ConcatView
     );
+}
+
+test("a shared y grid crosses the horizontal gaps", async () => {
+    const view = await horizontalStack(1);
     renderToLayout(view);
     expect(grids(view)).toHaveLength(1);
     expect(grids(view)[0].coords).toMatchObject({
         x: view.children[0].coords.x,
         x2: view.children[1].coords.x2,
     });
+});
+
+test("rejects mismatched shared y spans from nested aspect ratios", async () => {
+    const view = await horizontalStack(2);
+    expect(() => renderToLayout(view)).toThrow(/gridExtent.*aligned/);
 });

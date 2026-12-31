@@ -286,29 +286,24 @@ export default class ConcatView extends GridView {
 
         // An encoding can change a shared axis above the mutated concat.
         // Rebuild existing child guides only when grid ownership changes.
-        let refresh;
         for (const host of this.getDataAncestors().toReversed()) {
             if (!(host instanceof ConcatView)) continue;
-            const channel = isVConcatSpec(host.spec) ? "x" : "y";
-            const owned = host.ownsGrid(channel);
-            if (host === this) {
-                await this.syncGuideViews({
-                    gridChildren,
-                    legendOwners: getLegendResolutionOwners(this),
-                });
-            } else if (owned || host.resolutions.axis[channel]) {
+            if (host.gridOwnerChanged) {
+                await syncViewGuideViews(host);
+                guideRoots.add(host);
+                return guideRoots;
+            }
+            if (host !== this && host.containerGridChannel) {
                 await host.syncSharedAxes();
                 guideRoots.add(host);
             }
-            if (owned !== host.ownsGrid(channel)) refresh ??= host;
-        }
-        if (refresh) {
-            await syncViewGuideViews(refresh);
-        } else {
-            for (const child of gridChildren)
-                await syncViewGuideViews(child.view);
         }
 
+        for (const child of gridChildren) await syncViewGuideViews(child.view);
+        await this.syncGuideViews({
+            gridChildren,
+            legendOwners: getLegendResolutionOwners(this),
+        });
         return guideRoots;
     }
 }

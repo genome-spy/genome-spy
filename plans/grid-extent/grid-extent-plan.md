@@ -69,3 +69,13 @@ behavior and avoid adding any renderer-specific path.
   and affected existing grids when insertion or removal switches extent.
   Exercise the sole contributing member coming and going. Check nested
   mutations and avoid unconditional reconstruction of unrelated chrome.
+
+## Outcome
+
+Both milestones are implemented. The [example](../../examples/docs/grammar/composition/concat/grid-extent.json)
+is checked against the schema and rendered to SVG. The layout tests cover
+both stack directions, nested axes, ownership changes, declared scales
+and resize. Guide setup rejects incompatible axes and viewports. Layout
+checks the final plot spans because differing aspect ratios can otherwise
+misalign a horizontal stack. Ordinary grid placement stays the default.
+See [the journal](journal.md) for the review findings and ruler follow-up.

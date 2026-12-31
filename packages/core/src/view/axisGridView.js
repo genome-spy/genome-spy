@@ -17,20 +17,22 @@ import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
 export default class AxisGridView extends LayerView {
     /**
      * @param {Axis} axisProps
-     * @param {import("../types/viewContext.js").default} context
-     * @param {string} type Data type (quantitative, ..., locus)
+     * @param {import("../scales/axisResolution.js").default} resolution
      * @param {import("./containerView.js").default} layoutParent
-     * @param {import("./view.js").default} dataParent
-     * @param {import("./view.js").ViewOptions} [options]
+     * @param {import("./view.js").default} [dataParent]
      */
-    constructor(axisProps, type, context, layoutParent, dataParent, options) {
+    constructor(
+        axisProps,
+        resolution,
+        layoutParent,
+        dataParent = layoutParent
+    ) {
         super(
-            createAxisGrid(axisProps, type),
-            context,
+            createAxisGrid(axisProps, resolution.scaleResolution.type),
+            layoutParent.context,
             layoutParent,
             dataParent,
-            `axisGrid_${axisProps.orient}`,
-            options
+            `axisGrid_${axisProps.orient}`
         );
 
         this.axisProps = axisProps;

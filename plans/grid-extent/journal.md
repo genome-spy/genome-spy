@@ -18,3 +18,16 @@ layers, which a traversal of nested grids alone missed.
 [Issue 599](https://github.com/genome-spy/genome-spy/issues/599) motivated
 the shadowing test. SVG grid rules keep the shared axis host's color with
 one, two and then one track. Scale parameter binding stays unchanged.
+
+## Simplification
+
+Shared axis styles and local grids now use one defaults lookup. A nested
+edit refreshes the shared axis when it spans the stack. Only a change of
+grid ownership calls for rebuilding existing child guides.
+
+With two 100 px wide plots and aspect ratios of 1 and 2, the shared y
+scale projected onto heights of 100 and 50 px. The shared scale alone
+cannot guarantee equal screen ranges. Grid and annotation checks now
+use the same half-pixel tolerance, and a nested hconcat test covers the
+mismatched heights. The grid still uses current axis bounds for placement
+before the plots draw.

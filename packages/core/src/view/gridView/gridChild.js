@@ -5,7 +5,7 @@ import {
 } from "../../selection/selection.js";
 import GridView from "./gridView.js";
 import AxisGridView from "../axisGridView.js";
-import AxisView, { CHANNEL_ORIENTS } from "../axisView.js";
+import AxisView, { axisDefaults, CHANNEL_ORIENTS } from "../axisView.js";
 import LayerView from "../layerView.js";
 import Padding, { applyOverhangConfig } from "../layout/padding.js";
 import Rectangle from "../layout/rectangle.js";
@@ -17,7 +17,6 @@ import {
 } from "../viewSelectors.js";
 import Scrollbar from "./scrollbar.js";
 import { getConfiguredViewBackground } from "../../config/viewConfig.js";
-import { getConfiguredAxisDefaults } from "../../config/axisConfig.js";
 import {
     createLegendViews,
     disposeLegendViews,
@@ -610,51 +609,28 @@ export default class GridChild {
             }
         };
 
-        /**
-         * @param {import("../../scales/axisResolution.js").default} r
-         * @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel
-         * @param {import("../view.js").default} axisParent
-         */
-        const createAxisGrid = async (r, channel, axisParent) => {
-            if (r.hostView instanceof GridView && r.hostView.ownsGrid(channel))
+        /** @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel */
+        const createAxisGrid = async (channel) => {
+            const r = view.getAxisResolution(channel);
+            if (
+                !r ||
+                (r.hostView instanceof GridView &&
+                    r.hostView.containerGridChannel === channel)
+            )
                 return;
             const props = getAxisPropsWithDefaults(r, channel);
-            if (!props) {
-                return;
-            }
+            if (!props) return;
 
-            const defaults = getConfiguredAxisDefaults(
-                axisParent.getConfigScopes(),
-                {
-                    channel,
-                    orient: props.orient,
-                    type: /** @type {import("../../spec/channel.js").Type} */ (
-                        r.scaleResolution.type
-                    ),
-                    style: props.style,
-                }
-            );
-            const effectiveProps = {
-                ...defaults,
-                ...props,
-            };
-
-            if (effectiveProps.gridExtent === "container") {
+            const axis = { ...axisDefaults(r, props, view), ...props };
+            if (axis.gridExtent === "container") {
                 throw new Error(
                     'Set gridExtent "container" on the shared axis host.'
                 );
             }
-
-            if (effectiveProps.grid || effectiveProps.chromGrid) {
-                const axisGridView = new AxisGridView(
-                    effectiveProps,
-                    r.scaleResolution.type,
-                    this.layoutParent.context,
-                    this.layoutParent,
-                    axisParent
-                );
-                gridLines[props.orient] = axisGridView;
-                await axisGridView.initializeChildren();
+            if (axis.grid || axis.chromGrid) {
+                const grid = new AxisGridView(axis, r, this.layoutParent, view);
+                gridLines[props.orient] = grid;
+                await grid.initializeChildren();
             }
         };
 
@@ -674,10 +650,7 @@ export default class GridChild {
                     view.getConfiguredOrDefaultResolution(channel, "axis") !=
                     "excluded"
                 ) {
-                    const r = view.getAxisResolution(channel);
-                    if (r) {
-                        await createAxisGrid(r, channel, view);
-                    }
+                    await createAxisGrid(channel);
                 }
             }
 
