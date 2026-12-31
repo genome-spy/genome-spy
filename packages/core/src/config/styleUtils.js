@@ -2,6 +2,7 @@ import { colorMapping, mergeConfigScopes } from "./mergeConfig.js";
 
 /** @typedef {string | string[] | null | undefined} Style */
 /** @typedef {import("../spec/config.js").GenomeSpyConfig} GenomeSpyConfig */
+/** @typedef {Exclude<keyof GenomeSpyConfig, "background">} ConfigBucket */
 
 /**
  * @param {Style} style
@@ -82,7 +83,7 @@ export function getConfiguredStyleConfig(scopes, style) {
  * and guide resets at their original positions relative to other buckets.
  *
  * @param {GenomeSpyConfig[]} scopes
- * @param {keyof GenomeSpyConfig} key
+ * @param {ConfigBucket} key
  */
 export function getBucketLayers(scopes, key) {
     /** @type {(Record<string, any> | undefined)[]} */

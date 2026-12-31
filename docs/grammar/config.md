@@ -50,6 +50,7 @@ EXAMPLE examples/docs/grammar/config/theme.json height=420
 A view inherits the configuration of its ancestors. When you set `config`
 on a child view, you create a new **scope**. The child can override
 individual properties for its subtree without affecting neighboring views.
+Only the root configuration can set the [canvas background](#canvas-and-view-backgrounds).
 
 For example, two panels can share a point color and size defined at the
 root. Setting `config.point.size` on just one panel changes the size there
@@ -264,6 +265,7 @@ when both are present.
 | [Axis](#axis-defaults) | General, channel, orientation and data type defaults in each scope | `axis.style` | `axis.labelColor` |
 | [Legend](./legend.md#track-like-legends) | In each user scope, `config.legendTrack` (tracks only), then `config.legend` | `legend.style` | `legend.orient` |
 | [Title](#title-defaults) | `config.title` | `title.style` or the `group-title` fallback | `title.color` |
+| [Canvas background](#canvas-and-view-backgrounds) | `config.background` at the root | None | Root `background` |
 | [View background](#view-backgrounds) | `config.view`, then implicit `cell` in each scope | `view.style` | `view.fill` |
 | [Color scale](#scale-defaults) | Automatic palette, then general and data-type defaults in each scope | `scale.style` | `scale.range` or `scale.scheme` |
 | [Plot size](#view-size-defaults) | `config.view` size defaults | `view.style` | `width` or `height` |
@@ -469,7 +471,7 @@ The palette uses these inherited CSS custom properties.
 | `--genome-spy-grid`            | Ordinary grid lines                                           | `lightgray` | `#3a4653`   |
 | `--genome-spy-chromosome-tick` | Chromosome boundary ticks                                     | `#989898`   | `#b0bdca`   |
 | `--genome-spy-symbol-stroke`   | Legend symbol outlines                                        | `#888`      | `#c0cbd6`   |
-| `--genome-spy-background`      | Canvas and export background when set                         | transparent | transparent |
+| `--genome-spy-background`      | Fallback canvas and export background                         | transparent | transparent |
 
 ```css
 #plot {
@@ -489,10 +491,34 @@ For programmatic control through the `defaultThemeColors` parameter, see
 
 ### Canvas and view backgrounds
 
-The root `background` controls the entire canvas, while `view.fill` and
-`config.view.fill` control individual view backgrounds. An explicit root
-background overrides the theme background. A background expression can return
-`null` for transparency.
+Set `config.background` in a reusable theme to color the entire canvas,
+including the margins and gaps between plots. For example, this configuration
+puts white plots on a pale blue canvas.
+
+```json
+{
+  "config": {
+    "background": "#e9eff5",
+    "view": { "fill": "#ffffff" }
+  },
+  "padding": 24,
+  "data": { "values": [{}] },
+  "mark": "point"
+}
+```
+
+The root `config` follows the usual [resolution order](#resolution-order),
+including named configurations and arrays. An explicit root `background`
+overrides the result. Both properties accept a color or an expression in
+the root parameter scope. An expression returning `null` makes the canvas
+transparent.
+
+Setting a canvas color leaves the foreground colors unchanged. For example,
+when using a white canvas on a dark page, set `color-scheme: light` on
+the embed container to keep the default labels and axes dark.
+
+Applying the same configuration to a child leaves the canvas unchanged.
+Use `view.fill`, `config.view.fill` or a named view style to color a plot.
 
 [Image exports](../api/instance.md#exporting-raster-images) use the canvas
 background when set and otherwise default to white. Set `background: null`

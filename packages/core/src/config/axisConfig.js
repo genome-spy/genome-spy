@@ -1,12 +1,13 @@
+/** @import { ConfigBucket } from "./styleUtils.js" */
 import { getBucketLayers, mergeStyledConfigs } from "./styleUtils.js";
 
-/** @type {Record<import("../spec/channel.js").PrimaryPositionalChannel, keyof import("../spec/config.js").GenomeSpyConfig>} */
+/** @type {Record<import("../spec/channel.js").PrimaryPositionalChannel, ConfigBucket>} */
 const CHANNEL_BUCKETS = {
     x: "axisX",
     y: "axisY",
 };
 
-/** @type {Record<import("../spec/axis.js").AxisOrient, keyof import("../spec/config.js").GenomeSpyConfig>} */
+/** @type {Record<import("../spec/axis.js").AxisOrient, ConfigBucket>} */
 const ORIENT_BUCKETS = {
     top: "axisTop",
     bottom: "axisBottom",
@@ -14,7 +15,7 @@ const ORIENT_BUCKETS = {
     right: "axisRight",
 };
 
-/** @type {Partial<Record<import("../spec/channel.js").Type, keyof import("../spec/config.js").GenomeSpyConfig>>} */
+/** @type {Partial<Record<import("../spec/channel.js").Type, ConfigBucket>>} */
 const TYPE_BUCKETS = {
     nominal: "axisNominal",
     ordinal: "axisOrdinal",

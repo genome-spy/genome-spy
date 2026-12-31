@@ -99,17 +99,7 @@ const VEGALITE_THEME = {
 };
 
 /**
- * Built-in themes. These can be selected with the `theme` property
- * in view specs.
- *
- * TODO: Vega themes include additional properties (for example legend config,
- * top-level background, and custom categorical range arrays) that are not yet
- * configurable through GenomeSpy's theme/config surface.
- *
- * `background` mirrors Vega(-Lite) theme shape. GenomeSpy uses it only for
- * root canvas clear color; subtree config resolution ignores it.
- *
- * @type {Record<import("../spec/config.js").BuiltInThemeName, import("../spec/config.js").GenomeSpyConfig & { background?: string}>}
+ * @type {Record<import("../spec/config.js").BuiltInThemeName, import("../spec/config.js").GenomeSpyConfig>}
  */
 const BUILT_IN_THEME_DEFINITIONS = {
     genomespy: {
@@ -350,16 +340,6 @@ const BUILT_IN_THEME_NAMES =
     );
 
 /**
- * @param {import("../spec/config.js").BuiltInThemeName} name
- * @returns {import("../spec/config.js").GenomeSpyConfig}
- */
-function getThemeConfig(name) {
-    const config = { ...BUILT_IN_THEME_DEFINITIONS[name] };
-    delete config.background;
-    return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (config);
-}
-
-/**
  * @param {import("../spec/config.js").BuiltInThemeName | import("../spec/config.js").BuiltInThemeName[] | undefined} selection
  * @returns {import("../spec/config.js").BuiltInThemeName[]}
  */
@@ -390,14 +370,6 @@ function resolveThemeNames(selection) {
 export const DEFAULT_THEME_NAME = "genomespy";
 
 /**
- * @param {import("../spec/config.js").BuiltInThemeName} name
- * @returns {string | undefined}
- */
-export function getBuiltInThemeBackground(name) {
-    return BUILT_IN_THEME_DEFINITIONS[name].background;
-}
-
-/**
  * @param {import("../spec/config.js").BuiltInThemeName | import("../spec/config.js").BuiltInThemeName[] | undefined} selection
  * @returns {import("../spec/config.js").GenomeSpyConfig | undefined}
  */
@@ -407,5 +379,5 @@ export function resolveThemeSelection(selection) {
         return undefined;
     }
 
-    return mergeConfigs(names.map(getThemeConfig));
+    return mergeConfigs(names.map((name) => BUILT_IN_THEME_DEFINITIONS[name]));
 }

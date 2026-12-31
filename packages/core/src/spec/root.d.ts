@@ -30,8 +30,9 @@ export interface RootConfig {
     baseUrl?: string;
 
     /**
-     * Background color of the canvas. Expressions use the root parameter scope
-     * and update the canvas and default export background when dependencies change.
+     * Canvas color, overriding `config.background` and the selected theme.
+     * Expressions use the root parameter scope and update both the canvas
+     * and the default export background when dependencies change.
      * An expression resolving to `null` makes the canvas transparent; exports
      * use white unless their background is explicitly set to `null`.
      */

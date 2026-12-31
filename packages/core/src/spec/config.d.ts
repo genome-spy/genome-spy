@@ -268,6 +268,14 @@ export type ConfigSpec =
 
 export interface GenomeSpyConfig {
     /**
+     * Default canvas color for the whole visualization. Only the root
+     * configuration sets it. An explicit root `background` takes precedence.
+     * Expressions use the root parameter scope and can return `null` for
+     * transparency. Use `view.fill` for individual plots.
+     */
+    background?: string | ExprRef;
+
+    /**
      * Defaults for view background styling, including fill, stroke, shadow,
      * and z-order properties.
      */

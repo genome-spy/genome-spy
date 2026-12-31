@@ -144,8 +144,8 @@ __Default value:__ `"default"` in `@genome-spy/core` and
 
 > `optional` **theme?**: `GenomeSpyConfig`
 
-Optional theme configuration object that is merged after the internal
-defaults and built-in theme, but before `spec.config`.
+Global defaults applied after the default GenomeSpy theme. Themes
+selected by `spec.theme` and then `spec.config` override these defaults.
 
 ***
 
