@@ -8,6 +8,19 @@ plugin, App or design token prerequisite. The relevant config and scale
 sources match on local master `e766f28e1` and the planning branch at
 `f9b655da6`.
 
+## Scope and implementation order
+
+Implement named color scale styles first. Resolve explicit selectors and
+verify reactive mappings before adding subtree defaults. Use the existing
+scale resolution and parameter lifecycle throughout.
+
+[Issue #1133](https://github.com/genome-spy/genome-spy/issues/1133) tracks
+a pre-existing bug where removing a layer can leave a shared scale using
+the wrong interpolator. It also covers whether Core should restrict such
+edits under the [shared ownership proposal](https://github.com/genome-spy/genome-spy/issues/800).
+Leave scale recreation, mutation restrictions and the fresh-chart comparison
+for that issue. This feature preserves the live edits Core accepts today.
+
 ## Author contract
 
 A dashboard of assay heatmaps can share a color scale style. Changing
@@ -66,11 +79,11 @@ consumer from a suffix.
   Keep existing restrictions by scale type and renderer. Styles cannot
   set the scale type, domain, sign boundary, reverse, interpolation, clamp,
   zoom or guide settings.
-- A mapping is **one choice**. An explicit range or scheme wins over a
-  style selected on that scale. Both outrank configured defaults. An empty
-  list, missing style or style without a mapping contributes nothing at
-  that level. Existing explicit domains and user-specified guide overrides
-  remain in force.
+- A style supplies **one mapping**. An explicit range or scheme takes
+  precedence over any style. A style selected on the scale takes precedence
+  over configured defaults. An empty list, missing style or style without
+  a mapping contributes nothing at that level. Existing explicit domains
+  and user-specified guide overrides remain in force.
 - Follow the [named style rules](../../docs/grammar/config.md#combining-styles).
   Resolve references in the consumer's scopes, parents before own properties
   and lists left to right. Preserve reference resets and cycle diagnostics.
@@ -129,14 +142,23 @@ quantitative threshold still selects `quantitative`. A scheme can supply
 two colors for one threshold. Use an explicit role for a signed mapping
 when the general quantitative palette would obscure the sign.
 
-Choose the first available mapping in this order.
+Choose the first applicable mapping in this order.
 
 | Priority | Source |
 | --- | --- |
-| 1 | Direct `range` or `scheme` on the active scale declaration |
+| 1 | If the active declaration supplies a direct mapping, resolve it with the existing rules for direct properties |
 | 2 | Mapping from that declaration's `style` |
 | 3 | Applicable `config.scale` buckets, in the scope order below |
 | 4 | Existing automatic selection from `config.range`, the three `*ColorScheme` settings and Core defaults |
+
+**Compatibility at priority 1.** Keep the existing interaction between
+direct properties. For example, a direct `config.scale.quantitative.range`
+currently wins over an encoding's explicit `scheme` because
+[Core keeps the range](../../packages/core/src/scales/scalePropsResolver.js#L199).
+Adding an empty, missing or overridden style must leave that result intact.
+A range supplied *only through a style* loses to the explicit scheme.
+Changing the precedence of two direct properties would be a separate
+compatibility decision.
 
 Within priority 3, apply the general bucket then the matching data-type
 bucket in each scope, from outermost to innermost. The last contribution
@@ -193,10 +215,11 @@ resolution boundaries, before scale construction.
 4. In [resolveScalePropsBase](../../packages/core/src/scales/scalePropsResolver.js),
    collect selectors and explicit mappings from the active declarations
    **before** calling `mergeObjects`. For an explicit selector, exclude
-   `style`, `range` and `scheme` from that generic merge. Choose one mapping
-   after aggregation and expand a winning named range before physical scale
-   creation. Clear the losing default key even when it came from a
-   different config bucket.
+   `style`, `range` and `scheme` from that generic merge. After validating
+   shared declarations, pass a direct mapping through the existing direct
+   property resolution without introducing any style defaults. When a
+   style wins, replace both mapping keys together, even across config
+   buckets. Expand a winning named range before physical scale creation.
    Remove `style` from effective props passed to the
    [scale factory](../../packages/core/src/scale/scale.js). Keep the original
    spec intact for inspection and registration. The current final
@@ -237,6 +260,10 @@ after a JSON round trip, conflict diagnostics and disabled scales. Test
 separately. Document syntax, precedence and examples in [config](../../docs/grammar/config.md)
 and [scale](../../docs/grammar/scale.md). No migration for existing unstyled
 specs. Add a Core feature changeset with the implementation.
+
+Before adding defaults, run the reactive mapping and renderer checks
+below with explicit selectors. Verify that only the winning expression
+binds, including when a losing style references an unavailable parameter.
 
 Tentative commit `feat(core): resolve named styles on color scales`.
 
@@ -286,6 +313,13 @@ checks the component behavior. The full config path still needs implementation.
    Bind only the winner through the existing scale owner. No per-unit
    config injection, implicit styles by scale type or changes to
    `config.range` names.
+5. Use the [resolution's current data type](../../packages/core/src/scales/scaleResolution.js#L1166)
+   on each resolution pass. An [empty view-level ordinal scale](../../packages/core/src/scales/viewLevelScaleProps.js#L78)
+   starts with nominal defaults. Its [first typed member](../../packages/core/src/scales/scaleResolution.js#L704)
+   supplies the encoding data type. If the owner survives removal of the
+   last member, the resolution retains that type until another first
+   member supplies one. Follow this lifecycle without storing a separate
+   style choice or inferring the bucket from the physical scale.
 
 **Verification.** Extend [scale config defaults](../../packages/core/src/scales/scaleConfigDefaults.test.js)
 and [hierarchical configuration](../../packages/core/src/config/hierarchicalConfigResolution.test.js).
@@ -296,7 +330,14 @@ and [hierarchical configuration](../../packages/core/src/config/hierarchicalConf
   Verify a direct mapping beats a style on the same bucket, a local
   scale style beats a configured mapping, and an explicit scheme beats
   a configured style range. Preserve the existing dual-key named-range
-  test even when the host installs a default style.
+  test even when the host installs a default style. Compare an explicit
+  scheme plus a direct configured range with no selector, a missing name,
+  an empty list and an overridden style. The direct range must win each time.
+- Give an empty view-level `scales.fill` of type `ordinal` an explicit
+  domain and distinct nominal and ordinal palettes. Check a category's
+  color at startup (nominal), after inserting an ordinal member (ordinal),
+  after removing it (still ordinal) and after inserting a nominal member
+  (nominal). Keep the owner and ordinal scale implementation throughout.
 - Test one-scope versus nested precedence, reference replacement, `[]`,
   late redefinition, missing names and a named range inside a style.
   Clearing both selectors must recover the configured heatmap, ramp or
@@ -314,11 +355,10 @@ the current scheme settings supported and documented.
 
 Tentative commit `feat(core): select default color scale styles by data type`.
 
-## 3. Preserve mappings through live composition
+## Shared verification for both milestones
 
-**Outcome.** Existing consumers see one live scale. Style names are static.
-Changing a parameter updates the mapping through the ordinary
-[ScaleInstanceManager](../../packages/core/src/scales/scaleInstanceManager.js)
+Style names are static. Changing a parameter updates the mapping through
+the ordinary [ScaleInstanceManager](../../packages/core/src/scales/scaleInstanceManager.js)
 operation. No style-specific subscriptions, persisted state, shader logic,
 data transforms or per-frame lookups.
 
@@ -338,29 +378,14 @@ data transforms or per-frame lookups.
   compares complete declarations. Canonicalize only the selector on both
   sides for that comparison, just as at startup. Test `"assay-group-scale"`
   against `["assay-group-scale"]` and treat `[]` as omitted.
-  Repeated declarations and members without scale props may join an existing scale. A new nonempty
-  declaration on that live scale, even one compatible at startup, must fail
-  without replacing live bindings. Exercise insertion, removal, disposal,
-  a child shadowing an owner parameter and a view-level
-  mapping without member scale props. Compare with inline binding in the
-  [scope suite](../../packages/core/src/scales/scaleResolution.expressionScope.test.js).
-- **Check the physical scale after removal.** On this branch two layered
-  rects with scores 0 and 1 shared a quantitative color scale. Only the
-  first specified `range: ["red", "blue"]`. Removing it restored the
-  `yellowgreenblue` scheme but mapped 0.5 to RGB (86, 174, 187). Starting
-  with the second alone gave (69, 180, 194). The retained linear scale sampled
-  the ramp differently from the fresh sequential scale. Isolate this as
-  an ordinary Core regression. Give the surviving layer a visible mark at
-  0.5 while keeping both endpoints in its data. Compare the rendered mark
-  and gradient legend with a fresh view. Repeat with a styled range.
-  [Scale family selection](../../packages/core/src/scale/scale.js#L255)
-  depends on the mapping. The manager prepares a copy of the previous
-  scale, while [WebGL textures](../../packages/core/src/rendering/webgl/gl/webGLHelper.js#L313)
-  rely on its interpolator. Compare the factory's effective family during
-  reconfiguration, including changes with an unchanged authored type.
-  Reuse scale recreation if needed. Retain the stable mapping ref, refresh
-  retained encoder and renderer references, and verify disposal. Keep this
-  fix independent of style syntax so it can also land first.
+  Repeated declarations and members without scale props may join an
+  existing scale. A new nonempty declaration on that live scale, even one
+  compatible at startup, must fail without replacing live bindings.
+  Exercise insertion, removal and disposal while the same mapping remains
+  in force. Keep the styled member and add or remove a sibling without
+  scale props. Compare a child shadowing an owner parameter with its
+  inline equivalent in the [scope suite](../../packages/core/src/scales/scaleResolution.expressionScope.test.js).
+  Also cover an owner-declared mapping without member scale props.
 - In [mapping tests](../../packages/core/src/scales/scaleResolution.mapping.test.js),
   change a scheme name and a range entry after initialization. Check the
   displayed domain, zoom, invalid updates, binding cleanup and the existing
@@ -370,8 +395,8 @@ data transforms or per-frame lookups.
   Keep coverage of direct schemes. Preserve headless and immediate output.
 
 Document the scope caveat and the distinction between sharing a style and
-sharing a scale. Record any independent mapping fix in its release note.
-Tentative commit `fix(core): preserve color mappings across shared scale changes`.
+sharing a scale. Include these checks and documentation with the milestone
+that introduces each selector.
 
 ## Integration and exit criteria
 
@@ -390,10 +415,10 @@ the first panel and the midpoint color in the second. With
 `resolve.scale.fill: "shared"`, both should map 5 to the same midpoint
 of [0, 10]. Include a light/dark host change using the existing
 [theme colors](../../packages/core/src/config/defaultThemeColors.integration.test.js).
-The plan is complete when these results match inline equivalents and the
-removal test matches a fresh view. Run all three milestones before publishing.
-Removing the feature should leave ordinary mapping, rendering and parameter
-lifecycle intact, including any independently useful removal fix.
+The feature is complete when explicit and default styles match their
+inline equivalents in these checks and existing unstyled specs retain
+their behavior. Removing style support should leave ordinary mapping,
+rendering and parameter lifecycles intact.
 
 ## When opening the Core PR
 
