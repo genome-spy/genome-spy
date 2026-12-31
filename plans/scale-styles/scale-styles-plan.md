@@ -1,12 +1,26 @@
 # Named styles for color scales in Core
 
-**Proposed for Core.** A spec should be able to name the
-visual role of a color scale and let a theme supply its whole range or color
-scheme. The author still controls what the data means. This plan needs only
-Core, its grammar reference and ordinary Core examples. It has no generator,
-plugin, App or design token prerequisite. The relevant config and scale
-sources match on local master `e766f28e1` and the planning branch at
-`f9b655da6`.
+**Implemented in Core.** Both milestones are complete. The implementation
+uses the shared style namespace and resolves the palette before scale
+construction. Existing mapping consumers handle reactive updates.
+
+## Review and verification
+
+- Explicit selectors landed in `d883996f5` and scoped defaults in
+  `a5f0d98fe`. Review clarified direct mapping conflicts and added a
+  parent style test in `466bf9565`. The simplification in `716e06eee`
+  removed duplicate bucket traversal and reduced the net runtime change
+  from 117 to 54 non-comment JavaScript lines against `e766f28e1`.
+- All 5,004 Core tests and four WebGL and WebGPU palette checks passed.
+  SVG coverage verifies that the mark and gradient update together.
+  The existing threshold and scheme examples passed browser smoke checks.
+  Core type checks, declaration generation, Core and App schema generation,
+  changed-file lint and release checks passed.
+- A headless comparison of the shared style with its inline equivalent
+  confirmed the same child, owner and child bindings as members joined and
+  left. Track scope semantics in [#599](https://github.com/genome-spy/genome-spy/issues/599)
+  and potential migration of the three scheme settings in
+  [#1134](https://github.com/genome-spy/genome-spy/issues/1134).
 
 ## Scope and implementation order
 
@@ -419,23 +433,3 @@ The feature is complete when explicit and default styles match their
 inline equivalents in these checks and existing unstyled specs retain
 their behavior. Removing style support should leave ordinary mapping,
 rendering and parameter lifecycles intact.
-
-## When opening the Core PR
-
-- Comment on [#599](https://github.com/genome-spy/genome-spy/issues/599)
-  with a link to the PR and a tested example of shared style lookup and
-  lexical parameter binding. Report which configuration supplies the style
-  and which parameter controls the mapping before and after insertion or
-  removal. Compare an inline expression with a style-selected expression.
-  Distinguish observed singleton behavior from the desired v2.0 rule.
-  Leave the broader scope issue open.
-- Open a new issue in the **v2.0** milestone to investigate retiring
-  `nominalColorScheme`, `ordinalColorScheme` and `quantitativeColorScheme`.
-  Link it and #599 from the PR. Assess migration for built-in themes,
-  host overrides, saved specs, generated schemas and the grammar reference.
-  In particular, replacing `quantitativeColorScheme` with
-  `config.scale.quantitative.style` changes the priority of heatmap, ramp and diverging
-  defaults. Require a compatibility example for each before deciding on
-  deprecation or removal. Keep that decision out of this PR.
-- Include the plan in the Core branch history. Link the reconciled revision
-  by full commit SHA before retiring the temporary plan from the merge diff.
