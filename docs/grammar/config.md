@@ -254,7 +254,9 @@ themes selected by the root `theme`, in list order. It then applies
 ### Which property wins?
 
 Read each row from left to right. For a given property, the last column
-that supplies a value wins.
+that supplies a value wins. For color scales, a direct `range` and a direct
+`scheme` are different properties. See [palette precedence](#default-palettes-for-a-subtree)
+when both are present.
 
 | Object | Defaults | Selected styles | Explicit property |
 | --- | --- | --- | --- |

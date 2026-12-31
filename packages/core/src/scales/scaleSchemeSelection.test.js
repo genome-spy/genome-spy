@@ -128,11 +128,12 @@ describe("named scale styles", () => {
                 {
                     style: {
                         base: { scheme: "magma" },
-                        signal: { scheme: "inferno" },
+                        signal: { style: "parent" },
+                        parent: { scheme: "inferno" },
                     },
                 },
                 {
-                    style: { signal: { range: "ramp" } },
+                    style: { parent: { range: "ramp" } },
                     range: { ramp: "blues" },
                 },
             ],
@@ -168,6 +169,11 @@ describe("named scale styles", () => {
     });
 
     test("rejects incompatible shared selectors and mappings", async () => {
+        await expect(
+            createHeadlessEngine(
+                plot({ style: "missing", range: "heatmap", scheme: "blues" })
+            )
+        ).rejects.toThrow(/both range and scheme/);
         await expect(
             createHeadlessEngine({
                 layer: [plot({ style: "a" }), plot({ style: "b" })],

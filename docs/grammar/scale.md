@@ -120,6 +120,13 @@ can omit the selector. A direct mapping on one member applies to all of
 them. The owner supplies the style definitions, and expressions follow
 the same [parameter scope](#parameter-scope) as inline mappings.
 
+When any member selects a style, GenomeSpy checks the whole scale for
+conflicts. It rejects a declaration with both `range` and `scheme` and
+members that supply different direct mappings. This check
+applies even if the style name is missing from the theme. An empty list
+or a [theme default](./config.md#default-palettes-for-a-subtree) alone
+keeps the existing rules for direct properties.
+
 ## GenomeSpy-specific scales
 
 GenomeSpy provides two additional scales that are designed for molecular

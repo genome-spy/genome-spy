@@ -371,6 +371,8 @@ describe("scale config defaults", () => {
             configScopes: [
                 INTERNAL_DEFAULT_CONFIG,
                 {
+                    scale: { style: "signal" },
+                    style: { signal: { scheme: "blues" } },
                     range: {
                         heatmap: "magma",
                     },
