@@ -5,7 +5,7 @@ import {
     resolveBaseConfig,
     resolveImportedSpecConfig,
 } from "./resolveConfig.js";
-import { getBuiltInThemeBackground, resolveThemeSelection } from "./themes.js";
+import { resolveThemeSelection } from "./themes.js";
 
 describe("resolveConfig", () => {
     test("resolves base config from defaults and theme", () => {
@@ -87,11 +87,6 @@ describe("resolveConfig", () => {
             expect(theme.view.continuousHeight).toBe(300);
             expect(theme.view.step).toBe(20);
         }
-    });
-
-    test("exposes built-in theme background for root resolution", () => {
-        expect(getBuiltInThemeBackground("vegalite")).toBeUndefined();
-        expect(getBuiltInThemeBackground("dark")).toBe("#333");
     });
 
     test("replaces whole style mappings across named configs and import overrides", () => {

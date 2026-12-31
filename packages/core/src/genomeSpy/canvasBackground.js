@@ -1,34 +1,5 @@
-import { getBuiltInThemeBackground } from "../config/themes.js";
 import { defaultThemeColor } from "../config/defaultThemeColors.js";
 import { isExprRef } from "../paramRuntime/exprRef.js";
-
-/**
- * Resolves the canvas background configured by the root spec or its selected
- * built-in themes. Later themes override earlier themes when they define a
- * background.
- *
- * @param {import("../spec/root.js").RootSpec} spec
- * @returns {string | import("../spec/parameter.js").ExprRef | undefined}
- */
-export function getCanvasBackground(spec) {
-    if (spec.background !== undefined) {
-        return spec.background;
-    }
-
-    const themes = spec.theme
-        ? Array.isArray(spec.theme)
-            ? spec.theme
-            : [spec.theme]
-        : [];
-    let background;
-    for (const themeName of themes) {
-        const value = getBuiltInThemeBackground(themeName);
-        if (value !== undefined) {
-            background = value;
-        }
-    }
-    return background;
-}
 
 /**
  * Binds the canvas background in the authored root scope. Live rendering and
@@ -39,12 +10,12 @@ export function getCanvasBackground(spec) {
  * @returns {() => string | undefined}
  */
 export function createCanvasBackgroundReader(spec, view) {
-    const configuredBackground = getCanvasBackground(spec);
     const lastTheme = Array.isArray(spec.theme)
         ? spec.theme.at(-1)
         : spec.theme;
     const background =
-        configuredBackground ??
+        spec.background ??
+        view.getConfig().background ??
         (!lastTheme || lastTheme === "genomespy"
             ? defaultThemeColor("background")
             : undefined);

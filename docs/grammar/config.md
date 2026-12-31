@@ -264,6 +264,7 @@ when both are present.
 | [Axis](#axis-defaults) | General, channel, orientation and data type defaults in each scope | `axis.style` | `axis.labelColor` |
 | [Legend](./legend.md#track-like-legends) | In each user scope, `config.legendTrack` (tracks only), then `config.legend` | `legend.style` | `legend.orient` |
 | [Title](#title-defaults) | `config.title` | `title.style` or the `group-title` fallback | `title.color` |
+| [Canvas background](#canvas-and-view-backgrounds) | `config.background` at the root | None | Root `background` |
 | [View background](#view-backgrounds) | `config.view`, then implicit `cell` in each scope | `view.style` | `view.fill` |
 | [Color scale](#scale-defaults) | Automatic palette, then general and data-type defaults in each scope | `scale.style` | `scale.range` or `scale.scheme` |
 | [Plot size](#view-size-defaults) | `config.view` size defaults | `view.style` | `width` or `height` |
@@ -469,7 +470,7 @@ The palette uses these inherited CSS custom properties.
 | `--genome-spy-grid`            | Ordinary grid lines                                           | `lightgray` | `#3a4653`   |
 | `--genome-spy-chromosome-tick` | Chromosome boundary ticks                                     | `#989898`   | `#b0bdca`   |
 | `--genome-spy-symbol-stroke`   | Legend symbol outlines                                        | `#888`      | `#c0cbd6`   |
-| `--genome-spy-background`      | Canvas and export background when set                         | transparent | transparent |
+| `--genome-spy-background`      | Fallback canvas and export background                         | transparent | transparent |
 
 ```css
 #plot {
@@ -489,10 +490,10 @@ For programmatic control through the `defaultThemeColors` parameter, see
 
 ### Canvas and view backgrounds
 
-The root `background` controls the entire canvas, while `view.fill` and
-`config.view.fill` control individual view backgrounds. An explicit root
-background overrides the theme background. A background expression can return
-`null` for transparency.
+At the root, `config.background` sets the canvas color unless `background`
+overrides it. Neither changes the foreground palette. A background expression
+can return `null` for transparency. Use `view.fill` or `config.view.fill` for
+individual plots.
 
 [Image exports](../api/instance.md#exporting-raster-images) use the canvas
 background when set and otherwise default to white. Set `background: null`

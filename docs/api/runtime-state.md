@@ -548,7 +548,9 @@ writes to the automatic palette last until the next CSS refresh.
 
 An authored `expr` parameter can compute a partial palette instead; it remains
 read-only. Descendant views can shadow `defaultThemeColors` through normal
-parameter scoping. The canvas background uses the root palette.
+parameter scoping. The default theme uses the root palette as the
+[canvas background](../grammar/config.md#canvas-and-view-backgrounds)
+fallback when neither `background` nor the root `config.background` sets a color.
 
 The [light and dark mode example](https://github.com/genome-spy/genome-spy/tree/master/packages/embed-examples/src/darkMode)
 shows System, Light, Dark, and Custom modes on one running visualization.
