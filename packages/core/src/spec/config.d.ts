@@ -44,7 +44,7 @@ export interface DefaultThemeColors {
     foreground?: string;
 
     /**
-     * Axis domains, ticks, chromosome grids, and scrollbar thumbs.
+     * Axis domains, ticks, and chromosome grids.
      *
      * __Default value:__ `"gray"`
      */

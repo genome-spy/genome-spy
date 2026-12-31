@@ -413,7 +413,7 @@ The palette uses these inherited CSS custom properties.
 | CSS property                   | Used for                                                      | Light       | Dark        |
 | ------------------------------ | ------------------------------------------------------------- | ----------- | ----------- |
 | `--genome-spy-foreground`      | Text, titles, rules, links, transcript arrows, brush outlines | `black`     | `#e5ebf1`   |
-| `--genome-spy-stroke`          | Axis domains, ticks, chromosome grids, scrollbar thumbs       | `gray`      | `#a0adba`   |
+| `--genome-spy-stroke`          | Axis domains, ticks, chromosome grids                         | `gray`      | `#a0adba`   |
 | `--genome-spy-grid`            | Ordinary grid lines                                           | `lightgray` | `#3a4653`   |
 | `--genome-spy-chromosome-tick` | Chromosome boundary ticks                                     | `#989898`   | `#b0bdca`   |
 | `--genome-spy-symbol-stroke`   | Legend symbol outlines                                        | `#888`      | `#c0cbd6`   |
