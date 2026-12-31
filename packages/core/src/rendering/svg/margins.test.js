@@ -637,6 +637,8 @@ test("a full band reserves its padded height even above a short plot", async () 
                     subtitle: { expr: "detail" },
                     anchor: "start",
                     frame: "margin",
+                    // A translation moves the band without reducing its reserved height.
+                    dy: 2,
                     offset: 0,
                     background: {
                         extent: "full",
@@ -650,7 +652,10 @@ test("a full band reserves its padded height even above a short plot", async () 
         ],
     });
     const plot = view.getDescendants().find((v) => v.name === "plot");
-    const box = draw().querySelector('[fill="#dceae0"] rect');
+    const svg = draw();
+    expect(headings(svg)).toEqual(["Heading", "Extra"]);
+    const box = svg.querySelector('[fill="#dceae0"] rect');
+    expect(+box.getAttribute("y")).toBe(2.5);
     expect(+box.getAttribute("width")).toBe(519);
     const top = plot.placementBounds.y;
     expect(top).toBe(Math.ceil(+box.getAttribute("height") + 1));
@@ -683,4 +688,44 @@ test("only facet dimension titles inherit a background", async () => {
         expect.arrayContaining(["A", "B", "group", "Rows"])
     );
     expect(svg.querySelectorAll('[fill="#abcdef"] rect')).toHaveLength(1);
+});
+
+test("a translated centered title still fits inside its frame", async () => {
+    const { draw, blocks } = await layout({
+        vconcat: [
+            {
+                ...point,
+                title: {
+                    text: "A long heading that needs truncation",
+                    frame: "margin",
+                    dx: 25,
+                    background: { fill: "white" },
+                },
+            },
+        ],
+    });
+    draw(120);
+    expect(blocks()[0].x2).toBeLessThanOrEqual(120);
+});
+
+test("layout footprints follow the fitted title and disappear when it no longer fits", async () => {
+    const { draw, view, blocks } = await layout({
+        vconcat: [
+            {
+                ...point,
+                title: { text: "Heading", background: { fill: "white" } },
+            },
+        ],
+    });
+    const chrome = () =>
+        view
+            .getLayoutFootprints()
+            .filter((f) => f.chrome)
+            .map((f) => f.coords);
+    draw(4);
+    expect(chrome()).toEqual([]);
+    draw();
+    expect(chrome()).toEqual([blocks()[0]]);
+    draw(4);
+    expect(chrome()).toEqual([]);
 });

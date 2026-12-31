@@ -109,6 +109,13 @@ and `subtitlePadding` separates the two lines. A full band spans the title
 frame along the chosen edge. For example, a top margin title spans the
 plot width, while a top title with `"frame": "bounds"` also spans the guides.
 
+For a decorated title, `offset` measures from the outside of the box.
+A positive offset leaves a gap outside the plot or guides. A negative offset
+moves the box inside the plot, as in `"overlay-title"`. Margin titles still
+require a nonnegative offset. The `dx` and `dy` translations move the whole
+block. A full band stays aligned with its frame when the text moves along
+the edge.
+
 To give all overlays the same background, set it in
 `config.style["overlay-title"]`. An individual title can clear it with
 `"background": null`. A background requires an unrotated title. For a side

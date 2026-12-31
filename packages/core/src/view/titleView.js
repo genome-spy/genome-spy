@@ -533,6 +533,11 @@ export default class TitleView extends ContainerView {
         this.titleSpec = activateTitleLayout(this, this.titleSpec);
     }
 
+    /** Fitted placement already describes the title itself, not its reference frame. */
+    get isFitted() {
+        return fitsTitleBlock(this.titleSpec);
+    }
+
     getOverhang() {
         return getTitleOverhang(this.titleSpec, this.context);
     }
@@ -547,12 +552,25 @@ export default class TitleView extends ContainerView {
         const dx = spec.background ? (spec.dx ?? 0) : 0;
         const dy = spec.background ? (spec.dy ?? 0) : 0;
 
-        // Only a margin constrains both axes. Outside it the title determines
-        // its own thickness, even above a very short plot.
-        const availableWidth =
-            side && !margin ? Infinity : coords.width - Math.abs(dx);
-        const availableHeight =
-            !side && !margin ? Infinity : coords.height - Math.abs(dy);
+        // A translation along the edge reduces the available span. Centered
+        // text needs the same room on both sides of its shifted anchor.
+        const xy = getTitleAnchor(spec);
+        const anchor = side ? 1 - xy.y : xy.x;
+        const shift = side ? dy : dx;
+        const loss =
+            anchor === 0.5
+                ? 2 * Math.abs(shift)
+                : Math.max(0, anchor === 0 ? shift : -shift);
+        const availableWidth = side
+            ? margin
+                ? coords.width
+                : Infinity
+            : coords.width - loss;
+        const availableHeight = side
+            ? coords.height - loss
+            : margin
+              ? coords.height
+              : Infinity;
 
         let width = 0;
         let height = 0;
@@ -574,7 +592,6 @@ export default class TitleView extends ContainerView {
             return { ...line, top };
         });
 
-        const xy = getTitleAnchor(spec);
         const outerWidth = width + inset.width;
         const outerHeight = height + inset.height;
         let x = xy.x * (coords.width - outerWidth) + dx;
@@ -613,9 +630,7 @@ export default class TitleView extends ContainerView {
             return;
         }
         const spec = this.titleSpec;
-        const fitted = fitsTitleBlock(spec)
-            ? this.#fitTitle(coords)
-            : undefined;
+        const fitted = this.isFitted ? this.#fitTitle(coords) : undefined;
         if (spec.background && !fitted.lines.some(Boolean)) return;
         const frame = fitted?.box ?? coords;
         super.arrange(context, frame, options);

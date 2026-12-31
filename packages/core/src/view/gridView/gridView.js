@@ -1163,13 +1163,12 @@ export default class GridView extends ContainerView {
                 )) {
                     addFootprint(child.view, legend.placementBounds);
                 }
-                if (child.title?.titleSpec.frame === "margin") {
-                    addFootprint(child.view, child.title.placementBounds);
-                } else if (child.title) {
-                    for (const coords of edgeBands(
-                        child.title.placementBounds,
-                        child.title.getOverhang()
-                    )) {
+                const title = child.title;
+                if (title?.layoutCoords) {
+                    const regions = title.isFitted
+                        ? [title.placementBounds]
+                        : edgeBands(title.placementBounds, title.getOverhang());
+                    for (const coords of regions) {
                         addFootprint(child.view, coords);
                     }
                 }
