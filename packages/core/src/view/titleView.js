@@ -209,10 +209,8 @@ export function activateTitleLayout(view, spec) {
     const { color, subtitleColor, ...layout } = spec;
     if (layout.background) {
         const { padding, strokeWidth, ...paint } = layout.background;
-        layout.background = Object.assign(
-            activate({ padding, strokeWidth }),
-            paint
-        );
+        const geometry = activate({ padding, strokeWidth });
+        layout.background = Object.assign(geometry, paint);
     }
     return Object.assign(activate(layout), { color, subtitleColor });
 }
@@ -224,9 +222,9 @@ function borderWidth(spec) {
 
 /** @param {Title} spec */
 function titleInsets(spec) {
-    return Padding.createFromConfig(
-        withoutExprRef(spec.background?.padding)
-    ).expand(borderWidth(spec));
+    if (!spec.background) return Padding.zero();
+    const padding = withoutExprRef(spec.background.padding);
+    return Padding.createFromConfig(padding).expand(borderWidth(spec));
 }
 
 /** Project the extra lines that would otherwise grow into the plot.
@@ -300,10 +298,8 @@ export function getTitleOverhang(spec, context, extentFraction = 1) {
                 ? Math.max(extent, second)
                 : extent + (spec.subtitlePadding ?? 0) + second;
     }
-    if (spec.background) {
-        const insets = titleInsets(spec);
-        extent += isSideTitle(spec) ? insets.width : insets.height;
-    }
+    const insets = titleInsets(spec);
+    extent += isSideTitle(spec) ? insets.width : insets.height;
     return Padding.createFromRecord({
         [spec.orient]: Math.ceil(
             extent * extentFraction +
@@ -341,8 +337,9 @@ export function createTitleTextMark(spec, xy, subtitle) {
  * @returns {import("../spec/view.js").UnitSpec[]}
  */
 function createTitleUnitSpecs(spec) {
-    const align = spec.align ?? ANCHOR_TO_ALIGN[spec.anchor ?? "middle"];
-    const baseline = spec.background ? "middle" : spec.baseline;
+    // A decorated block owns its translation and centers text in each line.
+    if (spec.background) spec = { ...spec, dx: 0, dy: 0, baseline: "middle" };
+    const { baseline, align = ANCHOR_TO_ALIGN[spec.anchor ?? "middle"] } = spec;
     const fitted = fitsTitleBlock(spec);
     const xy = fitted
         ? {
@@ -357,11 +354,6 @@ function createTitleUnitSpecs(spec) {
         const mark = createTitleTextMark(spec, xy, subtitle);
         if (!fitted) return { name, data: { values: [{}] }, mark };
 
-        if (spec.background) {
-            // The entire block moves together, including its background.
-            mark.dx = mark.dy = 0;
-            mark.baseline = baseline;
-        }
         // Publish the fitted string only after the plot width is known.
         delete mark.text;
         return {
@@ -476,12 +468,9 @@ export default class TitleView extends ContainerView {
             // Layout and the rectangle must agree on the effective border.
             bg.strokeWidth = bg.stroke ? (bg.strokeWidth ?? 1) : 0;
         }
-        const childSpecs = createTitleUnitSpecs(titleSpec);
-        const spec = /** @type {import("../spec/view.js").LayerSpec} */ ({
-            layer: [],
-        });
+
         // Layout expressions refer to the labeled plot, never the text box.
-        super(spec, context, layoutParent, dataParent, name, {
+        super({ layer: [] }, context, layoutParent, dataParent, name, {
             ...options,
             layoutSizeParams: "inherit",
         });
@@ -517,7 +506,7 @@ export default class TitleView extends ContainerView {
                 },
             });
         }
-        this.#children = childSpecs.map(createChild);
+        this.#children = createTitleUnitSpecs(titleSpec).map(createChild);
     }
 
     /**
@@ -547,10 +536,8 @@ export default class TitleView extends ContainerView {
         const spec = this.titleSpec;
         const side = isSideTitle(spec);
         const margin = spec.frame === "margin";
-        const full = spec.background?.extent === "full";
         const inset = titleInsets(spec);
-        const dx = spec.background ? (spec.dx ?? 0) : 0;
-        const dy = spec.background ? (spec.dy ?? 0) : 0;
+        const { dx = 0, dy = 0 } = spec.background ? spec : {};
 
         // A translation along the edge reduces the available span. Centered
         // text needs the same room on both sides of its shifted anchor.
@@ -561,16 +548,13 @@ export default class TitleView extends ContainerView {
             anchor === 0.5
                 ? 2 * Math.abs(shift)
                 : Math.max(0, anchor === 0 ? shift : -shift);
-        const availableWidth = side
-            ? margin
-                ? coords.width
-                : Infinity
-            : coords.width - loss;
-        const availableHeight = side
-            ? coords.height - loss
-            : margin
-              ? coords.height
-              : Infinity;
+        let maxWidth = margin ? coords.width : Infinity;
+        let maxHeight = margin ? coords.height : Infinity;
+        if (side) maxHeight = coords.height - loss;
+        else maxWidth = coords.width - loss;
+
+        maxWidth -= inset.width;
+        maxHeight -= inset.height;
 
         let width = 0;
         let height = 0;
@@ -578,27 +562,22 @@ export default class TitleView extends ContainerView {
             if (!hasText(i ? spec.subtitle : spec.text)) return;
             // Give a nonempty heading priority even when it cannot fit.
             if (i && hasText(spec.text) && !height) return;
-            const line = measureBlock(
-                spec,
-                this.context,
-                i === 1,
-                availableWidth - inset.width
-            );
+            const line = measureBlock(spec, this.context, i === 1, maxWidth);
             if (spec.background && !line.label.trim()) return;
             const top = height ? height + (spec.subtitlePadding ?? 0) : 0;
-            if (top + line.height > availableHeight - inset.height) return;
+            if (top + line.height > maxHeight) return;
             width = Math.max(width, line.width);
             height = top + line.height;
             return { ...line, top };
         });
 
-        const outerWidth = width + inset.width;
-        const outerHeight = height + inset.height;
-        let x = xy.x * (coords.width - outerWidth) + dx;
-        let y = (1 - xy.y) * (coords.height - outerHeight) + dy;
+        width += inset.width;
+        height += inset.height;
+        let x = xy.x * (coords.width - width) + dx;
+        let y = (1 - xy.y) * (coords.height - height) + dy;
         if (!margin) {
             // Negative offsets inset the box. Positive gaps put it outside.
-            const thickness = side ? outerWidth : outerHeight;
+            const thickness = side ? width : height;
             const inside =
                 spec.offset < 0 ||
                 (spec.reserve === false && spec.offset === 0);
@@ -608,11 +587,9 @@ export default class TitleView extends ContainerView {
         }
 
         // Extending the background along the frame leaves the text in place.
-        let box = coords
-            .translate(x, y)
-            .modify({ width: outerWidth, height: outerHeight });
+        let box = coords.translate(x, y).modify({ width, height });
         const content = box.shrink(inset);
-        if (full) {
+        if (spec.background?.extent === "full") {
             box = side
                 ? box.withVerticalSpan(coords)
                 : coords.withVerticalSpan(box);
@@ -637,13 +614,8 @@ export default class TitleView extends ContainerView {
         context.pushView(this, frame);
         if (this.#background) {
             // Rect strokes straddle the path. Keep the outside edge on the box.
-            this.#background.arrange(
-                context,
-                fitted.box.shrink(
-                    Padding.createUniformPadding(borderWidth(spec) / 2)
-                ),
-                options
-            );
+            const half = Padding.createUniformPadding(borderWidth(spec) / 2);
+            this.#background.arrange(context, frame.shrink(half), options);
         }
         for (const [i, child] of this.#children.entries()) {
             let bounds;

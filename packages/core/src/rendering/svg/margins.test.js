@@ -690,32 +690,14 @@ test("only facet dimension titles inherit a background", async () => {
     expect(svg.querySelectorAll('[fill="#abcdef"] rect')).toHaveLength(1);
 });
 
-test("a translated centered title still fits inside its frame", async () => {
-    const { draw, blocks } = await layout({
-        vconcat: [
-            {
-                ...point,
-                title: {
-                    text: "A long heading that needs truncation",
-                    frame: "margin",
-                    dx: 25,
-                    background: { fill: "white" },
-                },
-            },
-        ],
-    });
-    draw(120);
-    expect(blocks()[0].x2).toBeLessThanOrEqual(120);
-});
-
-test("layout footprints follow the fitted title and disappear when it no longer fits", async () => {
+test("layout footprints follow a translated title as the frame shrinks", async () => {
+    const title = {
+        text: "A long heading that needs truncation",
+        dx: 25,
+        background: { fill: "white" },
+    };
     const { draw, view, blocks } = await layout({
-        vconcat: [
-            {
-                ...point,
-                title: { text: "Heading", background: { fill: "white" } },
-            },
-        ],
+        vconcat: [{ ...point, title }],
     });
     const chrome = () =>
         view
@@ -724,7 +706,8 @@ test("layout footprints follow the fitted title and disappear when it no longer 
             .map((f) => f.coords);
     draw(4);
     expect(chrome()).toEqual([]);
-    draw();
+    draw(120);
+    expect(blocks()[0].x2).toBeLessThanOrEqual(120);
     expect(chrome()).toEqual([blocks()[0]]);
     draw(4);
     expect(chrome()).toEqual([]);
