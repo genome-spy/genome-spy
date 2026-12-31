@@ -43,26 +43,12 @@ EXAMPLE examples/docs/grammar/parameters/input-bindings.json height=250
 
 ## Expressions
 
-Parameters can be based on [expressions](./expressions.md), which can depend on
-other parameters. They are automatically re-evaluated when the dependent
-parameters change.
+A parameter [expression](./expressions.md) updates when its inputs change.
+It looks up names in the current view first, then in its ancestors, regardless
+of declaration order. In the example below, `C` can appear before `A` and `B`.
 
-A parameter expression looks for each name in the current view first, then
-in its ancestors. You can list parameters in any order. Here, `labelColor`
-uses the local blue `accent` even if a parent view defines a red `accent`.
-
-```json
-{
-  "params": [
-    { "name": "labelColor", "expr": "accent" },
-    { "name": "accent", "value": "blue" }
-  ]
-}
-```
-
-A parameter cannot depend on itself, even indirectly. To derive a local `accent`
-from a parent parameter, give the parent a distinct name such as `baseAccent`
-and use that name in the expression.
+A parameter cannot depend on itself, even indirectly. To derive a local
+`accent` from a parent parameter, name the parent input `baseAccent`.
 
 EXAMPLE examples/docs/grammar/parameters/expressions.json height=150
 
@@ -102,9 +88,8 @@ This pattern is useful when a child interaction controls shared state, such as
 a [reactive shared scale](./scale.md#parameter-scope). The ancestor must declare
 the target parameter before a child can push to it.
 
-Omit `expr` from an alias. GenomeSpy checks its syntax but ignores it when
-determining the value. To derive a value from the shared parameter, declare a
-separate expression parameter with a different name.
+GenomeSpy checks the syntax of an alias’s `expr` but never evaluates it.
+Use a separate parameter with a different name to derive a value.
 
 ### Transform Outputs
 
