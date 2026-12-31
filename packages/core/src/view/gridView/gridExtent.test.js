@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import LayerView from "../layerView.js";
 import ConcatView from "../concatView.js";
 import Rectangle from "../layout/rectangle.js";
 import { createAndInitialize, renderToLayout } from "../testUtils.js";
@@ -112,26 +113,58 @@ test("sharing a scale alone or leaving nested axes independent cannot span plots
     }
 });
 
-test("switches between per-view and container grids as nested members change", async () => {
+test.each(["layer", "vconcat"])(
+    "switches grid ownership when editing a nested %s",
+    async (kind) => {
+        const view = await createAndInitialize(
+            {
+                resolve,
+                config: { axisX: { grid: true } },
+                vconcat: [
+                    track(),
+                    kind === "layer"
+                        ? { height: 50, layer: [track()] }
+                        : { resolve, vconcat: [track()] },
+                ],
+            },
+            ConcatView
+        );
+        const inner = view.children[1];
+        if (!(inner instanceof LayerView || inner instanceof ConcatView))
+            throw new Error("Expected a container");
+
+        function heights() {
+            renderToLayout(view);
+            return grids(view).map((grid) => grid.coords.height);
+        }
+        const original = heights();
+        expect(original).toHaveLength(2);
+        await inner.addChildSpec({
+            ...track(),
+            encoding: {
+                x: { ...track().encoding.x, axis: { gridExtent: "container" } },
+            },
+        });
+        expect(heights()).toEqual([
+            inner.coords.y2 - view.children[0].coords.y,
+        ]);
+        await inner.removeChildAt(1);
+        expect(heights()).toEqual(original);
+    }
+);
+
+test("an independent bottom axis and its grid use the same side's defaults", async () => {
     const view = await createAndInitialize(
         {
-            resolve,
-            config: { axisX: { grid: true } },
-            vconcat: [track(), { resolve, vconcat: [track()] }],
+            config: {
+                axisBottom: { grid: true },
+                axisTop: { grid: false, gridExtent: "container" },
+            },
+            vconcat: [track()],
         },
         ConcatView
     );
-    const inner = /** @type {ConcatView} */ (view.children[1]);
-    expect(grids(view)).toHaveLength(2);
-    await inner.addChildSpec({
-        ...track(),
-        encoding: {
-            x: { ...track().encoding.x, axis: { gridExtent: "container" } },
-        },
-    });
     expect(grids(view)).toHaveLength(1);
-    await inner.removeChildAt(1);
-    expect(grids(view)).toHaveLength(2);
 });
 
 /** @param {number} aspectRatio */

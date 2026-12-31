@@ -84,6 +84,15 @@ export function isHConcatSpec(spec) {
 }
 
 /**
+ * The channel aligned across a stack, independent of scale or axis sharing.
+ * @param {import("../spec/view.js").ViewSpec} spec
+ * @returns {"x" | "y" | undefined}
+ */
+export function getAlignedChannel(spec) {
+    return isVConcatSpec(spec) ? "x" : isHConcatSpec(spec) ? "y" : undefined;
+}
+
+/**
  *
  * @param {import("../spec/view.js").ViewSpec} spec
  * @returns {spec is import("../spec/view.js").ConcatSpec}

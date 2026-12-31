@@ -606,11 +606,15 @@ export default class GridChild {
                     resolution: r,
                 });
                 await axisView.initializeChildren();
+                return axisView.axisProps;
             }
         };
 
-        /** @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel */
-        const createAxisGrid = async (channel) => {
+        /**
+         * @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel
+         * @param {import("../../spec/axis.js").GenomeAxis} [local]
+         */
+        const createAxisGrid = async (channel, local) => {
             const r = view.getAxisResolution(channel);
             if (
                 !r ||
@@ -618,10 +622,14 @@ export default class GridChild {
                     r.hostView.containerGridChannel === channel)
             )
                 return;
-            const props = getAxisPropsWithDefaults(r, channel);
+            const props = local ?? r.getAxisProps();
             if (!props) return;
 
-            const axis = { ...axisDefaults(r, props, view), ...props };
+            const axis = local ?? {
+                ...axisDefaults(r, props, view),
+                orient: CHANNEL_ORIENTS[channel][0],
+                ...props,
+            };
             if (axis.gridExtent === "container") {
                 throw new Error(
                     'Set gridExtent "container" on the shared axis host.'
@@ -629,7 +637,7 @@ export default class GridChild {
             }
             if (axis.grid || axis.chromGrid) {
                 const grid = new AxisGridView(axis, r, this.layoutParent, view);
-                gridLines[props.orient] = grid;
+                gridLines[axis.orient] = grid;
                 await grid.initializeChildren();
             }
         };
@@ -641,16 +649,16 @@ export default class GridChild {
                 }
 
                 const axisResolution = this.getAxisResolutionForAxis(channel);
-                if (axisResolution) {
-                    await createAxis(axisResolution, channel, view);
-                }
+                const local =
+                    axisResolution &&
+                    (await createAxis(axisResolution, channel, view));
 
                 // Gridlines also follow axis resolutions caught by ancestors.
                 if (
                     view.getConfiguredOrDefaultResolution(channel, "axis") !=
                     "excluded"
                 ) {
-                    await createAxisGrid(channel);
+                    await createAxisGrid(channel, local);
                 }
             }
 

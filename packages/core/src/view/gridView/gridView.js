@@ -66,8 +66,7 @@ import { moveArrayItem, shallowArrayEquals } from "../../utils/arrayUtils.js";
 import {
     isAnyConcatSpec,
     isContentViewport,
-    isHConcatSpec,
-    isVConcatSpec,
+    getAlignedChannel,
 } from "../viewSpecGuards.js";
 import {
     combineClipOptions,
@@ -220,14 +219,14 @@ export default class GridView extends ContainerView {
     #containerGrid;
 
     get containerGridChannel() {
-        const channel = this.#getConcatSharedChannel();
+        const channel = getAlignedChannel(this.spec);
         const axis = channel && this.#sharedAxes[channel];
         return axis?.axisProps.gridExtent === "container" ? channel : undefined;
     }
 
     /** A member can change the extent directly or select another axis style. */
     get gridOwnerChanged() {
-        const channel = this.#getConcatSharedChannel();
+        const channel = getAlignedChannel(this.spec);
         if (!channel) return false;
         const axis = this.resolutions.axis[channel];
         const props = axis?.getAxisProps();
@@ -498,7 +497,7 @@ export default class GridView extends ContainerView {
     }
 
     getInteractionCoords() {
-        const channel = this.#getConcatSharedChannel();
+        const channel = getAlignedChannel(this.spec);
         if (!channel) return;
         if (this.options.alignedChannel === channel) {
             return this.getTrackPlotGeometry(channel, true)?.viewport;
@@ -766,7 +765,7 @@ export default class GridView extends ContainerView {
                 view.getAxisResolution(channel) !== resolution ||
                 view.getScaleResolution(channel) !==
                     resolution.scaleResolution ||
-                (stack && view.#getConcatSharedChannel() !== channel) ||
+                (stack && getAlignedChannel(view.spec) !== channel) ||
                 (stack &&
                     view.getConfiguredOrDefaultResolution(channel, "axis") !==
                         "shared")
@@ -1865,7 +1864,7 @@ export default class GridView extends ContainerView {
 
         const annotationLayer = this.getAnnotationLayer();
         const annotationGeometry = annotationLayer
-            ? this.getTrackPlotGeometry(this.#getConcatSharedChannel())
+            ? this.getTrackPlotGeometry(getAlignedChannel(this.spec))
             : undefined;
         if (annotationLayer && annotationGeometry) {
             const parentClip = normalizeClipOptions(options);
@@ -1955,7 +1954,7 @@ export default class GridView extends ContainerView {
 
             const annotationLayer = this.getAnnotationLayer();
             const annotationCoords = annotationLayer
-                ? this.getTrackPlotGeometry(this.#getConcatSharedChannel())
+                ? this.getTrackPlotGeometry(getAlignedChannel(this.spec))
                       ?.viewport
                 : undefined;
             const pointedAnnotation =
@@ -2091,7 +2090,7 @@ export default class GridView extends ContainerView {
      * @returns {{ coords: Rectangle, zoomableResolutions: ReturnType<typeof getZoomableResolutions> } | undefined}
      */
     #getGapZoomTarget(point) {
-        const channel = this.#getConcatSharedChannel();
+        const channel = getAlignedChannel(this.spec);
         if (!channel) {
             return;
         }
@@ -2114,17 +2113,6 @@ export default class GridView extends ContainerView {
             coords,
             zoomableResolutions,
         };
-    }
-
-    /**
-     * @returns {import("../../spec/channel.js").PrimaryPositionalChannel | undefined}
-     */
-    #getConcatSharedChannel() {
-        return isVConcatSpec(this.spec)
-            ? "x"
-            : isHConcatSpec(this.spec)
-              ? "y"
-              : undefined;
     }
 
     /**

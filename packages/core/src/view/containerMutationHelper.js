@@ -15,7 +15,7 @@ import {
 import { configureViewsAfterScaleResolution } from "../genomeSpy/viewHierarchyConfig.js";
 import { VISIT_SKIP } from "./visit.js";
 import { isChromeView } from "./viewChrome.js";
-import { isImportSpec } from "./viewSpecGuards.js";
+import { isImportSpec, isAnyConcatSpec } from "./viewSpecGuards.js";
 import { cloneWithSpecOrigin } from "../utils/specOrigin.js";
 import { finalizeOutputDeclarations } from "./transformOutputDeclarations.js";
 import IntervalUrlSource from "../data/sources/lazy/intervalUrlSource.js";
@@ -36,7 +36,6 @@ export default class ContainerMutationHelper {
      *   specs: (ViewSpec | ImportSpec)[],
      *   insertView: (view: View, index: number) => import("./gridView/gridChild.js").default | void,
      *   removeView: (index: number) => void,
-     *   syncMutationGuideViews?: (gridChild?: import("./gridView/gridChild.js").default | void) => Promise<ReadonlySet<View>>,
      *   namePrefix: string,
      *   createViewOptions?: import("../types/viewContext.js").CreateViewOptions,
      *   specValidator?: (spec: ViewSpec) => void
@@ -140,7 +139,7 @@ export default class ContainerMutationHelper {
             // Guide views are container-specific. Sync them after configs and
             // assemblies are ready so generated guide marks can initialize.
             const guideRoots =
-                await this.options.syncMutationGuideViews?.(insertionResult);
+                await this.syncMutationGuideViews(insertionResult);
             this.#ensureContainerIsLive();
             await this.initializeMutationViews(guideRoots, childView);
             this.#ensureContainerIsLive();
@@ -209,7 +208,7 @@ export default class ContainerMutationHelper {
             attachViewLevelLegendProps(this.container);
 
             // Removed children may change shared guide ownership and visibility.
-            const guideRoots = await this.options.syncMutationGuideViews?.();
+            const guideRoots = await this.syncMutationGuideViews();
 
             await this.initializeMutationViews(guideRoots);
 
@@ -218,6 +217,21 @@ export default class ContainerMutationHelper {
             }
         } finally {
             await awaitDisposedSources(sources);
+        }
+    }
+
+    /**
+     * Layer edits can also change the enclosing stack's shared axis.
+     * @param {import("./gridView/gridChild.js").default | void} [inserted]
+     */
+    syncMutationGuideViews(inserted) {
+        const owner = this.container
+            .getDataAncestors()
+            .find((view) => isAnyConcatSpec(view.spec));
+        if (owner) {
+            return /** @type {import("./concatView.js").default} */ (
+                owner
+            ).syncMutationGuideViews(this.container, inserted);
         }
     }
 

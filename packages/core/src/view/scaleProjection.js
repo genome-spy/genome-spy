@@ -1,5 +1,5 @@
 import { isInChromeSubtree } from "./viewChrome.js";
-import { isHConcatSpec, isVConcatSpec } from "./viewSpecGuards.js";
+import { getAlignedChannel } from "./viewSpecGuards.js";
 
 export { screenAxis, scaleFraction } from "../scales/scalePosition.js";
 
@@ -27,9 +27,7 @@ function isAnnotationLayer(view) {
  */
 export function isRulerGapChannel(view, channels) {
     return (
-        channels.length === 1 &&
-        ((isVConcatSpec(view.spec) && channels[0] === "x") ||
-            (isHConcatSpec(view.spec) && channels[0] === "y"))
+        channels.length === 1 && getAlignedChannel(view.spec) === channels[0]
     );
 }
 

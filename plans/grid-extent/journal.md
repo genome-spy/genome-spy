@@ -31,3 +31,17 @@ cannot guarantee equal screen ranges. Grid and annotation checks now
 use the same half-pixel tolerance, and a nested hconcat test covers the
 mismatched heights. The grid still uses current axis bounds for placement
 before the plots draw.
+
+## Broader review
+
+A layer insertion can change the enclosing stack's shared axis just as
+a concat insertion can. Use the same ancestor refresh for both and check
+the grid bounds after insertion and removal. Local grids should use their
+axis's resolved orientation and style. A second free-slot lookup selected
+the opposite side. Centralize the aligned channel of a stack while keeping
+axis sharing separate from ruler and brush policy.
+
+The separate overlay investigation also found that automatic extent can
+leave shared tracks without a ruler or brush when one sibling excludes
+the scale. Parent and child eligibility checks disagree. Leave that and
+the ruler underlay projection for follow-up work.
