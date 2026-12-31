@@ -6,6 +6,9 @@ import {
     isPrimaryPositionalChannel,
 } from "../encoder/channels.js";
 import { isNestedDiscreteOffsetDef } from "../encoder/channelDef.js";
+import { getStyleMapping, normalizeStyle } from "../config/styleUtils.js";
+import { colorMapping } from "../config/mergeConfig.js";
+import deepEqual from "../utils/deepEqual.js";
 import mergeObjects from "../utils/mergeObjects.js";
 import {
     getConfiguredScaleConfig,
@@ -27,6 +30,30 @@ import { INDEX, LOCUS } from "./scaleResolutionConstants.js";
  * @typedef {import("../spec/scale.js").Scale} Scale
  * @typedef {import("./scaleResolution.js").ScaleResolutionMember} ScaleResolutionMember
  */
+
+/**
+ * @param {Scale[]} declarations
+ * @param {Channel} channel
+ */
+function sharedStyle(declarations, channel) {
+    let selected;
+    for (const props of declarations) {
+        if (props?.style === undefined) continue;
+        if (!isColorChannel(channel))
+            throw new Error(
+                `Scale style is only supported on color, fill and stroke, got ${channel}.`
+            );
+        const names = normalizeStyle(props.style);
+        if (!names.length) continue;
+        if (selected && !deepEqual(selected, names)) {
+            throw new Error(
+                `Conflicting scale styles for ${channel}: ${JSON.stringify(selected)} and ${JSON.stringify(names)}`
+            );
+        }
+        selected = names;
+    }
+    return selected;
+}
 
 /**
  * @param {object} options
@@ -67,7 +94,12 @@ export function resolveScalePropsBase({
               .filter((props) => props !== undefined);
 
     // TODO: Disabled scale: https://vega.github.io/vega-lite/docs/scale.html#disable
-    const mergedProps = mergeObjects(propArray, "scale", ["domain"]);
+    const style = sharedStyle(propArray, channel);
+    const mergedProps = mergeObjects(
+        propArray,
+        "scale",
+        style ? ["domain", "style", "range", "scheme"] : ["domain", "style"]
+    );
     if (mergedProps === null || mergedProps.type == "null") {
         return /** @type {Scale} */ ({ type: "null" });
     }
@@ -84,6 +116,32 @@ export function resolveScalePropsBase({
         }),
         ...mergedProps,
     };
+
+    if (style) {
+        let direct;
+        for (const declaration of propArray) {
+            const mapping = colorMapping(declaration, channel + " scale");
+            if (!mapping) continue;
+            if (direct && !deepEqual(direct, mapping)) {
+                throw new Error(
+                    "Conflicting color mappings for shared " +
+                        channel +
+                        " scale."
+                );
+            }
+            direct = mapping;
+        }
+        if (direct) {
+            Object.assign(props, direct);
+        } else {
+            const mapping = getStyleMapping(configScopes, style);
+            if (mapping) {
+                delete props.range;
+                delete props.scheme;
+                Object.assign(props, mapping);
+            }
+        }
+    }
 
     if (!props.type) {
         // TODO: When discrete positional scale inference is revisited, plumb

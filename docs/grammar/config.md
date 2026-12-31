@@ -18,7 +18,7 @@ EXAMPLE examples/docs/grammar/config/config-overview.json height=220
 | --- | --- | --- |
 | `theme` | The starting appearance of the whole visualization | Built-in theme names |
 | `config` | Defaults for a view and its descendants | Configuration objects and registered names |
-| `style` | Properties of a mark, axis, legend, title or view | Style names |
+| `style` | Properties of a mark, axis, legend, title, view or color scale | Style names |
 
 Each property accepts a single value or an ordered list. A package can
 supply a reusable theme as a configuration object. Pass that object to
@@ -362,7 +362,11 @@ For each dimension, GenomeSpy uses the first available value in this order.
 
 ### Scale defaults
 
-Scale defaults come from `config.scale` and `config.range`.
+Scale defaults come from `config.scale` and `config.range`. A
+[named color scale style](./scale.md#named-color-scale-styles) can override
+the palette for selected scales. Each style definition can supply either
+`range` or `scheme`. A later mapping replaces the entire earlier one,
+including scheme options such as `extent` and `count`.
 
 `config.scale` provides shared defaults and data-type-specific buckets such as
 `nominal`, `ordinal`, `quantitative`, `index`, and `locus`. Color scheme

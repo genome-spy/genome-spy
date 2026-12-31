@@ -94,6 +94,50 @@ describe("resolveConfig", () => {
         expect(getBuiltInThemeBackground("dark")).toBe("#333");
     });
 
+    test("replaces whole style mappings across named configs and import overrides", () => {
+        const panel = {
+            style: { signal: { range: ["white", "blue"], color: "red" } },
+        };
+        const name = { expr: "palette" };
+        const merged = resolveImportedSpecConfig(
+            {
+                config: [
+                    {
+                        style: {
+                            signal: {
+                                scheme: { name: "magma", extent: [0, 0.5] },
+                            },
+                        },
+                    },
+                    { style: { signal: { scheme: { name } } } },
+                ],
+            },
+            { config: "panel" },
+            { namedConfigs: new Map([["panel", panel]]) }
+        );
+        expect(merged.style.signal).toEqual({ color: "red", scheme: { name } });
+        expect(
+            /** @type {import("../spec/scale.js").SchemeParams} */ (
+                merged.style.signal.scheme
+            ).name
+        ).toBe(name);
+        expect(panel.style.signal.range).toEqual(["white", "blue"]);
+    });
+
+    test("rejects ambiguous styles even if overridden", () => {
+        expect(() =>
+            resolveImportedSpecConfig(
+                { config: { style: { bad: { scheme: "magma" } } } },
+                {
+                    config: {
+                        style: { bad: { scheme: "blues", range: ["red"] } },
+                    },
+                },
+                { namedConfigs: new Map() }
+            )
+        ).toThrow(/range and scheme.*bad/);
+    });
+
     test("each import config array merges independently before applying overrides", () => {
         const panel = {
             point: { tooltip: { handler: "panel", params: { x: 1 } } },

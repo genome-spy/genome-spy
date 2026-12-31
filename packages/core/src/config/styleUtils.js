@@ -1,4 +1,4 @@
-import { mergeConfigScopes } from "./mergeConfig.js";
+import { colorMapping, mergeConfigScopes } from "./mergeConfig.js";
 
 /** @typedef {string | string[] | null | undefined} Style */
 /** @typedef {import("../spec/config.js").GenomeSpyConfig} GenomeSpyConfig */
@@ -21,7 +21,7 @@ export function normalizeStyle(style) {
  * @param {string[]} [path]
  * @returns {Generator<Record<string, any>>}
  */
-export function* getStyleLayers(scopes, style, path = []) {
+function* expandStyles(scopes, style, path = []) {
     for (const name of normalizeStyle(style)) {
         if (path.includes(name)) {
             throw new Error(
@@ -33,11 +33,38 @@ export function* getStyleLayers(scopes, style, path = []) {
         const parents = definitions.findLast(
             (def) => def?.style !== undefined
         )?.style;
-        if (parents) yield* getStyleLayers(scopes, parents, [...path, name]);
+        if (parents) yield* expandStyles(scopes, parents, [...path, name]);
 
         for (const definition of definitions) {
-            if (definition) yield { ...definition, style: undefined };
+            if (definition) yield definition;
         }
+    }
+}
+
+/**
+ * @param {GenomeSpyConfig[]} scopes
+ * @param {Style} style
+ */
+export function getStyleMapping(scopes, style) {
+    let mapping;
+    for (const layer of expandStyles(scopes, style)) {
+        mapping = colorMapping(layer, "scale style") ?? mapping;
+    }
+    return mapping;
+}
+
+/**
+ * Keep scale expressions out of marks and guides sharing the same name.
+ * @param {GenomeSpyConfig[]} scopes
+ * @param {Style} style
+ */
+export function* getStyleLayers(scopes, style) {
+    for (const definition of expandStyles(scopes, style)) {
+        const layer = { ...definition };
+        delete layer.style;
+        delete layer.range;
+        delete layer.scheme;
+        yield layer;
     }
 }
 

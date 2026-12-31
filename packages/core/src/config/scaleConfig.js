@@ -81,6 +81,7 @@ function getBaseScaleConfig(scaleConfig) {
 
     const base = /** @type {Record<string, any>} */ ({ ...scaleConfig });
     for (const key of [
+        "style",
         "nominal",
         "ordinal",
         "quantitative",

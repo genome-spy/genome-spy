@@ -30,6 +30,12 @@ export type ScaleType =
 
 export interface Scale {
     /**
+     * Named styles supplying a range or scheme for color, fill or stroke.
+     * The last mapping wins. A direct mapping overrides the styles.
+     */
+    style?: string | string[];
+
+    /**
      * The name of the scale. Names are optional but allow the scales to be referenced and found with the API.
      */
     name?: string;

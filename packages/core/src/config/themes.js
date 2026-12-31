@@ -5,7 +5,7 @@
  */
 
 import { LOCUS_AXIS_DEFAULTS } from "./defaults/axisDefaults.js";
-import { mergeConfigScopes } from "./mergeConfig.js";
+import { mergeConfigs, mergeConfigScopes } from "./mergeConfig.js";
 import { defaultThemeColor } from "./defaultThemeColors.js";
 
 /** @type {import("../spec/config.js").GenomeSpyConfig} */
@@ -408,6 +408,6 @@ export function resolveThemeSelection(selection) {
     }
 
     return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
-        mergeConfigScopes(names.map((name) => getThemeConfig(name)))
+        mergeConfigs(names.map((name) => getThemeConfig(name)))
     );
 }

@@ -158,12 +158,12 @@ export interface ScaleConfig extends Partial<Scale> {
     /**
      * Defaults for GenomeSpy's `index` scales.
      */
-    index?: Partial<Scale>;
+    index?: Omit<Partial<Scale>, "style">;
 
     /**
      * Defaults for GenomeSpy's `locus` scales.
      */
-    locus?: Partial<Scale>;
+    locus?: Omit<Partial<Scale>, "style">;
 
     /**
      * Default color scheme for nominal color scales.
@@ -241,6 +241,12 @@ type CombinedStyleConfig = MergeProps<
 export type StyleConfig = Partial<
     MergeProps<CombinedStyleConfig, LegendConfig>
 > & {
+    /** Complete color range for a scale. Mutually exclusive with scheme. */
+    range?: Scale["range"];
+
+    /** Color scheme for a scale. Mutually exclusive with range. */
+    scheme?: Scale["scheme"];
+
     /** Default width for a plot referencing this style through `view.style`. */
     width?: ViewSize;
     /** Default height for a plot referencing this style through `view.style`. */
@@ -409,7 +415,7 @@ export interface GenomeSpyConfig {
     headerColumn?: FacetHeader;
 
     /**
-     * Named defaults for marks, axes, legends, titles and views. Each style can
+     * Named defaults for marks, guides, views and color scales. Each style can
      * reference other styles through its own `style` property. References apply
      * from left to right, followed by the style's own properties. Set `style`
      * to `null` to remove inherited references.

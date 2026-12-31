@@ -1,3 +1,4 @@
+import { normalizeStyle } from "../config/styleUtils.js";
 import deepEqual from "../utils/deepEqual.js";
 import DomainRuntime from "./domainRuntime.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
@@ -832,14 +833,16 @@ export default class ScaleResolution {
      */
     #registerMember(newMember, inserting = false) {
         const member = normalizeMember(newMember);
-        const props = member.channelDef.scale;
+        const props = comparableScale(member.channelDef.scale);
         if (
             inserting &&
             props &&
             Object.keys(props).length &&
             !this.#members
                 .values()
-                .some(({ channelDef }) => deepEqual(channelDef.scale, props))
+                .some(({ channelDef }) =>
+                    deepEqual(comparableScale(channelDef.scale), props)
+                )
         ) {
             this.#rejectLiveScaleDeclaration();
         }
@@ -2000,4 +2003,12 @@ function domainConfigurationChanged(previous, next) {
         const b = next?.[property];
         return !deepEqual(a, b);
     });
+}
+
+/** @param {import("../spec/scale.js").Scale | null | undefined} props */
+function comparableScale(props) {
+    if (props?.style === undefined) return props;
+    const { style, ...rest } = props;
+    const names = normalizeStyle(style);
+    return names.length ? { ...rest, style: names } : rest;
 }
