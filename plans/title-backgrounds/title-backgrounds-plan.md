@@ -1,16 +1,44 @@
 # Backgrounds for view titles
 
-A title and its subtitle form one block. Give that block a fitted background
-for an IGV.js-style label or a band across the title frame for a Canopy-style
-heading. Keep placement and space reservation independent of the paint.
+GenomeSpy’s built-in [`overlay-title` style](../../packages/core/src/config/defaults/titleDefaults.js)
+places a heading inside the plot without reserving space. As the user pans
+or zooms, points or lines can move behind the heading and make it hard to
+read. Let authors add a background to the existing style while keeping the
+plot the same size.
 
-IGV.js positions an HTML label over the plot and draws it again for SVG.
-Use its appearance as a reference. GenomeSpy can draw the same measured
-rectangle in interactive views and exports. [Canopy](../tracks/theme-studies.md#1-measure-the-title-and-its-background-together)
-currently borrows the plot shadow and leaves space by hand. A reserved band
-should fit even when the plot is shorter than its heading.
+A single background surrounds the title and subtitle. By default it fits
+the text. Authors can also extend it across the frame to make a heading
+band. Both options work with overlays and with titles that reserve space.
+Existing titles keep their appearance unless an author opts in.
 
 ## Authoring
+
+For example, a scatterplot could use this proposed `title` property to keep
+its heading legible over dense points. The built-in style supplies the
+placement.
+
+```json
+{
+  "title": {
+    "style": "overlay-title",
+    "text": "Daily rainfall",
+    "subtitle": "Helsinki, 2025",
+    "background": { "fill": "white", "fillOpacity": 0.9, "padding": 4 }
+  }
+}
+```
+
+A theme can set the same `background` in `config.style["overlay-title"]`
+for all views using that style. An individual title can clear it with
+`background: null`.
+
+### Track theme examples
+
+An IGV.js-style label adds a thin border to the overlay.
+[Canopy](../tracks/theme-studies.md#1-measure-the-title-and-its-background-together)
+uses a full-width band above the plot. Measuring the band with the title
+would replace Canopy’s displaced shadow and manual spacing, even on rows
+shorter than their heading.
 
 These are proposed entries in separate themes' `config.style` dictionaries.
 Apply each after [tracksTheme](../../packages/tracks/src/theme.js). Both
@@ -65,6 +93,8 @@ const style = {
     },
 };
 ```
+
+### Title properties
 
 Add `background?: TitleBackground | null` to [Title](../../packages/core/src/spec/title.d.ts).
 Omission inherits the theme. Explicit `null` clears the decoration through
@@ -139,25 +169,28 @@ One implementation milestone, `feat(core): add fitted and full backgrounds to vi
 Update the schema, [title guide](../../docs/grammar/title.md), runnable examples
 and Core changeset together. Verify the following before delivery.
 
-1. Exercise both examples from JSON in headless Core. Check inherited paint,
+1. Render the scatterplot in headless Core with the built-in overlay alone,
+   a themed background and a local reset. Verify identical plot bounds in
+   all three cases and identical text placement before and after the reset.
+2. Exercise both track themes from JSON in headless Core. Check inherited paint,
    local overrides and clearing. Compare direct file and hub titles from
    local fixtures, including an explicit empty override. Verify SVG bounds
    and stacking for a long subtitle, multiline heading, subtitle alone and
    both strings empty. Shrink below the ellipsis width and expand again.
    Check that the entire block disappears and returns without a stale box.
-2. In a stack with a shared x axis and unequal y axes, compare short and tall
+3. In a stack with a shared x axis and unequal y axes, compare short and tall
    rows. The Canopy bands align and clear the marks without a shadow or fixed
    heading allowance. IGV.js overlays leave plot dimensions unchanged.
-3. Resize a narrow browser embed and change labels, padding, stroke width
+4. Resize a narrow browser embed and change labels, padding, stroke width
    and opacity through parameters. Compare WebGL, Canvas2D, SVG and PNG
    for matching text, corners and border placement. Pan through the overlay
    and check that marks remain pickable. Remove and reinsert a titled view.
-4. Check an ordinary chart outside Tracks and a facet grid inheriting a
-   title background. Verify a decorated column title, a rotated row title
-   with the decoration cleared and unchanged category labels.
+5. Check a facet grid inheriting a title background. Verify a decorated
+   column title, a rotated row title with the decoration cleared and
+   unchanged category labels.
    Run focused layout and export tests, Core type and schema checks and
    the affected documentation examples.
 
 The main open question is how much of the existing fitted text path can
 serve both overlays and margins while preserving ordinary title positions.
-Resolve it against the two examples before extracting any shared helper.
+Resolve it against the examples before extracting any shared helper.
