@@ -13,7 +13,7 @@ Existing titles keep their appearance unless an author opts in.
 
 ## Authoring
 
-For example, a scatterplot could use this proposed `title` property to keep
+For example, a scatterplot could use this `title` property to keep
 its heading legible over dense points. The built-in style supplies the
 placement.
 
@@ -35,13 +35,13 @@ for all views using that style. An individual title can clear it with
 ### Track theme examples
 
 An IGV.js-style label adds a thin border to the overlay.
-[Canopy](../tracks/theme-studies.md#1-measure-the-title-and-its-background-together)
+Canopy, a theme study on the separate Tracks branch,
 uses a full-width band above the plot. Measuring the band with the title
 would replace Canopy’s displaced shadow and manual spacing, even on rows
 shorter than their heading.
 
 These are proposed entries in separate themes' `config.style` dictionaries.
-Apply each after [tracksTheme](../../packages/tracks/src/theme.js). Both
+Apply each after `tracksTheme` on that branch. Both
 examples route hub headings directly through the same style. Otherwise
 `hub-side-title` forces a margin frame and a 200 px limit, which conflicts
 with an overlay. Keep the compact label and honor explicit text overrides.
@@ -206,6 +206,12 @@ Temporary checks used local signal records and both styles above with direct,
 hub and cleared labels. Chromium checks exercised WebGL and Canvas2D,
 including live padding, border and opacity changes, PNG and SVG export and
 picking beneath the overlay after resizing, zooming and panning.
+
+Review uncovered two layout problems. Translating a margin heading could
+hide its subtitle because the translation reduced the available height.
+Fitting now accounts for movement along the edge and preserves the reserved
+thickness. Aligned layouts now use the fitted rectangle directly and skip
+titles that disappear on resize. The SVG regressions exercise both cases.
 
 The existing Canopy theme still uses its shadow. Migrating the theme and
 adding a new IGV.js study are separate Tracks work.
