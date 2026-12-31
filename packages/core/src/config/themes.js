@@ -79,6 +79,9 @@ const VEGALITE_THEME = {
         "arrow-transcript": {
             color: "black",
         },
+        "scrollbar-thumb": {
+            fill: "gray",
+        },
         "selection-brush": {
             stroke: "black",
         },
@@ -146,6 +149,9 @@ const BUILT_IN_THEME_DEFINITIONS = {
         style: {
             "arrow-transcript": {
                 color: defaultThemeColor("foreground"),
+            },
+            "scrollbar-thumb": {
+                fill: defaultThemeColor("stroke"),
             },
             "selection-brush": {
                 stroke: defaultThemeColor("foreground"),
@@ -235,6 +241,7 @@ const BUILT_IN_THEME_DEFINITIONS = {
                 "group-title": { color: "#fff" },
                 "group-subtitle": { color: "#fff" },
                 "arrow-transcript": { color: "#fff" },
+                "scrollbar-thumb": { fill: "#aaa" },
                 "selection-brush": { stroke: "#fff" },
                 "gradient-selection-brush": { shadowColor: "#333" },
             },

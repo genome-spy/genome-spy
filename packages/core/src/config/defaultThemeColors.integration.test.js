@@ -144,6 +144,46 @@ test.each(["unit", "layer", "concat"])(
     }
 );
 
+test.each(
+    /** @type {const} */ ([
+        [undefined, DEFAULT_THEME_COLORS.stroke, darkColors.stroke],
+        ["vegalite", "gray", "gray"],
+        ["dark", "#aaa", "#aaa"],
+    ])
+)(
+    "scrollbar thumbs respect the %s theme and scoped styles",
+    async (theme, initial, changed) => {
+        const { view, palette } = await create({
+            theme,
+            data: { values: [{}] },
+            config: { style: { "scrollbar-thumb": { fillOpacity: 0.8 } } },
+            vconcat: [
+                { mark: "point", height: 300, viewportHeight: 100 },
+                {
+                    mark: "point",
+                    width: 300,
+                    viewportWidth: 100,
+                    config: { style: { "scrollbar-thumb": { fill: "red" } } },
+                },
+            ],
+        });
+        try {
+            // Scrollbars are omitted from SVG exports, so check their live encoders.
+            const vertical = unit(view, "scrollbar-vertical").mark.encoders;
+            const horizontal = unit(view, "scrollbar-horizontal").mark.encoders;
+            expect(vertical.fill({})).toBe(initial);
+            expect(horizontal.fillOpacity({})).toBe(0.8);
+
+            palette.setValue({ ...darkColors });
+            await view.paramRuntime.whenPropagated();
+            expect(vertical.fill({})).toBe(changed);
+            expect(horizontal.fill({})).toBe("red");
+        } finally {
+            view.disposeSubtree();
+        }
+    }
+);
+
 test("one palette update recolors generated guides and neutral marks while preserving data and interaction state", async () => {
     const { view, palette, render } = await create({
         title: { text: "Neutral title", subtitle: "Neutral subtitle" },

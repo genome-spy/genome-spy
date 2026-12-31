@@ -75,12 +75,7 @@ export default class Scrollbar extends UnitView {
                 data: { values: [{}] },
                 mark: {
                     type: "rect",
-                    fill: "#b0b0b0",
-                    fillOpacity: 0.6,
-                    stroke: "white",
-                    strokeWidth: 1,
-                    strokeOpacity: 1,
-                    cornerRadius: 5,
+                    style: "scrollbar-thumb",
                     clip: false,
                 },
             },
