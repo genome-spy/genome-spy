@@ -13,42 +13,57 @@ should fit even when the plot is shorter than its heading.
 ## Authoring
 
 These are proposed entries in separate themes' `config.style` dictionaries.
-The existing track generator supplies the text.
+Apply each after [tracksTheme](../../packages/tracks/src/theme.js). Both
+examples route hub headings directly through the same style. Otherwise
+`hub-side-title` forces a margin frame and a 200 px limit, which conflicts
+with an overlay. Keep the compact label and honor explicit text overrides.
 
 ```js
 // IGV.js
-"track-title": {
-    style: "overlay-title",
-    dx: 8,
-    offset: -8,
-    background: {
-        fill: "white",
-        stroke: "#444",
-        strokeWidth: 1,
-        cornerRadius: 2,
-        padding: { left: 4, right: 4 },
+const style = {
+    "track-title": {
+        style: "overlay-title",
+        dx: 8,
+        offset: -8,
+        background: {
+            fill: "white",
+            stroke: "#444",
+            strokeWidth: 1,
+            cornerRadius: 2,
+            padding: { left: 4, right: 4 },
+        },
     },
-}
+    "hub-track-title": {
+        style: "track-title",
+        text: { expr: "trackInfo.compactTitle" },
+    },
+};
 ```
 
 ```js
 // Canopy
-"track-title": {
-    style: "group-title",
-    frame: "margin",
-    orient: "top",
-    anchor: "start",
-    align: "left",
-    offset: 0,
-    fontSize: 14,
-    fontWeight: "bold",
-    subtitlePadding: 2,
-    background: {
-        extent: "full",
-        fill: "#dceae0",
-        padding: { left: 12, right: 12, top: 6, bottom: 6 },
+const style = {
+    "track-title": {
+        style: "group-title",
+        frame: "margin",
+        orient: "top",
+        anchor: "start",
+        align: "left",
+        offset: 0,
+        fontSize: 14,
+        fontWeight: "bold",
+        subtitlePadding: 2,
+        background: {
+            extent: "full",
+            fill: "#dceae0",
+            padding: { left: 12, right: 12, top: 6, bottom: 6 },
+        },
     },
-}
+    "hub-track-title": {
+        style: "track-title",
+        text: { expr: "trackInfo.compactTitle" },
+    },
+};
 ```
 
 Add `background?: TitleBackground | null` to [Title](../../packages/core/src/spec/title.d.ts).
@@ -79,9 +94,14 @@ existing typography out of scope.
 - Fit each line to the available inner width before measuring the box.
   Keep the existing pixel `limit` as a text cap. Reuse margin ellipsis and
   heading priority when space is tight. A missing heading still permits a
-  subtitle. When neither survives, draw nothing. Empty strings reserve no
-  space. Exact percentage limits like IGV.js's 50% are deferred to avoid
-  introducing a second sizing grammar or width-dependent side margins.
+  subtitle. Defer the exact IGV.js 50% cap. A pixel cap and the available
+  width suffice for the first version.
+- Distinguish missing content from a lack of room. When both strings
+  resolve to empty, reserve nothing. When arrangement hides lines, keep
+  the measured reservation stable so aligned plots stay put. If no visible
+  text remains, skip the rectangle and text without another layout pass.
+  [Line fitting](../../packages/core/src/fonts/truncateText.js) can leave
+  only newline characters when even the ellipsis cannot fit.
 
 ## Implementation and boundaries
 
@@ -99,9 +119,15 @@ reflow and disposal hooks. Text, typography, padding and stroke width can
 change geometry. Pass paint expressions directly to the mark. Toggling
 opacity must not move the plot. Preserve the existing path for undecorated
 titles, including rotation. Reject decorated titles with nonzero or dynamic
-rotation. Check [batched facet headers](../../packages/core/src/view/facetHeaderView.js)
-separately because they share title resolution but bypass TitleView.
-Do not allocate space for a decoration they cannot draw.
+rotation after resolving defaults. Side titles need explicit `angle: 0`
+unless their style already sets it.
+
+[Facet dimension titles](../../packages/core/src/view/facetView.js) use
+TitleView and follow the same rotation rule. Clear inherited backgrounds
+with `background: null` for rotated row titles. Keep the existing facet
+restriction on margin frames. [Batched category labels](../../packages/core/src/view/facetHeaderView.js)
+share title resolution but have no background property. Exclude inherited
+backgrounds there before validating rotation or measuring overhang.
 
 Leave axes, view backgrounds, Tracks generators and renderer APIs unchanged.
 Removing this feature should touch only title contracts, layout, examples
@@ -114,8 +140,11 @@ Update the schema, [title guide](../../docs/grammar/title.md), runnable examples
 and Core changeset together. Verify the following before delivery.
 
 1. Exercise both examples from JSON in headless Core. Check inherited paint,
-   local overrides and clearing. Verify SVG bounds and stacking for a long
-   subtitle, multiline heading, subtitle alone and both strings empty.
+   local overrides and clearing. Compare direct file and hub titles from
+   local fixtures, including an explicit empty override. Verify SVG bounds
+   and stacking for a long subtitle, multiline heading, subtitle alone and
+   both strings empty. Shrink below the ellipsis width and expand again.
+   Check that the entire block disappears and returns without a stale box.
 2. In a stack with a shared x axis and unequal y axes, compare short and tall
    rows. The Canopy bands align and clear the marks without a shadow or fixed
    heading allowance. IGV.js overlays leave plot dimensions unchanged.
@@ -123,7 +152,9 @@ and Core changeset together. Verify the following before delivery.
    and opacity through parameters. Compare WebGL, Canvas2D, SVG and PNG
    for matching text, corners and border placement. Pan through the overlay
    and check that marks remain pickable. Remove and reinsert a titled view.
-4. Check an ordinary chart outside Tracks and an undecorated facet grid.
+4. Check an ordinary chart outside Tracks and a facet grid inheriting a
+   title background. Verify a decorated column title, a rotated row title
+   with the decoration cleared and unchanged category labels.
    Run focused layout and export tests, Core type and schema checks and
    the affected documentation examples.
 
