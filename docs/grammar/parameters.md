@@ -102,6 +102,10 @@ This pattern is useful when a child interaction controls shared state, such as
 a [reactive shared scale](./scale.md#parameter-scope). The ancestor must declare
 the target parameter before a child can push to it.
 
+Omit `expr` from an alias. GenomeSpy checks its syntax but ignores it when
+determining the value. To derive a value from the shared parameter, declare a
+separate expression parameter with a different name.
+
 ### Transform Outputs
 
 A child transform can publish a read-only array to an ancestor by using

@@ -1,8 +1,7 @@
 # Order-independent parameter lookup within a view
 
-Proposed Core 1.x fix for
-[#1137](https://github.com/genome-spy/genome-spy/issues/1137), based on
-`9ea105ff1`.
+Core 1.x fix for [#1137](https://github.com/genome-spy/genome-spy/issues/1137),
+based on `9ea105ff1`.
 
 ## Contract and compatibility
 
@@ -27,10 +26,9 @@ evaluate it, even if it mentions a scale. This consistently applies the eager
 behavior to cases that previously entered the deferred path. Consider rejecting
 the combination separately for v2.
 
-## One implementation milestone
+## Implementation
 
-Tentative commit:
-`fix(core): resolve parameter expressions independently of declaration order`
+Implemented in `a2730846d`.
 
 1. In [View](../../packages/core/src/view/view.js), retain the existing setup of
    transform outputs, implicit sizes and the combined authored and generated
@@ -75,10 +73,10 @@ Tentative commit:
    [shared output ownership rules](../../packages/core/src/data/flowOutput.push.test.js)
    intact. A transform producer and its owner must be inserted together.
 
-## Acceptance and delivery
+## Acceptance criteria
 
-Extend existing Core Vitest coverage, using headless views for observable
-behavior and focused runtime tests for lifecycle details.
+Use headless views for observable behavior and focused runtime tests for
+lifecycle details.
 
 - Exercise both orders with and without a parent. Update each input separately.
   Include a forward chain and a local value shadowing a pending ancestor. Reject
@@ -110,3 +108,25 @@ behavior and focused runtime tests for lifecycle details.
 
 Limit new cleanup to demonstrated leaks during parameter initialization. No
 general rollback of writes to ancestor values is proposed.
+
+## Verification and compatibility decision
+
+Core's existing visibility test relied on declaration order to bind a child
+expression to an ancestor. Moving that expression to the parent preserves the
+test's purpose of validating layout dependencies in their defining scope. The
+[visibility tests](../../packages/core/src/genomeSpy/viewDataInit.test.js) also
+cover a local expression shadowing a pending ancestor and forward references
+across zoom changes. No public guide promises sequential lookup. The
+[patch note](../../.changeset/local-parameter-lookup.md) explains the migration
+for external specifications.
+
+The Core source suite passed (4,991 tests). The three affected suites passed
+again after final test edits, including an additional alias syntax error case.
+Core type checking, lint, guide JSON validation and both release checks passed.
+In Chromium, dragging the overview brush in the two-way linking example selected
+an interval and zooming the detail view narrowed the same interval.
+
+Independent implementation review found no blocking issues. The
+[outer alias guide](../../docs/grammar/parameters.md#pushing-parameters-to-an-outer-scope)
+now clarifies that `expr` on an alias is checked for syntax and ignored for
+evaluation.
