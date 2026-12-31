@@ -8,6 +8,8 @@ import {
 } from "../encoder/encoder.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
 import { createIntervalSelection } from "../selection/selection.js";
+import { createHeadlessEngine } from "../view/testUtils.js";
+import UnitView from "../view/unitView.js";
 import dataTooltipHandler from "./dataTooltipHandler.js";
 
 /**
@@ -272,6 +274,7 @@ test("Uses the active conditional color branch for point tooltip legends", async
         getType: () => "point",
         unitView: {
             getTitleText: () => "",
+            getEncodingScaleResolution: () => ({}),
             paramRuntime,
         },
     });
@@ -283,3 +286,91 @@ test("Uses the active conditional color branch for point tooltip legends", async
     expect(legends).toHaveLength(1);
     expect(legends[0].getAttribute("style")).toContain("#0F7574");
 });
+
+test("a shared scale labels different tooltip fields without replacing their data", async () => {
+    const { view } = await createHeadlessEngine({
+        data: { values: [{ name: 1, state: "1" }] },
+        resolve: { scale: { color: "shared" } },
+        scales: {
+            color: {
+                domain: [1, "1"],
+                labelRange: ["Number", "Text"],
+                range: ["red", "blue"],
+            },
+        },
+        vconcat: [
+            {
+                mark: "rect",
+                encoding: { color: { field: "name", type: "nominal" } },
+            },
+            {
+                mark: "rect",
+                encoding: {
+                    color: { field: "state", type: "nominal" },
+                    tooltip: [
+                        { field: "state", title: "State" },
+                        {
+                            expr: "scaleLabel('color', datum.state)",
+                            title: "Label",
+                        },
+                        { expr: "datum.state", title: "Raw" },
+                    ],
+                },
+            },
+        ],
+    });
+    const [a, b] = view.getDescendants().filter((v) => v instanceof UnitView);
+    const datum = { name: 1, state: "1" };
+    const first = toContainer(await dataTooltipHandler(datum, a.mark));
+    const second = toContainer(await dataTooltipHandler(datum, b.mark));
+    expect(first.querySelector("td").textContent.trim()).toBe("Number");
+    expect(
+        first.querySelector(".color-legend").getAttribute("style")
+    ).toContain("red");
+    expect(
+        Array.from(second.querySelectorAll("td"), (cell) =>
+            cell.textContent.trim()
+        )
+    ).toEqual(["Text", "Text", "1"]);
+    expect(second.querySelectorAll(".color-legend")).toHaveLength(1);
+    expect(
+        second.querySelector("td .color-legend").getAttribute("style")
+    ).toContain("blue");
+    expect(datum).toEqual({ name: 1, state: "1" });
+    view.disposeSubtree();
+});
+
+test.each([
+    ["a\\.b", "['a.b']", "a.b"],
+    ["a.b", "a['b']", "a\\.b"],
+])(
+    "matches configured tooltip paths for color field %s",
+    async (field, same, other) => {
+        // The two fields have the same value and flattened name but distinct paths.
+        const datum = { "a.b": "A", a: { b: "A" } };
+        const { view } = await createHeadlessEngine({
+            data: { values: [datum] },
+            mark: "rect",
+            encoding: {
+                color: {
+                    field,
+                    type: "nominal",
+                    scale: {
+                        domain: ["A"],
+                        range: ["red"],
+                        labelRange: ["Annotated"],
+                    },
+                },
+                tooltip: [{ field: same }, { field: other }],
+            },
+        });
+        if (!(view instanceof UnitView)) throw new Error("Expected unit view");
+        const table = toContainer(await dataTooltipHandler(datum, view.mark));
+        const [match, unrelated] = table.querySelectorAll("td");
+        expect(match.textContent.trim()).toBe("Annotated");
+        expect(match.querySelector(".color-legend")).not.toBeNull();
+        expect(unrelated.textContent.trim()).toBe("A");
+        expect(unrelated.querySelector(".color-legend")).toBeNull();
+        view.disposeSubtree();
+    }
+);

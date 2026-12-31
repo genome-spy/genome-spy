@@ -405,16 +405,21 @@ function canMergeSymbolChannels(primary, secondary, legendParent) {
     const primaryResolution = legendParent.getScaleResolution(primary);
     const secondaryResolution = legendParent.getScaleResolution(secondary);
 
+    if (
+        !isFieldDef(primaryDef) ||
+        !isFieldDef(secondaryDef) ||
+        primaryDef.field !== secondaryDef.field ||
+        !primaryResolution ||
+        !secondaryResolution
+    )
+        return false;
+
+    const domain = primaryResolution.getDomain();
+    const a = primaryResolution.labels;
+    const b = secondaryResolution.labels;
     return (
-        isFieldDef(primaryDef) &&
-        isFieldDef(secondaryDef) &&
-        primaryDef.field === secondaryDef.field &&
-        primaryResolution &&
-        secondaryResolution &&
-        shallowArrayEquals(
-            primaryResolution.getDomain(),
-            secondaryResolution.getDomain()
-        )
+        shallowArrayEquals(domain, secondaryResolution.getDomain()) &&
+        (a === b || domain.every((value) => a?.get(value) === b?.get(value)))
     );
 }
 

@@ -33,6 +33,10 @@ test.each(/** @type {const} */ (["left", "right"]))(
                         color: {
                             field: "group",
                             type: "nominal",
+                            scale: {
+                                domain: categories,
+                                labelRange: categories.map((v) => "Label " + v),
+                            },
                             legend: {
                                 orient,
                                 columns,
@@ -75,7 +79,7 @@ test.each(/** @type {const} */ (["left", "right"]))(
                 (el) => el.textContent
             );
 
-            expect(labels).toEqual(categories);
+            expect(labels).toEqual(categories.map((v) => "Label " + v));
             expect(width).toBeGreaterThan(previousWidth);
             previousWidth = width;
             expect(warnings).toEqual([]);

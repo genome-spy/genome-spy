@@ -41,6 +41,7 @@ function createViewStub({
     }
 
     const scaleResolution = {
+        getConfigurationRef: () => ({ subscribe: () => () => {} }),
         getResolvedScaleType: () => scaleType,
         subscribeZoomExtent: (/** @type {() => void} */ listener) => {
             extentListener = listener;

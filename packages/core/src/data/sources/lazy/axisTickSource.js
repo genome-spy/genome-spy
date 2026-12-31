@@ -52,15 +52,14 @@ export default class AxisTickSource extends SingleAxisLazySource {
 
         this.params = paramsWithDefaults;
         const scaleType = this.scaleResolution.getResolvedScaleType();
-        if (scaleType !== "band" && scaleType !== "point")
-            this.registerDisposer(
-                this.scaleResolution.subscribeZoomExtent(() => {
-                    // Before the first load, initialization will generate the ticks.
-                    if (this.completed) {
-                        void this.onDomainChanged();
-                    }
-                })
-            );
+        const refresh = () => {
+            if (this.completed) void this.onDomainChanged();
+        };
+        this.registerDisposer(
+            scaleType === "band" || scaleType === "point"
+                ? this.scaleResolution.getConfigurationRef().subscribe(refresh)
+                : this.scaleResolution.subscribeZoomExtent(refresh)
+        );
 
         const tickCountSpec = paramsWithDefaults.axis.tickCount;
         if (isExprRef(tickCountSpec)) {
@@ -152,7 +151,11 @@ export default class AxisTickSource extends SingleAxisLazySource {
             : [];
         const ticksChanged =
             this.ticks == null || !shallowArrayEquals(ticks, this.ticks);
-        const format = tickFormat(scale, requestedCount, axisParams.format);
+        const fallback = tickFormat(scale, requestedCount, axisParams.format);
+        const labels = this.scaleResolution.labels;
+        const format = (
+            /** @type {import("../../../spec/channel.js").Scalar} */ value
+        ) => labels?.get(value) ?? fallback(value);
         let labelsChanged = ticksChanged;
         if (!labelsChanged) {
             for (let i = 0; i < ticks.length; i++) {

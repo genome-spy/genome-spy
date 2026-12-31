@@ -39,21 +39,21 @@ export default class LegendEntriesSource extends DataSource {
 
         const publish = () => this.#publishEntries();
         this.scaleResolution.addEventListener("domain", publish);
-        if (params.channel == "size") {
-            const publishSizeEntries = () => {
-                if (this.#deferRangeUpdateIfSuspended()) {
-                    return;
-                }
-
-                this.#domain = undefined;
-                this.#publishEntries();
-            };
-            this.scaleResolution.addEventListener("range", publishSizeEntries);
+        const refresh = () => {
+            if (this.#deferRangeUpdateIfSuspended()) return;
+            this.#domain = undefined;
+            publish();
+        };
+        if (params.dataType !== "quantitative")
+            this.registerDisposer(
+                this.scaleResolution.getConfigurationRef().subscribe(() => {
+                    if (this.completed) refresh();
+                })
+            );
+        if (params.channel === "size") {
+            this.scaleResolution.addEventListener("range", refresh);
             this.registerDisposer(() =>
-                this.scaleResolution.removeEventListener(
-                    "range",
-                    publishSizeEntries
-                )
+                this.scaleResolution.removeEventListener("range", refresh)
             );
         }
         this.registerDisposer(() =>
@@ -146,15 +146,14 @@ export default class LegendEntriesSource extends DataSource {
 
     #createDiscreteEntries() {
         const format = this.params.format;
-        const formatter = format
-            ? (
-                  /** @type {import("../../../spec/channel.js").Scalar} */ value
-              ) => numberFormat(format)(Number(value))
-            : undefined;
+        const fallback = format ? numberFormat(format) : undefined;
+        const labels = this.scaleResolution.labels;
 
         const entries = createDiscreteLegendEntries(
             this.scaleResolution,
-            formatter
+            (value) =>
+                labels?.get(value) ??
+                (fallback ? fallback(Number(value)) : String(value))
         );
 
         if (!this.params.values) {

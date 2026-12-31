@@ -57,6 +57,9 @@ frequent. States absent at that position contribute zero.
 
 - [Lazy BigBed data](../../grammar/data/lazy/bigbed.md) loads the genomic window
   for both panels using HTTP byte ranges.
+- The shared color scale gives each state code a [readable label](../../grammar/scale.md#category-labels)
+  through `labelRange`. The legend and both tooltips show the same names
+  while the coverage and frequency calculations use the original codes.
 - A [band scale](../../grammar/scale.md#band-and-point-scales) gives each
   biosample one row. The row order and tissue gaps come from the BigBed sample
   IDs via [`values`](../../grammar/transform/values.md).

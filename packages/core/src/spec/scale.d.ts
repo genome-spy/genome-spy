@@ -111,6 +111,14 @@ export interface Scale {
         | DomainValueArray;
 
     /**
+     * Display labels for nominal or ordinal data on ordinal, band or point
+     * scales. Provide one string per distinct value in a literal domain, in
+     * domain order. Legends, axis ticks and tooltip fields with color swatches
+     * share these labels. Selections and transforms retain the original values.
+     */
+    labelRange?: string[];
+
+    /**
      * Inserts a single mid-point value into a two-element domain. The mid-point value must lie between the domain minimum and maximum values. This property can be useful for setting a midpoint for [Vega-Lite diverging color scales](https://vega.github.io/vega-lite/docs/scale.html#piecewise). The domainMid property is only intended for use with scales supporting continuous, piecewise domains.
      */
     domainMid?: number;

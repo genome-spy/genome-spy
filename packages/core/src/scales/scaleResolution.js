@@ -1,3 +1,4 @@
+import { isScalar } from "../utils/variableTools.js";
 import deepEqual from "../utils/deepEqual.js";
 import DomainRuntime from "./domainRuntime.js";
 import ViewParamRuntime from "../paramRuntime/viewParamRuntime.js";
@@ -1178,10 +1179,51 @@ export default class ScaleResolution {
                 getOwnerScaleResolution: (channel) =>
                     this.#resolutionView.getScaleResolution(channel),
             });
+            const { labelRange } = props;
+            this.#labels = undefined;
+            if (labelRange !== undefined) {
+                if (this.type !== NOMINAL && this.type !== ORDINAL)
+                    throw new Error(
+                        "labelRange requires nominal or ordinal data."
+                    );
+                const domains = this.domainSources;
+                const domain = domains.next().value?.domain;
+                if (
+                    !isDiscrete(props.type) ||
+                    !Array.isArray(domain) ||
+                    !domain.every(isScalar) ||
+                    new Set(/** @type {unknown[]} */ (domain)).size !==
+                        domain.length ||
+                    !Array.isArray(labelRange) ||
+                    labelRange.length !== domain.length ||
+                    labelRange.some((label) => typeof label !== "string")
+                )
+                    throw new Error(
+                        "labelRange requires one string per unique value in a literal discrete domain."
+                    );
+                if (domains.some((source) => !deepEqual(source.domain, domain)))
+                    throw new Error(
+                        "Shared scales with labelRange require matching domains."
+                    );
+
+                this.#labels = new Map(
+                    domain.map((value, i) => [value, labelRange[i]])
+                );
+                delete props.labelRange;
+            }
             this.#validateLinkedSelectionConfiguration(props);
             this.#validateViewportDomainConfiguration(props);
             return props;
         });
+    }
+
+    /** @type {ReadonlyMap<unknown, string> | undefined} */
+    #labels;
+
+    /** The configured keys stay fixed as the viewport changes. */
+    get labels() {
+        this.#getMergedScaleProps();
+        return this.#labels;
     }
 
     #invalidateMergedScaleProps() {

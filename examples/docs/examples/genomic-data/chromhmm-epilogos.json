@@ -87,6 +87,23 @@
             "Hc-H",
             "NS"
           ],
+          "labelRange": [
+            "Active promoter",
+            "Weak promoter",
+            "Bivalent promoter",
+            "Promoter flank",
+            "Strong TSS-distal enhancer",
+            "Strong TSS-proximal enhancer",
+            "Weak enhancer",
+            "Poised TSS-distal enhancer",
+            "Poised TSS-proximal enhancer",
+            "Strong transcription",
+            "Permissive transcription",
+            "Transcription initiation",
+            "Polycomb-associated heterochromatin",
+            "H3K9me3-associated heterochromatin",
+            "No significant signal"
+          ],
           "range": [
             "#006d2c",
             "#b3dba7",
@@ -200,7 +217,7 @@
             "y2": { "field": "y1" },
             "color": { "field": "state", "type": "nominal", "legend": null },
             "tooltip": [
-              { "field": "state", "title": "State code" },
+              { "field": "state", "title": "Chromatin state" },
               { "field": "count", "title": "Profiles in state" },
               { "field": "p", "title": "Local frequency", "format": ".0%" },
               {
@@ -309,14 +326,17 @@
               "legend": {
                 "title": "Chromatin state",
                 "orient": "bottom",
-                "columns": 5,
+                "columns": 3,
+                "direction": "vertical",
+                "titleOrient": "top",
+                "labelLimit": 220,
                 "symbolStrokeColor": "#7b8390",
                 "symbolStrokeWidth": 0.5
               }
             },
             "tooltip": [
               { "field": "displayName", "title": "Tissue and stage" },
-              { "field": "name", "title": "State code" }
+              { "field": "name", "title": "Chromatin state" }
             ]
           }
         }

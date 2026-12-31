@@ -224,6 +224,12 @@ the default placement of point marks on an unreversed x scale, add
 `bandwidth('x') / 2`. The encoding's `band` property controls placement within
 the band independently of the scale's `align` property.
 
+<a name="scaleLabel" href="#scaleLabel">#</a>
+<b>scaleLabel</b>(<i>channel</i>, <i>value</i>)<br/>
+Returns the [category label](scale.md#category-labels) for a domain value,
+or the input value when there is no label. For example,
+`scaleLabel('color', datum.state)` uses the color scale visible to this view.
+
 <a name="invert" href="#invert">#</a>
 <b>invert</b>(<i>channel</i>, <i>range</i>)<br/>
 Maps a range value back through the scale for the given channel. The channel

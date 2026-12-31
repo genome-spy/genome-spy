@@ -232,6 +232,7 @@ function createExpressionCodegen(scaleCall) {
             // A scale helper binds to its resolution at compile time.
             for (const kind of /** @type {const} */ ([
                 "scale",
+                "scaleLabel",
                 "invert",
                 "domain",
                 "range",
@@ -288,7 +289,7 @@ function createExpressionCodegen(scaleCall) {
  * @prop {import("../types/embedApi.js").SpecLocation} [specLocation]
  * @prop {string} [diagnosticSource] Authored source when compiling a lowered expression.
  *
- * @typedef {"scale" | "invert" | "domain" | "range" | "bandwidth" | "bandstep" | "linearize" | "zoomLevel"} ScaleHelperKind
+ * @typedef {"scale" | "scaleLabel" | "invert" | "domain" | "range" | "bandwidth" | "bandstep" | "linearize" | "zoomLevel"} ScaleHelperKind
  */
 
 /**
@@ -315,7 +316,10 @@ function buildScaleHelperCall(codegen, kind, args, bindScale) {
     }
 
     if (
-        (kind === "scale" || kind === "invert" || kind === "linearize") &&
+        (kind === "scale" ||
+            kind === "scaleLabel" ||
+            kind === "invert" ||
+            kind === "linearize") &&
         args.length < 2
     ) {
         throw new Error(
@@ -432,6 +436,9 @@ function createScaleHelperFunction(kind, resolution) {
                 );
             });
     }
+    if (kind === "scaleLabel") {
+        return (value) => resolution.labels?.get(value) ?? value;
+    }
     if (kind === "scale") {
         return (value) => run(() => resolution.getScale()(value));
     }
@@ -487,7 +494,8 @@ function runWithActiveScaleResolution(resolution, kind, fn) {
  */
 function createScaleDependency(kind, resolution) {
     if (kind === "domain") return resolution.getDomainRef();
-    if (kind === "linearize") return resolution.getConfigurationRef();
+    if (kind === "linearize" || kind === "scaleLabel")
+        return resolution.getConfigurationRef();
     if (kind === "zoomLevel") return resolution.getZoomLevelRef();
     return resolution.getMappingRef();
 }
