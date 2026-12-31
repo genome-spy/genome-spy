@@ -432,9 +432,7 @@ export default class View {
     }
 
     getConfig() {
-        return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
-            mergeConfigs(this.#configScopes)
-        );
+        return mergeConfigs(this.#configScopes);
     }
 
     getCursorSpec() {

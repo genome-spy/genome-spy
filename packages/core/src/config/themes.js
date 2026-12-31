@@ -407,7 +407,5 @@ export function resolveThemeSelection(selection) {
         return undefined;
     }
 
-    return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
-        mergeConfigs(names.map((name) => getThemeConfig(name)))
-    );
+    return mergeConfigs(names.map(getThemeConfig));
 }

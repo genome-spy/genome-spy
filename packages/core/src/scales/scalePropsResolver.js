@@ -6,13 +6,11 @@ import {
     isPrimaryPositionalChannel,
 } from "../encoder/channels.js";
 import { isNestedDiscreteOffsetDef } from "../encoder/channelDef.js";
-import { getStyleMapping, normalizeStyle } from "../config/styleUtils.js";
+import { normalizeStyle } from "../config/styleUtils.js";
 import { colorMapping } from "../config/mergeConfig.js";
 import deepEqual from "../utils/deepEqual.js";
 import mergeObjects from "../utils/mergeObjects.js";
 import {
-    getConfiguredScaleConfig,
-    getDefaultStyleMapping,
     getConfiguredScaleDefaults,
     getConfiguredNamedRange,
     isConfigRangeName,
@@ -112,9 +110,7 @@ export function resolveScalePropsBase({
             if (!mapping) continue;
             if (direct && !deepEqual(direct, mapping)) {
                 throw new Error(
-                    "Conflicting color mappings for shared " +
-                        channel +
-                        " scale."
+                    `Conflicting color mappings for shared ${channel} scale.`
                 );
             }
             direct = mapping;
@@ -130,25 +126,11 @@ export function resolveScalePropsBase({
             markTypes: /** @type {import("../spec/mark.js").MarkType[]} */ (
                 markTypes
             ),
-            hasDomainMid: mergedProps.domainMid !== undefined,
+            declaration: mergedProps,
+            style,
         }),
         ...mergedProps,
     };
-
-    if (
-        isColorChannel(channel) &&
-        mergedProps.range === undefined &&
-        mergedProps.scheme === undefined
-    ) {
-        const mapping =
-            (style && getStyleMapping(configScopes, style)) ??
-            getDefaultStyleMapping(configScopes, dataType);
-        if (mapping) {
-            delete props.range;
-            delete props.scheme;
-            Object.assign(props, mapping);
-        }
-    }
 
     if (!props.type) {
         // TODO: When discrete positional scale inference is revisited, plumb
@@ -279,16 +261,9 @@ export function resolveScalePropsBase({
         props.domainTransition = !hasExprDrivenDomain;
     }
 
-    // By default, index and locus scales are zoomable, others are not.
-    // Config can override this baseline via scale.zoom.
-    if (!("zoom" in props)) {
-        const scaleConfig = getConfiguredScaleConfig(configScopes, dataType);
-        if (scaleConfig.zoom !== undefined) {
-            props.zoom = scaleConfig.zoom;
-        } else if ([INDEX, LOCUS].includes(props.type)) {
-            props.zoom = true;
-        }
-    }
+    // Configured zoom is already part of the merged defaults.
+    if (!("zoom" in props) && [INDEX, LOCUS].includes(props.type))
+        props.zoom = true;
 
     applyLockedProperties(props, channel);
 

@@ -3,21 +3,17 @@ import { describe, expect, test } from "vitest";
 import { INTERNAL_DEFAULT_CONFIG } from "../config/defaultConfig.js";
 import { resolveScalePropsBase } from "./scalePropsResolver.js";
 
-/**
- * @param {import("../spec/channel.js").Type} type
- */
-function resolveColorScale(type) {
-    return resolveScalePropsBase({
+test.each(
+    /** @type {const} */ ([
+        ["nominal", "set3"],
+        ["ordinal", "purples"],
+        ["quantitative", "inferno"],
+    ])
+)("uses the configured %s scheme without styles", (dataType, expected) => {
+    const props = resolveScalePropsBase({
         channel: "color",
-        dataType: type,
-        orderedMembers: [
-            /** @type {import("./scaleResolution.js").ScaleResolutionMember} */ ({
-                channel: "color",
-                view: /** @type {any} */ ({}),
-                channelDef: {},
-                contributesToDomain: true,
-            }),
-        ],
+        dataType,
+        orderedMembers: [],
         isExplicitDomain: false,
         configScopes: [
             INTERNAL_DEFAULT_CONFIG,
@@ -30,20 +26,7 @@ function resolveColorScale(type) {
             },
         ],
     });
-}
-
-describe("scale scheme selection", () => {
-    test("nominal uses nominalColorScheme", () => {
-        expect(resolveColorScale("nominal").scheme).toBe("set3");
-    });
-
-    test("ordinal uses ordinalColorScheme", () => {
-        expect(resolveColorScale("ordinal").scheme).toBe("purples");
-    });
-
-    test("quantitative uses quantitativeColorScheme", () => {
-        expect(resolveColorScale("quantitative").scheme).toBe("inferno");
-    });
+    expect(props.scheme).toBe(expected);
 });
 
 /**

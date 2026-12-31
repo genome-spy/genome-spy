@@ -90,7 +90,10 @@ export function getBucketLayers(scopes, key) {
     return keepLastStyle(layers);
 }
 
-/** @param {(Record<string, any> | undefined)[]} layers */
+/**
+ * @template {Record<string, any>} T
+ * @param {(T | undefined)[]} layers
+ */
 export function keepLastStyle(layers) {
     const active = layers.findLastIndex((layer) => layer?.style !== undefined);
     for (let i = 0; i < active; i++) {
