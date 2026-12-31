@@ -3,6 +3,7 @@ import {
     asSelectionConfig,
     isIntervalSelectionConfig,
 } from "../../selection/selection.js";
+import GridView from "./gridView.js";
 import AxisGridView from "../axisGridView.js";
 import AxisView, { CHANNEL_ORIENTS } from "../axisView.js";
 import LayerView from "../layerView.js";
@@ -593,6 +594,11 @@ export default class GridChild {
                         ),
                     }
                 );
+                if (axisView.axisProps.gridExtent === "container") {
+                    throw new Error(
+                        `gridExtent "container" requires a shared ${channel} axis on a concat.`
+                    );
+                }
                 axes[props.orient] ??= axisView;
                 this.axisCandidates.push({
                     axisView,
@@ -630,6 +636,14 @@ export default class GridChild {
                 ...defaults,
                 ...props,
             };
+
+            if (r.hostView instanceof GridView && r.hostView.ownsGrid(channel))
+                return;
+            if (effectiveProps.gridExtent === "container") {
+                throw new Error(
+                    'Set gridExtent "container" on the shared axis host.'
+                );
+            }
 
             if (effectiveProps.grid || effectiveProps.chromGrid) {
                 const axisGridView = new AxisGridView(

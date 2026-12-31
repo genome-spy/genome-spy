@@ -266,15 +266,31 @@ export default class ConcatView extends GridView {
      */
     async #syncMutationGuideViews(gridChildren) {
         resolveLegendBindings(this);
-        for (const child of gridChildren) {
-            await syncViewGuideViews(child.view);
+        const guideRoots = new Set([/** @type {GridView} */ (this)]);
+        // An encoding can change a shared axis above the mutated concat.
+        // Rebuild existing child guides only when grid ownership changes.
+        let refresh;
+        for (const host of this.getDataAncestors().toReversed()) {
+            if (!(host instanceof ConcatView)) continue;
+            const channel = isVConcatSpec(host.spec) ? "x" : "y";
+            const owned = host.ownsGrid(channel);
+            if (host === this) {
+                await this.syncGuideViews({
+                    gridChildren,
+                    legendOwners: getLegendResolutionOwners(this),
+                });
+            } else if (owned || host.resolutions.axis[channel]) {
+                await host.syncSharedAxes();
+                guideRoots.add(host);
+            }
+            if (owned !== host.ownsGrid(channel)) refresh ??= host;
         }
-        await this.syncGuideViews({
-            gridChildren,
-            legendOwners: getLegendResolutionOwners(this),
-        });
-        /** @type {Set<GridView>} */
-        const guideRoots = new Set([this]);
+        if (refresh) {
+            await syncViewGuideViews(refresh);
+        } else {
+            for (const child of gridChildren)
+                await syncViewGuideViews(child.view);
+        }
 
         for (const ancestor of this.getDataAncestors()) {
             if (
@@ -285,7 +301,7 @@ export default class ConcatView extends GridView {
                 const host = ancestor
                     .getLayoutAncestors()
                     .find((view) => view instanceof GridView);
-                if (host && !guideRoots.has(host)) {
+                if (host && host !== this) {
                     await host.syncLegendViews();
                     guideRoots.add(host);
                 }

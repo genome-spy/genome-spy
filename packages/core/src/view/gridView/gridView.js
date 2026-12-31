@@ -19,6 +19,7 @@ import {
 } from "../../utils/propertyCacher.js";
 import Padding from "../layout/padding.js";
 import Rectangle from "../layout/rectangle.js";
+import AxisGridView from "../axisGridView.js";
 import AxisView, { CHANNEL_ORIENTS } from "../axisView.js";
 import ContainerView from "../containerView.js";
 import ViewError from "../viewError.js";
@@ -199,6 +200,14 @@ export default class GridView extends ContainerView {
      * @type { Partial<Record<import("../../spec/channel.js").PrimaryPositionalChannel, AxisView>> } }
      */
     #sharedAxes = {};
+
+    /** @type {AxisGridView | undefined} */
+    #containerGrid;
+
+    /** @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel */
+    ownsGrid(channel) {
+        return this.#sharedAxes[channel]?.axisProps.gridExtent === "container";
+    }
 
     /** @type {import("./gridChildLegends.js").GridChildLegends} */
     #sharedLegends = {};
@@ -669,7 +678,7 @@ export default class GridView extends ContainerView {
         const gridChildren = options.gridChildren ?? this.#children;
 
         await Promise.all([
-            this.#syncSharedAxes(),
+            this.syncSharedAxes(),
             this.#syncSharedLegends(options.legendOwners),
             this.#syncContainerOverlays(),
         ]);
@@ -692,7 +701,9 @@ export default class GridView extends ContainerView {
      *
      * This is used after dynamic child insert/remove to keep shared axes in sync.
      */
-    async #syncSharedAxes() {
+    async syncSharedAxes() {
+        this.#containerGrid?.disposeSubtree();
+        this.#containerGrid = undefined;
         for (const axisView of Object.values(this.#sharedAxes)) {
             axisView.disposeSubtree();
         }
@@ -725,9 +736,48 @@ export default class GridView extends ContainerView {
             );
             promises.push(axisView.initializeChildren());
             this.#sharedAxes[channel] = axisView;
+            const axis = axisView.axisProps;
+            if (axis.gridExtent === "container") {
+                this.#validateGridTracks(r);
+                if (axis.grid || ("chromGrid" in axis && axis.chromGrid)) {
+                    this.#containerGrid = new AxisGridView(
+                        axis,
+                        r.scaleResolution.type,
+                        this.context,
+                        this,
+                        this
+                    );
+                    promises.push(this.#containerGrid.initializeChildren());
+                }
+            }
         }
 
         await Promise.all(promises);
+    }
+
+    /** @param {import("../../scales/axisResolution.js").default} resolution */
+    #validateGridTracks(resolution) {
+        const { channel } = resolution;
+        if (this.#getConcatSharedChannel() !== channel) {
+            throw new Error(
+                'gridExtent "container" requires a shared x axis in vconcat or a shared y axis in hconcat.'
+            );
+        }
+        for (const { view } of this.#children) {
+            if (
+                view.getAxisResolution(channel) !== resolution ||
+                view.getScaleResolution(channel) !==
+                    resolution.scaleResolution ||
+                (channel === "x"
+                    ? view.spec.viewportWidth
+                    : view.spec.viewportHeight) != null
+            ) {
+                throw new Error(
+                    `gridExtent "container" requires a shared ${channel} axis across all tracks without scrolling along ${channel}.`
+                );
+            }
+            if (view instanceof GridView) view.#validateGridTracks(resolution);
+        }
     }
 
     /**
@@ -911,6 +961,7 @@ export default class GridView extends ContainerView {
             yield axisView;
         }
 
+        if (this.#containerGrid) yield this.#containerGrid;
         yield* Object.values(this.#sharedLegends);
     }
 
@@ -1705,6 +1756,22 @@ export default class GridView extends ContainerView {
             );
         }
 
+        const spanningGrid = this.#containerGrid;
+        if (spanningGrid && layoutItems.length) {
+            // Nested plots have not been arranged yet. Use the same current
+            // viewport insets as the shared axis, even on the first frame.
+            const bounds = Rectangle.unionAll(
+                layoutItems.map(({ gridChild, viewportCoords }) =>
+                    gridChild.getAxisCoords(viewportCoords)
+                )
+            );
+            queueDecoration(
+                spanningGrid.axisProps.zindex ?? 0,
+                DECORATION_ORDER.grid,
+                () => spanningGrid.arrange(context, bounds, options)
+            );
+        }
+
         if (gridViewCoords) {
             for (const { overlay, order, channel } of this.#containerOverlays) {
                 queueDecoration(overlay.zindex, order, () => {
@@ -1785,6 +1852,9 @@ export default class GridView extends ContainerView {
         );
 
         arrangement.arrange();
+        if (spanningGrid && layoutItems.length) {
+            this.getTrackPlotGeometry(this.#getConcatSharedChannel());
+        }
 
         const annotationLayer = this.getAnnotationLayer();
         const annotationGeometry = annotationLayer
