@@ -147,14 +147,15 @@ export default class WebGpuViewRenderingContext extends ViewRenderingContext {
             return;
         }
         const coords = this.currentCoords;
-        const markCoords = this.#pixelOffset
-            ? coords.translate(
-                  options.rotationFrame
-                      ? -this.#pixelOffset
-                      : this.#pixelOffset,
-                  this.#pixelOffset
-              )
-            : coords;
+        const markCoords =
+            !options.skipPixelOffset && this.#pixelOffset
+                ? coords.translate(
+                      options.rotationFrame
+                          ? -this.#pixelOffset
+                          : this.#pixelOffset,
+                      this.#pixelOffset
+                  )
+                : coords;
         let state = this.#marks.get(mark);
         if (!state) {
             state = {

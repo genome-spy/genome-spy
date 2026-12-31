@@ -64,6 +64,14 @@ for (const dpr of [1, 2]) {
                             width: 64,
                             height: 64,
                             padding: 0,
+                            title: {
+                                style: "overlay-title",
+                                text: "A",
+                                fontSize: 8,
+                                dx: 2,
+                                offset: -2,
+                                background: { stroke: "lime", strokeWidth: 1 },
+                            },
                             opacity: { expr: "viewFade" },
                             config: { background: null },
                             datasets: { rows: [row] },
@@ -297,6 +305,7 @@ for (const dpr of [1, 2]) {
                             16, 18, 24, 32, 34, 40, 48, 50,
                         ].map((x) => pixel(repeating, x, 32));
                         return {
+                            titleEdge: pixel(repeating, 2, 6),
                             hatchRepeats,
                             transparentErrors,
                             subpixel,
@@ -338,6 +347,8 @@ for (const dpr of [1, 2]) {
                 actual.forEach((value, i) =>
                     expect(Math.abs(value - expected[i])).toBeLessThanOrEqual(2)
                 );
+            // A one-pixel title border should fully cover its first pixel.
+            close(result.titleEdge, [0, 255, 0, 255]);
             // Ci=.375, Cf=.5, Co=.625: premultiplied result=(.4375,0,.125,.5625).
             close(result.subpixel, [112, 0, 32, 143]);
             close(result.blend, [128, 0, 128, 255]);

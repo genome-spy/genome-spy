@@ -610,7 +610,9 @@ export default class TitleView extends ContainerView {
         super.arrange(context, frame, options);
         context.pushView(this, frame);
         if (this.#background) {
-            // Rect strokes straddle the path. Keep the outside edge on the box.
+            // The inset already centers the stroke. Keep the whole title block
+            // on these coordinates without the GPU's extra half-pixel shift.
+            options = { ...options, skipPixelOffset: true };
             const half = Padding.createUniformPadding(borderWidth(spec) / 2);
             this.#background.arrange(context, frame.shrink(half), options);
         }

@@ -31,6 +31,9 @@ export interface RenderingOptions {
     /** Available outer edges for a nested grid's decorations only. */
     outerMargin?: import("../view/layout/padding.js").default;
 
+    /** @internal Geometry already accounts for stroke alignment on the pixel grid. */
+    skipPixelOffset?: boolean;
+
     /** Physical placement of a locally horizontal unit/layer subtree. */
     rotationFrame?: Rectangle;
 
