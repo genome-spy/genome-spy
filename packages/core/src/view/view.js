@@ -25,7 +25,7 @@ import {
     getConfiguredTitle,
 } from "../config/styleUtils.js";
 import { normalizeConfig } from "../config/resolveConfig.js";
-import { mergeConfigScopes } from "../config/mergeConfig.js";
+import { mergeConfigs, mergeConfigScopes } from "../config/mergeConfig.js";
 import {
     clipViewBounds,
     normalizeClipOptions,
@@ -432,9 +432,7 @@ export default class View {
     }
 
     getConfig() {
-        return /** @type {import("../spec/config.js").GenomeSpyConfig} */ (
-            mergeConfigScopes(this.#configScopes)
-        );
+        return mergeConfigs(this.#configScopes);
     }
 
     getCursorSpec() {

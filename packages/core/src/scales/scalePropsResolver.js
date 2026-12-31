@@ -6,9 +6,11 @@ import {
     isPrimaryPositionalChannel,
 } from "../encoder/channels.js";
 import { isNestedDiscreteOffsetDef } from "../encoder/channelDef.js";
+import { normalizeStyle } from "../config/styleUtils.js";
+import { colorMapping } from "../config/mergeConfig.js";
+import deepEqual from "../utils/deepEqual.js";
 import mergeObjects from "../utils/mergeObjects.js";
 import {
-    getConfiguredScaleConfig,
     getConfiguredScaleDefaults,
     getConfiguredNamedRange,
     isConfigRangeName,
@@ -27,6 +29,30 @@ import { INDEX, LOCUS } from "./scaleResolutionConstants.js";
  * @typedef {import("../spec/scale.js").Scale} Scale
  * @typedef {import("./scaleResolution.js").ScaleResolutionMember} ScaleResolutionMember
  */
+
+/**
+ * @param {Scale[]} declarations
+ * @param {Channel} channel
+ */
+function sharedStyle(declarations, channel) {
+    let selected;
+    for (const props of declarations) {
+        if (props?.style === undefined) continue;
+        if (!isColorChannel(channel))
+            throw new Error(
+                `Scale style is only supported on color, fill and stroke, got ${channel}.`
+            );
+        const names = normalizeStyle(props.style);
+        if (!names.length) continue;
+        if (selected && !deepEqual(selected, names)) {
+            throw new Error(
+                `Conflicting scale styles for ${channel}: ${JSON.stringify(selected)} and ${JSON.stringify(names)}`
+            );
+        }
+        selected = names;
+    }
+    return selected;
+}
 
 /**
  * @param {object} options
@@ -67,9 +93,29 @@ export function resolveScalePropsBase({
               .filter((props) => props !== undefined);
 
     // TODO: Disabled scale: https://vega.github.io/vega-lite/docs/scale.html#disable
-    const mergedProps = mergeObjects(propArray, "scale", ["domain"]);
+    const style = sharedStyle(propArray, channel);
+    const mergedProps = mergeObjects(
+        propArray,
+        "scale",
+        style ? ["domain", "style", "range", "scheme"] : ["domain", "style"]
+    );
     if (mergedProps === null || mergedProps.type == "null") {
         return /** @type {Scale} */ ({ type: "null" });
+    }
+
+    if (style) {
+        let direct;
+        for (const declaration of propArray) {
+            const mapping = colorMapping(declaration, channel + " scale");
+            if (!mapping) continue;
+            if (direct && !deepEqual(direct, mapping)) {
+                throw new Error(
+                    `Conflicting color mappings for shared ${channel} scale.`
+                );
+            }
+            direct = mapping;
+        }
+        Object.assign(mergedProps, direct);
     }
 
     const props = {
@@ -80,7 +126,8 @@ export function resolveScalePropsBase({
             markTypes: /** @type {import("../spec/mark.js").MarkType[]} */ (
                 markTypes
             ),
-            hasDomainMid: mergedProps.domainMid !== undefined,
+            declaration: mergedProps,
+            style,
         }),
         ...mergedProps,
     };
@@ -214,16 +261,9 @@ export function resolveScalePropsBase({
         props.domainTransition = !hasExprDrivenDomain;
     }
 
-    // By default, index and locus scales are zoomable, others are not.
-    // Config can override this baseline via scale.zoom.
-    if (!("zoom" in props)) {
-        const scaleConfig = getConfiguredScaleConfig(configScopes, dataType);
-        if (scaleConfig.zoom !== undefined) {
-            props.zoom = scaleConfig.zoom;
-        } else if ([INDEX, LOCUS].includes(props.type)) {
-            props.zoom = true;
-        }
-    }
+    // Configured zoom is already part of the merged defaults.
+    if (!("zoom" in props) && [INDEX, LOCUS].includes(props.type))
+        props.zoom = true;
 
     applyLockedProperties(props, channel);
 

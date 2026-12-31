@@ -84,3 +84,40 @@ export function mergeConfigScopes(scopes) {
 
     return merged;
 }
+
+/** @typedef {import("../spec/config.js").GenomeSpyConfig} GenomeSpyConfig */
+
+/**
+ * A named style replaces its whole color mapping before the ordinary deep
+ * merge. Other config dictionaries can use the same keys independently.
+ * @param {(GenomeSpyConfig | undefined)[]} scopes
+ * @returns {GenomeSpyConfig}
+ */
+export function mergeConfigs(scopes) {
+    /** @type {GenomeSpyConfig} */
+    const merged = {};
+    for (const scope of scopes) {
+        if (!scope) continue;
+        for (const [name, style] of Object.entries(scope.style ?? {})) {
+            const previous = merged.style?.[name];
+            if (colorMapping(style, `style "${name}"`) && previous) {
+                delete previous.range;
+                delete previous.scheme;
+            }
+        }
+        mergeInto(merged, scope);
+    }
+    return merged;
+}
+
+/**
+ * @param {Pick<import("../spec/scale.js").Scale, "range" | "scheme">} props
+ * @param {string} source
+ */
+export function colorMapping({ range, scheme }, source) {
+    if (range !== undefined && scheme !== undefined) {
+        throw new Error(`Cannot specify both range and scheme in ${source}.`);
+    }
+    if (range !== undefined) return { range };
+    if (scheme !== undefined) return { scheme };
+}

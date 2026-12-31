@@ -1,6 +1,6 @@
 import { annotateSpecError } from "../utils/specError.js";
 import { getSpecLocation } from "../utils/specOrigin.js";
-import { mergeConfigScopes } from "./mergeConfig.js";
+import { mergeConfigs } from "./mergeConfig.js";
 import { INTERNAL_DEFAULT_CONFIG } from "./defaultConfig.js";
 import { DEFAULT_THEME_NAME, resolveThemeSelection } from "./themes.js";
 
@@ -14,8 +14,8 @@ import { DEFAULT_THEME_NAME, resolveThemeSelection } from "./themes.js";
 export function resolveBaseConfig({ defaultConfig, builtInTheme, theme }) {
     // Merging fallbacks into authored buckets makes their defaults look
     // explicit and masks properties supplied by the bucket's style.
-    const base = mergeConfigScopes([defaultConfig, builtInTheme]);
-    return theme ? [base, theme] : [base];
+    const base = mergeConfigs([defaultConfig, builtInTheme]);
+    return theme ? [base, mergeConfigs([theme])] : [base];
 }
 
 /**
@@ -29,7 +29,7 @@ export function resolveCoreBaseConfig(theme, overrides) {
         builtInTheme: resolveThemeSelection(DEFAULT_THEME_NAME),
         theme:
             overrides && selected
-                ? mergeConfigScopes([overrides, selected])
+                ? mergeConfigs([overrides, selected])
                 : (selected ?? overrides),
     });
 }
@@ -66,9 +66,9 @@ export function normalizeConfig(spec, context) {
         return value;
     }
 
-    return Array.isArray(config)
-        ? mergeConfigScopes(config.map(resolve))
-        : resolve(config);
+    return mergeConfigs(
+        Array.isArray(config) ? config.map(resolve) : [resolve(config)]
+    );
 }
 
 /**
@@ -81,7 +81,7 @@ export function normalizeConfig(spec, context) {
 export function resolveImportedSpecConfig(site, imported, context) {
     if (site.config === undefined && imported.config === undefined)
         return undefined;
-    return mergeConfigScopes([
+    return mergeConfigs([
         normalizeConfig(imported, context),
         normalizeConfig(site, context),
     ]);

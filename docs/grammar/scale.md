@@ -87,6 +87,50 @@ GenomeSpy provides two color schemes for Hi-C contact maps alongside the
 - `juiceboxred` goes from white to red.
   [Juicebox observed color scale](https://github.com/aidenlab/Juicebox/blob/e2beb10f9cca36a83bb723fe5995d57e479db180/src/juicebox/mapcolorui/ColorScaleHandler.java#L107-L120)
 
+### Named color scale styles
+
+Several plots can use the same palette while keeping independent domains.
+Define a [named style](./config.md#named-styles-and-resets) for the role of
+the palette and select it on a `color`, `fill` or `stroke` scale.
+
+Scales share `config.style` with marks, guides and views. In reusable
+themes, a domain prefix and a `-scale` suffix can help avoid name
+collisions. Both are optional.
+
+```json
+{
+  "config": { "style": { "assay-intensity-scale": { "scheme": "viridis" } } },
+  "data": { "values": [{ "score": 0.6 }] },
+  "mark": "rect",
+  "encoding": {
+    "fill": {
+      "field": "score",
+      "type": "quantitative",
+      "scale": { "style": "assay-intensity-scale", "domain": [0, 1] }
+    }
+  }
+}
+```
+
+This GenomeSpy extension also works on view-level `scales.fill`,
+`scales.stroke` and `scales.color`. A list of names applies left to right.
+The last style supplying a range or scheme wins. A direct mapping on the
+scale overrides the styles. Keep the domain, interpolation and other scale
+settings on the scale itself.
+
+For a [shared scale](#shared-scales-in-composed-views), select the style
+on the owning view or agree on one ordered list across encodings. Members
+can omit the selector. A direct mapping on one member applies to all of
+them. The owner supplies the style definitions, and expressions follow
+the same [parameter scope](#parameter-scope) as inline mappings.
+
+When any member selects a style, GenomeSpy checks the whole scale for
+conflicts. It rejects a declaration with both `range` and `scheme` and
+members that supply different direct mappings. This check
+applies even if the style name is missing from the theme. An empty list
+or a [theme default](./config.md#default-palettes-for-a-subtree) alone
+keeps the existing rules for direct properties.
+
 ## GenomeSpy-specific scales
 
 GenomeSpy provides two additional scales that are designed for molecular

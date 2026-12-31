@@ -16,6 +16,65 @@ const baseConfig = resolveBaseConfig({
 });
 
 describe("SVG gradient legends", () => {
+    test("a styled scheme updates mark and gradient colors together", async () => {
+        const { view } = await createHeadlessEngine(
+            {
+                config: {
+                    legend: { disable: false },
+                    scale: { quantitative: { style: "signal" } },
+                    style: { signal: { scheme: { expr: "palette" } } },
+                },
+                params: [{ name: "palette", value: "viridis" }],
+                name: "signalPlot",
+                data: { values: [{ value: 0.5 }] },
+                mark: "rect",
+                encoding: {
+                    fill: {
+                        field: "value",
+                        type: "quantitative",
+                        scale: { domain: [0, 1] },
+                        legend: { orient: "right" },
+                    },
+                },
+            },
+            {
+                contextOptions: {
+                    baseConfig,
+                    viewFactoryOptions: { wrapRoot: true },
+                },
+            }
+        );
+        try {
+            const plot = view
+                .getDescendants()
+                .find((child) => child.name === "signalPlot");
+            const colors = () => {
+                const { svg } = createSvg({
+                    viewRoot: view,
+                    logicalWidth: 400,
+                    logicalHeight: 240,
+                    background: null,
+                });
+                const mark = svg.querySelector(
+                    '[data-name="signalPlot"] [data-mark-type="rect"] rect'
+                );
+                const stops = svg.querySelectorAll("linearGradient stop");
+                expect(stops.length).toBeGreaterThan(1);
+                return [
+                    mark.getAttribute("fill"),
+                    stops[0].getAttribute("stop-color"),
+                ];
+            };
+            const before = colors();
+            plot.paramRuntime.setValue("palette", "magma");
+            const after = colors();
+            expect(after[0]).not.toBe(before[0]);
+            expect(after[1]).not.toBe(before[1]);
+        } finally {
+            view.disposeSubtree();
+        }
+    });
+
     const orientations =
         /** @type {Array<[import("../../spec/legend.js").LegendOrient, boolean]>} */ ([
             ["bottom", true],
