@@ -159,6 +159,11 @@ pixels, so scrolling vertically does not also pan horizontally.
 
 EXAMPLE examples/docs/grammar/composition/concat/scrollable-viewports.json height=200
 
+Customize the draggable part of each scrollbar with the
+[`config.style["scrollbar-thumb"]` style](../config.md#named-styles-and-resets).
+For example, set `fill` to change its color or `strokeWidth` to `0` to remove
+the white outline.
+
 To keep content next to a lower track, set `anchor: "end"` in the
 `viewportHeight` size object. For `viewportWidth`, `"end"` selects the right
 edge. The default `"start"` selects the top or left edge. For example:

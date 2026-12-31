@@ -66,6 +66,14 @@ export const INTERNAL_DEFAULT_CONFIG = {
             strokeDash: [4, 4],
             strokeCap: "butt",
         },
+        "scrollbar-thumb": {
+            fill: "#b0b0b0",
+            fillOpacity: 0.6,
+            stroke: "white",
+            strokeWidth: 1,
+            strokeOpacity: 1,
+            cornerRadius: 5,
+        },
         "selection-brush": {
             fill: "#808080",
             fillOpacity: 0.05,
