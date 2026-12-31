@@ -33,6 +33,10 @@ See [Resolution](#resolution).
 Set both `resolve.scale.x` and `resolve.axis.x` to `"shared"` to keep one
 axis as tracks are added or removed, including when the container is empty.
 
+Use [continuous grid lines](composition/concat.md#continuous-grid-lines)
+to span the gaps between aligned plots. The same `gridExtent` controls
+chromosome grid lines and alternating chromosome fills.
+
 Set `axis` to `null` on a channel to remove the corresponding axis. In a shared
 axis resolution, this removes the shared axis.
 

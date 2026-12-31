@@ -1,0 +1,37 @@
+{
+  "description": "Continuous grid lines across nested tracks",
+
+  "resolve": { "axis": { "x": "shared" } },
+  "axes": { "x": { "title": "Day", "grid": true, "gridExtent": "container" } },
+
+  "encoding": {
+    "x": { "field": "day", "type": "quantitative", "scale": { "domain": [0, 10] } }
+  },
+
+  "vconcat": [
+    {
+      "title": "Treatments",
+      "height": 30,
+      "data": { "values": [{ "day": 2 }, { "day": 6 }] },
+      "mark": { "type": "tick", "orient": "vertical", "color": "#96354a", "thickness": 3 }
+    },
+
+    {
+      "title": "Samples",
+      "resolve": { "axis": { "x": "shared" } },
+      "vconcat": [
+        {
+          "height": 25,
+          "data": { "values": [{ "day": 1 }, { "day": 3 }, { "day": 7 }] },
+          "mark": "point"
+        },
+
+        {
+          "height": 25,
+          "data": { "values": [{ "day": 2 }, { "day": 4 }, { "day": 8 }] },
+          "mark": "point"
+        }
+      ]
+    }
+  ]
+}
