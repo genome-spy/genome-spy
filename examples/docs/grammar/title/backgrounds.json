@@ -1,0 +1,55 @@
+{
+  "description": "A fitted overlay and a reserved heading band share one horizontal axis.",
+  "data": { "url": "data/sincos.csv" },
+  "encoding": {
+    "x": { "field": "x", "type": "quantitative" },
+    "y": {
+      "field": "cos",
+      "type": "quantitative",
+      "scale": { "domain": [-1.25, 1.25] },
+      "axis": null
+    }
+  },
+  "vconcat": [
+    {
+      "title": {
+        "style": "overlay-title",
+        "text": "Cosine",
+        "subtitle": "16 intervals per cycle",
+        "background": {
+          "fill": "white",
+          "fillOpacity": 0.9,
+          "stroke": "#566678",
+          "cornerRadius": 3,
+          "padding": 5
+        }
+      },
+      "mark": { "type": "point", "color": "#365e92" }
+    },
+    {
+      "title": {
+        "text": "Sine",
+        "orient": "top",
+        "frame": "margin",
+        "anchor": "start",
+        "offset": 0,
+        "color": "#174b3a",
+        "background": {
+          "extent": "full",
+          "fill": "#dceae0",
+          "padding": { "left": 12, "right": 12, "top": 6, "bottom": 6 }
+        }
+      },
+      "encoding": {
+        "y": {
+          "field": "sin",
+          "type": "quantitative",
+          "scale": { "domain": [-1.25, 1.25] },
+          "axis": null
+        }
+      },
+      "mark": { "type": "point", "color": "#217154" }
+    }
+  ],
+  "resolve": { "scale": { "x": "shared" }, "axis": { "x": "shared" } }
+}

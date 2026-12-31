@@ -393,12 +393,17 @@ test.each(/** @type {const} */ (["left", "top"]))(
         const before = start();
         await grid.addChildSpec({
             mark: "point",
-            title: { text: "Longer label", subtitle: "Detail" },
+            title: {
+                text: "Longer label",
+                subtitle: "Detail",
+                background: { fill: "#dceae0", extent: "full", padding: 4 },
+            },
         });
-        draw();
+        const selector = '[fill="#dceae0"] rect';
+        expect(draw().querySelector(selector)).not.toBeNull();
         expect(start()).toBeGreaterThan(before);
         await grid.removeChildAt(1);
-        draw();
+        expect(draw().querySelector(selector)).toBeNull();
         expect(start()).toBe(before);
     }
 );
@@ -550,4 +555,132 @@ test("uses the current plot width on the first draw and after each resize", asyn
     expect(draw(240).querySelector("text").textContent).toBe("MMMM MMMM");
     expect(draw(12).textContent).not.toContain("MMMM");
     expect(lines()).toEqual(["MMMM", "MMMM"]);
+});
+
+test("an overlay fits one background to both lines without reserving space", async () => {
+    const { draw, view } = await layout({
+        params: [
+            { name: "pad", value: 4 },
+            { name: "label", value: "Sample A" },
+        ],
+        config: {
+            style: {
+                "overlay-title": {
+                    background: {
+                        fill: "#abcdef",
+                        padding: { expr: "pad" },
+                        stroke: "black",
+                        cornerRadius: 2,
+                    },
+                },
+            },
+        },
+        vconcat: [
+            {
+                ...point,
+                name: "plot",
+                title: {
+                    style: "overlay-title",
+                    text: { expr: "label" },
+                    subtitle: "A longer subtitle",
+                },
+            },
+            {
+                ...point,
+                title: {
+                    style: "overlay-title",
+                    text: "Plain",
+                    background: null,
+                },
+            },
+        ],
+    });
+    const svg = draw();
+    const selector = '[fill="#abcdef"] rect';
+    expect(svg.querySelectorAll(selector)).toHaveLength(1);
+    const box = svg.querySelector(selector);
+    expect(box.getAttribute("x")).toBe("10.5");
+    expect(box.getAttribute("rx")).toBe("2");
+    expect(
+        box.compareDocumentPosition(svg.querySelector("text")) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(headings(svg)).toEqual(["Sample A", "A longer subtitle", "Plain"]);
+    const plot = view.getDescendants().find((v) => v.name === "plot");
+    expect(plot.placementBounds.y).toBe(0);
+    view.paramRuntime.setValue("pad", 8);
+    view.paramRuntime.setValue("label", "");
+    const revised = draw();
+    expect(headings(revised)).toEqual(["A longer subtitle", "Plain"]);
+    expect(+revised.querySelector(selector).getAttribute("width")).toBeCloseTo(
+        +box.getAttribute("width") + 8
+    );
+    expect(plot.placementBounds.y).toBe(0);
+    view.paramRuntime.setValue("label", "Long\nheading");
+    expect(draw(30).querySelector(selector)).toBeNull();
+    expect(draw().querySelector(selector)).not.toBeNull();
+});
+
+test("a full band reserves its padded height even above a short plot", async () => {
+    const { view, draw } = await layout({
+        params: [
+            { name: "border", value: 1 },
+            { name: "detail", value: "Extra" },
+        ],
+        vconcat: [
+            {
+                ...point,
+                name: "plot",
+                height: 12,
+                title: {
+                    text: "Heading",
+                    subtitle: { expr: "detail" },
+                    anchor: "start",
+                    frame: "margin",
+                    offset: 0,
+                    background: {
+                        extent: "full",
+                        fill: "#dceae0",
+                        padding: 6,
+                        stroke: "black",
+                        strokeWidth: { expr: "border" },
+                    },
+                },
+            },
+        ],
+    });
+    const plot = view.getDescendants().find((v) => v.name === "plot");
+    const box = draw().querySelector('[fill="#dceae0"] rect');
+    expect(+box.getAttribute("width")).toBe(519);
+    const top = plot.placementBounds.y;
+    expect(top).toBe(Math.ceil(+box.getAttribute("height") + 1));
+    view.paramRuntime.setValue("border", 3);
+    const resized = draw(240);
+    expect(
+        +resized.querySelector('[fill="#dceae0"] rect').getAttribute("width")
+    ).toBe(237);
+    expect(plot.placementBounds.y).toBe(top + 4);
+    view.paramRuntime.setValue("detail", "");
+    expect(headings(draw())).toEqual(["Heading"]);
+    expect(plot.placementBounds.y).toBeLessThan(top);
+});
+
+test("only facet dimension titles inherit a background", async () => {
+    const { draw } = await layout({
+        data: { values: [{ group: "A", category: "B" }] },
+        config: { title: { background: { fill: "#abcdef" } } },
+        facet: {
+            column: { field: "group" },
+            row: {
+                field: "category",
+                title: { text: "Rows", background: null },
+            },
+        },
+        spec: { mark: "point", width: 100, height: 100 },
+    });
+    const svg = draw();
+    expect(headings(svg)).toEqual(
+        expect.arrayContaining(["A", "B", "group", "Rows"])
+    );
+    expect(svg.querySelectorAll('[fill="#abcdef"] rect')).toHaveLength(1);
 });

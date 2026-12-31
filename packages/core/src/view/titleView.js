@@ -3,7 +3,11 @@ import { requestReflow } from "./layout/measure.js";
 import ContainerView from "./containerView.js";
 import UnitView from "./unitView.js";
 import { isString } from "vega-util";
-import { activateExprRefProps, isExprRef } from "../paramRuntime/exprRef.js";
+import {
+    activateExprRefProps,
+    isExprRef,
+    withoutExprRef,
+} from "../paramRuntime/exprRef.js";
 import {
     LINE_ADVANCE,
     labelSpan,
@@ -128,6 +132,11 @@ function isSideTitle(spec) {
     return spec.orient === "left" || spec.orient === "right";
 }
 
+/** @param {Title} spec */
+function fitsTitleBlock(spec) {
+    return spec.frame === "margin" || !!spec.background;
+}
+
 /**
  * @param {Title} spec
  * @param {boolean} subtitle
@@ -147,7 +156,7 @@ function blockStyle(spec, subtitle) {
 }
 
 /**
- * Measure the full block, fitting individual margin lines to the available width.
+ * Fit individual lines before measuring the block.
  * @param {Title} spec
  * @param {FontContext} context
  * @param {boolean} subtitle
@@ -163,7 +172,7 @@ function measureBlock(spec, context, subtitle, width = Infinity) {
         : String(style.text ?? "");
     const limit = Math.min(spec.limit ?? Infinity, width);
     const label =
-        spec.frame === "margin" && Number.isFinite(limit)
+        fitsTitleBlock(spec) && Number.isFinite(limit)
             ? truncateText(text, limit, font.measureWidth.bind(font), pixels)
             : text;
     const lineHeight = isExprRef(style.lineHeight)
@@ -187,17 +196,37 @@ function blockExtent(spec, context, subtitle) {
 
 /** @template {Title} T @param {import("./view.js").default} view @param {T} spec */
 export function activateTitleLayout(view, spec) {
-    // Paint stays reactive on the marks without invalidating layout.
-    const { color, subtitleColor, ...layout } = spec;
-    return Object.assign(
+    /** @template {Record<string, any>} P @param {P} props */
+    const activate = (props) =>
         activateExprRefProps(
             view.paramRuntime,
-            layout,
+            props,
             () => requestReflow(view),
             (dispose) => view.registerDisposer(dispose)
-        ),
-        { color, subtitleColor }
-    );
+        );
+
+    // Paint stays reactive on the marks without invalidating layout.
+    const { color, subtitleColor, ...layout } = spec;
+    if (layout.background) {
+        const { padding, strokeWidth, ...paint } = layout.background;
+        layout.background = Object.assign(
+            activate({ padding, strokeWidth }),
+            paint
+        );
+    }
+    return Object.assign(activate(layout), { color, subtitleColor });
+}
+
+/** @param {Title} spec */
+function borderWidth(spec) {
+    return withoutExprRef(spec.background?.strokeWidth) ?? 0;
+}
+
+/** @param {Title} spec */
+function titleInsets(spec) {
+    return Padding.createFromConfig(
+        withoutExprRef(spec.background?.padding)
+    ).expand(borderWidth(spec));
 }
 
 /** Project the extra lines that would otherwise grow into the plot.
@@ -265,11 +294,15 @@ export function getTitleOverhang(spec, context, extentFraction = 1) {
     let extent = blockExtent(spec, context, !hasHeading);
     if (hasHeading && hasSubtitle) {
         const second = blockExtent(spec, context, true);
-        // Side margins stack vertically, so both lines share the same width.
+        // Fitted side titles stack vertically and share the same width.
         extent =
-            spec.frame === "margin" && isSideTitle(spec)
+            fitsTitleBlock(spec) && isSideTitle(spec)
                 ? Math.max(extent, second)
                 : extent + (spec.subtitlePadding ?? 0) + second;
+    }
+    if (spec.background) {
+        const insets = titleInsets(spec);
+        extent += isSideTitle(spec) ? insets.width : insets.height;
     }
     return Padding.createFromRecord({
         [spec.orient]: Math.ceil(
@@ -308,9 +341,10 @@ export function createTitleTextMark(spec, xy, subtitle) {
  * @returns {import("../spec/view.js").UnitSpec[]}
  */
 function createTitleUnitSpecs(spec) {
-    const { align, baseline } = spec;
-    const margin = spec.frame === "margin";
-    const xy = margin
+    const align = spec.align ?? ANCHOR_TO_ALIGN[spec.anchor ?? "middle"];
+    const baseline = spec.background ? "middle" : spec.baseline;
+    const fitted = fitsTitleBlock(spec);
+    const xy = fitted
         ? {
               x: align === "left" ? 0 : align === "right" ? 1 : 0.5,
               y: baseline === "top" ? 1 : baseline === "middle" ? 0.5 : 0,
@@ -321,8 +355,13 @@ function createTitleUnitSpecs(spec) {
     return names.map((name) => {
         const subtitle = name === "subtitle";
         const mark = createTitleTextMark(spec, xy, subtitle);
-        if (!margin) return { name, data: { values: [{}] }, mark };
+        if (!fitted) return { name, data: { values: [{}] }, mark };
 
+        if (spec.background) {
+            // The entire block moves together, including its background.
+            mark.dx = mark.dy = 0;
+            mark.baseline = baseline;
+        }
         // Publish the fitted string only after the plot width is known.
         delete mark.text;
         return {
@@ -382,6 +421,9 @@ export default class TitleView extends ContainerView {
     /** @type {UnitView[]} */
     #children;
 
+    /** @type {UnitView | undefined} */
+    #background;
+
     /** @type {Title} */
     titleSpec;
 
@@ -426,6 +468,14 @@ export default class TitleView extends ContainerView {
      * @param {import("./view.js").ViewOptions} [options]
      */
     constructor(titleSpec, context, layoutParent, dataParent, name, options) {
+        const bg = titleSpec.background;
+        if (bg) {
+            if (titleSpec.angle) {
+                throw new Error("Title backgrounds require zero rotation.");
+            }
+            // Layout and the rectangle must agree on the effective border.
+            bg.strokeWidth = bg.stroke ? (bg.strokeWidth ?? 1) : 0;
+        }
         const childSpecs = createTitleUnitSpecs(titleSpec);
         const spec = /** @type {import("../spec/view.js").LayerSpec} */ ({
             layer: [],
@@ -439,23 +489,42 @@ export default class TitleView extends ContainerView {
         markViewAsNonAddressable(this, { skipSubtree: true });
         markViewAsChrome(this, { skipSubtree: true });
 
-        this.#children = childSpecs.map(
-            (unitSpec, index) =>
-                new UnitView(
-                    unitSpec,
-                    context,
-                    this,
-                    dataParent,
-                    name + "-" + (unitSpec.name ?? index),
-                    { layoutSizeParams: "inherit" }
-                )
-        );
+        /** @param {import("../spec/view.js").UnitSpec} unitSpec */
+        const createChild = (unitSpec) =>
+            new UnitView(
+                unitSpec,
+                context,
+                this,
+                dataParent,
+                name + "-" + unitSpec.name,
+                { layoutSizeParams: "inherit" }
+            );
+
+        if (bg) {
+            this.#background = createChild({
+                name: "background",
+                data: { values: [{}] },
+                mark: {
+                    type: "rect",
+                    clip: false,
+                    tooltip: null,
+                    fill: bg.fill,
+                    fillOpacity: bg.fill ? (bg.fillOpacity ?? 1) : 0,
+                    stroke: bg.stroke,
+                    strokeWidth: bg.strokeWidth,
+                    strokeOpacity: bg.strokeOpacity ?? 1,
+                    cornerRadius: bg.cornerRadius ?? 0,
+                },
+            });
+        }
+        this.#children = childSpecs.map(createChild);
     }
 
     /**
      * @returns {IterableIterator<UnitView>}
      */
     *[Symbol.iterator]() {
+        if (this.#background) yield this.#background;
         yield* this.#children;
     }
 
@@ -468,6 +537,72 @@ export default class TitleView extends ContainerView {
         return getTitleOverhang(this.titleSpec, this.context);
     }
 
+    /** @param {import("./layout/rectangle.js").default} coords */
+    #fitTitle(coords) {
+        const spec = this.titleSpec;
+        const side = isSideTitle(spec);
+        const margin = spec.frame === "margin";
+        const full = spec.background?.extent === "full";
+        const inset = titleInsets(spec);
+        const dx = spec.background ? (spec.dx ?? 0) : 0;
+        const dy = spec.background ? (spec.dy ?? 0) : 0;
+
+        // Only a margin constrains both axes. Outside it the title determines
+        // its own thickness, even above a very short plot.
+        const availableWidth =
+            side && !margin ? Infinity : coords.width - Math.abs(dx);
+        const availableHeight =
+            !side && !margin ? Infinity : coords.height - Math.abs(dy);
+
+        let width = 0;
+        let height = 0;
+        const lines = this.#children.map((_, i) => {
+            if (!hasText(i ? spec.subtitle : spec.text)) return;
+            // Give a nonempty heading priority even when it cannot fit.
+            if (i && hasText(spec.text) && !height) return;
+            const line = measureBlock(
+                spec,
+                this.context,
+                i === 1,
+                availableWidth - inset.width
+            );
+            if (spec.background && !line.label.trim()) return;
+            const top = height ? height + (spec.subtitlePadding ?? 0) : 0;
+            if (top + line.height > availableHeight - inset.height) return;
+            width = Math.max(width, line.width);
+            height = top + line.height;
+            return { ...line, top };
+        });
+
+        const xy = getTitleAnchor(spec);
+        const outerWidth = width + inset.width;
+        const outerHeight = height + inset.height;
+        let x = xy.x * (coords.width - outerWidth) + dx;
+        let y = (1 - xy.y) * (coords.height - outerHeight) + dy;
+        if (!margin) {
+            // Negative offsets inset the box. Positive gaps put it outside.
+            const thickness = side ? outerWidth : outerHeight;
+            const inside =
+                spec.offset < 0 ||
+                (spec.reserve === false && spec.offset === 0);
+            const gap = inside ? spec.offset : spec.offset + thickness;
+            if (side) x += spec.orient === "left" ? -gap : gap;
+            else y += spec.orient === "top" ? -gap : gap;
+        }
+
+        // Extending the background along the frame leaves the text in place.
+        let box = coords
+            .translate(x, y)
+            .modify({ width: outerWidth, height: outerHeight });
+        const content = box.shrink(inset);
+        if (full) {
+            box = side
+                ? box.withVerticalSpan(coords)
+                : coords.withVerticalSpan(box);
+        }
+        return { box, content, lines };
+    }
+
     /**
      * @param {import("./renderingContext/viewRenderingContext.js").default} context
      * @param {import("./layout/rectangle.js").default} coords
@@ -478,40 +613,27 @@ export default class TitleView extends ContainerView {
             return;
         }
         const spec = this.titleSpec;
-        let lines;
-        if (spec.frame === "margin") {
-            let width = 0;
-            let height = 0;
-            lines = this.#children.map((_, i) => {
-                if (!hasText(i ? spec.subtitle : spec.text)) return;
-                // Give a nonempty heading priority even when it cannot fit.
-                if (i && hasText(spec.text) && !height) return;
-                const line = measureBlock(
-                    spec,
-                    this.context,
-                    i === 1,
-                    coords.width
-                );
-                const top = height ? height + (spec.subtitlePadding ?? 0) : 0;
-                if (top + line.height > coords.height) return;
-                width = Math.max(width, line.width);
-                height = top + line.height;
-                return { ...line, top };
-            });
-            const xy = getTitleAnchor(spec);
-            coords = coords
-                .translate(
-                    xy.x * (coords.width - width),
-                    (1 - xy.y) * (coords.height - height)
-                )
-                .modify({ width, height });
+        const fitted = fitsTitleBlock(spec)
+            ? this.#fitTitle(coords)
+            : undefined;
+        if (spec.background && !fitted.lines.some(Boolean)) return;
+        const frame = fitted?.box ?? coords;
+        super.arrange(context, frame, options);
+        context.pushView(this, frame);
+        if (this.#background) {
+            // Rect strokes straddle the path. Keep the outside edge on the box.
+            this.#background.arrange(
+                context,
+                fitted.box.shrink(
+                    Padding.createUniformPadding(borderWidth(spec) / 2)
+                ),
+                options
+            );
         }
-        super.arrange(context, coords, options);
-        context.pushView(this, coords);
         for (const [i, child] of this.#children.entries()) {
             let bounds;
-            if (lines) {
-                const line = lines[i];
+            if (fitted) {
+                const line = fitted.lines[i];
                 if (!line?.label) continue;
                 const source =
                     /** @type {import("../data/sources/inlineSource.js").default} */ (
@@ -523,7 +645,7 @@ export default class TitleView extends ContainerView {
                     if (current?.label !== line.label)
                         source.updateDynamicData([{ label: line.label }]);
                 }
-                bounds = coords
+                bounds = fitted.content
                     .translate(0, line.top)
                     .modify({ height: line.height });
             } else {

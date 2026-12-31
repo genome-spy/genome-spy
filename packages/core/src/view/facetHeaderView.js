@@ -68,7 +68,13 @@ export default class FacetHeaderView extends UnitView {
         }
         // Batched data supplies the text; the placeholder only enables title-style resolution.
         const titleSpec = resolveTitleSpec(
-            { text: " ", style: config.style ?? [], ...header },
+            // Batched category labels share typography but have no title box.
+            {
+                text: " ",
+                style: config.style ?? [],
+                ...header,
+                background: null,
+            },
             scopes,
             {
                 orient: orient === "row" ? "left" : "top",

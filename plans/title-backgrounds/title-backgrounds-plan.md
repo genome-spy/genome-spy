@@ -191,6 +191,21 @@ and Core changeset together. Verify the following before delivery.
    Run focused layout and export tests, Core type and schema checks and
    the affected documentation examples.
 
-The main open question is how much of the existing fitted text path can
-serve both overlays and margins while preserving ordinary title positions.
-Resolve it against the examples before extracting any shared helper.
+## Implementation results
+
+[TitleView](../../packages/core/src/view/titleView.js) now fits margin and
+decorated titles together. It positions the padded block first, then extends
+only the rectangle for a full band. Undecorated overlays retain their original
+text marks. Centering text within each measured line fixed uneven padding
+seen with an alphabetic baseline in the first WebGL capture.
+
+The [runnable example](../../examples/docs/grammar/title/backgrounds.json)
+shows both placements with a shared x axis. Focused SVG tests cover reactive
+geometry, truncation, inherited styles, facet labels and title removal.
+Temporary checks used local signal records and both styles above with direct,
+hub and cleared labels. Chromium checks exercised WebGL and Canvas2D,
+including live padding, border and opacity changes, PNG and SVG export and
+picking beneath the overlay after resizing, zooming and panning.
+
+The existing Canopy theme still uses its shadow. Migrating the theme and
+adding a new IGV.js study are separate Tracks work.

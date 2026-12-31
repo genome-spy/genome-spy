@@ -402,3 +402,13 @@ test.each([{ angle: 90 }, { reserve: false }, { offset: -1 }, { limit: -2 }])(
         ).toThrow(/Margin titles/);
     }
 );
+
+test("decorated side titles require an explicit unrotated style", () => {
+    expect(() =>
+        createTitleView({
+            text: "Rows",
+            orient: "left",
+            background: { fill: "white" },
+        })
+    ).toThrow(/zero rotation/);
+});
