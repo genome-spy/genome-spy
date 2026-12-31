@@ -175,30 +175,30 @@ describe("Trivial creations and initializations", () => {
         async (parent) => {
             const input = { name: "accent", value: "blue" };
             const label = { name: "label", expr: "accent" };
-            const { view } = await createHeadlessEngine({
-                params: parent ? [{ name: "accent", value: "red" }] : [],
-                vconcat: [
-                    [input, label],
-                    [label, input],
-                ].map((params) => ({
-                    params,
-                    data: { values: [{}] },
-                    mark: "point",
-                })),
-            });
+            const view = await create(
+                {
+                    params: parent ? [{ name: "accent", value: "red" }] : [],
+                    vconcat: [
+                        { params: [input, label], mark: "point" },
+                        { params: [label, input], mark: "point" },
+                    ],
+                },
+                ConcatView
+            );
             onTestFinished(() => view.disposeSubtree());
 
-            const children = /** @type {ConcatView} */ (view).children;
-            for (const child of children) {
-                expect(child.paramRuntime.getValue("label")).toBe("blue");
+            const labels = () =>
+                view.children.map((child) =>
+                    child.paramRuntime.getValue("label")
+                );
+            expect(labels()).toEqual(["blue", "blue"]);
+            if (parent) {
+                view.paramRuntime.setValue("accent", "green");
+                expect(labels()).toEqual(["blue", "blue"]);
             }
-            if (parent) view.paramRuntime.setValue("accent", "green");
-            for (const child of children) {
-                const runtime = child.paramRuntime;
-                expect(runtime.getValue("label")).toBe("blue");
-                runtime.setValue("accent", "purple");
-                expect(runtime.getValue("label")).toBe("purple");
-            }
+            view.children[0].paramRuntime.setValue("accent", "purple");
+            view.children[1].paramRuntime.setValue("accent", "gold");
+            expect(labels()).toEqual(["purple", "gold"]);
         }
     );
 

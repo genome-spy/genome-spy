@@ -377,12 +377,9 @@ export default class View {
         // Reserve all local names before binding expressions. Control order
         // follows registration, even when dependencies resolve in reverse.
         for (const param of params) {
-            if (isExprRef(param) && param.push !== "outer") {
-                runtime.registerParam(param, { defer: true });
-                consumers.set(param.name, []);
-            } else {
-                runtime.registerParam(param);
-            }
+            const defer = isExprRef(param) && param.push !== "outer";
+            runtime.registerParam(param, { defer });
+            if (defer) consumers.set(param.name, []);
         }
 
         for (const param of params) {

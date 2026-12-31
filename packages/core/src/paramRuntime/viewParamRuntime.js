@@ -838,13 +838,10 @@ export default class ViewParamRuntime {
      */
     hasLocalParam(paramName) {
         validateParameterName(paramName);
-        const config = this.#paramConfigs.get(paramName);
         return (
             this.#localRefs.has(paramName) ||
             this.#lazyExpressionNames.has(paramName) ||
-            (config !== undefined &&
-                "expr" in config &&
-                config.push !== "outer")
+            getParamKind(this.#paramConfigs.get(paramName)) === "derived"
         );
     }
 

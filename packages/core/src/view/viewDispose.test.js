@@ -154,30 +154,30 @@ describe("View disposal", () => {
 
         // Observe evaluation through the input, without inspecting graph internals.
         const read = vi.fn(() => 2);
-        const updateSource = () =>
+        const expectDetached = () => {
+            expect(runtime.findSelectionCapability("brush")).toBeUndefined();
+            read.mockClear();
             runtime.setValue("source", {
                 get x() {
                     return read();
                 },
             });
+            expect(read).not.toHaveBeenCalled();
+        };
+
         await expect(
             parent.addChildSpec({
                 ...child,
                 params: [...child.params, { name: "loop", expr: "loop" }],
             })
         ).rejects.toThrow(/dependency cycle/);
-        expect(runtime.findSelectionCapability("brush")).toBeUndefined();
-        updateSource();
-        expect(read).not.toHaveBeenCalled();
+        expectDetached();
 
         await parent.addChildSpec(child);
         expect(read).toHaveBeenCalled();
         expect(runtime.findSelectionCapability("brush")).toBeDefined();
         await parent.removeChildAt(1);
-        read.mockClear();
-        updateSource();
-        expect(read).not.toHaveBeenCalled();
-        expect(runtime.findSelectionCapability("brush")).toBeUndefined();
+        expectDetached();
     });
 
     test("disposes replaced grid children", () => {

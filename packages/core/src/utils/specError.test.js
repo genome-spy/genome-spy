@@ -413,49 +413,30 @@ test.each([
     });
 });
 
-test("locates syntax errors in an outer alias expression", async () => {
-    const alias = /** @type {const} */ ({
-        name: "shared",
-        push: "outer",
+test.each([
+    { expr: "a", error: "dependency cycle" },
+    { expr: "b", error: "dependency cycle" },
+    {
         expr: "1 +",
-    });
-    await expect(
-        createHeadlessEngine(
-            {
-                params: [{ name: "shared", value: 1 }],
-                vconcat: [{ params: [alias], mark: "point" }],
-            },
-            { context: locatedContext(alias) }
-        )
-    ).rejects.toThrow(
-        expect.objectContaining({
-            specLocation: { origin: "declaration", path: ["expr"] },
-        })
-    );
-});
-
-test.each([true, false])(
-    "locates unused dependency cycles even with an ancestor (self: %s)",
-    async (self) => {
-        const closing = { name: self ? "a" : "b", expr: "a + 1" };
+        push: /** @type {const} */ ("outer"),
+        error: "Invalid expression",
+    },
+])(
+    "locates errors in unused parameter declarations: $expr",
+    async ({ error, ...definition }) => {
+        const a = { name: "a", ...definition };
+        const b = { name: "b", expr: "a" };
         await expect(
             createHeadlessEngine(
                 {
                     params: [{ name: "a", value: 1 }],
-                    vconcat: [
-                        {
-                            params: self
-                                ? [closing]
-                                : [{ name: "a", expr: "b + 1" }, closing],
-                            mark: "point",
-                        },
-                    ],
+                    vconcat: [{ params: [b, a], mark: "point" }],
                 },
-                { context: locatedContext(closing) }
+                { context: locatedContext(a) }
             )
         ).rejects.toThrow(
             expect.objectContaining({
-                message: expect.stringContaining("dependency cycle"),
+                message: expect.stringContaining(error),
                 specLocation: { origin: "declaration", path: ["expr"] },
             })
         );
