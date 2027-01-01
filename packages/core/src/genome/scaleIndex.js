@@ -135,7 +135,7 @@ export default function scaleIndex() {
 
     scale.bandwidth = () => Math.abs(getStep() * (1 - padding.paddingInner));
 
-    scale.ticks = (count, minorTicks) => {
+    scale.ticks = (count, minorTicks, divisions) => {
         // Axis ticks are placed at band centers, independently of alignment.
         const offset = numberingOffset - (1 - padding.paddingInner) / 2;
         const start = scale.invert(range[0]) + offset;
@@ -145,7 +145,7 @@ export default function scaleIndex() {
         if (minorTicks) {
             const step = tickStep(start, stop, requested);
             if (Number.isFinite(step) && step > 1) {
-                const minor = minorTickStep(step);
+                const minor = minorTickStep(step, divisions);
                 for (
                     let x = Math.ceil(start / minor) * minor;
                     x <= stop;

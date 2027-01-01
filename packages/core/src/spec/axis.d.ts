@@ -398,6 +398,16 @@ export interface BaseAxis {
     minorTicks?: boolean;
 
     /**
+     * Requested number of equal intervals per major step on index and locus scales.
+     * Uses the largest divisor up to this number to keep positions integral.
+     * Omit for automatic spacing. Applies to minor ticks and minor grid lines.
+     * @minimum 2
+     * @maximum 100
+     * @multipleOf 1
+     */
+    minorTickDivisions?: number;
+
+    /**
      * Minor tick length in pixels. Defaults to half of `tickSize`.
      * @minimum 0
      */

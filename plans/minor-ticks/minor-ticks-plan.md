@@ -68,7 +68,13 @@ and preserve the existing clearance for major labels near chromosome ends.
 | 50 | 10 | 5 |
 
 The [step rule](../../packages/core/src/genome/minorTickStep.js) repeats
-for larger powers of ten. Explicit `values` and `tickEndpoints: "only"`
+for larger powers of ten. The UCSC theme experiment needed a denser grid
+without changing major labels. `minorTickDivisions` requests 2–100 equal
+intervals per major step. Ten divisions give nine intervening positions.
+Use the largest divisor at or below the request to keep positions integral.
+The upper bound limits the number of positions generated per major step.
+
+Explicit `values` and `tickEndpoints: "only"`
 disable subdivision. Additional ticks and endpoints take priority without
 changing the regular spacing. At a fractional viewport edge, an endpoint
 of 2.2 occupies band 2. Preserve 2.2 and omit the minor tick at 2.
@@ -126,11 +132,8 @@ byte-identical WebGL preview.
   behavior when disabled. For base 10, consider major powers and minor
   multiples 2–9. Decide what to show inside a single decade and how to
   limit crowding before choosing a rule for other bases.
-- **Manual divisions or more levels.** Wait for a concrete ruler requiring
-  intermediate lengths. [D3 #795](https://github.com/d3/d3/issues/795)
-  illustrates the counting ambiguity. Define two divisions as two intervals
-  and one intervening tick. Decide what happens when the interval would
-  require fractional bases and how individual levels inherit styles.
+- **More levels.** Wait for a concrete ruler requiring intermediate lengths
+  before deciding how individual levels inherit styles.
 - **Conditional styling.** Revisit for highlighting zero or explicit ticks.
   GenomeSpy's [conditional tests](../../packages/core/src/spec/channel.d.ts)
   use selection predicates. [Encoding expressions](../../packages/core/src/encoder/accessor.js)

@@ -172,6 +172,10 @@ test("minor ticks restart at each chromosome without changing the major position
         .domain([0, 46]);
     /** @type {number[]} */
     const minor = [];
+    /** @type {number[]} */
+    const dense = [];
+    expect(scale.ticks(7, dense, 10)).toEqual(scale.ticks(7));
+    expect(dense.slice(0, 10)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 10]);
     expect(scale.ticks(7, minor)).toEqual(scale.ticks(7));
     expect(minor).toEqual([
         1, 3, 5, 7, 11, 13, 15, 17, 21, 24, 26, 28, 30, 34, 36, 38, 40, 44,

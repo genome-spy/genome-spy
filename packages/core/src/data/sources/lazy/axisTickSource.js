@@ -138,7 +138,12 @@ export default class AxisTickSource extends SingleAxisLazySource {
             ? validTicks(scale, axisParams.values, count)
             : endpointMode === "only"
               ? []
-              : tickValues(scale, count, subdivide ? minorTicks : undefined);
+              : tickValues(
+                    scale,
+                    count,
+                    subdivide ? minorTicks : undefined,
+                    axisParams.minorTickDivisions
+                );
 
         let extraValues =
             endpointMode === "only" ? [] : (axisParams.extraValues ?? []);

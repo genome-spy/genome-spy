@@ -187,6 +187,13 @@ test("minor ticks use displayed indices in partial intervals and stop at single 
     expect(scale.ticks(1, minor)).toEqual([19]);
     expect(minor).toEqual([9, 14, 24]);
     minor.length = 0;
+    expect(scale.ticks(1, minor, 10)).toEqual([19]);
+    expect(minor).toEqual([7, 9, 11, 13, 15, 17, 21, 23]);
+    // A five-position major step can only have five whole intervals.
+    minor.length = 0;
+    expect(scale.domain([0, 10]).ticks(2, minor, 10)).toEqual([4, 9]);
+    expect(minor).toEqual([0, 1, 2, 3, 5, 6, 7, 8]);
+    minor.length = 0;
     expect(scale.domain([0, 5]).ticks(5, minor)).toEqual([0, 1, 2, 3, 4]);
     expect(minor).toEqual([]);
 });

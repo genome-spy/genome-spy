@@ -25,7 +25,7 @@ export default function scaleLocus() {
         }
     };
 
-    scale.ticks = (count, minorTicks) => {
+    scale.ticks = (count, minorTicks, divisions) => {
         if (!genome) {
             return [];
         }
@@ -65,7 +65,7 @@ export default function scaleLocus() {
         }
 
         const majorStep = Math.max(1, step);
-        step = minorTicks ? minorTickStep(majorStep) : majorStep;
+        step = minorTicks ? minorTickStep(majorStep, divisions) : majorStep;
 
         const ticks = [];
 

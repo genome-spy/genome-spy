@@ -139,6 +139,7 @@ test("a styled index scale on quantitative data shares ticks with its minor-only
                 ruler: {
                     tickSize: 8,
                     minorTicks: true,
+                    minorTickDivisions: 2,
                     minorTickSize: 3,
                     minorTickColor: "teal",
                     minorGrid: true,
@@ -153,7 +154,7 @@ test("a styled index scale on quantitative data shares ticks with its minor-only
                 style: "ruler",
                 gridExtent: "container",
                 tickCount: 2,
-                extraValues: [4],
+                extraValues: [5],
             },
         },
         encoding: {
@@ -170,7 +171,7 @@ test("a styled index scale on quantitative data shares ticks with its minor-only
     // SVG y increases downward, so outward ticks on the bottom axis are positive.
     expect(
         lines.map((line) => +line.getAttribute("y2") - +line.getAttribute("y1"))
-    ).toEqual([8, 3, 8, 3, 3, 8, 3, 3, 3, 3]);
+    ).toEqual([8, 8, 8, 3]);
     const grids = Array.from(
         svg.querySelectorAll('[data-name="grid_lines"] line')
     );
@@ -179,7 +180,7 @@ test("a styled index scale on quantitative data shares ticks with its minor-only
             .filter((line) => line.getAttribute("stroke") === "teal")
             .map((line) => line.getAttribute("x1"))
     );
-    expect(grids).toHaveLength(7);
+    expect(grids).toHaveLength(1);
     expect(grids[0].getAttribute("stroke")).toBe("purple");
     expect(grids[0].getAttribute("stroke-width")).toBe("2");
     expect(grids[0].getAttribute("stroke-opacity")).toBe("0.5");
@@ -188,7 +189,7 @@ test("a styled index scale on quantitative data shares ticks with its minor-only
             svg.querySelectorAll('[data-name="labels_main"] text'),
             (node) => node.textContent
         )
-    ).toEqual(["0", "4", "10"]);
+    ).toEqual(["0", "5", "10"]);
 
     const guides = view
         .getDescendants()
