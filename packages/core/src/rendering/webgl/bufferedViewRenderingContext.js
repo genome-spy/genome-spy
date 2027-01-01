@@ -311,6 +311,8 @@ export default class BufferedViewRenderingContext extends ViewRenderingContext {
                 // Render each facet
                 if (
                     !previous ||
+                    request.options.skipPixelOffset !==
+                        previous.options.skipPixelOffset ||
                     request.options.rotationFrame !==
                         previous.options.rotationFrame ||
                     !coords.sharesPresentation(previous.coords) ||
@@ -326,7 +328,9 @@ export default class BufferedViewRenderingContext extends ViewRenderingContext {
                                 coords,
                                 request.clip,
                                 request.cullClip,
-                                this.#pixelOffset,
+                                request.options.skipPixelOffset
+                                    ? 0
+                                    : this.#pixelOffset,
                                 this.#framebufferInfo,
                                 request.options.rotationFrame
                             );

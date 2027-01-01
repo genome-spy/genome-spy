@@ -1,5 +1,6 @@
 {
-  "description": "A fitted overlay and a reserved heading band share one horizontal axis.",
+  "description": "Stacked and inline subtitles with backgrounds",
+
   "data": { "url": "data/sincos.csv" },
   "encoding": {
     "x": { "field": "x", "type": "quantitative" },
@@ -10,6 +11,7 @@
       "axis": null
     }
   },
+
   "vconcat": [
     {
       "title": {
@@ -26,9 +28,14 @@
       },
       "mark": { "type": "point", "color": "#365e92" }
     },
+
     {
       "title": {
         "text": "Sine",
+        "subtitle": "16 intervals per cycle",
+        "subtitleLayout": "inline",
+        "subtitlePadding": 6,
+        "subtitleColor": "#466657",
         "orient": "top",
         "frame": "margin",
         "anchor": "start",
@@ -51,5 +58,6 @@
       "mark": { "type": "point", "color": "#217154" }
     }
   ],
+
   "resolve": { "scale": { "x": "shared" }, "axis": { "x": "shared" } }
 }

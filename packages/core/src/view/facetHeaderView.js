@@ -74,6 +74,7 @@ export default class FacetHeaderView extends UnitView {
                 style: config.style ?? [],
                 ...header,
                 background: null,
+                subtitleLayout: "stacked",
             },
             scopes,
             {

@@ -392,7 +392,7 @@ describe("title config precedence", () => {
     });
 });
 
-test.each([{ angle: 90 }, { reserve: false }, { offset: -1 }, { limit: -2 }])(
+test.each([{ reserve: false }, { offset: -1 }, { limit: -2 }])(
     "validates margin placement after style resolution (%o)",
     (style) => {
         expect(() =>
@@ -403,12 +403,15 @@ test.each([{ angle: 90 }, { reserve: false }, { offset: -1 }, { limit: -2 }])(
     }
 );
 
-test("decorated side titles require an explicit unrotated style", () => {
-    expect(() =>
-        createTitleView({
-            text: "Rows",
-            orient: "left",
-            background: { fill: "white" },
-        })
-    ).toThrow(/zero rotation/);
+test.each([
+    { frame: "margin", angle: 45 },
+    { background: { fill: "white" }, angle: { expr: "rotation" } },
+    { subtitleLayout: "inline", angle: "90" },
+])("rejects unsupported fitted title angles (%o)", (options) => {
+    // JSON inputs can bypass the static type, including a quoted angle.
+    const title = /** @type {import("../spec/title.js").Title} */ ({
+        text: "Rows",
+        ...options,
+    });
+    expect(() => createTitleView(title)).toThrow(/constant angle/);
 });

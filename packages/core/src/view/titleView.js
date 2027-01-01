@@ -14,6 +14,7 @@ import {
     firstLineOffset,
     getProjectedTextExtent,
     measureText,
+    textLines,
 } from "../fonts/textMetrics.js";
 import Padding from "./layout/padding.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
@@ -95,16 +96,26 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
         resolved.subtitleFontWeight ??= style.fontWeight;
     }
 
+    const angle = resolved.angle ?? 0;
+    if (
+        fitsTitleBlock(resolved) &&
+        !(angle === 0 || angle === -90 || angle === 90)
+    ) {
+        throw new Error(
+            "Fitted titles require a constant angle of 0, -90 or 90 degrees."
+        );
+    }
+
     if (resolved.frame === "margin") {
-        const { angle, offset, reserve, orient, limit } = resolved;
-        if (angle || offset < 0 || reserve === false || limit < 0) {
+        const { offset, reserve, orient, limit } = resolved;
+        if (offset < 0 || reserve === false || limit < 0) {
             throw new Error(
-                "Margin titles require zero rotation, reserved space and nonnegative offset and limit."
+                "Margin titles require reserved space and nonnegative offset and limit."
             );
         }
-        resolved.angle = 0;
+        resolved.angle ??= 0;
         resolved.align ??=
-            orient === "left" || orient === "right"
+            !resolved.angle && (orient === "left" || orient === "right")
                 ? orient
                 : ANCHOR_TO_ALIGN[resolved.anchor ?? "middle"];
         return resolved;
@@ -133,8 +144,13 @@ function isSideTitle(spec) {
 }
 
 /** @param {Title} spec */
+function translatesBlock(spec) {
+    return !!spec.background || spec.subtitleLayout === "inline";
+}
+
+/** @param {Title} spec */
 function fitsTitleBlock(spec) {
-    return spec.frame === "margin" || !!spec.background;
+    return spec.frame === "margin" || translatesBlock(spec);
 }
 
 /**
@@ -167,18 +183,64 @@ function measureBlock(spec, context, subtitle, width = Infinity) {
     const font = context.textMetrics.requestFont(style);
     const size = isExprRef(style.size) ? undefined : style.size;
     const pixels = size ?? (subtitle ? 11 : 12);
-    const text = isExprRef(style.text)
+    const source = isExprRef(style.text)
         ? style.text.expr
         : String(style.text ?? "");
-    const limit = Math.min(spec.limit ?? Infinity, width);
-    const label =
-        fitsTitleBlock(spec) && Number.isFinite(limit)
-            ? truncateText(text, limit, font.measureWidth.bind(font), pixels)
-            : text;
+    const text =
+        spec.subtitleLayout === "inline"
+            ? (textLines(source)?.join(" ") ?? source)
+            : source;
+    const label = Number.isFinite(width)
+        ? truncateText(text, width, font.measureWidth.bind(font), pixels)
+        : text;
     const lineHeight = isExprRef(style.lineHeight)
         ? undefined
         : style.lineHeight;
-    return { label, ...measureText(font, label, pixels, lineHeight) };
+    return {
+        label,
+        truncated: label !== text,
+        ...measureText(font, label, pixels, lineHeight),
+    };
+}
+
+/**
+ * Fit in reading order, then project the result onto the screen axes.
+ * @param {Title} spec
+ * @param {FontContext} context
+ * @param {number} [w] Available screen width
+ * @param {number} [h] Available screen height
+ */
+function fitBlock(spec, context, w = Infinity, h = Infinity) {
+    const inline = spec.subtitleLayout === "inline";
+    const maxWidth = Math.min(spec.limit ?? Infinity, spec.angle ? h : w);
+    const maxHeight = spec.angle ? w : h;
+
+    let width = 0;
+    let height = 0;
+    let truncated = false;
+    const lines = [spec.text, spec.subtitle].map((text, i) => {
+        if (!hasText(text)) return;
+        // Give a nonempty heading priority even when it cannot fit.
+        if (i && hasText(spec.text) && !height) return;
+        if (inline && truncated) return;
+
+        const gap = height ? (spec.subtitlePadding ?? 0) : 0;
+        const start = (inline ? width : height) + gap;
+        const available = inline ? maxWidth - start : maxWidth;
+        const line = measureBlock(spec, context, i === 1, available);
+        const bottom = (inline ? 0 : start) + line.height;
+        if (!line.label.trim() || bottom > maxHeight) return;
+
+        truncated = line.truncated;
+        width = inline ? start + line.width : Math.max(width, line.width);
+        height = Math.max(height, bottom);
+        const size = inline ? line.width : line.height;
+        return { label: line.label, start, size };
+    });
+
+    return spec.angle
+        ? { width: height, height: width, lines }
+        : { width, height, lines };
 }
 
 /**
@@ -289,14 +351,17 @@ export function getTitleOverhang(spec, context, extentFraction = 1) {
     const hasSubtitle = hasText(spec.subtitle);
     if (!hasHeading && !hasSubtitle) return Padding.zero();
 
-    let extent = blockExtent(spec, context, !hasHeading);
-    if (hasHeading && hasSubtitle) {
-        const second = blockExtent(spec, context, true);
-        // Fitted side titles stack vertically and share the same width.
-        extent =
-            fitsTitleBlock(spec) && isSideTitle(spec)
-                ? Math.max(extent, second)
-                : extent + (spec.subtitlePadding ?? 0) + second;
+    let extent;
+    if (fitsTitleBlock(spec)) {
+        const block = fitBlock(spec, context);
+        if (!block.height) return Padding.zero();
+        extent = isSideTitle(spec) ? block.width : block.height;
+    } else {
+        extent = blockExtent(spec, context, !hasHeading);
+        if (hasHeading && hasSubtitle) {
+            extent +=
+                (spec.subtitlePadding ?? 0) + blockExtent(spec, context, true);
+        }
     }
     const insets = titleInsets(spec);
     extent += isSideTitle(spec) ? insets.width : insets.height;
@@ -337,16 +402,27 @@ export function createTitleTextMark(spec, xy, subtitle) {
  * @returns {import("../spec/view.js").UnitSpec[]}
  */
 function createTitleUnitSpecs(spec) {
-    // A decorated block owns its translation and centers text in each line.
-    if (spec.background) spec = { ...spec, dx: 0, dy: 0, baseline: "middle" };
-    const { baseline, align = ANCHOR_TO_ALIGN[spec.anchor ?? "middle"] } = spec;
     const fitted = fitsTitleBlock(spec);
-    const xy = fitted
-        ? {
-              x: align === "left" ? 0 : align === "right" ? 1 : 0.5,
-              y: baseline === "top" ? 1 : baseline === "middle" ? 0.5 : 0,
-          }
-        : getTitleAnchor(spec);
+    let xy = getTitleAnchor(spec);
+    if (fitted) {
+        const inline = spec.subtitleLayout === "inline";
+        if (translatesBlock(spec)) spec = { ...spec, dx: 0, dy: 0 };
+        if (inline) spec = { ...spec, align: "left", baseline: "alphabetic" };
+        else if (spec.background || spec.angle)
+            spec = { ...spec, baseline: "middle" };
+
+        const align = spec.align ?? ANCHOR_TO_ALIGN[spec.anchor ?? "middle"];
+        const x = align === "left" ? 0 : align === "right" ? 1 : 0.5;
+        // The shared alphabetic origin leaves about one fifth for descenders.
+        let y = 0;
+        if (inline) y = 0.2;
+        else if (spec.baseline === "top") y = 1;
+        else if (spec.baseline === "middle") y = 0.5;
+
+        if (spec.angle === -90) xy = { x: 1 - y, y: x };
+        else if (spec.angle === 90) xy = { x: y, y: 1 - x };
+        else xy = { x, y };
+    }
 
     const names = hasText(spec.subtitle) ? ["title", "subtitle"] : ["title"];
     return names.map((name) => {
@@ -462,9 +538,6 @@ export default class TitleView extends ContainerView {
     constructor(titleSpec, context, layoutParent, dataParent, name, options) {
         const bg = titleSpec.background;
         if (bg) {
-            if (titleSpec.angle) {
-                throw new Error("Title backgrounds require zero rotation.");
-            }
             // Layout and the rectangle must agree on the effective border.
             bg.strokeWidth = bg.stroke ? (bg.strokeWidth ?? 1) : 0;
         }
@@ -537,7 +610,7 @@ export default class TitleView extends ContainerView {
         const side = isSideTitle(spec);
         const margin = spec.frame === "margin";
         const inset = titleInsets(spec);
-        const { dx = 0, dy = 0 } = spec.background ? spec : {};
+        const { dx = 0, dy = 0 } = translatesBlock(spec) ? spec : {};
 
         // A translation along the edge reduces the available span. Centered
         // text needs the same room on both sides of its shifted anchor.
@@ -550,25 +623,13 @@ export default class TitleView extends ContainerView {
                 : Math.max(0, anchor === 0 ? shift : -shift);
         const span = (side ? coords.height : coords.width) - loss;
         const depth = margin ? coords[side ? "width" : "height"] : Infinity;
-        const maxWidth = (side ? depth : span) - inset.width;
-        const maxHeight = (side ? span : depth) - inset.height;
-
-        let width = 0;
-        let height = 0;
-        const lines = this.#children.map((_, i) => {
-            if (!hasText(i ? spec.subtitle : spec.text)) return;
-            // Give a nonempty heading priority even when it cannot fit.
-            if (i && hasText(spec.text) && !height) return;
-            const line = measureBlock(spec, this.context, i === 1, maxWidth);
-            if (spec.background && !line.label.trim()) return;
-            const top = height ? height + (spec.subtitlePadding ?? 0) : 0;
-            if (top + line.height > maxHeight) return;
-            width = Math.max(width, line.width);
-            height = top + line.height;
-            return { ...line, top };
-        });
-
-        if (spec.background && !lines.some(Boolean)) return;
+        let { width, height, lines } = fitBlock(
+            spec,
+            this.context,
+            (side ? depth : span) - inset.width,
+            (side ? span : depth) - inset.height
+        );
+        if (!height) return;
 
         width += inset.width;
         height += inset.height;
@@ -604,13 +665,18 @@ export default class TitleView extends ContainerView {
             return;
         }
         const spec = this.titleSpec;
-        const fitted = this.isFitted ? this.#fitTitle(coords) : undefined;
-        if (this.#background && !fitted) return;
+        let fitted;
+        if (this.isFitted) {
+            fitted = this.#fitTitle(coords);
+            if (!fitted) return;
+        }
         const frame = fitted?.box ?? coords;
         super.arrange(context, frame, options);
         context.pushView(this, frame);
         if (this.#background) {
-            // Rect strokes straddle the path. Keep the outside edge on the box.
+            // The inset already centers the stroke. Keep the whole title block
+            // on these coordinates without the GPU's extra half-pixel shift.
+            options = { ...options, skipPixelOffset: true };
             const half = Padding.createUniformPadding(borderWidth(spec) / 2);
             this.#background.arrange(context, frame.shrink(half), options);
         }
@@ -629,9 +695,19 @@ export default class TitleView extends ContainerView {
                     if (current?.label !== line.label)
                         source.updateDynamicData([{ label: line.label }]);
                 }
-                bounds = fitted.content
-                    .translate(0, line.top)
-                    .modify({ height: line.height });
+
+                // Each run fills the block across one axis. A quarter turn
+                // swaps the axes and reverses one of their directions.
+                const { content } = fitted;
+                const inline = spec.subtitleLayout === "inline";
+                const vertical = inline ? !!spec.angle : !spec.angle;
+                const reverse = spec.angle === (inline ? -90 : 90);
+                const span = vertical ? content.height : content.width;
+                const { start, size } = line;
+                const offset = reverse ? span - start - size : start;
+                bounds = vertical
+                    ? content.translate(0, offset).modify({ height: size })
+                    : content.translate(offset, 0).modify({ width: size });
             } else {
                 if (!hasText(i ? spec.subtitle : spec.text)) continue;
                 const { xOffset, yOffset } = getTitleOffsets(
