@@ -526,7 +526,7 @@ test("styled steps include grouping gaps and allow an authored height parameter"
     expect(render()).toEqual([88, 88, 0]);
 });
 
-test("content sizing rejects growing demand and layout-dependent expressions", async () => {
+test("content sizing rejects growing demand", async () => {
     for (const height of /** @type {const} */ ([
         "container",
         { grow: 1, maxPx: 40 },
@@ -534,16 +534,6 @@ test("content sizing rejects growing demand and layout-dependent expressions", a
     ])) {
         const render = await capped({ mark: "point", height });
         expect(() => render()).toThrow(/non-growing/);
-    }
-
-    for (const expr of ["height", "derived"]) {
-        await expect(
-            capped({
-                mark: "point",
-                height: { expr },
-                params: [{ name: "derived", expr: "height + 1" }],
-            })
-        ).rejects.toThrow(/layout parameters/);
     }
 });
 
@@ -553,9 +543,6 @@ test.each([
     { expr: "1" },
     { step: 2 },
     { basis: "other" },
-    { minPx: -1 },
-    { maxPx: Infinity },
-    { minPx: 10, maxPx: 0 },
 ])("rejects invalid content viewport %j", async (extra) => {
     await expect(
         capped({
@@ -564,4 +551,14 @@ test.each([
             viewportHeight: /** @type {any} */ ({ basis: "content", ...extra }),
         })
     ).rejects.toThrow(/Invalid content-based/);
+});
+
+test("content viewports enforce the usual size bounds", async () => {
+    await expect(
+        capped({
+            mark: "point",
+            height: 10,
+            viewportHeight: { basis: "content", minPx: 10, maxPx: 0 },
+        })
+    ).rejects.toThrow(/minPx cannot be greater than maxPx/);
 });

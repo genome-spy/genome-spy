@@ -212,9 +212,8 @@ leave 20 px above three rows without changing the row spacing.
 The content must have a size that can be measured independently along the
 scrolling axis. Use a fixed size, a step, a numeric expression or a nested
 composition with a measurable extent. The other axis can still grow. Keep size
-expressions independent of the arranged `width` and `height`. For nested
-compositions, check this yourself in the child views. GenomeSpy checks the
-viewport owner's expressions only.
+expressions independent of the arranged `width` and `height`, including in
+nested views. Those values can still reflect the previous layout.
 
 Set the viewport on a child of a concat or another parent that supports
 scrolling. The App's sample scroller has its own sizing rules.

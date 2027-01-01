@@ -4,6 +4,7 @@ import {
     clampSize,
     getSizeDefMinPx,
     parseSizeDef,
+    validateSizeDef,
     isSizeDef,
     isStepSize,
     FlexDimensions,
@@ -98,18 +99,6 @@ const defaultOpacityFunction = (parentOpacity) => parentOpacity;
 
 /** @type {WeakSet<import("../paramRuntime/types.js").ParamRef<any>>} */
 const layoutSizeRefs = new WeakSet();
-
-/** @param {import("../paramRuntime/exprRef.js").ExprRefFunction} expression */
-function* expressionInputs(expression) {
-    // Visit each derived parameter once in its original binding.
-    const inputs = new Set([expression]);
-    for (const input of inputs) {
-        yield input;
-        for (const ref of input.dependencies) {
-            if (ref.definingExpression) inputs.add(ref.definingExpression);
-        }
-    }
-}
 
 /** @typedef {import("../types/viewContext.js").ViewOptions} ViewOptions */
 
@@ -929,19 +918,7 @@ export default class View {
                     );
                 }
 
-                const { minPx = 0, maxPx } = value;
-                if (
-                    !isFiniteNumber(minPx) ||
-                    minPx < 0 ||
-                    (maxPx !== undefined &&
-                        (!isFiniteNumber(maxPx) || maxPx < minPx))
-                ) {
-                    throw new ViewError(
-                        "Invalid content-based viewport bounds.",
-                        this
-                    );
-                }
-
+                validateSizeDef(value);
                 this.getViewportAnchor(dimension);
                 continue;
             }
@@ -950,21 +927,6 @@ export default class View {
             if (!isExprRef(source)) continue;
 
             const read = this.paramRuntime.createExpression(source);
-            const { viewportWidth, viewportHeight } = this.spec;
-            if (
-                ((dimension === "height" &&
-                    isContentViewport(viewportHeight)) ||
-                    (dimension === "width" &&
-                        isContentViewport(viewportWidth))) &&
-                expressionInputs(read).some((input) =>
-                    input.dependencies.some((ref) => layoutSizeRefs.has(ref))
-                )
-            ) {
-                throw new ViewError(
-                    "Content-based viewport sizing cannot depend on layout parameters.",
-                    this
-                );
-            }
             this.#sizeExprRefReaders.set(dimension, read);
             if (isExprRef(value)) {
                 const { dependencies } = read;
@@ -1132,7 +1094,9 @@ export default class View {
      * @param {import("../spec/parameter.js").ExprRef} visible
      */
     #validateVisibilityInputs(expression, visible) {
-        for (const input of expressionInputs(expression)) {
+        // A set visits a shared derived parameter just once, in its original binding.
+        const inputs = new Set([expression]);
+        for (const input of inputs) {
             if (
                 input.dependencies.some((ref) => layoutSizeRefs.has(ref)) ||
                 input.scaleBindings.keys().some((kind) => kind !== "domain")
@@ -1153,6 +1117,9 @@ export default class View {
                         this
                     ).withSpecLocation(visible, ["expr"]);
                 }
+            }
+            for (const ref of input.dependencies) {
+                if (ref.definingExpression) inputs.add(ref.definingExpression);
             }
         }
     }

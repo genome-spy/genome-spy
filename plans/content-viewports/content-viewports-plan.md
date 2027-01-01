@@ -67,19 +67,10 @@ viewport expression would lag behind data changes, as reported in the issue.
 - Keep width-derived aspect-ratio heights on the existing grid preparation path,
   including nested plots. Recompute the cap when measured height changes before
   final placement. Preserve the existing ban on viewport widths there.
-- A numeric result alone cannot prove independence. For the viewport owner's own
-  size and step expressions on the requested axis, reject direct or derived
-  references to layout-owned size parameters. Follow bound references and their
-  defining expressions as in `View.#validateVisibilityInputs`. Preserve ordinary
-  user parameters named width or height. Keep this check local to the new mode.
-  Do not copy visibility's scale-domain restrictions or introduce a general
-  cycle detector.
-- Nested compositions supply measured sizes. Authors must ensure descendant
-  sizes are available before arrangement. Core checks the aggregate growth and
-  the owner's expressions only. It cannot infer dependencies from a child's
-  numeric result. Avoid scanning the subtree, which would also reject
-  expressions hidden behind a fixed inner viewport. Document this limit and
-  verify that such a viewport contributes only its fixed size.
+- Use ordinary size expression semantics. Authors must ensure sizes are
+  available before arrangement, including in child views. Inspecting the
+  viewport owner's parameter dependencies alone cannot guarantee this for a
+  composition. Check the measured growth instead.
 
 Existing viewport hosts and restrictions apply, including facets, layers,
 surrounds and transposed imports. Use an actual scrolling parent in examples.
@@ -103,9 +94,9 @@ Tentative commit — `feat(core): size scrollable viewports from measured conten
 - In [View](../../packages/core/src/view/view.js), recognize the discriminant
   before generic size parsing, expression registration and anchor checks. Reject
   unknown bases, use on ordinary dimensions, and combinations with `px`, `grow`,
-  `step` or `expr`, even when zero. Require finite nonnegative bounds with min ≤
-  max and a valid anchor. Report a view-specific error. Keep legacy numeric,
-  container, expression, flex and omitted paths intact.
+  `step` or `expr`, even when zero. Keep nonnegative bounds in the schema. Reuse
+  the standard runtime checks for bound ordering and anchors. Keep legacy
+  numeric, container, expression, flex and omitted paths intact.
 - Resolve from the existing `getSize()` result in `getViewportSize()`. Normalize
   numeric zero to a fixed size before property reads. Use
   [getSizeDefMinPx and clampSize](../../packages/core/src/view/layout/flexLayout.js)
@@ -132,9 +123,9 @@ Tentative commit — `feat(core): size scrollable viewports from measured conten
   px plots with 10 px internal spacing. A 100 px cap gives 150 px content, 50 px
   range and a sibling at 100 px without guides. Also exercise a fixed grid with
   a growing child, an outer facet receiving its first cells and a square plot
-  resizing from 60 to 150 px wide under that cap. Check direct and indirect
-  layout dependencies, and a user-defined namesake parameter. Keep the schema
-  JSDoc and a minor Core feature changeset with this change.
+  resizing from 60 to 150 px wide under that cap. Check a user-defined height
+  parameter. Keep the schema JSDoc and a minor Core feature changeset with this
+  change.
 
 ### 2. Publish and verify the grammar example
 
