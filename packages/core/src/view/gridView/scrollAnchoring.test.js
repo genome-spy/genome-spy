@@ -415,15 +415,11 @@ test("SVG clips anchored content to the viewport and preserves nested placement"
 test.each(/** @type {const} */ (["x", "y"]))(
     "%s content viewport follows reactive demand on the first arrangement",
     async (axis) => {
-        const { view, find, scrollbar, render } = await initialize(
-            axis,
-            "end",
-            60,
-            {
-                basis: "content",
-                maxPx: 200,
-            }
-        );
+        const panel = await initialize(axis, "end", 60, {
+            basis: "content",
+            maxPx: 200,
+        });
+        const { view, find, scrollbar, render } = panel;
         expect(find("following").layoutCoords[axis]).toBe(60);
         for (const [content, viewport, offset] of [
             [300, 200, 100],
@@ -476,21 +472,23 @@ async function capped(panel) {
 }
 
 test("content bounds, zero and nested spacing determine the full scroll extent", async () => {
-    expect(
-        (await capped({ height: { px: 200, maxPx: 60 }, mark: "point" }))()
-    ).toEqual([60, 60, 0]);
-    expect((await capped({ height: 0, mark: "point" }))()).toEqual([0, 0, 0]);
-    expect(
-        (
-            await capped({
-                spacing: 10,
-                vconcat: [
-                    { height: 60, mark: "point" },
-                    { height: 300, viewportHeight: 80, mark: "point" },
-                ],
-            })
-        )()
-    ).toEqual([150, 100, -50]);
+    const bounded = await capped({
+        height: { px: 200, maxPx: 60 },
+        mark: "point",
+    });
+    const empty = await capped({ height: 0, mark: "point" });
+    const nested = await capped({
+        spacing: 10,
+        vconcat: [
+            { height: 60, mark: "point" },
+            { height: 300, viewportHeight: 80, mark: "point" },
+        ],
+    });
+
+    // Full height, following sibling position and anchored content origin.
+    expect(bounded()).toEqual([60, 60, 0]);
+    expect(empty()).toEqual([0, 0, 0]);
+    expect(nested()).toEqual([150, 100, -50]);
 });
 
 test("content viewport follows width-derived height during resize", async () => {
@@ -529,20 +527,15 @@ test("styled steps include grouping gaps and allow an authored height parameter"
 });
 
 test("content sizing rejects growing demand and layout-dependent expressions", async () => {
-    for (const height of [
+    for (const height of /** @type {const} */ ([
         "container",
         { grow: 1, maxPx: 40 },
         { expr: "'container'" },
-    ]) {
-        await expect(async () =>
-            (
-                await capped({
-                    mark: "point",
-                    height: /** @type {any} */ (height),
-                })
-            )()
-        ).rejects.toThrow(/non-growing/);
+    ])) {
+        const render = await capped({ mark: "point", height });
+        expect(() => render()).toThrow(/non-growing/);
     }
+
     for (const expr of ["height", "derived"]) {
         await expect(
             capped({

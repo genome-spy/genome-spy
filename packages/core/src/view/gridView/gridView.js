@@ -63,6 +63,7 @@ import {
 import { moveArrayItem, shallowArrayEquals } from "../../utils/arrayUtils.js";
 import {
     isAnyConcatSpec,
+    isContentViewport,
     isHConcatSpec,
     isVConcatSpec,
 } from "../viewSpecGuards.js";
@@ -1548,25 +1549,27 @@ export default class GridView extends ContainerView {
              *
              * @param {FlexDimensions} size
              * @param {"width" | "height"} dimension
-             * @param {boolean} explicitViewport
+             * @param {import("../../spec/view.js").ViewSpec["viewportHeight"]} viewport
              */
-            const getLen = (size, dimension, explicitViewport) =>
-                explicitViewport
-                    ? size[dimension].grow
-                        ? (dimension == "width" ? colLocSize : rowLocSize)
-                              .size + overhang[dimension]
-                        : size[dimension].px
-                    : (dimension === "width" ? colLocSize.size : plotHeight) +
-                      overhang[dimension];
+            const getLen = (size, dimension, viewport) => {
+                const demand = size[dimension];
+                if (viewport != null && !demand.grow) {
+                    // Match the constrained extent used to measure a content viewport.
+                    return isContentViewport(viewport)
+                        ? getSizeDefMinPx(demand)
+                        : demand.px;
+                }
+                const height = viewport == null ? plotHeight : rowLocSize.size;
+                return (
+                    (dimension === "width" ? colLocSize.size : height) +
+                    overhang[dimension]
+                );
+            };
 
             /** @param {FlexDimensions} size */
             const getDimensions = (size) => ({
-                width: getLen(size, "width", view.spec.viewportWidth != null),
-                height: getLen(
-                    size,
-                    "height",
-                    view.spec.viewportHeight != null
-                ),
+                width: getLen(size, "width", view.spec.viewportWidth),
+                height: getLen(size, "height", view.spec.viewportHeight),
             });
 
             const { width, height } = getDimensions(view.getViewportSize());
@@ -1578,9 +1581,7 @@ export default class GridView extends ContainerView {
             ).translateBy(coords);
             const { horizontal, vertical } = gridChild.scrollbars;
             const contentCoords = view.isScrollable()
-                ? viewportCoords.modify(
-                      getDimensions(view.getScrollContentSize())
-                  )
+                ? viewportCoords.modify(getDimensions(view.getSize()))
                 : viewportCoords;
 
             // Scroll range depends on allocated sizes. Presentation only

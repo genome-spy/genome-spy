@@ -1,3 +1,4 @@
+import { isContentViewport } from "./viewSpecGuards.js";
 import { refreshMeasurements } from "./layout/measure.js";
 import {
     clampSize,
@@ -97,19 +98,6 @@ const defaultOpacityFunction = (parentOpacity) => parentOpacity;
 
 /** @type {WeakSet<import("../paramRuntime/types.js").ParamRef<any>>} */
 const layoutSizeRefs = new WeakSet();
-
-/**
- * @param {import("../spec/view.js").ViewSpec["viewportHeight"]} value
- * @returns {value is Extract<import("../spec/view.js").ViewportSizeDef, {basis: "content"}>}
- */
-function followsContent(value) {
-    return (
-        typeof value === "object" &&
-        value !== null &&
-        "basis" in value &&
-        value.basis === "content"
-    );
-}
 
 /** @param {import("../paramRuntime/exprRef.js").ExprRefFunction} expression */
 function* expressionInputs(expression) {
@@ -680,35 +668,10 @@ export default class View {
             return ZERO_FLEXDIMENSIONS;
         }
 
-        const size = this.getScrollContentSize();
+        const size = this.getSize();
         return new FlexDimensions(
             this.#getViewportDimension("viewportWidth", size.width),
             this.#getViewportDimension("viewportHeight", size.height)
-        );
-    }
-
-    /** Full scrollable extent shared by measurement and placement. */
-    getScrollContentSize() {
-        const size = this.getSize();
-        const width = followsContent(this.spec.viewportWidth);
-        const height = followsContent(this.spec.viewportHeight);
-        if (!width && !height) return size;
-
-        /** @param {"width" | "height"} dimension */
-        const fixed = (dimension) => {
-            const demand = size[dimension];
-            if (demand.grow) {
-                throw new ViewError(
-                    `Content-based viewport requires a non-growing ${dimension}.`,
-                    this
-                );
-            }
-            return { px: getSizeDefMinPx(demand), grow: 0 };
-        };
-
-        return new FlexDimensions(
-            width ? fixed("width") : size.width,
-            height ? fixed("height") : size.height
         );
     }
 
@@ -718,9 +681,16 @@ export default class View {
      */
     #getViewportDimension(dimension, content) {
         const value = this.spec[dimension];
-        return followsContent(value)
-            ? { px: clampSize(content.px, value), grow: 0 }
-            : (this.#getDimensionSize(dimension) ?? content);
+        if (value == null) return content;
+        if (!isContentViewport(value)) return this.#getDimensionSize(dimension);
+
+        if (content.grow) {
+            throw new ViewError(
+                `${dimension} with a content basis requires non-growing content.`,
+                this
+            );
+        }
+        return { px: clampSize(getSizeDefMinPx(content), value), grow: 0 };
     }
 
     /**
@@ -739,7 +709,11 @@ export default class View {
                 this
             );
         }
-        if (!isSizeDef(value) && !isExprRef(value) && !followsContent(value)) {
+        if (
+            !isSizeDef(value) &&
+            !isExprRef(value) &&
+            !isContentViewport(value)
+        ) {
             throw new ViewError(
                 "An anchored viewport must define a size.",
                 this
@@ -844,12 +818,8 @@ export default class View {
                     this
                 );
             }
-        } else {
-            return (
-                (value != null ? parseSizeDef(value) : undefined) ??
-                (viewport ? undefined : { px: 0, grow: 1 })
-            );
         }
+        return parseSizeDef(value);
     }
 
     /**
@@ -858,20 +828,16 @@ export default class View {
      */
     #getDimensionValue(dimension) {
         const value = this.spec[dimension];
-        if (value != null) {
-            return { value, implicit: false };
-        }
-
-        const viewport =
-            dimension == "viewportWidth" || dimension == "viewportHeight";
-        if (viewport) {
+        if (
+            value != null ||
+            dimension === "viewportWidth" ||
+            dimension === "viewportHeight"
+        ) {
             return { value, implicit: false };
         }
 
         return {
-            value: this.#getConfiguredDefaultSize(
-                /** @type {"width" | "height"} */ (dimension)
-            ),
+            value: this.#getConfiguredDefaultSize(dimension),
             implicit: true,
         };
     }
@@ -952,19 +918,17 @@ export default class View {
             const { value } = this.#getDimensionValue(dimension);
             if (value && typeof value === "object" && "basis" in value) {
                 if (
-                    (dimension !== "viewportWidth" &&
-                        dimension !== "viewportHeight") ||
-                    value.basis !== "content" ||
-                    "px" in value ||
-                    "grow" in value ||
-                    "step" in value ||
-                    "expr" in value
+                    dimension === "width" ||
+                    dimension === "height" ||
+                    !isContentViewport(value) ||
+                    ["px", "grow", "step", "expr"].some((key) => key in value)
                 ) {
                     throw new ViewError(
                         "Invalid content-based viewport definition.",
                         this
                     );
                 }
+
                 const { minPx = 0, maxPx } = value;
                 if (
                     !isFiniteNumber(minPx) ||
@@ -977,18 +941,21 @@ export default class View {
                         this
                     );
                 }
+
                 this.getViewportAnchor(dimension);
                 continue;
             }
+
             const source = isStepSize(value) ? value.step : value;
             if (!isExprRef(source)) continue;
 
             const read = this.paramRuntime.createExpression(source);
+            const { viewportWidth, viewportHeight } = this.spec;
             if (
                 ((dimension === "height" &&
-                    followsContent(this.spec.viewportHeight)) ||
+                    isContentViewport(viewportHeight)) ||
                     (dimension === "width" &&
-                        followsContent(this.spec.viewportWidth))) &&
+                        isContentViewport(viewportWidth))) &&
                 expressionInputs(read).some((input) =>
                     input.dependencies.some((ref) => layoutSizeRefs.has(ref))
                 )

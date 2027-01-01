@@ -4,6 +4,20 @@
 Core sizing option for plots whose row or column count changes. This plan
 targets one additive Core PR. It requires no Tracks changes.
 
+## Outcome
+
+Both milestones are complete in `53d9c344d` and `b2f7068e1`. The independent
+review led to overflow clipping and empty facet coverage plus clearer limits in
+`42c93d857`. The simplification pass removed intermediate sizes. View and
+GridView share the content viewport guard and the existing fixed extent
+calculation. App rejects the new basis on its own sample scroller.
+
+Focused tests, type checks, schema generation, lint and release checks passed.
+Chromium showed 60, 200 and 200 px viewports for 3, 10 and 15 rows. Cooperative
+wheel input moved the overflowing plot and passed through after it shrank.
+Legacy resizing and anchored dragging still worked. Root wrapping and general
+concat preferred sizing remain outside this change.
+
 ## Author contract
 
 In a vertical concat, give an unpadded heatmap 20 px rows and show at most ten
@@ -99,15 +113,14 @@ Tentative commit — `feat(core): size scrollable viewports from measured conten
   zero growth. Reuse measurement invalidation and reflow subscriptions even if
   the cap stays unchanged.
 - In [GridView](../../packages/core/src/view/gridView/gridView.js), pass the
-  same effective full extent to content placement and scrollbar updates. Resolve
-  it through one View-owned operation for both reads. Keep viewport placement
-  and clipping on V. Avoid a global change to flex parsing or legacy explicit
-  viewport placement. In particular, a leaf with `{ px: 200, maxPx: 60 }` under
-  a 100 px cap needs C = V = 60. For a concat, respect its existing
-  preferred-size and child-minimum rules. `combinePreferredAndContentSize` can
-  retain 200 even after a maximum of 60. Treat the resulting grid demand as
-  authoritative and isolate any correction to general concat sizing in a
-  separate issue.
+  same effective full extent to content placement and scrollbar updates. Use the
+  same flex helper for both reads. Keep viewport placement and clipping on V.
+  Avoid a global change to flex parsing or legacy explicit viewport placement.
+  In particular, a leaf with `{ px: 200, maxPx: 60 }` under a 100 px cap needs C
+  = V = 60. For a concat, respect its existing preferred-size and child-minimum
+  rules. `combinePreferredAndContentSize` can retain 200 even after a maximum
+  of 60. Treat the resulting grid demand as authoritative and isolate any
+  correction to general concat sizing in a separate issue.
 - Extend
   [scrollAnchoring.test.js](../../packages/core/src/view/gridView/scrollAnchoring.test.js)
   using real parent layout. Exercise both axes and change demand from short to

@@ -1,6 +1,14 @@
 import { isArray, isObject, isString } from "vega-util";
 
 /**
+ * @param {unknown} value
+ * @returns {value is Extract<import("../spec/view.js").ViewportSizeDef, {basis: "content"}>}
+ */
+export function isContentViewport(value) {
+    return isObject(value) && "basis" in value && value.basis === "content";
+}
+
+/**
  *
  * @param {import("../spec/view.js").ViewSpec} spec
  * @returns {spec is import("../spec/view.js").UnitSpec}
