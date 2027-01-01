@@ -189,7 +189,7 @@ changes the number of label lanes.
 
 The following grid opens at its bottom-right corner:
 
-EXAMPLE examples/docs/grammar/composition/concat/viewport-anchors.json height=160
+EXAMPLE examples/docs/grammar/composition/concat/viewport-anchors.json height=160 spechidden
 
 ## Aspect ratio
 
