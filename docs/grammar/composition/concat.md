@@ -133,19 +133,22 @@ SCHEMA Step
 
 ### Scrollable viewports
 
-Sometimes the contents of a view are so large that they do not fit into the
-available space. In such cases, the view can be made scrollable by setting an
-explicit size for the view using the `viewportWidth` and `viewportHeight`
-properties. They accept the same values as `width` and `height` except for step
-sizes, plus the content-based option described below. These **layout viewports**
-are useful for showing categorical rows or columns at a fixed step size. Band
-and point scales can alternatively use
-[scale viewports](../scale.md#categorical-scale-viewports) for zooming and
-panning within the available plot size.
+Set `viewportWidth` or `viewportHeight` to show part of a larger view and
+scroll through the rest. These **layout viewports** accept the same sizes as
+`width` and `height` except for step sizes. For zooming and panning on band
+or point scales, see [scale viewports](../scale.md#categorical-scale-viewports).
 
 Step-based `width` and `height` determine the full content size, including any
 grouping gaps. The viewport dimensions control how much of that content is
 visible at once.
+
+Set `"basis": "content"` to fit the viewport to the content. Try changing
+**rows** below. Each row takes 20 pixels. The viewport grows to 200 pixels
+and scrolls when there are more than ten rows.
+
+EXAMPLE examples/docs/grammar/composition/concat/content-viewport.json height=260
+
+SCHEMA ContentViewportSizeDef basis minPx maxPx anchor
 
 Besides using the scrollbars, you can scroll a viewport by dragging its content.
 Scrolling differs from panning: panning changes a continuous scale's domain or a
@@ -190,33 +193,6 @@ changes the number of label lanes.
 The following grid opens at its bottom-right corner:
 
 EXAMPLE examples/docs/grammar/composition/concat/viewport-anchors.json height=160
-
-#### Fit the viewport to the content
-
-Use `"basis": "content"` to let a viewport grow with its rows or columns. For
-example, `"viewportHeight": { "basis": "content", "maxPx": 200 }` shows three 20
-px rows in 60 px. After ten rows the viewport stays at 200 px and the remaining
-rows scroll into view. With just `{ "maxPx": 200 }`, the viewport grows with the
-available space even when there are only a few rows.
-
-Change **rows** in the heatmap below. The column labels follow the bottom of the
-viewport. When the rows overflow, `"anchor": "end"` keeps the last row next to
-the labels until you scroll away from it.
-
-EXAMPLE examples/docs/grammar/composition/concat/content-viewport.json height=260
-
-With `"basis": "content"`, the only other options are `minPx`, `maxPx` and
-`anchor`. All three are optional. Adding `"minPx": 80` to this example would
-leave 20 px above three rows without changing the row spacing.
-
-The content must have a size that can be measured independently along the
-scrolling axis. Use a fixed size, a step, a numeric expression or a nested
-composition with a measurable extent. The other axis can still grow. Keep size
-expressions independent of the arranged `width` and `height`, including in
-nested views. Those values can still reflect the previous layout.
-
-Set the viewport on a child of a concat or another parent that supports
-scrolling. The App's sample scroller has its own sizing rules.
 
 ## Aspect ratio
 

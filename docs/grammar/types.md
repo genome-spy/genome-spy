@@ -189,6 +189,10 @@ SCHEMA ConcatSpec
 
 SCHEMA ConfigSpec
 
+## ContentViewportSizeDef
+
+See the [ContentViewportSizeDef documentation](composition/concat.md#scrollable-viewports).
+
 ## Contig
 
 SCHEMA Contig

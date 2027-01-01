@@ -2,7 +2,7 @@ import { isArray, isObject, isString } from "vega-util";
 
 /**
  * @param {unknown} value
- * @returns {value is Extract<import("../spec/view.js").ViewportSizeDef, {basis: "content"}>}
+ * @returns {value is import("../spec/view.js").ContentViewportSizeDef}
  */
 export function isContentViewport(value) {
     return isObject(value) && "basis" in value && value.basis === "content";
