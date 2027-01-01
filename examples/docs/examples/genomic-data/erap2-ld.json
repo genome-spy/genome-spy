@@ -1,0 +1,392 @@
+{
+  "description": [
+    "GWAS and LD for ERAP2 expression",
+    "Compare a Manhattan plot with a linkage disequilibrium (LD) matrix computed as you zoom."
+  ],
+
+  "assembly": "hg19",
+  "spacing": 2,
+  "padding": 10,
+
+  "scales": {
+    "x": {
+      "type": "locus",
+      "name": "genome",
+      "domain": [{ "chrom": "chr5", "pos": 95980000 }, { "chrom": "chr5", "pos": 96519999 }],
+      "zoom": { "extent": [{ "chrom": "chr1" }, { "chrom": "chr22" }] }
+    }
+  },
+
+  "params": [
+    {
+      "name": "cutoff",
+      "value": 7.3,
+      "bind": { "input": "range", "name": "−log₁₀(p) cutoff", "min": 0, "max": 90, "step": 0.1 }
+    },
+    { "name": "widthBp", "expr": "ceil(domain('x')[1]) - floor(domain('x')[0])" },
+    {
+      "name": "binSize",
+      "expr": "widthBp <= 10000 ? 0 : widthBp <= 40960 ? 128 : widthBp <= 163840 ? 512 : widthBp <= 655360 ? 2048 : widthBp <= 2621440 ? 8192 : widthBp <= 10485760 ? 32768 : widthBp <= 41943040 ? 131072 : 524288"
+    },
+    { "name": "blockSize", "expr": "max(2048, 16 * binSize)" },
+    { "name": "leftBp", "expr": "binSize == 524288 ? 0 : floor(domain('x')[0])" },
+    { "name": "rightBp", "expr": "binSize == 524288 ? 2881033286 : ceil(domain('x')[1])" },
+    {
+      "name": "targetBin",
+      "expr": "binSize && binSize < 524288 ? max(binSize, 4 * binSize * pow(widthBp / (320 * binSize), 2)) : max(binSize, 1)"
+    },
+    {
+      "name": "level",
+      "expr": "targetBin <= max(binSize, 1) ? max(binSize, 1) : targetBin <= 2 * binSize ? 2 * binSize : 4 * binSize"
+    },
+    { "name": "splits", "expr": "floor(4 * (level / targetBin - 1))" },
+    { "name": "baseSize", "expr": "clamp(9000000 / span(domain('x')), 3, 32)" }
+  ],
+
+  "execution": "worker",
+  "data": {
+    "lazy": {
+      "type": "tabix",
+      "url": { "expr": "'https://data.genomespy.app/datasets/geuvadis-erap2-eqtl/v2/' + (binSize ? binSize : 'all') + '.tsv.gz'" },
+      "windowSize": { "expr": "binSize === 524288 ? 3100000000 : max(20000, binSize * 400)" },
+      "debounce": 0,
+      "debounceMode": "window",
+      "parse": {
+        "start": "number",
+        "score": "number",
+        "offset": "number",
+        "chromSize": "number",
+        "calls": "string"
+      }
+    }
+  },
+
+  "transform": [
+    {
+      "type": "formula",
+      "as": "left",
+      "description": "Keep an extra block on each side so nearby variants are available when panning.",
+      "expr": "max(0, (floor((leftBp - datum.offset) / blockSize) - 1) * blockSize)"
+    },
+    {
+      "type": "formula",
+      "as": "right",
+      "expr": "min(datum.chromSize, (ceil((rightBp - datum.offset) / blockSize) + 1) * blockSize)"
+    },
+    {
+      "type": "filter",
+      "expr": "datum.offset < rightBp && datum.offset + datum.chromSize > leftBp && datum.start >= datum.left && datum.start < datum.right"
+    },
+    { "type": "formula", "as": "bucket", "expr": "floor(datum.start / level)" },
+    {
+      "type": "formula",
+      "as": "part",
+      "description": "Split bins in a staggered order as you zoom in so the matrix gains columns gradually.",
+      "expr": "[0, 2, 1, 3][datum.bucket % 4] < splits && datum.start % level < level / 2 ? 1 : 0"
+    },
+    {
+      "type": "window",
+      "description": "Rank variants by score within each bin or half-bin so the filter keeps the strongest association.",
+      "groupby": ["chrom", "bucket", "part"],
+      "sort": { "field": "score", "order": "descending" },
+      "ops": ["row_number"],
+      "as": ["rank"]
+    },
+    { "type": "filter", "expr": "datum.rank == 1" },
+    { "type": "formula", "as": "dosage", "expr": "split(datum.calls,'')" },
+    { "type": "formula", "as": "bp", "expr": "datum.offset + datum.start" },
+    {
+      "type": "window",
+      "description": "Number the selected variants on each chromosome and find the next position for interpolation.",
+      "groupby": ["chrom"],
+      "ops": ["row_number", "lead"],
+      "fields": [null, "bp"],
+      "as": ["idx", "nextBp"]
+    },
+    {
+      "type": "formula",
+      "as": "fromSlot",
+      "description": "Map the left edge to a fractional column. The half steps measure from the centers of bases and columns.",
+      "expr": "binSize < 524288 && datum.bp < leftBp && datum.nextBp >= leftBp ? datum.idx - 0.5 + (leftBp - datum.bp - 0.5) / (datum.nextBp - datum.bp) : -1"
+    },
+    {
+      "type": "formula",
+      "as": "toSlot",
+      "description": "Map the right edge the same way. Use -1 when no markers bracket the edge or the whole genome is shown.",
+      "expr": "binSize < 524288 && datum.bp < rightBp && datum.nextBp >= rightBp ? datum.idx - 0.5 + (rightBp - datum.bp - 0.5) / (datum.nextBp - datum.bp) : -1"
+    },
+    {
+      "type": "aggregate",
+      "description": "Compute squared dosage correlations per chromosome, keeping positions and IDs in matrix order.",
+      "groupby": ["chrom", "offset", "left", "right"],
+      "fields": ["bp", "marker", "dosage", "fromSlot", "toSlot"],
+      "ops": ["values", "values", "pearsonR2Matrix", "max", "max"],
+      "as": ["positions", "markers", "ld", "fromSlot", "toSlot"]
+    },
+    { "type": "formula", "as": "count", "expr": "length(datum.positions)" },
+    { "type": "formula", "as": "mapped", "expr": "datum.fromSlot >= 0 && datum.toSlot > datum.fromSlot" },
+    { "type": "formula", "as": "stride", "expr": "floor((datum.right - datum.left) / datum.count)" },
+    {
+      "type": "formula",
+      "as": "step",
+      "description": "Fit equally spaced columns between the two edges. Otherwise use an odd width so each column centers on a base.",
+      "expr": "datum.mapped ? max(1, round((rightBp - leftBp) / (datum.toSlot - datum.fromSlot))) : max(1, datum.stride - (datum.stride % 2 == 0 ? 1 : 0))"
+    },
+    {
+      "type": "formula",
+      "as": "origin",
+      "description": "Center the grid on the visible interval, or on the buffered region when an edge cannot be mapped.",
+      "expr": "datum.mapped ? max(0, round((leftBp + rightBp - (datum.fromSlot + datum.toSlot) * datum.step) / 2)) : datum.offset + datum.left + floor((datum.right - datum.left - datum.count * datum.step) / 2)"
+    }
+  ],
+
+  "vconcat": [
+    {
+      "name": "manhattan",
+      "execution": "main",
+      "height": 196,
+      "config": { "point": { "clip": "x", "cullByVisibleRange": "y" }},
+      "encoding": {
+        "y": {
+          "field": "score",
+          "type": "quantitative",
+          "scale": {
+            "type": "symlog",
+            "constant": 4,
+            "domain": [{ "expr": "max(0, 2 / sqrt(zoomLevel('x')) - 0.1)" }, 90],
+            "nice": false,
+            "zero": false
+          },
+          "axis": { "title": "−log10(p)", "values": [0, 1, 3, 6, 10, 20, 40, 80] }
+        }
+      },
+      "layer": [
+        {
+          "data": { "url": "https://data.genomespy.app/datasets/geuvadis-erap2-eqtl/v2/overview.arrow.gz", "format": { "type": "arrow" }},
+          "transform": [{ "type": "linearizeGenomicCoordinate", "chrom": "chrom", "pos": "start", "as": "bp" }],
+          "layer": [{ "import": { "template": "variants" }, "name": "overview", "visible": { "expr": "widthBp > 2000000" }}]
+        },
+        {
+          "data": {
+            "lazy": {
+              "type": "tabix",
+              "url": "https://data.genomespy.app/datasets/geuvadis-erap2-eqtl/v2/detail.tsv.gz",
+              "windowSize": 2000000,
+              "debounce": 0,
+              "debounceMode": "window",
+              "parse": { "start": "number", "score": "number", "odd": "number" }
+            }
+          },
+          "visible": { "expr": "widthBp <= 2000000" },
+          "transform": [{ "type": "linearizeGenomicCoordinate", "chrom": "chrom", "pos": "start", "as": "bp" }],
+          "layer": [{ "import": { "template": "variants" }, "name": "detail" }]
+        },
+        {
+          "data": { "values": [{}] },
+          "mark": { "type": "rule", "strokeDash": [6, 4], "color": "#58baff", "tooltip": null },
+          "encoding": { "x": { "value": 0 }, "x2": { "value": 1 }, "y": { "datum": { "expr": "cutoff" }, "type": "quantitative" }}
+        }
+      ],
+      "templates": {
+        "variants": {
+          "encoding": {
+            "x": { "field": "bp", "type": "locus", "axis": { "title": null }},
+            "size": {
+              "field": "score",
+              "type": "quantitative",
+              "scale": {
+                "type": "symlog",
+                "constant": 80,
+                "domain": { "expr": "domain('y')" },
+                "range": [{ "expr": "baseSize" }, { "expr": "baseSize + 50" }],
+                "clamp": true
+              },
+              "legend": null
+            },
+            "color": {
+              "field": "odd",
+              "type": "nominal",
+              "scale": { "domain": [0, 1], "range": ["#186875", "#63a69d"] },
+              "legend": null
+            },
+            "tooltip": [{ "field": "marker", "title": "Variant" }, { "field": "score", "title": "−log₁₀(p)", "format": ".5g" }]
+          },
+          "layer": [
+            { "mark": "point" },
+            {
+              "transform": [{ "type": "filter", "expr": "datum.score >= cutoff" }],
+              "mark": { "type": "point", "strokeWidth": 0, "tooltip": null },
+              "encoding": { "color": { "value": "#58baff" }}
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "name": "geneAnnotations",
+      "height": { "step": 23 },
+      "data": {
+        "url": "https://data.genomespy.app/datasets/geuvadis-erap2-eqtl/v2/genes.tsv.gz",
+        "format": { "parse": { "start": "integer", "end": "integer", "exons": "string", "symbol": "string" }}
+      },
+      "transform": [
+        { "type": "linearizeGenomicCoordinate", "chrom": "chrom", "pos": "start", "as": "left" },
+        { "type": "formula", "expr": "datum.left + datum.end - datum.start", "as": "right" },
+        { "type": "formula", "expr": "floor((datum.left + datum.right) / 2)", "as": "center" },
+        { "type": "formula", "expr": "datum.end - datum.start", "as": "priority" },
+        {
+          "type": "pileup",
+          "start": "left",
+          "end": "right",
+          "as": "lane",
+          "preference": "strand",
+          "preferredOrder": ["-", "+"]
+        },
+        { "type": "formula", "expr": "min(2, datum.lane)", "as": "row" }
+      ],
+      "encoding": {
+        "y": {
+          "field": "row",
+          "type": "ordinal",
+          "scale": {
+            "type": "index",
+            "align": 0,
+            "paddingInner": 0.65,
+            "paddingOuter": 0.325,
+            "domain": [0, 3],
+            "reverse": true,
+            "zoom": false
+          },
+          "axis": null
+        },
+        "tooltip": [{ "field": "symbol", "title": "Gene" }, { "field": "strand", "title": "Strand" }]
+      },
+      "layer": [
+        {
+          "opacity": { "unitsPerPixel": [100000, 40000], "values": [0, 1] },
+          "layer": [
+            {
+              "transform": [{ "type": "flattenCompressedExons", "start": "left" }],
+              "mark": { "type": "rect", "minOpacity": 0.2, "color": "#909090" },
+              "encoding": { "x": { "field": "exonStart", "type": "locus", "axis": null }, "x2": { "field": "exonEnd" }}
+            },
+            {
+              "mark": { "type": "rule", "minLength": 0.5, "color": "#909090" },
+              "encoding": { "x": { "field": "left", "type": "locus", "axis": null }, "x2": { "field": "right" }}
+            }
+          ]
+        },
+        {
+          "mark": { "type": "text", "yOffset": 10 },
+          "encoding": { "x": { "field": "center", "type": "locus", "axis": null }, "text": { "field": "symbol" }},
+          "transform": [
+            { "type": "measureText", "fontSize": 11, "field": "symbol", "as": "labelWidth" },
+            {
+              "type": "filterScoredLabels",
+              "lane": "row",
+              "score": "priority",
+              "width": "labelWidth",
+              "pos": "center",
+              "padding": 5
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "name": "variantLinks",
+      "execution": "main",
+      "height": 36,
+      "transform": [
+        { "type": "flatten", "fields": ["positions"], "as": ["bp"], "index": "slot" },
+        {
+          "type": "formula",
+          "as": "column",
+          "description": "Link to the middle base of each column, choosing the left one for even widths.",
+          "expr": "datum.origin + datum.slot * datum.step + floor((datum.step - 1) / 2)"
+        }
+      ],
+      "mark": { "type": "link", "linkShape": "diagonal", "color": "#36826f", "tooltip": null },
+      "encoding": {
+        "x": { "field": "bp", "type": "locus", "axis": null },
+        "x2": { "field": "column" },
+        "y": { "value": 1 },
+        "y2": { "value": 0 }
+      }
+    },
+
+    {
+      "name": "ld",
+      "execution": "main",
+      "height": { "expr": "max(280, ceil(width / 2) + 3)" },
+      "viewportHeight": 280,
+      "projection": { "type": "triangle", "direction": "down" },
+      "transform": [
+        {
+          "type": "project",
+          "fields": ["origin", "step", "markers", "ld.value"],
+          "as": ["origin", "step", "markers", "packed"]
+        },
+        { "type": "flatten", "fields": ["packed"], "as": ["cell"], "index": "pair" },
+        {
+          "type": "formula",
+          "as": "row",
+          "description": "Recover the row of a packed triangle whose successive rows contain 1, 2, 3, … cells.",
+          "expr": "floor((sqrt(8 * datum.pair + 1) - 1) / 2)"
+        },
+        { "type": "formula", "as": "second", "expr": "datum.markers[datum.row]" },
+        {
+          "type": "formula",
+          "as": "first",
+          "description": "Subtract the cells in all earlier rows to find the column and its variant ID.",
+          "expr": "datum.markers[datum.pair - datum.row * (datum.row + 1) / 2]"
+        },
+        {
+          "type": "aggregate",
+          "description": "Collect each row into a raster strip and keep the variant IDs for the tooltip.",
+          "groupby": ["origin", "step", "row", "second"],
+          "fields": ["cell", "first"],
+          "ops": ["values", "values"],
+          "as": ["values", "variants"]
+        },
+        {
+          "type": "formula",
+          "as": "columnGrid",
+          "description": "Use the same origin and spacing as the links, ending each row at the diagonal.",
+          "expr": "{origin: datum.origin, step: datum.step, count: datum.row + 1 }"
+        },
+        {
+          "type": "formula",
+          "as": "rowGrid",
+          "expr": "{origin: datum.origin + datum.row * datum.step, step: datum.step, count: 1 }"
+        },
+        { "type": "formula", "as": "dimensions", "expr": "{column: datum.columnGrid, row: datum.rowGrid }" },
+        { "type": "formula", "as": "fields", "expr": "{r2: datum.values, first: datum.variants }" }
+      ],
+      "mark": {
+        "type": "raster",
+        "tooltip": {
+          "handler": "default",
+          "params": { "genomicCoordinates": { "x": "disabled", "y": "disabled"}}
+        }
+      },
+      "encoding": {
+        "x": { "dimension": "column", "type": "locus", "axis": null },
+        "y": { "dimension": "row", "type": "locus" },
+        "color": {
+          "field": "r2",
+          "type": "quantitative",
+          "scale": { "domain": [0, 0.1, 0.5, 1], "range": ["#fff8ed", "#f5d399", "#df8254", "#9d342a"] },
+          "legend": null
+        },
+        "tooltip": [
+          { "field": "first", "title": "Variant 1" },
+          { "field": "second", "title": "Variant 2" },
+          { "field": "r2", "title": "r²", "format": ".5g" }
+        ]
+      }
+    }
+  ]
+}
