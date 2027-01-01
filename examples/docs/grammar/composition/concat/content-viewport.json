@@ -1,0 +1,63 @@
+{
+  "description": "A heatmap that scrolls after ten rows.",
+  "params": [
+    {
+      "name": "rows",
+      "value": 15,
+      "bind": { "input": "range", "min": 1, "max": 20, "step": 1 }
+    }
+  ],
+
+  "spacing": 4,
+  "vconcat": [
+    {
+      "name": "heatmap",
+      "height": { "step": 20 },
+      "viewportHeight": { "basis": "content", "maxPx": 200, "anchor": "end" },
+
+      "data": { "sequence": { "start": 0, "stop": 240 } },
+      "transform": [
+        { "type": "filter", "expr": "datum.data < rows * 12" },
+        { "type": "formula", "expr": "floor(datum.data / 12) + 1", "as": "row" },
+        { "type": "formula", "expr": "datum.data % 12", "as": "column" },
+        { "type": "formula", "expr": "sin(datum.data * 0.7)", "as": "value" }
+      ],
+
+      "mark": "rect",
+      "encoding": {
+        "x": {
+          "field": "column",
+          "type": "index",
+          "scale": { "domain": [0, 11], "zoom": false, "padding": 0.04 },
+          "axis": null
+        },
+        "y": {
+          "field": "row",
+          "type": "index",
+          "scale": {
+            "reverse": true,
+            "zoom": false,
+            "padding": 0
+          },
+          "axis": { "title": null }
+        },
+        "color": {
+          "field": "value",
+          "type": "quantitative",
+          "scale": { "domain": [-1, 1], "scheme": "blueorange" },
+          "legend": null
+        }
+      }
+    },
+    {
+      "name": "labels",
+      "height": 20,
+      "data": { "sequence": { "start": 0, "stop": 12 } },
+      "mark": "text",
+      "encoding": {
+        "x": { "field": "data", "type": "index", "axis": null },
+        "text": { "field": "data" }
+      }
+    }
+  ]
+}

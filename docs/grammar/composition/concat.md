@@ -136,11 +136,12 @@ SCHEMA Step
 Sometimes the contents of a view are so large that they do not fit into the
 available space. In such cases, the view can be made scrollable by setting an
 explicit size for the view using the `viewportWidth` and `viewportHeight`
-properties. They accept the same values as `width` and `height` properties
-except for the step size. These **layout viewports** are useful for showing
-categorical rows or columns at a fixed step size. Band and point scales can
-alternatively use [scale viewports](../scale.md#categorical-scale-viewports) for
-zooming and panning within the available plot size.
+properties. They accept the same values as `width` and `height` except for step
+sizes, plus the content-based option described below. These **layout viewports**
+are useful for showing categorical rows or columns at a fixed step size. Band
+and point scales can alternatively use
+[scale viewports](../scale.md#categorical-scale-viewports) for zooming and
+panning within the available plot size.
 
 Step-based `width` and `height` determine the full content size, including any
 grouping gaps. The viewport dimensions control how much of that content is
@@ -189,6 +190,30 @@ changes the number of label lanes.
 The following grid opens at its bottom-right corner:
 
 EXAMPLE examples/docs/grammar/composition/concat/viewport-anchors.json height=160
+
+#### Fit the viewport to the content
+
+Use `"basis": "content"` to let a viewport grow with its rows or columns. For
+example, `"viewportHeight": { "basis": "content", "maxPx": 200 }` shows three 20
+px rows in 60 px. After ten rows the viewport stays at 200 px and the remaining
+rows scroll into view. With just `{ "maxPx": 200 }`, the viewport grows with the
+available space even when there are only a few rows.
+
+Change **rows** in the heatmap below. The column labels follow the bottom of the
+viewport. When the rows overflow, `"anchor": "end"` keeps the last row next to
+the labels until you scroll away from it.
+
+EXAMPLE examples/docs/grammar/composition/concat/content-viewport.json height=260
+
+Both bounds are optional. A `minPx` of 80 would leave 20 px above three rows
+with this anchor. Neither bound changes the row spacing.
+
+The content must have a size that can be measured independently along the
+scrolling axis. Use a fixed size, a step, a numeric expression or a nested
+composition with a measurable extent. The other axis can still grow. Keep size
+expressions independent of the arranged `width` and `height`, including inside
+nested views. Use this option on a child of a scrolling host such as a concat.
+The App's sample scroller has its own sizing rules.
 
 ## Aspect ratio
 
