@@ -5,12 +5,11 @@ import {
 import { cloneWithSpecOrigin } from "../utils/specOrigin.js";
 import {
     isConcatSpec,
-    isHConcatSpec,
+    getAlignedChannel,
     isVConcatSpec,
 } from "./viewSpecGuards.js";
 import GridView from "./gridView/gridView.js";
 import ContainerMutationHelper from "./containerMutationHelper.js";
-import { getLegendResolutionOwners } from "./gridView/legendCollection.js";
 import { syncViewGuideViews } from "./gridView/guideViewSync.js";
 import { resolveLegendBindings } from "./legend/legendBinding.js";
 import { moveArrayItem } from "../utils/arrayUtils.js";
@@ -96,15 +95,9 @@ export default class ConcatView extends GridView {
     }
 
     async #initializeAnnotationLayer() {
-        const channel = isVConcatSpec(this.spec)
-            ? "x"
-            : isHConcatSpec(this.spec)
-              ? "y"
-              : undefined;
-        const annotationSpecs =
-            isVConcatSpec(this.spec) || isHConcatSpec(this.spec)
-                ? this.spec.annotate
-                : undefined;
+        if (isConcatSpec(this.spec)) return;
+        const channel = getAlignedChannel(this.spec);
+        const annotationSpecs = this.spec.annotate;
         if (!annotationSpecs?.length || !channel) {
             return;
         }
@@ -177,7 +170,7 @@ export default class ConcatView extends GridView {
         super.moveChildAt(fromIndex, index);
         // Reordering can move shared guide ownership without changing existing
         // child-local guides.
-        const guideRoots = await this.#syncMutationGuideViews([]);
+        const guideRoots = await mutationHelper.syncMutationGuideViews();
         await mutationHelper.initializeMutationViews(guideRoots);
         this.context.requestLayoutReflow();
     }
@@ -188,23 +181,10 @@ export default class ConcatView extends GridView {
      * @returns {import("../spec/view.js").ResolutionBehavior}
      */
     getDefaultResolution(channel, resolutionType) {
-        if (resolutionType == "axis") {
-            return "independent";
-        }
-
-        // Consider a typical uses case: a view that resembles a genome browser with multiple
-        // tracks displaying/ genomic or protein coordinates. In these cases, the default
-        // resolution for stacked tracks should be "shared".
-        // For others, it should be "independent" to provide better compatibility with Vega-Lite.
-
-        if (
-            (isVConcatSpec(this.spec) && channel === "x") ||
-            (isHConcatSpec(this.spec) && channel === "y")
-        ) {
-            return "shared";
-        } else {
-            return "independent";
-        }
+        return resolutionType !== "axis" &&
+            channel === getAlignedChannel(this.spec)
+            ? "shared"
+            : "independent";
     }
 
     /** @override */
@@ -249,8 +229,6 @@ export default class ConcatView extends GridView {
             specs: this.#getChildSpecs(),
             insertView: (view, index) => this.insertChildViewAt(view, index),
             removeView: (index) => super.removeChildAt(index),
-            syncMutationGuideViews: (gridChild) =>
-                this.#syncMutationGuideViews(gridChild ? [gridChild] : []),
             namePrefix: "grid",
             createViewOptions: this.#getChildOptions(),
             specValidator: this.options.childSpecValidator,
@@ -258,41 +236,54 @@ export default class ConcatView extends GridView {
     }
 
     /**
-     * Refreshes this grid and ancestor grid-owned guides. An outer grid may
-     * collect legends from a dynamically changed nested composition.
-     *
-     * @param {import("./gridView/gridChild.js").default[]} gridChildren
-     * @returns {Promise<Set<GridView>>}
+     * Refresh affected guides from the outside in. A change of grid ownership
+     * rebuilds the subtree, including the edited layer or concat.
+     * @param {import("./view.js").default[]} ancestors
+     * @param {import("./view.js").default} [inserted]
      */
-    async #syncMutationGuideViews(gridChildren) {
-        resolveLegendBindings(this);
-        for (const child of gridChildren) {
-            await syncViewGuideViews(child.view);
-        }
-        await this.syncGuideViews({
-            gridChildren,
-            legendOwners: getLegendResolutionOwners(this),
-        });
-        /** @type {Set<GridView>} */
-        const guideRoots = new Set([this]);
+    async syncMutationGuideViews(ancestors, inserted) {
+        const [edited] = ancestors;
 
-        for (const ancestor of this.getDataAncestors()) {
-            if (
-                Object.values(ancestor.spec.resolve?.legend ?? {}).includes(
-                    "collected"
-                )
-            ) {
-                const host = ancestor
-                    .getLayoutAncestors()
-                    .find((view) => view instanceof GridView);
-                if (host && !guideRoots.has(host)) {
-                    await host.syncLegendViews();
-                    guideRoots.add(host);
+        /** @type {Set<GridView>} */
+        const roots = new Set();
+
+        if (edited === this) {
+            resolveLegendBindings(edited);
+            for (const view of ancestors) {
+                if (
+                    Object.values(view.spec.resolve?.legend ?? {}).includes(
+                        "collected"
+                    )
+                ) {
+                    const host = view
+                        .getLayoutAncestors()
+                        .find((v) => v instanceof GridView);
+                    if (host && host !== edited) roots.add(host);
                 }
             }
+            for (const host of roots) await host.syncLegendViews();
         }
 
-        return guideRoots;
+        for (const host of ancestors.toReversed()) {
+            if (!(host instanceof ConcatView)) continue;
+            if (host.gridOwnerChanged) {
+                await syncViewGuideViews(host);
+                roots.add(host);
+                break;
+            }
+            if (host === this) {
+                if (inserted) await syncViewGuideViews(inserted);
+                await host.syncGuideViews({
+                    changedViews: inserted
+                        ? [inserted, ...ancestors]
+                        : ancestors,
+                });
+            } else if (host.containerGridChannel) {
+                await host.syncSharedAxes();
+            } else continue;
+            roots.add(host);
+        }
+        return roots;
     }
 }
 

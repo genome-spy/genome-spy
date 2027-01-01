@@ -132,7 +132,10 @@ child views share one axis or create independent axes.
 
 Shared axis resolution requires the corresponding scale resolution to be shared.
 Axis domain line, ticks, and labels are drawn once for each shared row or
-column. Grid lines are drawn for all participating views.
+column. By default, each plot draws its own grid lines. On a
+[shared axis](composition/concat.md#shared-axes), `gridExtent: "container"`
+extends grid lines and alternating chromosome fills across the gaps between
+aligned plots.
 
 ```json
 {

@@ -19,9 +19,11 @@ import {
 } from "../../utils/propertyCacher.js";
 import Padding from "../layout/padding.js";
 import Rectangle from "../layout/rectangle.js";
-import AxisView, { CHANNEL_ORIENTS } from "../axisView.js";
+import AxisGridView from "../axisGridView.js";
+import AxisView, { axisDefaults, CHANNEL_ORIENTS } from "../axisView.js";
 import ContainerView from "../containerView.js";
 import ViewError from "../viewError.js";
+import { visitNonChromeViews } from "../viewSelectors.js";
 import { VISIT_SKIP } from "../visit.js";
 import {
     propagateInteraction,
@@ -64,8 +66,7 @@ import { moveArrayItem, shallowArrayEquals } from "../../utils/arrayUtils.js";
 import {
     isAnyConcatSpec,
     isContentViewport,
-    isHConcatSpec,
-    isVConcatSpec,
+    getAlignedChannel,
 } from "../viewSpecGuards.js";
 import {
     combineClipOptions,
@@ -90,9 +91,23 @@ import {
 
 const MAX_CONSTRAINT_LAYOUT_PASSES = 10;
 
-// Nested layouts can differ by half a physical pixel after device-pixel
-// snapping. Keep that harmless rounding from invalidating shared projections.
-const HALF_PHYSICAL_PIXEL = 0.5;
+/**
+ * Nested placements can differ by half a physical pixel after snapping.
+ * @param {Rectangle} a
+ * @param {Rectangle} b
+ * @param {"x" | "y"} channel
+ * @param {string} source
+ */
+function checkAlignment(a, b, channel, source) {
+    const size = channel === "x" ? "width" : "height";
+    const tolerance = 0.5 / (globalThis.devicePixelRatio ?? 1);
+    if (
+        Math.abs(a[channel] - b[channel]) > tolerance ||
+        Math.abs(a[size] - b[size]) > tolerance
+    ) {
+        throw new Error(`${source} requires aligned plots along ${channel}.`);
+    }
+}
 
 /**
  * Returns the part of an allocated flex slot that fits in the layout extent.
@@ -199,6 +214,26 @@ export default class GridView extends ContainerView {
      * @type { Partial<Record<import("../../spec/channel.js").PrimaryPositionalChannel, AxisView>> } }
      */
     #sharedAxes = {};
+
+    /** @type {AxisGridView | undefined} */
+    #containerGrid;
+
+    get containerGridChannel() {
+        const channel = getAlignedChannel(this.spec);
+        const axis = channel && this.#sharedAxes[channel];
+        return axis?.axisProps.gridExtent === "container" ? channel : undefined;
+    }
+
+    /** A member can change the extent directly or select another axis style. */
+    get gridOwnerChanged() {
+        const channel = getAlignedChannel(this.spec);
+        if (!channel) return false;
+        const axis = this.resolutions.axis[channel];
+        const props = axis?.getAxisProps();
+        const extent =
+            props && (props.gridExtent ?? axisDefaults(axis, props).gridExtent);
+        return (extent === "container") !== !!this.containerGridChannel;
+    }
 
     /** @type {import("./gridChildLegends.js").GridChildLegends} */
     #sharedLegends = {};
@@ -462,7 +497,7 @@ export default class GridView extends ContainerView {
     }
 
     getInteractionCoords() {
-        const channel = this.#getConcatSharedChannel();
+        const channel = getAlignedChannel(this.spec);
         if (!channel) return;
         if (this.options.alignedChannel === channel) {
             return this.getTrackPlotGeometry(channel, true)?.viewport;
@@ -489,6 +524,16 @@ export default class GridView extends ContainerView {
         return coords;
     }
 
+    /** @returns {Generator<GridChild>} */
+    *#visiblePlots() {
+        for (const child of this.#children) {
+            if (!child.view.isConfiguredVisible()) continue;
+            if (child.view instanceof GridView)
+                yield* child.view.#visiblePlots();
+            else yield child;
+        }
+    }
+
     /**
      * Returns the plotting placements of visible track children. These
      * placements intentionally exclude this grid's guides and any nested
@@ -500,12 +545,7 @@ export default class GridView extends ContainerView {
         /** @type {{ content: Rectangle, viewport: Rectangle, views: UnitView[] }[]} */
         const placements = [];
 
-        for (const gridChild of this.visibleChildren) {
-            if (gridChild.view instanceof GridView) {
-                placements.push(...gridChild.view.getTrackPlotPlacements());
-                continue;
-            }
-
+        for (const gridChild of this.#visiblePlots()) {
             /** @type {UnitView[]} */
             const trackViews = [];
             gridChild.view.visit((view) => {
@@ -572,11 +612,6 @@ export default class GridView extends ContainerView {
             }
 
             if (channel) {
-                const alignmentTolerance =
-                    HALF_PHYSICAL_PIXEL /
-                    (typeof window === "undefined"
-                        ? 1
-                        : (window.devicePixelRatio ?? 1));
                 const resolution = this.getScaleResolution(channel);
                 const trackViews = new Set(
                     placements.flatMap(({ views }) => views)
@@ -590,13 +625,9 @@ export default class GridView extends ContainerView {
                         `Container annotations require a shared ${channel} scale defined by tracks.`
                     );
                 }
-                const expectedSpan =
-                    placements[0].content[channel === "x" ? "width" : "height"];
-                const expectedStart =
-                    placements[0].content[channel === "x" ? "x" : "y"];
-
-                for (const placement of placements) {
-                    for (const view of placement.views) {
+                const first = placements[0].content;
+                for (const { views, content } of placements) {
+                    for (const view of views) {
                         if (
                             view.getScaleResolution(
                                 localTrackChannel(view, channel)
@@ -608,18 +639,12 @@ export default class GridView extends ContainerView {
                         }
                     }
 
-                    const span =
-                        placement.content[channel === "x" ? "width" : "height"];
-                    const start =
-                        placement.content[channel === "x" ? "x" : "y"];
-                    if (
-                        Math.abs(span - expectedSpan) > alignmentTolerance ||
-                        Math.abs(start - expectedStart) > alignmentTolerance
-                    ) {
-                        throw new Error(
-                            `Container annotations require equal aligned visible plotting spans on the shared ${channel} axis.`
-                        );
-                    }
+                    checkAlignment(
+                        first,
+                        content,
+                        channel,
+                        "Container annotation"
+                    );
                 }
             }
 
@@ -658,18 +683,21 @@ export default class GridView extends ContainerView {
     /**
      * Recreates guide and chrome views that depend on the child hierarchy.
      * Shared guides always depend on the whole container. Grid-child guides can
-     * be limited to newly inserted children during mutations.
+     * be limited to inserted tracks or the track containing an edited layer.
      *
      * @param {{
-     *   gridChildren?: GridChild[],
+     *   changedViews?: View[],
      *   legendOwners?: import("../view.js").default[]
      * }} [options]
      */
     async syncGuideViews(options = {}) {
-        const gridChildren = options.gridChildren ?? this.#children;
+        const { changedViews } = options;
+        const gridChildren = changedViews
+            ? this.#children.filter(({ view }) => changedViews.includes(view))
+            : this.#children;
 
         await Promise.all([
-            this.#syncSharedAxes(),
+            this.syncSharedAxes(),
             this.#syncSharedLegends(options.legendOwners),
             this.#syncContainerOverlays(),
         ]);
@@ -692,7 +720,9 @@ export default class GridView extends ContainerView {
      *
      * This is used after dynamic child insert/remove to keep shared axes in sync.
      */
-    async #syncSharedAxes() {
+    async syncSharedAxes() {
+        this.#containerGrid?.disposeSubtree();
+        this.#containerGrid = undefined;
         for (const axisView of Object.values(this.#sharedAxes)) {
             axisView.disposeSubtree();
         }
@@ -703,31 +733,54 @@ export default class GridView extends ContainerView {
 
         for (const channel of primaryPositionalChannels) {
             const r = this.resolutions.axis[channel];
-            if (!r) {
-                continue;
-            }
+            const props = r?.getAxisProps();
+            if (!props) continue;
 
-            const props = r.getAxisProps();
-            if (!props) {
-                continue;
-            }
-
-            const propsWithDefaults = {
-                orient: CHANNEL_ORIENTS[channel][0],
-                ...props,
-            };
             const axisView = new AxisView(
-                propsWithDefaults,
+                { orient: CHANNEL_ORIENTS[channel][0], ...props },
                 r,
-                this.context,
-                this,
                 this
             );
-            promises.push(axisView.initializeChildren());
             this.#sharedAxes[channel] = axisView;
+            const axis = axisView.axisProps;
+            if (axis.gridExtent === "container") {
+                this.#validateGridTracks(r);
+                if (axis.grid || axis.chromGrid) {
+                    this.#containerGrid = new AxisGridView(axis, r, this);
+                    promises.push(this.#containerGrid.initializeChildren());
+                }
+            }
+            promises.push(axisView.initializeChildren());
         }
 
         await Promise.all(promises);
+    }
+
+    /** @param {import("../../scales/axisResolution.js").default} resolution */
+    #validateGridTracks(resolution) {
+        const { channel } = resolution;
+        const viewport = channel === "x" ? "viewportWidth" : "viewportHeight";
+        visitNonChromeViews(this, (view) => {
+            const stack = view instanceof GridView;
+            if (
+                view.getAxisResolution(channel) !== resolution ||
+                view.getScaleResolution(channel) !==
+                    resolution.scaleResolution ||
+                (stack && getAlignedChannel(view.spec) !== channel) ||
+                (stack &&
+                    view.getConfiguredOrDefaultResolution(channel, "axis") !==
+                        "shared")
+            ) {
+                throw new Error(
+                    `gridExtent "container" requires a shared ${channel} axis through every ${channel === "x" ? "vconcat" : "hconcat"} in the stack.`
+                );
+            }
+            if (view !== this && view.spec[viewport] != null) {
+                throw new Error(
+                    `gridExtent "container" cannot span tracks with ${viewport}.`
+                );
+            }
+        });
     }
 
     /**
@@ -911,6 +964,7 @@ export default class GridView extends ContainerView {
             yield axisView;
         }
 
+        if (this.#containerGrid) yield this.#containerGrid;
         yield* Object.values(this.#sharedLegends);
     }
 
@@ -1527,6 +1581,9 @@ export default class GridView extends ContainerView {
         // Compute layout once and then dispatch decorations around the content
         // arrangement pass without recomputing per-child coordinates.
         const layoutItems = [];
+        const spanningGrid = this.#containerGrid;
+        /** @type {Rectangle | undefined} */
+        let gridBounds;
 
         for (const [i, gridChild] of this.visibleChildren.entries()) {
             const { view } = gridChild;
@@ -1606,6 +1663,17 @@ export default class GridView extends ContainerView {
 
             gridChild.coords = viewportCoords;
             gridChild.plotCoords = viewCoords;
+
+            // Use current axis insets before nested plots are arranged. Empty
+            // stacks must not extend the grid into a leading or trailing gap.
+            if (
+                spanningGrid &&
+                (!(view instanceof GridView) ||
+                    !view.#visiblePlots().next().done)
+            ) {
+                const bounds = gridChild.getAxisCoords();
+                gridBounds = gridBounds ? gridBounds.union(bounds) : bounds;
+            }
 
             // Each plot slot has a reservation on either side. Only an
             // unsplit dimension can borrow space from the enclosing grid.
@@ -1705,6 +1773,14 @@ export default class GridView extends ContainerView {
             );
         }
 
+        if (gridBounds) {
+            queueDecoration(
+                spanningGrid.axisProps.zindex ?? 0,
+                DECORATION_ORDER.grid,
+                () => spanningGrid.arrange(context, gridBounds, options)
+            );
+        }
+
         if (gridViewCoords) {
             for (const { overlay, order, channel } of this.#containerOverlays) {
                 queueDecoration(overlay.zindex, order, () => {
@@ -1786,9 +1862,17 @@ export default class GridView extends ContainerView {
 
         arrangement.arrange();
 
+        // Nested aspect ratios can change a plot's span even with a shared axis.
+        if (gridBounds) {
+            const channel = this.containerGridChannel;
+            for (const { plotCoords } of this.#visiblePlots()) {
+                checkAlignment(gridBounds, plotCoords, channel, "gridExtent");
+            }
+        }
+
         const annotationLayer = this.getAnnotationLayer();
         const annotationGeometry = annotationLayer
-            ? this.getTrackPlotGeometry(this.#getConcatSharedChannel())
+            ? this.getTrackPlotGeometry(getAlignedChannel(this.spec))
             : undefined;
         if (annotationLayer && annotationGeometry) {
             const parentClip = normalizeClipOptions(options);
@@ -1878,7 +1962,7 @@ export default class GridView extends ContainerView {
 
             const annotationLayer = this.getAnnotationLayer();
             const annotationCoords = annotationLayer
-                ? this.getTrackPlotGeometry(this.#getConcatSharedChannel())
+                ? this.getTrackPlotGeometry(getAlignedChannel(this.spec))
                       ?.viewport
                 : undefined;
             const pointedAnnotation =
@@ -2014,7 +2098,7 @@ export default class GridView extends ContainerView {
      * @returns {{ coords: Rectangle, zoomableResolutions: ReturnType<typeof getZoomableResolutions> } | undefined}
      */
     #getGapZoomTarget(point) {
-        const channel = this.#getConcatSharedChannel();
+        const channel = getAlignedChannel(this.spec);
         if (!channel) {
             return;
         }
@@ -2037,17 +2121,6 @@ export default class GridView extends ContainerView {
             coords,
             zoomableResolutions,
         };
-    }
-
-    /**
-     * @returns {import("../../spec/channel.js").PrimaryPositionalChannel | undefined}
-     */
-    #getConcatSharedChannel() {
-        return isVConcatSpec(this.spec)
-            ? "x"
-            : isHConcatSpec(this.spec)
-              ? "y"
-              : undefined;
     }
 
     /**

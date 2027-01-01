@@ -287,10 +287,14 @@ shares the `y` scale. All other scales and all axes are independent by default.
 ### Shared axes
 
 A shared axis requires a shared scale on the same channel. GenomeSpy draws the
-axis line, ticks and labels once per row or column and the grid lines in each
-participating view.
+axis line, ticks and labels once per row or column. By default, each plot draws
+its own grid lines.
 
 EXAMPLE examples/docs/grammar/composition/concat/shared-axes.json height=350
+
+To extend grid lines across the gaps between aligned plots, set `grid: true` and
+`gridExtent: "container"` on the shared `x` axis of a `vconcat` or the shared
+`y` axis of an `hconcat`. Nested stacks must share the same axis.
 
 ## Connecting adjacent plots
 

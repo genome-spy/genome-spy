@@ -108,11 +108,24 @@ function getAxisGeometry(axisProps) {
 }
 
 /**
- * An internal view that renders an axis.
- *
- * TODO: Implement grid
- *
+ * An axis and its grid use the same style, orientation and scale type.
+ * @param {import("../scales/axisResolution.js").default} resolution
+ * @param {Axis} props
+ * @param {import("./view.js").default} [parent]
  */
+export function axisDefaults(resolution, props, parent = resolution.hostView) {
+    const { channel, scaleResolution } = resolution;
+    return getConfiguredAxisDefaults(parent.getConfigScopes(), {
+        channel,
+        orient: props.orient ?? CHANNEL_ORIENTS[channel][0],
+        type: /** @type {import("../spec/channel.js").Type} */ (
+            scaleResolution.type
+        ),
+        style: props.style,
+    });
+}
+
+/** An internal view that renders an axis. */
 export default class AxisView extends LayerView {
     #effectiveExtent;
 
@@ -147,17 +160,15 @@ export default class AxisView extends LayerView {
     /**
      * @param {Axis} axisProps
      * @param {import("../scales/axisResolution.js").default} resolution
-     * @param {import("../types/viewContext.js").default} context
      * @param {import("./containerView.js").default} layoutParent
-     * @param {import("./view.js").default} dataParent
+     * @param {import("./view.js").default} [dataParent]
      * @param {AxisViewOptions} [options]
      */
     constructor(
         axisProps,
         resolution,
-        context,
         layoutParent,
-        dataParent,
+        dataParent = layoutParent,
         options
     ) {
         const { channel } = resolution;
@@ -166,14 +177,10 @@ export default class AxisView extends LayerView {
         const zoomable = scaleResolution.isZoomable();
         const hasConfiguredZoomExtent =
             scaleResolution.hasConfiguredZoomExtent();
-        const configuredDefaults = getConfiguredAxisDefaults(
-            dataParent.getConfigScopes(),
-            {
-                channel,
-                orient: axisProps.orient,
-                type: /** @type {import("../spec/channel.js").Type} */ (type),
-                style: axisProps.style,
-            }
+        const configuredDefaults = axisDefaults(
+            resolution,
+            axisProps,
+            dataParent
         );
         const textDefaults = getConfiguredMarkDefaults(
             dataParent.getConfigScopes(),
@@ -193,7 +200,7 @@ export default class AxisView extends LayerView {
         // complex because scales are not available before scale resolution.
         const genomeAxis = type == "locus";
 
-        /** @type {Axis | GenomeAxis} */
+        /** @type {GenomeAxis} */
         const fullAxisProps = {
             ...getDefaultAngleAndAlign(type, preliminaryAxisProps),
             ...preliminaryAxisProps,
@@ -282,7 +289,7 @@ export default class AxisView extends LayerView {
 
         super(
             axisSpec,
-            context,
+            layoutParent.context,
             layoutParent,
             dataParent,
             `axis_${axisProps.orient}`,

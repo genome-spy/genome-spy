@@ -1,4 +1,4 @@
-import { isHConcatSpec, isVConcatSpec } from "../viewSpecGuards.js";
+import { getAlignedChannel } from "../viewSpecGuards.js";
 
 /**
  * @typedef {"view" | "container"} OverlayExtent
@@ -28,14 +28,11 @@ export function resolveOverlayExtent({
     }
 
     const channel = channels[0];
-    const supportsContainer =
-        (channel === "x" && isVConcatSpec(ownerSpec)) ||
-        (channel === "y" && isHConcatSpec(ownerSpec));
     let reason;
 
     if (channels.length !== 1) {
         reason = "for multiple channels";
-    } else if (!supportsContainer) {
+    } else if (channel !== getAlignedChannel(ownerSpec)) {
         reason = `for channel "${channel}" in this view`;
     } else if (!isAligned(channel)) {
         reason = `because its ${channel} projections do not align`;

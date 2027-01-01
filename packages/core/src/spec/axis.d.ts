@@ -572,6 +572,16 @@ export interface BaseAxis {
     grid?: boolean;
 
     /**
+     * Draw grid lines and chromosome fills in each plot ("view") or across
+     * an aligned stack including its gaps ("container"). A container grid
+     * requires a shared x axis in vconcat or a shared y axis in hconcat.
+     * Share that axis through nested stacks too.
+     *
+     * __Default value:__ "view"
+     */
+    gridExtent?: "view" | "container";
+
+    /**
      * Color of grid lines.
      *
      * __Default value:__ `lightgray`
