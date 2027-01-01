@@ -1,170 +1,90 @@
 # Inline subtitles and rotated title blocks
 
-[Issue #1146](https://github.com/genome-spy/genome-spy/issues/1146) asks for
-compact track labels and a theme that works on every plot edge. A theme should
-be able to put **Signal** and _Read depth_ on one baseline without changing
-either string or losing their separate styles. A row facet should accept the
-same background as a column facet.
+[Issue #1146](https://github.com/genome-spy/genome-spy/issues/1146) lets a theme
+put **Signal** and _Read depth_ on one line and decorate side titles. On
+`cb7d24c78`, removing the row's `background: null` in the SVG facet test
+reproduced “Title backgrounds require zero rotation.” After restoring it, all 49
+tests in `margins.test.js` and `titleConfigPrecedence.test.js` passed.
 
-## Evidence and scope
+Keep [Vega's title vocabulary](https://vega.github.io/vega/docs/title/) and fit
+the runs together in Core. **No new measurement APIs.** Leave font providers,
+renderers, grid allocation, axis titles and facet header frames unchanged.
+Source paths below are relative to `packages/core/src`.
 
-On `cb7d24c78`, removing just the row title's `background: null` in the SVG
-facet inheritance test reproduced “Title backgrounds require zero rotation.” The
-exception comes from `TitleView` during `FacetView.initializeChildren`. After
-restoring the fixture, all 49 tests in `margins.test.js` and
-`titleConfigPrecedence.test.js` passed. The latter explicitly expects the
-current rotation restrictions.
-
-Keep the [Vega title](https://vega.github.io/vega/docs/title/) vocabulary for
-anchors, orientation and subtitle styles. GenomeSpy needs its own fitting rule
-because tracks can shrink independently and share margins across rows. Keep this
-in Core. Exclude axis titles, arbitrary rotations for fitted text, new facet
-header frames and general rich text.
-
-Paths below are relative to `packages/core/src` unless stated otherwise.
-
-## Public behavior
+## Behavior
 
 - Add `subtitleLayout?: "stacked" | "inline"` to `spec/title.d.ts`. Default to
-  stacked in `config/defaults/titleDefaults.js`. `TitleConfig` and named styles
-  derive from `Title` in `spec/config.d.ts`. Use existing style precedence.
-- Fit every inline title, including one without a background or subtitle. This
-  keeps layout consistent when an expression clears either run. After expression
-  evaluation, join the lines returned by `textLines` with a space per break,
-  including CRLF as one break. Leave source values intact. Stacked text retains
-  multiline spacing and independent truncation.
-- Give the heading the whole available text width first. If it fits, offer the
-  subtitle the remaining width less `subtitlePadding`. Use `truncateText` with
-  each run's own font. Keep an ellipsis if it fits. Drop an empty result and its
-  gap. If the heading itself needs shortening, show only its fitted result, even
-  if that is empty. A missing or cleared heading gives the subtitle the full
-  budget. Apply `limit` once to the pair including the gap, excluding padding
-  and border. No visible text means no box.
-- Fit margin, background and inline blocks at literal 0°, −90° or +90°. Reject
-  other angles and angle expressions for these blocks at resolution. Preserve
-  arbitrary angles and expressions for ordinary stacked titles. Keep the
-  existing side defaults of −90° left and +90° right, the 0° margin default,
-  explicit styles such as horizontal `side-title`, and all margin constraints on
-  reservation, offset and limit.
-- `anchor` positions the whole block along the screen edge. Start means bottom
-  on the left and top on the right, independent of angle. In local reading order
-  the heading precedes the inline subtitle. For stacked text the subtitle
-  follows in local positive y, toward the plot at both default side angles.
-  Reversing the angle rotates the entire contents. `align` aligns stacked lines
-  inside their common width. Inline runs use a shared alphabetic baseline and
-  their own start positions regardless of mark alignment or baseline defaults.
+  stacked in `config/defaults/titleDefaults.js`. Config and named styles already
+  derive from `Title`. Preserve ordinary stacked angles and multiline behavior.
+- Fit inline titles even without a background. After evaluating reactive text,
+  join explicit lines with one space per break using `textLines`. Preserve the
+  source. Anchor the pair as one unit, heading first in reading order.
+- Apply `limit` to the combined text and gap. Give the heading first use of the
+  available width. If it fits, use `truncateText` on the subtitle with the
+  remaining width less `subtitlePadding`. Drop an empty result and its gap. If
+  the heading needs truncation, show only its fitted result. Either run alone
+  gets the full budget. Hide the box when neither fits.
+- Accept literal 0° and ±90° for inline, background and margin titles. Reject
+  other angles and angle expressions for these blocks. Preserve side defaults of
+  −90° left and +90° right, horizontal styles, the 0° margin default and
+  existing margin reservation, offset and limit constraints.
 
-## Geometry and ownership
+## Layout
 
-Keep frame selection in `getTitleCoords`, grid margin allocation in
-`view/gridView/`, and expression activation, child marks and publication in
-`view/titleView.js`. Facet dimension titles use the same `TitleView`. Batched
-category labels in `view/facetHeaderView.js` share resolution and overhang
-helpers but draw a single mark. Keep them on their existing path, including
-under global inline defaults. Set `subtitleLayout: "stacked"` beside
-`background: null` in the category label placeholder so fitted validation does
-not apply.
+Share one local layout calculation between `getTitleOverhang` and `#fitTitle` in
+`view/titleView.js`. Keep the existing marks and reactive label updates. Facet
+dimension titles follow this path. Keep batched category labels in
+`view/facetHeaderView.js` stacked alongside their existing background opt-out.
 
-1. Extract a pure fitted layout calculation local to titles. Use it for both
-   `getTitleOverhang` and `#fitTitle`. Return local run origins and dimensions
-   plus the block size. Keep ordinary stacked offsets unchanged. Avoid a second
-   measurement algorithm or renderer-specific title layout.
-2. For reservation, measure nonempty source runs with the explicit limit,
-   independent of current frame clipping. Project the block onto the axis
-   perpendicular to the edge, add screen-side insets and the existing offset,
-   and round once. Preserve zero overhang for overlays. For example, a −90° left
-   stack reserves both line heights plus the gap and horizontal insets. A
-   horizontal left inline title reserves the combined text width. Hiding a
-   taller subtitle on resize must leave the reserved depth stable.
-3. For placement, derive screen width and height from the edge span and
-   available margin depth (unbounded outside a non-margin frame). Deduct
-   translation loss along the edge and screen-side padding and stroke once. Swap
-   the remaining dimensions for either quarter turn. Fit locally and preserve
-   whole-block height checks for stacked subtitles. For a short horizontal
-   inline row, try the heading alone if the pair is too tall.
-4. Map local points in a W by H block to screen offsets. In y-down pixels use
-   `(y, W - x)` at −90° and `(H - y, x)` at +90°. Rotate each mark about its
-   mapped text origin. Use nonzero placement rectangles and account for the
-   mark's normalized anchor. Rotating only the bounding rectangle would put the
-   baseline on the wrong edge. Keep existing unrotated stacked placement,
-   including margin alignment.
-5. Anchor the padded box against the selected frame or outer margin edge. Apply
-   decorated `dx` and `dy` once in screen space, clearing mark offsets. Preserve
-   existing mark-local translations for undecorated stacked text. Use block
-   translations for new inline layouts. Expand only a full band's rectangle
-   along the frame edge. Retain the half-stroke inset and `skipPixelOffset` from
-   the pixel alignment fix. Keep `placementBounds` accurate for grid footprints,
-   including when a previously visible block disappears. Refit from original
-   reactive text on every size change.
+1. Use existing widths and heights. For inline text use the taller measured line
+   and place both alphabetic origins at the same local y, initially 80% down
+   that line. This approximates the bundled Lato cap-height fraction (30 /
+   37.622). The baseline is shared exactly. Total height alone cannot guarantee
+   that every font's ink stays inside an unpadded box.
+2. Reserve from source text with the explicit limit before frame clipping.
+   Project the block perpendicular to the edge, add insets and offset once, and
+   preserve zero reservation for overlays. Hiding a tall subtitle during resize
+   must leave the reserved depth stable.
+3. For placement, deduct translation loss, screen-side padding and stroke before
+   swapping available dimensions for quarter turns. Fit locally. If a pair is
+   too tall, try just the heading. Keep stacked multiline blocks intact and
+   align them within their common width.
+4. Map local origins in a W by H block to `(y, W - x)` at −90° or `(H - y, x)`
+   at +90° in y-down pixels. Rotate marks about those origins. At default side
+   angles the stacked subtitle faces the plot. Start stays at the bottom on the
+   left and the top on the right.
+5. Anchor the padded box against the frame or outer margin. Translate inline and
+   decorated blocks once in screen space. Preserve undecorated stacked offsets.
+   Extend only the full band's rectangle along the frame. Retain half-stroke
+   placement, `skipPixelOffset` and accurate grid footprints.
 
-### Baseline measurements
-
-Two middle-aligned marks drift at different sizes. WebGL's
-`rendering/webgl/gl/dataToVertices.js` uses cap height for middle alignment. SVG
-applies a size-dependent offset in `rendering/nativeText.js`. Both already
-accept alphabetic origins. Position those origins at the same local y. The line
-needs the largest above-baseline extent plus the largest descent, which may come
-from different runs.
-
-`fonts/textMetrics.js` currently exposes only total height and width. Add one
-descent measurement to the internal font measurement contract and derive the
-upper extent from existing height. Use the same units, samples and font
-readiness as each height provider. WebGL has bitmap descent, native metrics
-already measure Mg, WebGPU outlines have a signed descender and provisional
-provider. Running `bmFontMetrics.js` on the bundled `Lato-Regular.json` gave cap
-height 30 and descent 7.622 at base 41.454, matching the headless total of
-37.622. Use that split in `fonts/headlessTextMetrics.js` without importing WebGL
-code. Preserve existing heights and check typed test doubles. Keep these metrics
-independent of title options. Removing inline layout should leave rotated
-stacks, mark implementations and grid allocation intact.
-
-## Delivery and acceptance
+## Delivery and verification
 
 ### 1. Rotate fitted stacks
 
 `feat(core): support quarter turns for title backgrounds and margins`
 
-Share geometry and validate fitted angles. Replace obsolete rejection cases with
-unsupported angles and retain the other margin errors. Extend
-`rendering/svg/margins.test.js` to cover the inherited row background beside a
-column, category labels without boxes, mirrored anchors, multiline stacked order
-and outer alignment across unequal axes. Keep a separate assertion for clearing
-an inherited background. Check asymmetric padding and a full band with
-translated text. Update frame, angle and background JSDoc and the placement,
-margins and backgrounds sections of `docs/grammar/title.md`. Existing specs need
-no migration.
+Update angle validation tests and extend `rendering/svg/margins.test.js`. Check
+inherited row and column backgrounds, explicit clearing, mirrored anchors,
+multiline order, unequal axes and a translated full band with asymmetric
+padding. Update frame, angle and background JSDoc and the matching sections of
+`docs/grammar/title.md`. No migration is needed.
 
 ### 2. Fit inline subtitles
 
 `feat(core): fit inline view subtitles on a shared baseline`
 
-Add the grammar, measurements and inline placement. Verify config and named
-style overrides, including a plain inline title. Combine global inline defaults
-with a row dimension title at −90° and a category label at −45°. Check a
-centered mixed-size pair by its transformed SVG origins and combined width.
-Resize a left track through subtitle truncation, omission, heading truncation
-and recovery. Include a taller subtitle, cleared reactive heading, explicit
-breaks and a combined limit. Check unchanged reservation and no stale gap or
-background. Exercise provider measurements and fallback readiness. Use a focused
-layout test with two synthetic measurements where one run has the greater upper
-extent and the other the greater descent. Headless SVG uses a single font ratio
-and cannot expose that error. Document examples, break handling, fitting
-priority and angle restrictions in the title page and schema descriptions.
-Update `baseline`, `align`, `dx` and `dy` JSDoc to explain inline origins and
-screen translations. Add one Core minor changeset covering both milestones.
+Test config and style overrides, a −45° category label under global inline
+defaults, and a centered mixed-size pair using transformed SVG origins. Resize a
+side track through subtitle shortening, omission, heading truncation and
+recovery. Cover a taller subtitle, cleared reactive heading, explicit breaks,
+combined limit and stable reservation. Document these rules and alignment,
+baseline and translation semantics in the schema and title page. Add one Core
+minor changeset for both milestones.
 
-### Integration checks and remaining risk
-
-Run the focused title, SVG and affected font tests, workspace type checks, lint,
-schema and docs checks, and release checks. In the browser, adapt
-`examples/docs/grammar/title/backgrounds.json` and `margin-titles.json` to
-compare a bordered overlay and a full vertical band with SVG export. Resize and
-change a text parameter. Inspect descenders, border sharpness, alignment and
-restoration at both side angles. Headless metrics cannot establish actual font
-ink bounds or GPU pixel alignment. Check Canvas and available WebGPU rendering
-where their font providers change.
-
-Compare geometry within each backend since font advances may differ. The open
-verification question is whether mixed fonts need extra padding for ink beyond
-the usual cap and descent samples. Check this visually before considering any
-change to the existing line box convention.
+Run focused title and SVG tests, type, lint, schema, docs and release checks.
+Adapt `examples/docs/grammar/title/backgrounds.json` and `margin-titles.json` to
+compare a bordered overlay and full side band in WebGL and SVG. Resize and
+change a text parameter. Check crisp borders and mixed-font descenders with zero
+and normal padding. If the approximation needs adjustment, keep it local to
+title placement.
