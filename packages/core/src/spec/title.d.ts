@@ -151,8 +151,9 @@ export interface Title extends ZIndexProps {
 
     /**
      * Vertical text baseline for title and subtitle text. One of `"alphabetic"` (default), `"top"`, `"middle"`, or `"bottom"`.
-     * Inline titles always share an alphabetic baseline. Stacked titles with a
-     * background center each line vertically in its measured space.
+     * Inline titles always share an alphabetic baseline. Stacked titles with
+     * a background and rotated stacked margin titles center each line
+     * vertically in its measured space.
      */
     baseline?: Baseline;
 

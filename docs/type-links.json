@@ -124,6 +124,7 @@
   "TickConfig": "/grammar/mark/tick/#properties",
   "TickProps": "/grammar/mark/tick/#properties",
   "Title": "/grammar/title/#properties",
+  "TitleBackground": "/grammar/title/#background-properties",
   "TitleConfig": "/grammar/title/#config-properties",
   "TransitionedMultiscaleStops": "/grammar/composition/multiscale/#transitionedmultiscalestops",
   "TwoBitData": "/grammar/data/lazy/sequence/#twobit-parameters",

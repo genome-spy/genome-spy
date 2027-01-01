@@ -96,9 +96,12 @@ export function resolveTitleSpec(title, configScopes = [], defaults = {}) {
         resolved.subtitleFontWeight ??= style.fontWeight;
     }
 
+    const angle = resolved.angle ?? 0;
     if (
         fitsTitleBlock(resolved) &&
-        ![0, -90, 90].includes(Number(resolved.angle ?? 0))
+        angle !== 0 &&
+        angle !== -90 &&
+        angle !== 90
     ) {
         throw new Error(
             "Fitted titles require a constant angle of 0, -90 or 90 degrees."

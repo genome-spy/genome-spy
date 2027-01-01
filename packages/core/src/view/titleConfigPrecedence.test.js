@@ -403,13 +403,15 @@ test.each([{ reserve: false }, { offset: -1 }, { limit: -2 }])(
     }
 );
 
-test.each(
-    /** @type {const} */ ([
-        { frame: "margin" },
-        { background: { fill: "white" } },
-    ])
-)("rejects arbitrary rotation for fitted titles", (options) => {
-    expect(() =>
-        createTitleView({ text: "Rows", ...options, angle: 45 })
-    ).toThrow(/constant angle/);
+test.each([
+    { frame: "margin", angle: 45 },
+    { background: { fill: "white" }, angle: { expr: "rotation" } },
+    { subtitleLayout: "inline", angle: "90" },
+])("rejects unsupported fitted title angles (%o)", (options) => {
+    // JSON inputs can bypass the static type, including a quoted angle.
+    const title = /** @type {import("../spec/title.js").Title} */ ({
+        text: "Rows",
+        ...options,
+    });
+    expect(() => createTitleView(title)).toThrow(/constant angle/);
 });

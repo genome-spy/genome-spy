@@ -1169,6 +1169,10 @@ See the [Title documentation](title.md#properties).
 
 SCHEMA TitleAnchor
 
+## TitleBackground
+
+See the [TitleBackground documentation](title.md#background-properties).
+
 ## TitleConfig
 
 See the [TitleConfig documentation](title.md#config-properties).
