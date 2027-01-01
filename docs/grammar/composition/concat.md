@@ -139,8 +139,7 @@ scroll through the rest. These **layout viewports** accept the same sizes as
 or point scales, see [scale viewports](../scale.md#categorical-scale-viewports).
 
 Step-based `width` and `height` determine the full content size, including any
-grouping gaps. The viewport dimensions control how much of that content is
-visible at once.
+grouping gaps. Set `"viewportHeight": "container"` to use the available height.
 
 Set `"basis": "content"` to fit the viewport to the content. Try changing
 **rows** below. Each row takes 20 pixels. The viewport grows to 200 pixels
@@ -160,8 +159,6 @@ pans the genome and dragging up or down scrolls through the tracks.
 
 Once a drag can scroll, it follows its main direction after the first few
 pixels, so scrolling vertically does not also pan horizontally.
-
-EXAMPLE examples/docs/grammar/composition/concat/scrollable-viewports.json height=200
 
 Customize the draggable part of each scrollbar with the
 [`config.style["scrollbar-thumb"]` style](../config.md#named-styles-and-resets).
