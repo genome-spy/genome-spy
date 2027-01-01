@@ -205,15 +205,19 @@ the labels until you scroll away from it.
 
 EXAMPLE examples/docs/grammar/composition/concat/content-viewport.json height=260
 
-Both bounds are optional. A `minPx` of 80 would leave 20 px above three rows
-with this anchor. Neither bound changes the row spacing.
+With `"basis": "content"`, the only other options are `minPx`, `maxPx` and
+`anchor`. All three are optional. Adding `"minPx": 80` to this example would
+leave 20 px above three rows without changing the row spacing.
 
 The content must have a size that can be measured independently along the
 scrolling axis. Use a fixed size, a step, a numeric expression or a nested
 composition with a measurable extent. The other axis can still grow. Keep size
-expressions independent of the arranged `width` and `height`, including inside
-nested views. Use this option on a child of a scrolling host such as a concat.
-The App's sample scroller has its own sizing rules.
+expressions independent of the arranged `width` and `height`. For nested
+compositions, check this yourself in the child views. GenomeSpy checks the
+viewport owner's expressions only.
+
+Set the viewport on a child of a concat or another parent that supports
+scrolling. The App's sample scroller has its own sizing rules.
 
 ## Aspect ratio
 

@@ -326,7 +326,7 @@ test("nested viewports keep independent policies on both axes", async () => {
 test("outer facet anchors newly loaded cells and keeps axes attached", async () => {
     const { view } = await createHeadlessEngine(
         {
-            data: { values: [{ group: "A", value: 0 }] },
+            data: { values: [] },
             spacing: 0,
             vconcat: [
                 {
@@ -337,6 +337,7 @@ test("outer facet anchors newly loaded cells and keeps axes attached", async () 
                     spacing: 0,
                     viewportHeight: {
                         basis: "content",
+                        minPx: 40,
                         maxPx: 50,
                         anchor: "end",
                     },
@@ -361,13 +362,21 @@ test("outer facet anchors newly loaded cells and keeps axes attached", async () 
     );
     onTestFinished(() => view.disposeSubtree());
     const render = () => renderToLayout(view, Rectangle.create(0, 0, 400, 400));
+    const source =
+        /** @type {import("../../data/sources/inlineSource.js").default} */ (
+            view.getDataSource()
+        );
+    render();
+    expect(find(view, "facets").layoutCoords.height).toBe(0);
+
+    source.updateDynamicData([{ group: "A", value: 0 }]);
     render();
     const cell = find(view, "cell");
-    expect(cell.facetCoords.get(["A"])).toMatchObject({ y: 0, height: 30 });
+    expect(cell.facetCoords.get(["A"])).toMatchObject({ y: 10, height: 30 });
 
-    /** @type {import("../../data/sources/inlineSource.js").default} */ (
-        view.getDataSource()
-    ).updateDynamicData(["A", "B", "C"].map((group) => ({ group, value: 0 })));
+    source.updateDynamicData(
+        ["A", "B", "C"].map((group) => ({ group, value: 0 }))
+    );
     render();
     const lastCell = cell.facetCoords.get(["C"]);
     expect(lastCell).toMatchObject({ y: 20, height: 30 });
@@ -382,9 +391,9 @@ test("outer facet anchors newly loaded cells and keeps axes attached", async () 
 });
 
 test("SVG clips anchored content to the viewport and preserves nested placement", async () => {
-    const { view } = await initialize("y", "end", 100, {
+    const { view } = await initialize("y", "end", 300, {
         basis: "content",
-        minPx: 200,
+        maxPx: 200,
     });
     const { svg, warnings } = createSvg({
         viewRoot: view,
@@ -395,7 +404,7 @@ test("SVG clips anchored content to the viewport and preserves nested placement"
     const mark = svg.querySelector('[data-name="content"] [data-mark-type]');
     const circle = mark.querySelector("circle");
     expect(circle).not.toBeNull();
-    expect(Number(circle.getAttribute("cy"))).toBe(150);
+    expect(Number(circle.getAttribute("cy"))).toBe(50);
     const clip = svg
         .querySelector(mark.getAttribute("clip-path").slice(4, -1))
         .querySelector("rect");
