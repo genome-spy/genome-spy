@@ -31,6 +31,7 @@ MANUAL_DOCUMENTATION: dict[str, tuple[str, str | None]] = {
     "ExprRef": ("grammar/expressions.md", None),
     "VariableParameter": ("grammar/parameters.md", None),
     "SelectionParameter": ("grammar/parameters.md", "Selection Parameters"),
+    "TitleConfig": ("grammar/title.md", "Properties"),
     "MarkConfig": ("grammar/mark/index.md", "Properties"),
     "PointConfig": ("grammar/mark/point.md", "Properties"),
     "RectConfig": ("grammar/mark/rect.md", "Properties"),

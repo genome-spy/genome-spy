@@ -1175,7 +1175,7 @@ See the [TitleBackground documentation](title.md#background-properties).
 
 ## TitleConfig
 
-See the [TitleConfig documentation](title.md#config-properties).
+See the [TitleConfig documentation](title.md#properties).
 
 ## TitleFrame
 
