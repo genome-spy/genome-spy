@@ -905,19 +905,7 @@ export default class View {
             "viewportHeight",
         ])) {
             const { value } = this.#getDimensionValue(dimension);
-            if (value && typeof value === "object" && "basis" in value) {
-                if (
-                    dimension === "width" ||
-                    dimension === "height" ||
-                    !isContentViewport(value) ||
-                    ["px", "grow", "step", "expr"].some((key) => key in value)
-                ) {
-                    throw new ViewError(
-                        "Invalid content-based viewport definition.",
-                        this
-                    );
-                }
-
+            if (isContentViewport(value)) {
                 validateSizeDef(value);
                 this.getViewportAnchor(dimension);
                 continue;

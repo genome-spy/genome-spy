@@ -537,22 +537,6 @@ test("content sizing rejects growing demand", async () => {
     }
 });
 
-test.each([
-    { px: 0 },
-    { grow: 0 },
-    { expr: "1" },
-    { step: 2 },
-    { basis: "other" },
-])("rejects invalid content viewport %j", async (extra) => {
-    await expect(
-        capped({
-            mark: "point",
-            height: 10,
-            viewportHeight: /** @type {any} */ ({ basis: "content", ...extra }),
-        })
-    ).rejects.toThrow(/Invalid content-based/);
-});
-
 test("content viewports enforce the usual size bounds", async () => {
     await expect(
         capped({

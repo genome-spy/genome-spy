@@ -26,10 +26,11 @@ describe("generated core schema", () => {
 
     test("content basis is exclusive to viewport bounds and anchors", () => {
         const view = { mark: "point", height: 100 };
-        const viewportHeight = { basis: "content", maxPx: 60, anchor: "end" };
+        const viewportHeight = { basis: "content", maxPx: 60 };
         expect(validate({ ...view, viewportHeight })).toBe(true);
         expect(validate({ ...view, height: viewportHeight })).toBe(false);
         for (const extra of [
+            { basis: "other" },
             { px: 0 },
             { grow: 1 },
             { expr: "1" },

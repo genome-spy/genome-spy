@@ -6,9 +6,9 @@ targets one additive Core PR. It requires no Tracks changes.
 
 ## Outcome
 
-Both milestones are complete in `53d9c344d` and `b2f7068e1`. The independent
+Both milestones are complete in `ed1edb79e` and `02571572c`. The independent
 review led to overflow clipping and empty facet coverage plus clearer limits in
-`42c93d857`. The simplification pass removed intermediate sizes. View and
+`1def91b39`. The simplification pass removed intermediate sizes. View and
 GridView share the content viewport guard and the existing fixed extent
 calculation. App rejects the new basis on its own sample scroller.
 
@@ -92,11 +92,11 @@ Tentative commit — `feat(core): size scrollable viewports from measured conten
   otherwise `v.px` remains readable. Check mixed literals and generated schemas
   before settling on the representation.
 - In [View](../../packages/core/src/view/view.js), recognize the discriminant
-  before generic size parsing, expression registration and anchor checks. Reject
-  unknown bases, use on ordinary dimensions, and combinations with `px`, `grow`,
-  `step` or `expr`, even when zero. Keep nonnegative bounds in the schema. Reuse
-  the standard runtime checks for bound ordering and anchors. Keep legacy
-  numeric, container, expression, flex and omitted paths intact.
+  before generic size parsing and expression registration. Delegate the allowed
+  basis, its placement, mutually exclusive fields and nonnegative bounds to
+  schema validation. Reuse the standard runtime checks for bound ordering and
+  anchors. Keep legacy numeric, container, expression, flex and omitted paths
+  intact.
 - Resolve from the existing `getSize()` result in `getViewportSize()`. Normalize
   numeric zero to a fixed size before property reads. Use
   [getSizeDefMinPx and clampSize](../../packages/core/src/view/layout/flexLayout.js)
