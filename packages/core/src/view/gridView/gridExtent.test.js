@@ -69,6 +69,21 @@ test("a single shared grid follows nested plots on the first frame and resize", 
     }
 });
 
+test("removing the last nested plot also removes the trailing grid gap", async () => {
+    const view = await createAndInitialize(
+        {
+            config,
+            resolve,
+            vconcat: [track(), { resolve, vconcat: [track()] }],
+        },
+        ConcatView
+    );
+    const nested = /** @type {ConcatView} */ (view.children[1]);
+    await nested.removeChildAt(0);
+    renderToLayout(view);
+    expect(grids(view)[0].coords.y2).toBe(view.children[0].coords.y2);
+});
+
 test("a declared shared axis can span tracks without positional encodings", async () => {
     const view = await createAndInitialize(
         {
@@ -111,6 +126,21 @@ test("sharing a scale alone or leaving nested axes independent cannot span plots
             createAndInitialize({ ...spec, config }, ConcatView)
         ).rejects.toThrow(/gridExtent.*shared x axis/);
     }
+});
+
+test("a layer insertion cannot turn a local axis into a spanning grid", async () => {
+    const view = await createAndInitialize(
+        { vconcat: [{ layer: [track()] }] },
+        ConcatView
+    );
+    const layer = /** @type {LayerView} */ (view.children[0]);
+    await expect(
+        layer.addChildSpec({
+            ...track(),
+            encoding: { x: { ...track().encoding.x, axis: config.axisX } },
+        })
+    ).rejects.toThrow(/gridExtent.*shared x axis/);
+    expect(layer.children).toHaveLength(1);
 });
 
 test.each(["layer", "vconcat"])(

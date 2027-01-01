@@ -10,7 +10,6 @@ import {
 } from "./viewSpecGuards.js";
 import GridView from "./gridView/gridView.js";
 import ContainerMutationHelper from "./containerMutationHelper.js";
-import { getLegendResolutionOwners } from "./gridView/legendCollection.js";
 import { syncViewGuideViews } from "./gridView/guideViewSync.js";
 import { resolveLegendBindings } from "./legend/legendBinding.js";
 import { moveArrayItem } from "../utils/arrayUtils.js";
@@ -237,57 +236,54 @@ export default class ConcatView extends GridView {
     }
 
     /**
-     * Refreshes this grid and ancestor grid-owned guides. An outer grid may
-     * collect legends from a dynamically changed nested composition.
-     *
-     * @param {import("./view.js").default} edited
-     * @param {import("./gridView/gridChild.js").default | void} [inserted]
+     * Refresh affected guides from the outside in. A change of grid ownership
+     * rebuilds the subtree, including the edited layer or concat.
+     * @param {import("./view.js").default[]} ancestors
+     * @param {import("./view.js").default} [inserted]
      */
-    async syncMutationGuideViews(edited, inserted) {
+    async syncMutationGuideViews(ancestors, inserted) {
+        const [edited] = ancestors;
+
         /** @type {Set<GridView>} */
-        const guideRoots = new Set();
+        const roots = new Set();
+
         if (edited === this) {
-            resolveLegendBindings(this);
-            guideRoots.add(this);
-            for (const ancestor of this.getDataAncestors()) {
+            resolveLegendBindings(edited);
+            for (const view of ancestors) {
                 if (
-                    Object.values(ancestor.spec.resolve?.legend ?? {}).includes(
+                    Object.values(view.spec.resolve?.legend ?? {}).includes(
                         "collected"
                     )
                 ) {
-                    const host = ancestor
+                    const host = view
                         .getLayoutAncestors()
-                        .find((view) => view instanceof GridView);
-                    if (host && !guideRoots.has(host)) {
-                        await host.syncLegendViews();
-                        guideRoots.add(host);
-                    }
+                        .find((v) => v instanceof GridView);
+                    if (host && host !== edited) roots.add(host);
                 }
             }
+            for (const host of roots) await host.syncLegendViews();
         }
 
-        // An encoding can change a shared axis above the mutated concat.
-        // Rebuild existing child guides only when grid ownership changes.
-        for (const host of this.getDataAncestors().toReversed()) {
+        for (const host of ancestors.toReversed()) {
             if (!(host instanceof ConcatView)) continue;
             if (host.gridOwnerChanged) {
                 await syncViewGuideViews(host);
-                guideRoots.add(host);
-                return guideRoots;
+                roots.add(host);
+                break;
             }
-            if (host !== edited && host.containerGridChannel) {
+            if (host === this) {
+                if (inserted) await syncViewGuideViews(inserted);
+                await host.syncGuideViews({
+                    changedViews: inserted
+                        ? [inserted, ...ancestors]
+                        : ancestors,
+                });
+            } else if (host.containerGridChannel) {
                 await host.syncSharedAxes();
-                guideRoots.add(host);
-            }
+            } else continue;
+            roots.add(host);
         }
-
-        if (edited !== this) return guideRoots;
-        if (inserted) await syncViewGuideViews(inserted.view);
-        await this.syncGuideViews({
-            gridChildren: inserted ? [inserted] : [],
-            legendOwners: getLegendResolutionOwners(this),
-        });
-        return guideRoots;
+        return roots;
     }
 }
 

@@ -34,7 +34,7 @@ export default class ContainerMutationHelper {
     /**
      * @typedef {{
      *   specs: (ViewSpec | ImportSpec)[],
-     *   insertView: (view: View, index: number) => import("./gridView/gridChild.js").default | void,
+     *   insertView: (view: View, index: number) => void,
      *   removeView: (index: number) => void,
      *   namePrefix: string,
      *   createViewOptions?: import("../types/viewContext.js").CreateViewOptions,
@@ -116,10 +116,7 @@ export default class ContainerMutationHelper {
 
             specs.splice(insertIndex, 0, childSpec);
             specInserted = true;
-            const insertionResult = this.options.insertView(
-                childView,
-                insertIndex
-            );
+            this.options.insertView(childView, insertIndex);
             viewInserted = true;
 
             attachViewLevelScaleProps(this.container);
@@ -138,8 +135,7 @@ export default class ContainerMutationHelper {
 
             // Guide views are container-specific. Sync them after configs and
             // assemblies are ready so generated guide marks can initialize.
-            const guideRoots =
-                await this.syncMutationGuideViews(insertionResult);
+            const guideRoots = await this.syncMutationGuideViews(childView);
             this.#ensureContainerIsLive();
             await this.initializeMutationViews(guideRoots, childView);
             this.#ensureContainerIsLive();
@@ -222,16 +218,15 @@ export default class ContainerMutationHelper {
 
     /**
      * Layer edits can also change the enclosing stack's shared axis.
-     * @param {import("./gridView/gridChild.js").default | void} [inserted]
+     * @param {View} [inserted]
      */
     syncMutationGuideViews(inserted) {
-        const owner = this.container
-            .getDataAncestors()
-            .find((view) => isAnyConcatSpec(view.spec));
+        const ancestors = this.container.getDataAncestors();
+        const owner = ancestors.find((view) => isAnyConcatSpec(view.spec));
         if (owner) {
             return /** @type {import("./concatView.js").default} */ (
                 owner
-            ).syncMutationGuideViews(this.container, inserted);
+            ).syncMutationGuideViews(ancestors, inserted);
         }
     }
 

@@ -683,15 +683,18 @@ export default class GridView extends ContainerView {
     /**
      * Recreates guide and chrome views that depend on the child hierarchy.
      * Shared guides always depend on the whole container. Grid-child guides can
-     * be limited to newly inserted children during mutations.
+     * be limited to inserted tracks or the track containing an edited layer.
      *
      * @param {{
-     *   gridChildren?: GridChild[],
+     *   changedViews?: View[],
      *   legendOwners?: import("../view.js").default[]
      * }} [options]
      */
     async syncGuideViews(options = {}) {
-        const gridChildren = options.gridChildren ?? this.#children;
+        const { changedViews } = options;
+        const gridChildren = changedViews
+            ? this.#children.filter(({ view }) => changedViews.includes(view))
+            : this.#children;
 
         await Promise.all([
             this.syncSharedAxes(),
@@ -736,15 +739,13 @@ export default class GridView extends ContainerView {
             const axisView = new AxisView(
                 { orient: CHANNEL_ORIENTS[channel][0], ...props },
                 r,
-                this.context,
-                this,
                 this
             );
             this.#sharedAxes[channel] = axisView;
             const axis = axisView.axisProps;
             if (axis.gridExtent === "container") {
                 this.#validateGridTracks(r);
-                if (axis.grid || ("chromGrid" in axis && axis.chromGrid)) {
+                if (axis.grid || axis.chromGrid) {
                     this.#containerGrid = new AxisGridView(axis, r, this);
                     promises.push(this.#containerGrid.initializeChildren());
                 }
@@ -1580,6 +1581,9 @@ export default class GridView extends ContainerView {
         // Compute layout once and then dispatch decorations around the content
         // arrangement pass without recomputing per-child coordinates.
         const layoutItems = [];
+        const spanningGrid = this.#containerGrid;
+        /** @type {Rectangle | undefined} */
+        let gridBounds;
 
         for (const [i, gridChild] of this.visibleChildren.entries()) {
             const { view } = gridChild;
@@ -1659,6 +1663,17 @@ export default class GridView extends ContainerView {
 
             gridChild.coords = viewportCoords;
             gridChild.plotCoords = viewCoords;
+
+            // Use current axis insets before nested plots are arranged. Empty
+            // stacks must not extend the grid into a leading or trailing gap.
+            if (
+                spanningGrid &&
+                (!(view instanceof GridView) ||
+                    !view.#visiblePlots().next().done)
+            ) {
+                const bounds = gridChild.getAxisCoords();
+                gridBounds = gridBounds ? gridBounds.union(bounds) : bounds;
+            }
 
             // Each plot slot has a reservation on either side. Only an
             // unsplit dimension can borrow space from the enclosing grid.
@@ -1758,17 +1773,11 @@ export default class GridView extends ContainerView {
             );
         }
 
-        const spanningGrid = this.#containerGrid;
-        if (spanningGrid && layoutItems.length) {
-            // Nested plots have not been arranged yet. Use the same current
-            // viewport insets as the shared axis, even on the first frame.
-            const bounds = Rectangle.unionAll(
-                layoutItems.map(({ gridChild }) => gridChild.getAxisCoords())
-            );
+        if (gridBounds) {
             queueDecoration(
                 spanningGrid.axisProps.zindex ?? 0,
                 DECORATION_ORDER.grid,
-                () => spanningGrid.arrange(context, bounds, options)
+                () => spanningGrid.arrange(context, gridBounds, options)
             );
         }
 
@@ -1854,11 +1863,10 @@ export default class GridView extends ContainerView {
         arrangement.arrange();
 
         // Nested aspect ratios can change a plot's span even with a shared axis.
-        if (spanningGrid && layoutItems.length) {
-            const { coords } = spanningGrid;
+        if (gridBounds) {
             const channel = this.containerGridChannel;
-            for (const plot of this.#visiblePlots()) {
-                checkAlignment(coords, plot.plotCoords, channel, "gridExtent");
+            for (const { plotCoords } of this.#visiblePlots()) {
+                checkAlignment(gridBounds, plotCoords, channel, "gridExtent");
             }
         }
 

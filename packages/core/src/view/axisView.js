@@ -160,17 +160,15 @@ export default class AxisView extends LayerView {
     /**
      * @param {Axis} axisProps
      * @param {import("../scales/axisResolution.js").default} resolution
-     * @param {import("../types/viewContext.js").default} context
      * @param {import("./containerView.js").default} layoutParent
-     * @param {import("./view.js").default} dataParent
+     * @param {import("./view.js").default} [dataParent]
      * @param {AxisViewOptions} [options]
      */
     constructor(
         axisProps,
         resolution,
-        context,
         layoutParent,
-        dataParent,
+        dataParent = layoutParent,
         options
     ) {
         const { channel } = resolution;
@@ -202,7 +200,7 @@ export default class AxisView extends LayerView {
         // complex because scales are not available before scale resolution.
         const genomeAxis = type == "locus";
 
-        /** @type {Axis | GenomeAxis} */
+        /** @type {GenomeAxis} */
         const fullAxisProps = {
             ...getDefaultAngleAndAlign(type, preliminaryAxisProps),
             ...preliminaryAxisProps,
@@ -291,7 +289,7 @@ export default class AxisView extends LayerView {
 
         super(
             axisSpec,
-            context,
+            layoutParent.context,
             layoutParent,
             dataParent,
             `axis_${axisProps.orient}`,

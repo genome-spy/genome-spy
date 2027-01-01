@@ -3,7 +3,6 @@ import {
     asSelectionConfig,
     isIntervalSelectionConfig,
 } from "../../selection/selection.js";
-import GridView from "./gridView.js";
 import AxisGridView from "../axisGridView.js";
 import AxisView, { axisDefaults, CHANNEL_ORIENTS } from "../axisView.js";
 import LayerView from "../layerView.js";
@@ -526,139 +525,103 @@ export default class GridChild {
         this.#disposeAxisViews();
         await this.#initializeGeneratedOverlays();
 
-        const { view, axes, gridLines } = this;
+        const { view, axes, gridLines, layoutParent } = this;
         const parentChromePolicy = view.getParentGridChromePolicy();
         /**
          * @param {import("../../scales/axisResolution.js").default} r
-         * @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel
-         */
-        const getAxisPropsWithDefaults = (r, channel) => {
-            const propsWithoutDefaults = r.getAxisProps();
-            if (propsWithoutDefaults === null) {
-                return;
-            }
-
-            const props = { ...propsWithoutDefaults };
-
-            // Pick a default orient based on what is available.
-            // This logic is needed for layer views that have independent axes.
-            if (!props.orient) {
-                // A local right axis turns into a top axis with an upright title.
-                const orientations =
-                    this.rotated && channel === "y"
-                        ? CHANNEL_ORIENTS[channel].toReversed()
-                        : CHANNEL_ORIENTS[channel];
-                props.orient = orientations.find((orient) => !axes[orient]);
-                if (!props.orient) {
-                    throw new Error(
-                        "No slots available for an axis! Perhaps a LayerView has more than two children?"
-                    );
-                }
-            }
-
-            if (!CHANNEL_ORIENTS[channel].includes(props.orient)) {
-                throw new Error(
-                    `Invalid axis orientation "${props.orient}" on channel "${channel}"!`
-                );
-            }
-
-            return props;
-        };
-
-        /**
-         * @param {import("../../scales/axisResolution.js").default} r
-         * @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel
          * @param {import("../view.js").default} axisParent
          */
-        const createAxis = async (r, channel, axisParent) => {
-            const props = getAxisPropsWithDefaults(r, channel);
-
-            if (props) {
-                if (axes[props.orient] && !this.allowDuplicateAxes()) {
-                    throw new Error(
-                        `An axis with the orient "${props.orient}" already exists!`
-                    );
-                }
-
-                const axisView = new AxisView(
-                    props,
-                    r,
-                    this.layoutParent.context,
-                    this.layoutParent,
-                    axisParent,
-                    {
-                        labelClipPolicy: this.getAxisLabelClipPolicy(
-                            channel,
-                            view
-                        ),
-                    }
-                );
-                if (axisView.axisProps.gridExtent === "container") {
-                    throw new Error(
-                        `gridExtent "container" requires a shared ${channel} axis on a concat.`
-                    );
-                }
-                axes[props.orient] ??= axisView;
-                this.axisCandidates.push({
-                    axisView,
-                    channel,
-                    orient: props.orient,
-                    resolution: r,
-                });
-                await axisView.initializeChildren();
-                return axisView.axisProps;
-            }
-        };
-
-        /**
-         * @param {import("../../spec/channel.js").PrimaryPositionalChannel} channel
-         * @param {import("../../spec/axis.js").GenomeAxis} [local]
-         */
-        const createAxisGrid = async (channel, local) => {
-            const r = view.getAxisResolution(channel);
-            if (
-                !r ||
-                (r.hostView instanceof GridView &&
-                    r.hostView.containerGridChannel === channel)
-            )
-                return;
-            const props = local ?? r.getAxisProps();
+        const createAxis = async (r, axisParent) => {
+            const { channel } = r;
+            const props = r.getAxisProps();
             if (!props) return;
 
-            const axis = local ?? {
-                ...axisDefaults(r, props, view),
-                orient: CHANNEL_ORIENTS[channel][0],
-                ...props,
-            };
-            if (axis.gridExtent === "container") {
+            // Independent layer axes take free slots. A rotated y axis
+            // prefers the right slot so the title ends up upright.
+            const sides = CHANNEL_ORIENTS[channel];
+            const order =
+                this.rotated && channel === "y" ? sides.toReversed() : sides;
+            const orient = props.orient ?? order.find((side) => !axes[side]);
+            if (!orient) {
                 throw new Error(
-                    'Set gridExtent "container" on the shared axis host.'
+                    "No slots available for an axis! Perhaps a LayerView has more than two children?"
                 );
             }
-            if (axis.grid || axis.chromGrid) {
-                const grid = new AxisGridView(axis, r, this.layoutParent, view);
-                gridLines[axis.orient] = grid;
-                await grid.initializeChildren();
+            if (!sides.includes(orient)) {
+                throw new Error(
+                    `Invalid axis orientation "${orient}" on channel "${channel}"!`
+                );
             }
+            if (axes[orient] && !this.allowDuplicateAxes()) {
+                throw new Error(
+                    `An axis with the orient "${orient}" already exists!`
+                );
+            }
+
+            const axisView = new AxisView(
+                { ...props, orient },
+                r,
+                layoutParent,
+                axisParent,
+                {
+                    labelClipPolicy: this.getAxisLabelClipPolicy(channel, view),
+                }
+            );
+            if (axisView.axisProps.gridExtent === "container") {
+                throw new Error(
+                    `gridExtent "container" requires a shared ${channel} axis on a concat.`
+                );
+            }
+            axes[orient] ??= axisView;
+            this.axisCandidates.push({
+                axisView,
+                channel,
+                orient,
+                resolution: r,
+            });
+            await axisView.initializeChildren();
+            return axisView.axisProps;
         };
 
         if (parentChromePolicy.axes) {
             for (const channel of primaryPositionalChannels) {
-                if (!view.needsAxes[channel]) {
-                    continue;
-                }
+                if (!view.needsAxes[channel]) continue;
 
-                const axisResolution = this.getAxisResolutionForAxis(channel);
-                const local =
-                    axisResolution &&
-                    (await createAxis(axisResolution, channel, view));
+                const local = this.getAxisResolutionForAxis(channel);
+                const axis = local && (await createAxis(local, view));
 
-                // Gridlines also follow axis resolutions caught by ancestors.
+                // A shared axis can still have individually styled plot grids.
+                const r = view.getAxisResolution(channel);
                 if (
-                    view.getConfiguredOrDefaultResolution(channel, "axis") !=
-                    "excluded"
-                ) {
-                    await createAxisGrid(channel, local);
+                    !r ||
+                    view.getConfiguredOrDefaultResolution(channel, "axis") ===
+                        "excluded" ||
+                    ("containerGridChannel" in r.hostView &&
+                        r.hostView.containerGridChannel === channel)
+                )
+                    continue;
+
+                const props = r.getAxisProps();
+                if (!props) continue;
+                const gridProps = axis ?? {
+                    ...axisDefaults(r, props, view),
+                    orient: CHANNEL_ORIENTS[channel][0],
+                    ...props,
+                };
+                if (gridProps.gridExtent === "container") {
+                    throw new Error(
+                        'Set gridExtent "container" on the shared axis host.'
+                    );
+                }
+                if (gridProps.grid || gridProps.chromGrid) {
+                    const grid = new AxisGridView(
+                        gridProps,
+                        r,
+                        layoutParent,
+                        view
+                    );
+                    gridLines[gridProps.orient] = grid;
+                    await grid.initializeChildren();
                 }
             }
 
@@ -667,12 +630,12 @@ export default class GridChild {
                 // Reserve explicit orientations before assigning free slots.
                 for (const preferred of [true, false]) {
                     for (const layerChild of view) {
-                        for (const [channel, r] of Object.entries(
+                        for (const r of Object.values(
                             layerChild.resolutions.axis
                         )) {
                             const props = r.getAxisProps();
                             if (props && Boolean(props.orient) === preferred) {
-                                await createAxis(r, channel, layerChild);
+                                await createAxis(r, layerChild);
                             }
                         }
                     }
