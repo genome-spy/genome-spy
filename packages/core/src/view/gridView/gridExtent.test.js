@@ -5,16 +5,21 @@ import Rectangle from "../layout/rectangle.js";
 import { createAndInitialize, renderToLayout } from "../testUtils.js";
 
 const resolve = /** @type {const} */ ({ axis: { x: "shared" } });
+const config = /** @type {const} */ ({
+    axisX: { grid: true, gridExtent: "container" },
+});
+const x = /** @type {const} */ ({ field: "a", type: "quantitative" });
 const track = () =>
     /** @type {const} */ ({
         width: "container",
         height: 50,
         data: { values: [{ a: 1 }, { a: 2 }] },
         mark: "point",
-        encoding: { x: { field: "a", type: "quantitative" } },
+        encoding: { x },
     });
-const config = /** @type {const} */ ({
-    axisX: { grid: true, gridExtent: "container" },
+const spanningTrack = () => ({
+    ...track(),
+    encoding: { x: { ...x, axis: config.axisX } },
 });
 
 /** @param {ConcatView} view */
@@ -40,10 +45,9 @@ test("a single shared grid follows nested plots on the first frame and resize", 
                         {
                             ...track(),
                             encoding: {
-                                ...track().encoding,
+                                x,
                                 y: {
-                                    field: "a",
-                                    type: "quantitative",
+                                    ...x,
                                     axis: { minExtent: 66, grid: false },
                                 },
                             },
@@ -69,22 +73,7 @@ test("a single shared grid follows nested plots on the first frame and resize", 
     }
 });
 
-test("removing the last nested plot also removes the trailing grid gap", async () => {
-    const view = await createAndInitialize(
-        {
-            config,
-            resolve,
-            vconcat: [track(), { resolve, vconcat: [track()] }],
-        },
-        ConcatView
-    );
-    const nested = /** @type {ConcatView} */ (view.children[1]);
-    await nested.removeChildAt(0);
-    renderToLayout(view);
-    expect(grids(view)[0].coords.y2).toBe(view.children[0].coords.y2);
-});
-
-test("a declared shared axis can span tracks without positional encodings", async () => {
+test("a declared grid ends at the unencoded plot when the last nested track is removed", async () => {
     const view = await createAndInitialize(
         {
             resolve,
@@ -96,10 +85,16 @@ test("a declared shared axis can span tracks without positional encodings", asyn
                     data: { values: [{}] },
                     mark: { type: "text", text: "A" },
                 },
+                { resolve, vconcat: [track()] },
             ],
         },
         ConcatView
     );
+    renderToLayout(view);
+    const nested = /** @type {ConcatView} */ (view.children[1]);
+    expect(grids(view)[0].coords.y2).toBe(nested.children[0].coords.y2);
+
+    await nested.removeChildAt(0);
     renderToLayout(view);
     expect(grids(view)[0].coords.height).toBe(40);
 });
@@ -134,12 +129,9 @@ test("a layer insertion cannot turn a local axis into a spanning grid", async ()
         ConcatView
     );
     const layer = /** @type {LayerView} */ (view.children[0]);
-    await expect(
-        layer.addChildSpec({
-            ...track(),
-            encoding: { x: { ...track().encoding.x, axis: config.axisX } },
-        })
-    ).rejects.toThrow(/gridExtent.*shared x axis/);
+    await expect(layer.addChildSpec(spanningTrack())).rejects.toThrow(
+        /gridExtent.*shared x axis/
+    );
     expect(layer.children).toHaveLength(1);
 });
 
@@ -169,12 +161,7 @@ test.each(["layer", "vconcat"])(
         }
         const original = heights();
         expect(original).toHaveLength(2);
-        await inner.addChildSpec({
-            ...track(),
-            encoding: {
-                x: { ...track().encoding.x, axis: { gridExtent: "container" } },
-            },
-        });
+        await inner.addChildSpec(spanningTrack());
         expect(heights()).toEqual([
             inner.coords.y2 - view.children[0].coords.y,
         ]);
@@ -204,7 +191,7 @@ function horizontalStack(aspectRatio) {
         aspectRatio: 1,
         mark: /** @type {const} */ ("point"),
         data: track().data,
-        encoding: { y: track().encoding.x },
+        encoding: { y: x },
     };
     const shared = /** @type {const} */ ({ axis: { y: "shared" } });
     return createAndInitialize(
