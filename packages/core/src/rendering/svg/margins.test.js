@@ -656,7 +656,7 @@ test("only facet dimension titles inherit a background", async () => {
             column: { field: "group" },
             row: {
                 field: "category",
-                title: { text: "Rows", background: null },
+                title: "Rows",
             },
         },
         spec: { mark: "point", width: 100, height: 100 },
@@ -665,7 +665,7 @@ test("only facet dimension titles inherit a background", async () => {
     expect(headings(svg)).toEqual(
         expect.arrayContaining(["A", "B", "group", "Rows"])
     );
-    expect(svg.querySelectorAll('[fill="#abcdef"] rect')).toHaveLength(1);
+    expect(svg.querySelectorAll('[fill="#abcdef"] rect')).toHaveLength(2);
 });
 
 test("layout footprints follow a translated title as the frame shrinks", async () => {
@@ -692,3 +692,68 @@ test("layout footprints follow a translated title as the frame shrinks", async (
     expect(draw(54).querySelector(selector)).toBeNull();
     expect(chrome()).toEqual([]);
 });
+
+test.each(/** @type {const} */ (["left", "right"]))(
+    "rotated %s margin stacks face the plot across unequal axes",
+    async (orient) => {
+        const left = orient === "left";
+        const { draw, blocks } = await layout({
+            data: { values: [{ n: 100 }] },
+            config: {
+                title: {
+                    orient,
+                    frame: "margin",
+                    angle: left ? -90 : 90,
+                    anchor: "start",
+                    dy: left ? -6 : 6,
+                    background: {
+                        extent: "full",
+                        fill: "#abcabc",
+                        padding: { left: 3, right: 7, top: 2, bottom: 2 },
+                    },
+                },
+            },
+            vconcat: [
+                {
+                    ...point,
+                    height: 120,
+                    title: { text: "One\nTwo", subtitle: "Detail" },
+                },
+                {
+                    ...point,
+                    height: 120,
+                    title: "B",
+                    encoding: {
+                        y: {
+                            field: "n",
+                            type: "quantitative",
+                            axis: { orient, minExtent: 70, title: null },
+                        },
+                    },
+                },
+            ],
+        });
+        const svg = draw();
+        const [a, b] = blocks();
+        expect(left ? a.x : a.x2).toBeCloseTo(left ? b.x : b.x2);
+        expect(a.height).toBe(120);
+        expect(a.width - b.width).toBeCloseTo(
+            13 * 1.2 + 3 + (11 * 37.622) / 41.454
+        );
+        const [heading, detail] = Array.from(svg.querySelectorAll("text"));
+        expect(heading.querySelectorAll("tspan")).toHaveLength(2);
+        const [x, y] = origin(heading);
+        expect(y).toBeCloseTo(left ? a.y2 - 8 : a.y + 8);
+        expect((origin(detail)[0] - x) * (left ? 1 : -1)).toBeGreaterThan(0);
+    }
+);
+
+/** @param {Element} text */
+function origin(text) {
+    return text
+        .getAttribute("transform")
+        .split(")")[0]
+        .slice("translate(".length)
+        .split(" ")
+        .map(Number);
+}

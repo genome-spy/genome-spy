@@ -45,7 +45,7 @@ export type TitleFrame = "bounds" | "group" | "margin";
 
 export interface Title extends ZIndexProps {
     /**
-     * Background shared by the heading and subtitle. Requires zero rotation.
+     * Background shared by the heading and subtitle. Supports 0° and ±90°.
      * A stroke defaults to one pixel. Set to `null` to clear an inherited background.
      */
     background?: TitleBackground | null;
@@ -76,8 +76,8 @@ export interface Title extends ZIndexProps {
      * The reference frame for the title anchor. `"group"` anchors the title
      * along the plot area. `"bounds"` anchors the title along the full bounds,
      * including axes, legends, and other reserved space.
-     * `"margin"` aligns a horizontal title block to the outer edge of the
-     * allocated margin. It requires a reserved title, zero rotation and a
+     * `"margin"` aligns a title block to the outer edge of the
+     * allocated margin. It requires a reserved title and a
      * nonnegative offset. The offset sets the minimum gap to the guides.
      *
      * __Default value:__ `"group"`
@@ -86,8 +86,8 @@ export interface Title extends ZIndexProps {
 
     /**
      * Maximum line width in pixels for margin titles and titles with a
-     * background. Longer text ends in an ellipsis. Top and bottom titles
-     * also fit the available frame width.
+     * background. Longer text ends in an ellipsis. Text parallel to the frame edge
+     * also fits its available length.
      * @minimum 0
      */
     limit?: number;
@@ -131,7 +131,10 @@ export interface Title extends ZIndexProps {
     align?: Align;
 
     /**
-     * Angle in degrees of title and subtitle text.
+     * Angle in degrees of title and subtitle text. Backgrounds and margin
+     * titles accept only constant angles of 0, -90 and 90. Margin titles
+     * default to 0. Other titles default to -90 on the left, 90 on the right
+     * and 0 above or below the plot.
      */
     angle?: number | ExprRef;
 

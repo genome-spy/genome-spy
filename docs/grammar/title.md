@@ -54,7 +54,7 @@ and axis. The widest combination sets the margin for the whole stack.
 
 EXAMPLE examples/docs/grammar/title/margin-titles.json spechidden
 
-The heading and subtitle form a single horizontal block. `anchor` positions
+The heading and subtitle form a single block, horizontal by default. `anchor` positions
 the block along the plot edge. `align` positions the two lines within it.
 For example, changing `align` to `"right"` lines up the right ends of
 **ATAC-seq** and **Read count**.
@@ -64,11 +64,13 @@ title with a subtitle moves up so the last lines stay aligned.
 [Aligned separators](./composition/concat.md#separators) can extend to
 the same edge across nested stacks.
 
-A margin title reserves space and requires zero rotation. Its `offset`
+A margin title reserves space. Its `offset`
 sets the minimum gap to the guides. Set `limit` to shorten long labels
-with an ellipsis. Top and bottom labels also fit the plot width.
+with an ellipsis. To read a left margin title from bottom
+to top, use `"orient": "left", "frame": "margin", "angle": -90`. The text
+then fits the plot height. Use 90 on the right to read from top to bottom.
 
-If a row is too short, the subtitle disappears first, then the heading.
+For horizontal side titles, if a row is too short, the subtitle disappears first, then the heading.
 The side margin still accounts for both lines so resizing a row keeps
 the plots aligned. A whole facet can have a margin title. Facet headers
 and dimension titles support only `"group"` and `"bounds"`.
@@ -118,8 +120,9 @@ the edge.
 
 A background in `config.style["overlay-title"]` applies to titles that use
 that named style. An individual title can clear it with
-`"background": null`. A background requires an unrotated title. For a side
-title that would normally rotate, set `"angle": 0`.
+`"background": null`. Backgrounds and margin titles support constant angles of
+0°, −90° and 90°. A background preserves the default rotation of a side
+title. Set `"angle": 0` to keep it horizontal.
 
 ## Styling
 

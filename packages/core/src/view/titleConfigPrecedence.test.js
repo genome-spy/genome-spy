@@ -392,7 +392,7 @@ describe("title config precedence", () => {
     });
 });
 
-test.each([{ angle: 90 }, { reserve: false }, { offset: -1 }, { limit: -2 }])(
+test.each([{ reserve: false }, { offset: -1 }, { limit: -2 }])(
     "validates margin placement after style resolution (%o)",
     (style) => {
         expect(() =>
@@ -403,12 +403,13 @@ test.each([{ angle: 90 }, { reserve: false }, { offset: -1 }, { limit: -2 }])(
     }
 );
 
-test("decorated side titles require an explicit unrotated style", () => {
+test.each(
+    /** @type {const} */ ([
+        { frame: "margin" },
+        { background: { fill: "white" } },
+    ])
+)("rejects arbitrary rotation for fitted titles", (options) => {
     expect(() =>
-        createTitleView({
-            text: "Rows",
-            orient: "left",
-            background: { fill: "white" },
-        })
-    ).toThrow(/zero rotation/);
+        createTitleView({ text: "Rows", ...options, angle: 45 })
+    ).toThrow(/constant angle/);
 });
