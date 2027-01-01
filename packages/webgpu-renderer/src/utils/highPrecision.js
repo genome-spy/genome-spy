@@ -43,16 +43,17 @@ function writeHighPrecision(value, target, offset) {
 /**
  * Split a floating-point domain start into hi/lo parts without fixed-point
  * scaling. This matches the GLSL/WGSL split logic and supports fractional
- * domain starts for smooth panning.
+ * domain starts for smooth panning. Negative starts are allowed: the domain
+ * is uploaded as f32 components and the shader's stable subtraction handles
+ * the sign. Only packed *data indices* (see writeHighPrecision) must stay
+ * non-negative unsigned integers.
  *
  * @param {number} value
  * @returns {[number, number]}
  */
 function splitHighPrecisionFloat(value) {
-    if (!Number.isFinite(value) || value < 0) {
-        throw new Error(
-            "High-precision domain values must be finite and non-negative."
-        );
+    if (!Number.isFinite(value)) {
+        throw new Error("High-precision domain values must be finite.");
     }
     const lo = value % BASE;
     const hi = value - lo;
