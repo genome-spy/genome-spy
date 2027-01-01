@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, onTestFinished, test } from "vitest";
-import example from "../../../../../examples/docs/grammar/composition/concat/grid-extent.json" with { type: "json" };
+import example from "../../../../../examples/core/layout/grid/grid_extent.json" with { type: "json" };
 import { resolveCoreBaseConfig } from "../../config/resolveConfig.js";
 import ConcatView from "../../view/concatView.js";
 import { createHeadlessEngine } from "../../genomeSpy/headlessBootstrap.js";

@@ -5,7 +5,11 @@
   "axes": { "x": { "title": "Day", "grid": true, "gridExtent": "container" } },
 
   "encoding": {
-    "x": { "field": "day", "type": "quantitative", "scale": { "domain": [0, 10] } }
+    "x": {
+      "field": "day",
+      "type": "quantitative",
+      "scale": { "domain": [0, 10] }
+    }
   },
 
   "vconcat": [
@@ -13,7 +17,12 @@
       "title": "Treatments",
       "height": 30,
       "data": { "values": [{ "day": 2 }, { "day": 6 }] },
-      "mark": { "type": "tick", "orient": "vertical", "color": "#96354a", "thickness": 3 }
+      "mark": {
+        "type": "tick",
+        "orient": "vertical",
+        "color": "#96354a",
+        "thickness": 3
+      }
     },
 
     {

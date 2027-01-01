@@ -33,10 +33,6 @@ See [Resolution](#resolution).
 Set both `resolve.scale.x` and `resolve.axis.x` to `"shared"` to keep one
 axis as tracks are added or removed, including when the container is empty.
 
-Use [continuous grid lines](composition/concat.md#continuous-grid-lines)
-to span the gaps between aligned plots. The same `gridExtent` controls
-chromosome grid lines and alternating chromosome fills.
-
 Set `axis` to `null` on a channel to remove the corresponding axis. In a shared
 axis resolution, this removes the shared axis.
 
@@ -136,7 +132,10 @@ child views share one axis or create independent axes.
 
 Shared axis resolution requires the corresponding scale resolution to be shared.
 Axis domain line, ticks, and labels are drawn once for each shared row or
-column. Grid lines are drawn for all participating views.
+column. By default, each plot draws its own grid lines. On a
+[shared axis](composition/concat.md#shared-axes), `gridExtent: "container"`
+extends grid lines and alternating chromosome fills across the gaps between
+aligned plots.
 
 ```json
 {
