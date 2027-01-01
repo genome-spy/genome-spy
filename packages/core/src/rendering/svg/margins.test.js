@@ -25,8 +25,8 @@ async function layout(spec) {
         { contextOptions: { baseConfig: resolveCoreBaseConfig() } }
     );
     onTestFinished(() => view.disposeSubtree());
-    const draw = (logicalWidth = 520) =>
-        createSvg({ viewRoot: view, logicalWidth, logicalHeight: 360 }).svg;
+    const draw = (logicalWidth = 520, logicalHeight = 360) =>
+        createSvg({ viewRoot: view, logicalWidth, logicalHeight }).svg;
     const blocks = () =>
         view
             .getDescendants()
@@ -651,11 +651,17 @@ test("a full band reserves its padded height even above a short plot", async () 
 test("only facet dimension titles inherit a background", async () => {
     const { draw } = await layout({
         data: { values: [{ group: "A", category: "B" }] },
-        config: { title: { background: { fill: "#abcdef" } } },
+        config: {
+            title: {
+                subtitleLayout: "inline",
+                background: { fill: "#abcdef" },
+            },
+        },
         facet: {
             column: { field: "group" },
             row: {
                 field: "category",
+                header: { angle: -45 },
                 title: "Rows",
             },
         },
@@ -757,3 +763,83 @@ function origin(text) {
         .split(" ")
         .map(Number);
 }
+
+test("centers inline runs on a shared baseline and limits their combined width", async () => {
+    const { draw, blocks, view } = await layout({
+        params: [{ name: "heading", value: "Read\r\ndepth" }],
+        config: {
+            style: {
+                compact: { subtitleLayout: "inline", subtitlePadding: 6 },
+            },
+        },
+        vconcat: [
+            {
+                title: {
+                    style: "compact",
+                    text: { expr: "heading" },
+                    subtitle: "a long description",
+                    fontSize: 18,
+                    subtitleFontSize: 11,
+                    limit: 130,
+                },
+                ...point,
+            },
+        ],
+    });
+    const svg = draw();
+    expect(headings(svg)).toEqual([
+        "Read depth",
+        expect.stringMatching(/\.\.\.$/),
+    ]);
+    const [main, detail] = Array.from(svg.querySelectorAll("text"));
+    const [box] = blocks();
+    expect(box.x + box.width / 2).toBeCloseTo(260);
+    expect(box.width).toBeLessThanOrEqual(130);
+    expect(origin(main)[0]).toBeCloseTo(box.x, 1);
+    expect(origin(main)[1]).toBeCloseTo(origin(detail)[1]);
+    expect([main, detail].map((t) => t.getAttribute("dy"))).toEqual(["0", "0"]);
+    view.paramRuntime.setValue("heading", "");
+    const alone = draw();
+    expect(headings(alone)).toEqual(["a long description"]);
+    expect(origin(alone.querySelector("text"))[0]).toBeCloseTo(
+        blocks()[0].x,
+        1
+    );
+});
+
+test("resizing a side title restores its inline subtitle without moving the plot", async () => {
+    const { draw, view, blocks } = await layout({
+        config: {
+            title: {
+                subtitleLayout: "inline",
+                orient: "left",
+                subtitleFontSize: 20,
+                background: { fill: "#abcabc", padding: 2 },
+            },
+        },
+        vconcat: [
+            {
+                ...point,
+                name: "plot",
+                title: { text: "Signal", subtitle: "Read depth" },
+            },
+        ],
+    });
+    const plot = view.getDescendants().find((v) => v.name === "plot");
+    const full = draw();
+    const [main, detail] = Array.from(full.querySelectorAll("text"), origin);
+    expect(main[0]).toBeCloseTo(detail[0]);
+    expect(main[1]).toBeGreaterThan(detail[1]);
+    const x = plot.placementBounds.x;
+    const headingHeight = main[1] - detail[1] - 3 + 4;
+    expect(headings(draw(520, 90))).toEqual([
+        "Signal",
+        expect.stringMatching(/\.\.\.$/),
+    ]);
+    expect(headings(draw(520, Math.ceil(headingHeight)))).toEqual(["Signal"]);
+    expect(blocks()[0].height).toBeCloseTo(headingHeight, 1);
+    expect(plot.placementBounds.x).toBe(x);
+    expect(headings(draw(520, 28))).toEqual([expect.stringMatching(/\.\.\.$/)]);
+    expect(draw(520, 8).querySelector('[fill="#abcabc"] rect')).toBeNull();
+    expect(headings(draw())).toEqual(["Signal", "Read depth"]);
+});

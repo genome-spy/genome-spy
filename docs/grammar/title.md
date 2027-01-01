@@ -54,8 +54,9 @@ and axis. The widest combination sets the margin for the whole stack.
 
 EXAMPLE examples/docs/grammar/title/margin-titles.json spechidden
 
-The heading and subtitle form a single block, horizontal by default. `anchor` positions
-the block along the plot edge. `align` positions the two lines within it.
+The heading and subtitle form a single block, horizontal by default.
+`anchor` positions the block along the plot edge. For stacked titles,
+`align` positions the two lines within it.
 For example, changing `align` to `"right"` lines up the right ends of
 **ATAC-seq** and **Read count**.
 
@@ -70,7 +71,8 @@ with an ellipsis. To read a left margin title from bottom
 to top, use `"orient": "left", "frame": "margin", "angle": -90`. The text
 then fits the plot height. Use 90 on the right to read from top to bottom.
 
-For horizontal side titles, if a row is too short, the subtitle disappears first, then the heading.
+When a row is too short for a horizontal side title, the subtitle disappears
+first, then the heading.
 The side margin still accounts for both lines so resizing a row keeps
 the plots aligned. A whole facet can have a margin title. Facet headers
 and dimension titles support only `"group"` and `"bounds"`.
@@ -80,7 +82,7 @@ or the subtitle. Use `lineHeight` and `subtitleLineHeight` to set the spacing
 within each block as a multiple of its own font size. Both default to `1.2`.
 Use `subtitlePadding` for the gap between blocks.
 
-Margin titles shorten each line independently. If a subtitle
+Stacked margin titles shorten each line independently. If a subtitle
 is too tall, the whole subtitle disappears. Avoid size expressions that make
 the plot alternate between two sizes as the title gains or loses a line.
 
@@ -96,6 +98,41 @@ Subtitle styling can be configured separately with properties such as
 The default subtitle text style comes from the built-in `"group-subtitle"`
 style. Override `config.style["group-subtitle"]` to change subtitle defaults
 without changing main title text.
+
+### Inline subtitles
+
+Set `subtitleLayout` to `"inline"` to put both parts on one alphabetic
+baseline. For example, a theme can place **Signal** and _Read depth_ on
+the same line while keeping their own sizes and colors.
+
+```json
+{
+  "config": {
+    "title": {
+      "subtitleLayout": "inline",
+      "subtitlePadding": 6,
+      "subtitleFontSize": 11,
+      "subtitleColor": "#555"
+    }
+  },
+  "title": {
+    "text": "Signal",
+    "subtitle": "Read depth",
+    "orient": "left",
+    "background": { "fill": "white", "stroke": "#444", "padding": 4 }
+  }
+}
+```
+
+The pair reads bottom to top on the left. `anchor` positions both parts
+together. Inline titles ignore `align` and `baseline` and replace each line
+break with a space. They support constant angles of 0°, −90° and 90°.
+Use `"stacked"` (the default) to restore separate lines.
+
+The available length and `limit` apply to the pair, including the gap.
+The subtitle shortens first, then disappears with its gap before the
+heading shortens. This also works without a background. For inline titles,
+`dx` and `dy` move the whole block in screen pixels.
 
 ## Title backgrounds
 

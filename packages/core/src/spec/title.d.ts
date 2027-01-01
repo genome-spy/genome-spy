@@ -62,6 +62,15 @@ export interface Title extends ZIndexProps {
     subtitle?: string | ExprRef;
 
     /**
+     * Stack the subtitle below the heading or place it after the heading
+     * on one alphabetic baseline. Inline text replaces line breaks with spaces
+     * and shortens the subtitle first.
+     *
+     * __Default value:__ `"stacked"`
+     */
+    subtitleLayout?: "stacked" | "inline";
+
+    /**
      * Named styles to apply after the title defaults. If neither the title
      * nor `config.title` selects a style, GenomeSpy uses `"group-title"`.
      */
@@ -86,8 +95,9 @@ export interface Title extends ZIndexProps {
 
     /**
      * Maximum line width in pixels for margin titles and titles with a
-     * background. Longer text ends in an ellipsis. Text parallel to the frame edge
-     * also fits its available length.
+     * background. For inline titles this covers both parts and their gap.
+     * Longer text ends in an ellipsis. Text parallel to the frame edge also
+     * fits its available length.
      * @minimum 0
      */
     limit?: number;
@@ -127,11 +137,12 @@ export interface Title extends ZIndexProps {
     // ---------- Shared Text Properties ----------
     /**
      * Horizontal text alignment for title text. One of `"left"`, `"center"`, or `"right"`.
+     * Inline titles use `anchor` to position the pair and ignore `align`.
      */
     align?: Align;
 
     /**
-     * Angle in degrees of title and subtitle text. Backgrounds and margin
+     * Angle in degrees of title and subtitle text. Backgrounds, inline and margin
      * titles accept only constant angles of 0, -90 and 90. Margin titles
      * default to 0. Other titles default to -90 on the left, 90 on the right
      * and 0 above or below the plot.
@@ -140,17 +151,20 @@ export interface Title extends ZIndexProps {
 
     /**
      * Vertical text baseline for title and subtitle text. One of `"alphabetic"` (default), `"top"`, `"middle"`, or `"bottom"`.
-     * With a background, each line is centered vertically in its measured space.
+     * Inline titles always share an alphabetic baseline. Stacked titles with a
+     * background center each line vertically in its measured space.
      */
     baseline?: Baseline;
 
     /**
      * Delta offset for title and subtitle text x-coordinate.
+     * For inline titles and backgrounds, moves the whole block in screen pixels.
      */
     dx?: number;
 
     /**
      * Delta offset for title and subtitle text y-coordinate.
+     * For inline titles and backgrounds, moves the whole block in screen pixels.
      */
     dy?: number;
 

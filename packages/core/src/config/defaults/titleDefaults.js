@@ -13,6 +13,7 @@ export const TITLE_DEFAULTS = {
     fontSize: 13,
     fontStyle: "normal",
     fontWeight: "normal",
+    subtitleLayout: "stacked",
     subtitlePadding: 3,
 };
 
