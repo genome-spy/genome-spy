@@ -92,13 +92,14 @@ export function validTicks(scale, ticks, count) {
  * scale lacks a 'ticks' method, the full scale domain will be returned.
  * @param {import("../encoder/encoder.js").VegaScale} scale - The scale for which to generate tick values.
  * @param {*} [count] - The approximate number of desired ticks.
+ * @param {number[]} [minorTicks] - Collect subdivisions on index and locus scales.
  * @return {any[]} - The generated tick values.
  */
-export function tickValues(scale, count) {
+export function tickValues(scale, count, minorTicks) {
     return scale.bins
         ? validTicks(scale, binValues(scale.bins, count))
         : scale.ticks
-          ? scale.ticks(count)
+          ? scale.ticks(count, minorTicks)
           : scale.domain();
 }
 

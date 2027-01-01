@@ -745,7 +745,7 @@ export default class GridView extends ContainerView {
             const axis = axisView.axisProps;
             if (axis.gridExtent === "container") {
                 this.#validateGridTracks(r);
-                if (axis.grid || axis.chromGrid) {
+                if (axis.grid || axis.minorGrid || axis.chromGrid) {
                     this.#containerGrid = new AxisGridView(axis, r, this);
                     promises.push(this.#containerGrid.initializeChildren());
                 }

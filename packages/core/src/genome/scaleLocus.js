@@ -1,3 +1,4 @@
+import minorTickStep from "./minorTickStep.js";
 import { tickStep } from "d3-array";
 import { format as d3format } from "d3-format";
 
@@ -24,7 +25,7 @@ export default function scaleLocus() {
         }
     };
 
-    scale.ticks = (count) => {
+    scale.ticks = (count, minorTicks) => {
         if (!genome) {
             return [];
         }
@@ -63,7 +64,8 @@ export default function scaleLocus() {
             );
         }
 
-        step = Math.max(1, step);
+        const majorStep = Math.max(1, step);
+        step = minorTicks ? minorTickStep(majorStep) : majorStep;
 
         const ticks = [];
 
@@ -84,7 +86,12 @@ export default function scaleLocus() {
                 maxTick + numberingOffset
             );
             for (let pos = from; pos <= to; pos += step) {
-                ticks.push(pos - numberingOffset);
+                if (minorTicks && (pos - chrom.continuousStart) % majorStep) {
+                    minorTicks.push(pos - numberingOffset);
+                } else if (pos <= chrom.continuousEnd - majorStep / 4) {
+                    // Preserve the label clearance at the end of each chromosome.
+                    ticks.push(pos - numberingOffset);
+                }
             }
         }
 

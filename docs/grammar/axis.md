@@ -109,6 +109,13 @@ Set `tickEndpoints` to `true` to add the current continuous domain limits, or
 Explicit `values` take precedence. Unlike `scale.nice`, this does not change
 the domain.
 
+On `index` and `locus` scales, set `minorTicks` to `true` for shorter, unlabeled
+ticks or `minorGrid` to `true` for grid lines at those positions. The two
+options work independently. Subdivisions follow the major tick spacing as you
+zoom, restart on each chromosome and disappear when major ticks are one position
+apart. Explicit `values` or `tickEndpoints: "only"` disable subdivisions. An
+`extraValues` tick replaces a coincident minor tick.
+
 By default, continuous axes cull overlapping labels. Non-zoomable x axes also
 align endpoint labels flush with the plot edges. On zoomable x axes, only ticks
 at a configured bounded zoom extent are flushed, avoiding label snapping during

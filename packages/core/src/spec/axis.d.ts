@@ -394,6 +394,24 @@ export interface BaseAxis {
      */
     ticks?: boolean;
 
+    /** Show unlabeled subdivisions on index and locus scales. Defaults to false. */
+    minorTicks?: boolean;
+
+    /**
+     * Minor tick length in pixels. Defaults to half of `tickSize`.
+     * @minimum 0
+     */
+    minorTickSize?: number;
+
+    /**
+     * Minor tick width in pixels. Defaults to `tickWidth`.
+     * @minimum 0
+     */
+    minorTickWidth?: number;
+
+    /** Minor tick color. Defaults to `tickColor`. */
+    minorTickColor?: string | ExprRef;
+
     /**
      * The stroke cap for the tick lines' ending style. One of `"butt"`, `"round"` or `"square"`.
      *
@@ -570,6 +588,25 @@ export interface BaseAxis {
      * __Default value:__ `false`
      */
     grid?: boolean;
+
+    /** Show grid lines at minor positions on index and locus scales, independently of `grid` and `minorTicks`. Defaults to false. */
+    minorGrid?: boolean;
+
+    /** Minor grid line color. Defaults to `gridColor`. */
+    minorGridColor?: string | ExprRef;
+
+    /**
+     * Minor grid line width in pixels. Defaults to `gridWidth`.
+     * @minimum 0
+     */
+    minorGridWidth?: number;
+
+    /**
+     * Minor grid line opacity. Defaults to half of `gridOpacity`.
+     * @minimum 0
+     * @maximum 1
+     */
+    minorGridOpacity?: number;
 
     /**
      * Draw grid lines and chromosome fills in each plot ("view") or across

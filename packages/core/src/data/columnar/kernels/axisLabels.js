@@ -81,7 +81,8 @@ export function layoutAxisLabels(params, scale, axisLength, input, access) {
           ).genome()
         : undefined;
     for (const row of input) {
-        if (genome) {
+        // Unlabeled minor ticks have no numeric label to collide with.
+        if (genome && access.label(row) !== "") {
             const chromosome = genome.getChromosome(access.chromLabel(row));
             const numericBounds = labelBounds(
                 row,

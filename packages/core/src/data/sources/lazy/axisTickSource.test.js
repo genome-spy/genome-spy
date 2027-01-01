@@ -334,12 +334,17 @@ describe("AxisTickSource", () => {
         source.dispose();
     });
 
-    test("index endpoint ticks use inclusive coordinates without expanding the domain", async () => {
+    test("fractional index endpoints keep their values and replace minor ticks in the same band", async () => {
         const { view } = await createHeadlessEngine({
             data: { values: [{ x: 10 }, { x: 30 }] },
             mark: "point",
             encoding: {
-                x: { field: "x", type: "index", axis: null },
+                x: {
+                    field: "x",
+                    type: "index",
+                    scale: { domain: [2.2, 21.2] },
+                    axis: null,
+                },
             },
         });
         const scale = view.getScaleResolution("x").getScale();
@@ -348,7 +353,7 @@ describe("AxisTickSource", () => {
             {
                 type: "axisTicks",
                 channel: "x",
-                axis: { tickEndpoints: true },
+                axis: { tickEndpoints: true, tickCount: 2, minorTicks: true },
             },
             view
         );
@@ -359,7 +364,11 @@ describe("AxisTickSource", () => {
             Array.from(collector.getData())
                 .filter((row) => row.explicit)
                 .map((row) => row.value)
-        ).toEqual([10, 30]);
+        ).toEqual([2.2, 21.2]);
+        // The left endpoint occupies band 2. Keep the next subdivision at 4.
+        expect(
+            Array.from(collector.getData()).find((row) => !row.major)?.value
+        ).toBe(4);
         expect(scale.domain()).toEqual(before);
         source.dispose();
         view.disposeSubtree();

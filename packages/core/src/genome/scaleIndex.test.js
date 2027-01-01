@@ -179,3 +179,14 @@ test("navigation retains partial gaps and the data slope while panning", () => {
     expect(scale.invert(2)).toBe(10);
     expect(scale.copy()(10)).toBeCloseTo(scale(10));
 });
+
+test("minor ticks use displayed indices in partial intervals and stop at single bands", () => {
+    const scale = scaleIndex().domain([6.7, 24.9]).numberingOffset(1);
+    /** @type {number[]} */
+    const minor = [];
+    expect(scale.ticks(1, minor)).toEqual([19]);
+    expect(minor).toEqual([9, 14, 24]);
+    minor.length = 0;
+    expect(scale.domain([0, 5]).ticks(5, minor)).toEqual([0, 1, 2, 3, 4]);
+    expect(minor).toEqual([]);
+});
