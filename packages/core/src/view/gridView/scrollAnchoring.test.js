@@ -34,8 +34,9 @@ function find(view, name) {
  * @param {Axis} axis
  * @param {"start" | "end" | undefined} anchor
  * @param {number} [contentSize]
+ * @param {import("../../spec/view.js").ViewportSizeDef} [size]
  */
-async function initialize(axis, anchor, contentSize = 600) {
+async function initialize(axis, anchor, contentSize = 600, size) {
     const dimension = axis === "x" ? "width" : "height";
     const viewport = axis === "x" ? "viewportWidth" : "viewportHeight";
     /** @type {import("../../spec/view.js").VConcatSpec} */
@@ -53,7 +54,7 @@ async function initialize(axis, anchor, contentSize = 600) {
     };
     panel[dimension] = { expr: "contentSize" };
     panel[viewport] = {
-        expr: "viewportSize",
+        ...(size ?? { expr: "viewportSize" }),
         ...(anchor === undefined ? {} : { anchor }),
     };
     /** @type {import("../../spec/view.js").ViewSpec[]} */
@@ -191,7 +192,6 @@ test("anchored flexible viewport preserves its constraints through container res
                     width: 100,
                     height: 600,
                     viewportHeight: {
-                        grow: 1,
                         minPx: 100,
                         maxPx: 200,
                         anchor: "end",
@@ -326,7 +326,7 @@ test("nested viewports keep independent policies on both axes", async () => {
 test("outer facet anchors newly loaded cells and keeps axes attached", async () => {
     const { view } = await createHeadlessEngine(
         {
-            data: { values: [{ group: "A", value: 0 }] },
+            data: { values: [] },
             spacing: 0,
             vconcat: [
                 {
@@ -335,7 +335,12 @@ test("outer facet anchors newly loaded cells and keeps axes attached", async () 
                         row: { field: "group", header: null, title: null },
                     },
                     spacing: 0,
-                    viewportHeight: { px: 50, anchor: "end" },
+                    viewportHeight: {
+                        basis: "content",
+                        minPx: 40,
+                        maxPx: 50,
+                        anchor: "end",
+                    },
                     spec: {
                         name: "cell",
                         width: 100,
@@ -357,13 +362,21 @@ test("outer facet anchors newly loaded cells and keeps axes attached", async () 
     );
     onTestFinished(() => view.disposeSubtree());
     const render = () => renderToLayout(view, Rectangle.create(0, 0, 400, 400));
+    const source =
+        /** @type {import("../../data/sources/inlineSource.js").default} */ (
+            view.getDataSource()
+        );
+    render();
+    expect(find(view, "facets").layoutCoords.height).toBe(0);
+
+    source.updateDynamicData([{ group: "A", value: 0 }]);
     render();
     const cell = find(view, "cell");
-    expect(cell.facetCoords.get(["A"])).toMatchObject({ y: 20, height: 30 });
+    expect(cell.facetCoords.get(["A"])).toMatchObject({ y: 10, height: 30 });
 
-    /** @type {import("../../data/sources/inlineSource.js").default} */ (
-        view.getDataSource()
-    ).updateDynamicData(["A", "B", "C"].map((group) => ({ group, value: 0 })));
+    source.updateDynamicData(
+        ["A", "B", "C"].map((group) => ({ group, value: 0 }))
+    );
     render();
     const lastCell = cell.facetCoords.get(["C"]);
     expect(lastCell).toMatchObject({ y: 20, height: 30 });
@@ -378,7 +391,10 @@ test("outer facet anchors newly loaded cells and keeps axes attached", async () 
 });
 
 test("SVG clips anchored content to the viewport and preserves nested placement", async () => {
-    const { view } = await initialize("y", "end", 100);
+    const { view } = await initialize("y", "end", 300, {
+        basis: "content",
+        maxPx: 200,
+    });
     const { svg, warnings } = createSvg({
         viewRoot: view,
         logicalWidth: 400,
@@ -388,10 +404,145 @@ test("SVG clips anchored content to the viewport and preserves nested placement"
     const mark = svg.querySelector('[data-name="content"] [data-mark-type]');
     const circle = mark.querySelector("circle");
     expect(circle).not.toBeNull();
-    expect(Number(circle.getAttribute("cy"))).toBe(150);
+    expect(Number(circle.getAttribute("cy"))).toBe(50);
     const clip = svg
         .querySelector(mark.getAttribute("clip-path").slice(4, -1))
         .querySelector("rect");
     expect(Number(clip.getAttribute("y"))).toBe(0);
     expect(Number(clip.getAttribute("height"))).toBe(200);
+});
+
+test.each(/** @type {const} */ (["x", "y"]))(
+    "%s content viewport follows reactive demand on the first arrangement",
+    async (axis) => {
+        const panel = await initialize(axis, "end", 60, {
+            basis: "content",
+            maxPx: 200,
+        });
+        const { view, find, scrollbar, render } = panel;
+        expect(find("following").layoutCoords[axis]).toBe(60);
+        for (const [content, viewport, offset] of [
+            [300, 200, 100],
+            [400, 200, 180],
+            [0, 0, 0],
+            [60, 60, 0],
+        ]) {
+            view.paramRuntime.setValue("contentSize", content);
+            render();
+            expect(find("following").layoutCoords[axis]).toBe(viewport);
+            expect(scrollbar.viewportOffset).toBe(offset);
+            expect(scrollbar.canScroll()).toBe(content > viewport);
+            expect(find("panel").layoutCoords[axis]).toBeCloseTo(-offset);
+            if (content === 300)
+                scrollbar.setViewportOffset(80, { syncSmoother: true });
+        }
+    }
+);
+
+/** @param {import("../../spec/view.js").UnitSpec | import("../../spec/view.js").VConcatSpec} panel */
+async function capped(panel) {
+    const { view } = await createHeadlessEngine(
+        {
+            data: { values: [{ row: "a" }] },
+            spacing: 0,
+            vconcat: [
+                {
+                    name: "panel",
+                    viewportHeight: {
+                        basis: "content",
+                        maxPx: 100,
+                        anchor: "end",
+                    },
+                    ...panel,
+                },
+                { name: "following", height: 20, mark: "point" },
+            ],
+        },
+        { contextOptions }
+    );
+    onTestFinished(() => view.disposeSubtree());
+    return (/** @type {number} */ width = 300) => {
+        renderToLayout(view, Rectangle.create(0, 0, width, 400));
+        return [
+            find(view, "panel").layoutCoords.height,
+            find(view, "following").layoutCoords.y,
+            find(view, "panel").layoutCoords.y,
+        ];
+    };
+}
+
+test("content bounds, zero and nested spacing determine the full scroll extent", async () => {
+    const bounded = await capped({
+        height: { px: 200, maxPx: 60 },
+        mark: "point",
+    });
+    const empty = await capped({ height: 0, mark: "point" });
+    const nested = await capped({
+        spacing: 10,
+        vconcat: [
+            { height: 60, mark: "point" },
+            { height: 300, viewportHeight: 80, mark: "point" },
+        ],
+    });
+
+    // Full height, following sibling position and anchored content origin.
+    expect(bounded()).toEqual([60, 60, 0]);
+    expect(empty()).toEqual([0, 0, 0]);
+    expect(nested()).toEqual([150, 100, -50]);
+});
+
+test("content viewport follows width-derived height during resize", async () => {
+    const render = await capped({
+        width: "container",
+        aspectRatio: 1,
+        mark: "point",
+    });
+    expect(render(60)).toEqual([60, 60, 0]);
+    expect(render(150)).toEqual([150, 100, -50]);
+});
+
+test("styled steps include grouping gaps and allow an authored height parameter", async () => {
+    const render = await capped({
+        params: [{ name: "height", value: 20 }],
+        config: { style: { rows: { height: { step: { expr: "height" } } } } },
+        view: { style: "rows" },
+        mark: "rect",
+        encoding: {
+            y: {
+                field: "row",
+                type: "nominal",
+                axis: null,
+                scale: {
+                    type: "band",
+                    domain: ["a", "b", "c", "d"],
+                    paddingInner: 0,
+                    paddingOuter: 0,
+                    gapPositions: ["c"],
+                    gapWidth: 8,
+                },
+            },
+        },
+    });
+    expect(render()).toEqual([88, 88, 0]);
+});
+
+test("content sizing rejects growing demand", async () => {
+    for (const height of /** @type {const} */ ([
+        "container",
+        { grow: 1, maxPx: 40 },
+        { expr: "'container'" },
+    ])) {
+        const render = await capped({ mark: "point", height });
+        expect(() => render()).toThrow(/non-growing/);
+    }
+});
+
+test("content viewports enforce the usual size bounds", async () => {
+    await expect(
+        capped({
+            mark: "point",
+            height: 10,
+            viewportHeight: { basis: "content", minPx: 10, maxPx: 0 },
+        })
+    ).rejects.toThrow(/minPx cannot be greater than maxPx/);
 });

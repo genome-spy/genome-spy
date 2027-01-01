@@ -15,6 +15,7 @@
   "CategoricalCoverageParams": "/grammar/transform/categorical-coverage/#parameters",
   "CollectParams": "/grammar/transform/collect/#parameters",
   "ColumnIdentifierField": "/sample-collections/metadata-sources/#zarr-identifier-helpers",
+  "ContentViewportSizeDef": "/grammar/composition/concat/#scrollable-viewports",
   "CoordinateLookupParams": "/grammar/transform/coordinate-lookup/#parameters",
   "CoverageParams": "/grammar/transform/coverage/#parameters",
   "CrossParams": "/grammar/transform/cross/#parameters",

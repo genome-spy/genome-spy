@@ -1,0 +1,26 @@
+{
+  "description": "A list that scrolls after ten rows.",
+  "params": [
+    {
+      "name": "rows",
+      "value": 15,
+      "bind": { "input": "range", "min": 1, "max": 20, "step": 1 }
+    }
+  ],
+
+  "height": { "step": 20 },
+  "viewportHeight": { "basis": "content", "maxPx": 200 },
+  "view": { "stroke": "lightgray" },
+
+  "data": { "sequence": { "start": 1, "stop": { "expr": "rows + 1" } } },
+  "mark": "text",
+  "encoding": {
+    "y": {
+      "field": "data",
+      "type": "index",
+      "scale": { "reverse": true, "zoom": false, "padding": 0 },
+      "axis": null
+    },
+    "text": { "field": "data" }
+  }
+}

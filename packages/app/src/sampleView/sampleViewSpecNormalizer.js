@@ -131,7 +131,13 @@ export function normalizeSampleViewSpec(spec) {
         "viewportHeight",
     ])) {
         const value = spec[dimension];
-        if (value && typeof value === "object" && "anchor" in value) {
+        if (!value || typeof value !== "object") continue;
+        if ("basis" in value) {
+            throw new Error(
+                dimension + " basis is not supported on sample views."
+            );
+        }
+        if ("anchor" in value) {
             throw new Error(
                 dimension + " anchors are not supported on sample views."
             );

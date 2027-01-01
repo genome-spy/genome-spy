@@ -44,18 +44,39 @@ export interface SizeDef {
 
 export type ViewSize = SizeDef | number | Step | ExprRef | "container";
 
-/** A viewport size with a scroll anchor independent of scale direction. */
-export type ViewportSizeDef = (SizeDef | ExprRef) & {
+interface ViewportAnchor {
     /**
-     * Edge used for initial placement and preserved when content or viewport
-     * dimensions change. `"start"` means left for width and top for height;
-     * `"end"` means right or bottom. Content smaller than the viewport aligns
-     * to that edge too. Manual scrolling changes the pixel distance from it.
+     * Edge to keep in view when the size changes. `"start"` selects the top
+     * or left edge and `"end"` selects the bottom or right edge.
      *
      * __Default value:__ `"start"`
      */
     anchor?: "start" | "end";
-};
+}
+
+/** A viewport that follows the measured content size. */
+export interface ContentViewportSizeDef extends ViewportAnchor {
+    /**
+     * Measure the content before applying the viewport bounds. The content
+     * must have a size independent of the viewport along this axis.
+     * Use only with `minPx`, `maxPx` and `anchor`.
+     */
+    basis: "content";
+
+    /** Minimum viewport size in pixels. @minimum 0 */
+    minPx?: number;
+
+    /** Maximum viewport size in pixels. @minimum 0 */
+    maxPx?: number;
+
+    px?: never;
+    grow?: never;
+}
+
+/** A viewport size with a scroll anchor independent of scale direction. */
+export type ViewportSizeDef =
+    | ((SizeDef | ExprRef) & ViewportAnchor & { basis?: never })
+    | ContentViewportSizeDef;
 
 // TODO: Perhaps this should be in "utils"
 export type GeometricDimension = "width" | "height";
@@ -249,6 +270,8 @@ export interface ViewSpecBase extends ResolveSpec {
     /**
      * Optional viewport height of the view. If the view size exceeds the viewport height,
      * it will be shown with [scrollbars](https://genomespy.app/docs/grammar/composition/concat/#scrollable-viewports).
+     * Use `basis: "content"` to follow a measurable content size up to
+     * `maxPx` while keeping the full content available for scrolling.
      * This property implicitly enables clipping. If an expression reference is
      * provided, it must resolve to a number or `"container"`.
      *
@@ -259,6 +282,8 @@ export interface ViewSpecBase extends ResolveSpec {
     /**
      * Optional viewport width of the view. If the view size exceeds the viewport width,
      * it will be shown with [scrollbars](https://genomespy.app/docs/grammar/composition/concat/#scrollable-viewports).
+     * Use `basis: "content"` to follow a measurable content size up to
+     * `maxPx` while keeping the full content available for scrolling.
      * This property implicitly enables clipping. If an expression reference is
      * provided, it must resolve to a number or `"container"`.
      *

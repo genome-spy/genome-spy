@@ -24,6 +24,28 @@ describe("generated core schema", () => {
         }).compile(schema);
     }, 30000);
 
+    test("content basis is exclusive to viewport bounds and anchors", () => {
+        const view = { mark: "point", height: 100 };
+        const viewportHeight = { basis: "content", maxPx: 60 };
+        expect(validate({ ...view, viewportHeight })).toBe(true);
+        expect(validate({ ...view, height: viewportHeight })).toBe(false);
+        for (const extra of [
+            { basis: "other" },
+            { px: 0 },
+            { grow: 1 },
+            { expr: "1" },
+            { step: 1 },
+            { minPx: -1 },
+        ]) {
+            expect(
+                validate({
+                    ...view,
+                    viewportHeight: { ...viewportHeight, ...extra },
+                })
+            ).toBe(false);
+        }
+    });
+
     test("config accepts names and objects in a flat list", () => {
         const view = { config: "base", mark: "point" };
         expect(

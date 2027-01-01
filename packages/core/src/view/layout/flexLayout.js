@@ -562,7 +562,7 @@ function resolveUnconstrainedItemSizes(items, containerSize, spacing) {
 /**
  * @param {SizeDef} size
  */
-function validateSizeDef(size) {
+export function validateSizeDef(size) {
     if (
         size.minPx !== undefined &&
         size.maxPx !== undefined &&

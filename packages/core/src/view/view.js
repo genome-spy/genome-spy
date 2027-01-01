@@ -1,6 +1,10 @@
+import { isContentViewport } from "./viewSpecGuards.js";
 import { refreshMeasurements } from "./layout/measure.js";
 import {
+    clampSize,
+    getSizeDefMinPx,
     parseSizeDef,
+    validateSizeDef,
     isSizeDef,
     isStepSize,
     FlexDimensions,
@@ -654,11 +658,28 @@ export default class View {
         }
 
         const size = this.getSize();
-
         return new FlexDimensions(
-            this.#getDimensionSize("viewportWidth") ?? size.width,
-            this.#getDimensionSize("viewportHeight") ?? size.height
+            this.#getViewportDimension("viewportWidth", size.width),
+            this.#getViewportDimension("viewportHeight", size.height)
         );
+    }
+
+    /**
+     * @param {"viewportWidth" | "viewportHeight"} dimension
+     * @param {import("./layout/flexLayout.js").SizeDef} content
+     */
+    #getViewportDimension(dimension, content) {
+        const value = this.spec[dimension];
+        if (value == null) return content;
+        if (!isContentViewport(value)) return this.#getDimensionSize(dimension);
+
+        if (content.grow) {
+            throw new ViewError(
+                `${dimension} with a content basis requires non-growing content.`,
+                this
+            );
+        }
+        return { px: clampSize(getSizeDefMinPx(content), value), grow: 0 };
     }
 
     /**
@@ -677,7 +698,11 @@ export default class View {
                 this
             );
         }
-        if (!isSizeDef(value) && !isExprRef(value)) {
+        if (
+            !isSizeDef(value) &&
+            !isExprRef(value) &&
+            !isContentViewport(value)
+        ) {
             throw new ViewError(
                 "An anchored viewport must define a size.",
                 this
@@ -782,12 +807,8 @@ export default class View {
                     this
                 );
             }
-        } else {
-            return (
-                (value && parseSizeDef(value)) ??
-                (viewport ? undefined : { px: 0, grow: 1 })
-            );
         }
+        return parseSizeDef(value);
     }
 
     /**
@@ -796,20 +817,16 @@ export default class View {
      */
     #getDimensionValue(dimension) {
         const value = this.spec[dimension];
-        if (value != null) {
-            return { value, implicit: false };
-        }
-
-        const viewport =
-            dimension == "viewportWidth" || dimension == "viewportHeight";
-        if (viewport) {
+        if (
+            value != null ||
+            dimension === "viewportWidth" ||
+            dimension === "viewportHeight"
+        ) {
             return { value, implicit: false };
         }
 
         return {
-            value: this.#getConfiguredDefaultSize(
-                /** @type {"width" | "height"} */ (dimension)
-            ),
+            value: this.#getConfiguredDefaultSize(dimension),
             implicit: true,
         };
     }
@@ -888,6 +905,12 @@ export default class View {
             "viewportHeight",
         ])) {
             const { value } = this.#getDimensionValue(dimension);
+            if (isContentViewport(value)) {
+                validateSizeDef(value);
+                this.getViewportAnchor(dimension);
+                continue;
+            }
+
             const source = isStepSize(value) ? value.step : value;
             if (!isExprRef(source)) continue;
 

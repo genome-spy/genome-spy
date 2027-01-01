@@ -133,18 +133,21 @@ SCHEMA Step
 
 ### Scrollable viewports
 
-Sometimes the contents of a view are so large that they do not fit into the
-available space. In such cases, the view can be made scrollable by setting an
-explicit size for the view using the `viewportWidth` and `viewportHeight`
-properties. They accept the same values as `width` and `height` properties
-except for the step size. These **layout viewports** are useful for showing
-categorical rows or columns at a fixed step size. Band and point scales can
-alternatively use [scale viewports](../scale.md#categorical-scale-viewports) for
-zooming and panning within the available plot size.
+Set `viewportWidth` or `viewportHeight` to show part of a larger view and
+scroll through the rest. These **layout viewports** accept the same sizes as
+`width` and `height` except for step sizes. For zooming and panning on band
+or point scales, see [scale viewports](../scale.md#categorical-scale-viewports).
 
 Step-based `width` and `height` determine the full content size, including any
-grouping gaps. The viewport dimensions control how much of that content is
-visible at once.
+grouping gaps. Set `"viewportHeight": "container"` to use the available height.
+
+Set `"basis": "content"` to fit the viewport to the content. Try changing
+**rows** below. Each row takes 20 pixels. The viewport grows to 200 pixels
+and scrolls when there are more than ten rows.
+
+EXAMPLE examples/docs/grammar/composition/concat/content-viewport.json height=260
+
+SCHEMA ContentViewportSizeDef basis minPx maxPx anchor
 
 Besides using the scrollbars, you can scroll a viewport by dragging its content.
 Scrolling differs from panning: panning changes a continuous scale's domain or a
@@ -156,8 +159,6 @@ pans the genome and dragging up or down scrolls through the tracks.
 
 Once a drag can scroll, it follows its main direction after the first few
 pixels, so scrolling vertically does not also pan horizontally.
-
-EXAMPLE examples/docs/grammar/composition/concat/scrollable-viewports.json height=200
 
 Customize the draggable part of each scrollbar with the
 [`config.style["scrollbar-thumb"]` style](../config.md#named-styles-and-resets).
@@ -188,7 +189,7 @@ changes the number of label lanes.
 
 The following grid opens at its bottom-right corner:
 
-EXAMPLE examples/docs/grammar/composition/concat/viewport-anchors.json height=160
+EXAMPLE examples/docs/grammar/composition/concat/viewport-anchors.json height=160 spechidden
 
 ## Aspect ratio
 
