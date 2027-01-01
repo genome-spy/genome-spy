@@ -1578,7 +1578,9 @@ export default class GridView extends ContainerView {
             ).translateBy(coords);
             const { horizontal, vertical } = gridChild.scrollbars;
             const contentCoords = view.isScrollable()
-                ? viewportCoords.modify(getDimensions(view.getSize()))
+                ? viewportCoords.modify(
+                      getDimensions(view.getScrollContentSize())
+                  )
                 : viewportCoords;
 
             // Scroll range depends on allocated sizes. Presentation only

@@ -45,7 +45,19 @@ export interface SizeDef {
 export type ViewSize = SizeDef | number | Step | ExprRef | "container";
 
 /** A viewport size with a scroll anchor independent of scale direction. */
-export type ViewportSizeDef = (SizeDef | ExprRef) & {
+export type ViewportSizeDef = (
+    | ((SizeDef | ExprRef) & { basis?: never })
+    | {
+          /** Follow the measured content size before applying viewport bounds. */
+          basis: "content";
+          /** Minimum viewport size in pixels. @minimum 0 */
+          minPx?: number;
+          /** Maximum viewport size in pixels. @minimum 0 */
+          maxPx?: number;
+          px?: never;
+          grow?: never;
+      }
+) & {
     /**
      * Edge used for initial placement and preserved when content or viewport
      * dimensions change. `"start"` means left for width and top for height;
@@ -249,6 +261,8 @@ export interface ViewSpecBase extends ResolveSpec {
     /**
      * Optional viewport height of the view. If the view size exceeds the viewport height,
      * it will be shown with [scrollbars](https://genomespy.app/docs/grammar/composition/concat/#scrollable-viewports).
+     * Use `basis: "content"` to follow a measurable content size up to
+     * `maxPx` while keeping the full content available for scrolling.
      * This property implicitly enables clipping. If an expression reference is
      * provided, it must resolve to a number or `"container"`.
      *
@@ -259,6 +273,8 @@ export interface ViewSpecBase extends ResolveSpec {
     /**
      * Optional viewport width of the view. If the view size exceeds the viewport width,
      * it will be shown with [scrollbars](https://genomespy.app/docs/grammar/composition/concat/#scrollable-viewports).
+     * Use `basis: "content"` to follow a measurable content size up to
+     * `maxPx` while keeping the full content available for scrolling.
      * This property implicitly enables clipping. If an expression reference is
      * provided, it must resolve to a number or `"container"`.
      *

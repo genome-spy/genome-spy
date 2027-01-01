@@ -20,6 +20,17 @@ describe("normalizeSampleViewSpec", () => {
         }
     );
 
+    it("rejects content sizing on the App-owned sample scroller", () => {
+        const spec = {
+            samples: {},
+            spec: { mark: "point" },
+            viewportHeight: { basis: "content", maxPx: 80 },
+        };
+        expect(() =>
+            normalizeSampleViewSpec(/** @type {any} */ (spec))
+        ).toThrow(/viewportHeight basis/);
+    });
+
     it("preserves unanchored object and expression viewport sizes", () => {
         const spec = {
             samples: {},

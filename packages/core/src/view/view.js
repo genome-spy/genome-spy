@@ -1,5 +1,7 @@
 import { refreshMeasurements } from "./layout/measure.js";
 import {
+    clampSize,
+    getSizeDefMinPx,
     parseSizeDef,
     isSizeDef,
     isStepSize,
@@ -95,6 +97,31 @@ const defaultOpacityFunction = (parentOpacity) => parentOpacity;
 
 /** @type {WeakSet<import("../paramRuntime/types.js").ParamRef<any>>} */
 const layoutSizeRefs = new WeakSet();
+
+/**
+ * @param {import("../spec/view.js").ViewSpec["viewportHeight"]} value
+ * @returns {value is Extract<import("../spec/view.js").ViewportSizeDef, {basis: "content"}>}
+ */
+function followsContent(value) {
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        "basis" in value &&
+        value.basis === "content"
+    );
+}
+
+/** @param {import("../paramRuntime/exprRef.js").ExprRefFunction} expression */
+function* expressionInputs(expression) {
+    // Visit each derived parameter once in its original binding.
+    const inputs = new Set([expression]);
+    for (const input of inputs) {
+        yield input;
+        for (const ref of input.dependencies) {
+            if (ref.definingExpression) inputs.add(ref.definingExpression);
+        }
+    }
+}
 
 /** @typedef {import("../types/viewContext.js").ViewOptions} ViewOptions */
 
@@ -653,12 +680,47 @@ export default class View {
             return ZERO_FLEXDIMENSIONS;
         }
 
+        const size = this.getScrollContentSize();
+        return new FlexDimensions(
+            this.#getViewportDimension("viewportWidth", size.width),
+            this.#getViewportDimension("viewportHeight", size.height)
+        );
+    }
+
+    /** Full scrollable extent shared by measurement and placement. */
+    getScrollContentSize() {
         const size = this.getSize();
+        const width = followsContent(this.spec.viewportWidth);
+        const height = followsContent(this.spec.viewportHeight);
+        if (!width && !height) return size;
+
+        /** @param {"width" | "height"} dimension */
+        const fixed = (dimension) => {
+            const demand = size[dimension];
+            if (demand.grow) {
+                throw new ViewError(
+                    `Content-based viewport requires a non-growing ${dimension}.`,
+                    this
+                );
+            }
+            return { px: getSizeDefMinPx(demand), grow: 0 };
+        };
 
         return new FlexDimensions(
-            this.#getDimensionSize("viewportWidth") ?? size.width,
-            this.#getDimensionSize("viewportHeight") ?? size.height
+            width ? fixed("width") : size.width,
+            height ? fixed("height") : size.height
         );
+    }
+
+    /**
+     * @param {"viewportWidth" | "viewportHeight"} dimension
+     * @param {import("./layout/flexLayout.js").SizeDef} content
+     */
+    #getViewportDimension(dimension, content) {
+        const value = this.spec[dimension];
+        return followsContent(value)
+            ? { px: clampSize(content.px, value), grow: 0 }
+            : (this.#getDimensionSize(dimension) ?? content);
     }
 
     /**
@@ -677,7 +739,7 @@ export default class View {
                 this
             );
         }
-        if (!isSizeDef(value) && !isExprRef(value)) {
+        if (!isSizeDef(value) && !isExprRef(value) && !followsContent(value)) {
             throw new ViewError(
                 "An anchored viewport must define a size.",
                 this
@@ -784,7 +846,7 @@ export default class View {
             }
         } else {
             return (
-                (value && parseSizeDef(value)) ??
+                (value != null ? parseSizeDef(value) : undefined) ??
                 (viewport ? undefined : { px: 0, grow: 1 })
             );
         }
@@ -888,10 +950,54 @@ export default class View {
             "viewportHeight",
         ])) {
             const { value } = this.#getDimensionValue(dimension);
+            if (value && typeof value === "object" && "basis" in value) {
+                if (
+                    (dimension !== "viewportWidth" &&
+                        dimension !== "viewportHeight") ||
+                    value.basis !== "content" ||
+                    "px" in value ||
+                    "grow" in value ||
+                    "step" in value ||
+                    "expr" in value
+                ) {
+                    throw new ViewError(
+                        "Invalid content-based viewport definition.",
+                        this
+                    );
+                }
+                const { minPx = 0, maxPx } = value;
+                if (
+                    !isFiniteNumber(minPx) ||
+                    minPx < 0 ||
+                    (maxPx !== undefined &&
+                        (!isFiniteNumber(maxPx) || maxPx < minPx))
+                ) {
+                    throw new ViewError(
+                        "Invalid content-based viewport bounds.",
+                        this
+                    );
+                }
+                this.getViewportAnchor(dimension);
+                continue;
+            }
             const source = isStepSize(value) ? value.step : value;
             if (!isExprRef(source)) continue;
 
             const read = this.paramRuntime.createExpression(source);
+            if (
+                ((dimension === "height" &&
+                    followsContent(this.spec.viewportHeight)) ||
+                    (dimension === "width" &&
+                        followsContent(this.spec.viewportWidth))) &&
+                expressionInputs(read).some((input) =>
+                    input.dependencies.some((ref) => layoutSizeRefs.has(ref))
+                )
+            ) {
+                throw new ViewError(
+                    "Content-based viewport sizing cannot depend on layout parameters.",
+                    this
+                );
+            }
             this.#sizeExprRefReaders.set(dimension, read);
             if (isExprRef(value)) {
                 const { dependencies } = read;
@@ -1059,9 +1165,7 @@ export default class View {
      * @param {import("../spec/parameter.js").ExprRef} visible
      */
     #validateVisibilityInputs(expression, visible) {
-        // A set visits a shared derived parameter just once, in its original binding.
-        const inputs = new Set([expression]);
-        for (const input of inputs) {
+        for (const input of expressionInputs(expression)) {
             if (
                 input.dependencies.some((ref) => layoutSizeRefs.has(ref)) ||
                 input.scaleBindings.keys().some((kind) => kind !== "domain")
@@ -1082,9 +1186,6 @@ export default class View {
                         this
                     ).withSpecLocation(visible, ["expr"]);
                 }
-            }
-            for (const ref of input.dependencies) {
-                if (ref.definingExpression) inputs.add(ref.definingExpression);
             }
         }
     }
