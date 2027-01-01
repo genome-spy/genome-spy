@@ -88,3 +88,17 @@ compare a bordered overlay and full side band in WebGL and SVG. Resize and
 change a text parameter. Check crisp borders and mixed-font descenders with zero
 and normal padding. If the approximation needs adjustment, keep it local to
 title placement.
+
+## Outcome
+
+Both milestones are complete. Review caught a quoted angle that passed
+validation but skipped rotation during placement. Fitted titles now check
+literal numeric angles. The final implementation places each run along one axis
+of the content rectangle and preserves the existing font contract.
+
+All 54 focused tests passed, along with workspace type checks, lint, schema,
+documentation and release checks. In Chromium, WebGL and exported SVG showed the
+same reading order and aligned mixed-size text after resizing and changing a
+parameter. The combined screenshot was identical before and after the
+simplification. Zero padding leaves little clearance for descenders. Use padding
+when the border needs to clear the ink across fonts.

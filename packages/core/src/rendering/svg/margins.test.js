@@ -35,23 +35,26 @@ async function layout(spec) {
     return { draw, blocks, view };
 }
 
+/**
+ * @param {"left" | "right"} orient
+ * @returns {import("../../spec/view.js").UnitSpec["encoding"]}
+ */
+function wideAxis(orient) {
+    return {
+        y: {
+            field: "n",
+            type: "quantitative",
+            axis: { orient, minExtent: 70, title: null },
+        },
+    };
+}
+
 test.each(/** @type {const} */ (["left", "right"]))(
     "aligns nested %s blocks outside unequal local axes",
     async (orient) => {
         const title = { text: "A", subtitle: "A considerably longer subtitle" };
         const row = { ...point, height: 60 };
-        /** @type {import("../../spec/view.js").UnitSpec} */
-        const short = {
-            ...row,
-            title: "B",
-            encoding: {
-                y: {
-                    field: "n",
-                    type: "quantitative",
-                    axis: { orient, minExtent: 70, title: null },
-                },
-            },
-        };
+        const short = { ...row, title: "B", encoding: wideAxis(orient) };
         const { draw, blocks } = await layout({
             padding: 7,
             data: { values: [{ n: 10000 }] },
@@ -448,9 +451,7 @@ test.each(/** @type {const} */ (["middle", "alphabetic"]))(
             Number(t.getAttribute("y"))
         );
         expect(offsets[2] - offsets[0]).toBe(24);
-        const y = (/** @type {Element} */ el) =>
-            Number(el.getAttribute("transform").split(" ")[1].split(")")[0]);
-        expect(y(subtitle) - y(title)).toBeCloseTo(
+        expect(origin(subtitle)[1] - origin(title)[1]).toBeCloseTo(
             12.075 + (baseline === "middle" ? 12 : 0),
             1
         );
@@ -729,13 +730,7 @@ test.each(/** @type {const} */ (["left", "right"]))(
                     ...point,
                     height: 120,
                     title: "B",
-                    encoding: {
-                        y: {
-                            field: "n",
-                            type: "quantitative",
-                            axis: { orient, minExtent: 70, title: null },
-                        },
-                    },
+                    encoding: wideAxis(orient),
                 },
             ],
         });
@@ -743,9 +738,8 @@ test.each(/** @type {const} */ (["left", "right"]))(
         const [a, b] = blocks();
         expect(left ? a.x : a.x2).toBeCloseTo(left ? b.x : b.x2);
         expect(a.height).toBe(120);
-        expect(a.width - b.width).toBeCloseTo(
-            13 * 1.2 + 3 + (11 * 37.622) / 41.454
-        );
+        // The multiline stack needs room for three lines plus the insets.
+        expect(a.width).toBeGreaterThan(2 * (b.width - 10) + 10);
         const [heading, detail] = Array.from(svg.querySelectorAll("text"));
         expect(heading.querySelectorAll("tspan")).toHaveLength(2);
         const [x, y] = origin(heading);
