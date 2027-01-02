@@ -440,6 +440,49 @@ const xEncoding = /** @type {import("../spec/channel.js").Encoding} */ ({
     x: { field: "x", type: "quantitative", scale: { domain: [0, 10] } },
 });
 
+it("requests shared lazy data only for visible consumers", async () => {
+    const {
+        context,
+        root,
+        lazy: [source],
+    } = await createLoadingGraph({
+        data: controlledData,
+        resolve: { scale: { x: "shared" } },
+        vconcat: [
+            {
+                data: { values: [{ x: 1 }] },
+                mark: "point",
+                encoding: xEncoding,
+            },
+        ],
+    });
+    const stack = /** @type {import("./concatView.js").default} */ (
+        source.view
+    );
+    const layout = () => context.emitBroadcast(root, "layoutComputed");
+    layout();
+    expect.soft(source.requests).toBe(0);
+
+    const track = await stack.addChildSpec({
+        mark: "point",
+        encoding: xEncoding,
+    });
+    layout();
+    expect.soft(source.requests).toBe(1);
+
+    context.isViewConfiguredVisible = (view) => view !== track;
+    layout();
+    expect.soft(source.requests).toBe(1);
+
+    context.isViewConfiguredVisible = () => true;
+    layout();
+    expect.soft(source.requests).toBe(2);
+
+    await stack.removeChildAt(1);
+    layout();
+    expect(source.requests).toBe(2);
+});
+
 it("waits for a lazy endpoint that shares input with a failed eager endpoint", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const fetchData = vi.fn(async () => new Response("key,category\n1,B"));

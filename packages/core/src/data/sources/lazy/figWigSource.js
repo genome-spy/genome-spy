@@ -222,7 +222,7 @@ export default class FigWigSource extends IntervalUrlSource {
      */
     onWindowReady(domain, signal) {
         const window = this.#published;
-        if (!window?.cache || !this.view.isVisible()) return;
+        if (!window?.cache || !this.hasVisibleConsumer()) return;
 
         const span = domain[1] - domain[0];
         if (this.covers([domain[0] - span / 4, domain[1] + span / 4])) return;
@@ -250,7 +250,7 @@ export default class FigWigSource extends IntervalUrlSource {
             if (
                 signal.aborted ||
                 this.#published !== window ||
-                !this.view.isVisible()
+                !this.hasVisibleConsumer()
             ) {
                 return false;
             }

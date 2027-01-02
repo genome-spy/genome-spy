@@ -6,6 +6,17 @@ import { metadataSnapshot } from "./sourceMetadata.js";
 /** @typedef {import("./sourcePublication.js").SourceCompletion} SourceCompletion */
 
 export default class DataSource {
+    /** @type {Set<import("../../view/view.js").default> | undefined} Set by the binding for viewport sources. */
+    viewportConsumers;
+
+    hasVisibleConsumer() {
+        if (!this.viewportConsumers) return this.view.isVisible();
+        for (const view of this.viewportConsumers) {
+            if (view.isVisible()) return true;
+        }
+        return false;
+    }
+
     /**
      * Installed by Core when the source can hand immutable blocks to the graph.
      * @type {((file: import("../../types/flowBatch.js").FileBatch, block: import("../columnar/table.js").Block) => void) | undefined}
