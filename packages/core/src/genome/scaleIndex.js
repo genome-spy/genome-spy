@@ -1,3 +1,4 @@
+import minorTickStep from "./minorTickStep.js";
 import {
     createBandMapping,
     normalizeBandInterval,
@@ -134,14 +135,28 @@ export default function scaleIndex() {
 
     scale.bandwidth = () => Math.abs(getStep() * (1 - padding.paddingInner));
 
-    scale.ticks = (count) => {
+    scale.ticks = (count, minorTicks, divisions) => {
         // Axis ticks are placed at band centers, independently of alignment.
         const offset = numberingOffset - (1 - padding.paddingInner) / 2;
-        return d3ticks(
-            scale.invert(range[0]) + offset,
-            scale.invert(range[1]) + offset,
-            Math.min(count, Math.ceil(domainSpan))
-        )
+        const start = scale.invert(range[0]) + offset;
+        const stop = scale.invert(range[1]) + offset;
+        const requested = Math.min(count, Math.ceil(domainSpan));
+
+        if (minorTicks) {
+            const step = tickStep(start, stop, requested);
+            if (Number.isFinite(step) && step > 1) {
+                const minor = minorTickStep(step, divisions);
+                for (
+                    let x = Math.ceil(start / minor) * minor;
+                    x <= stop;
+                    x += minor
+                ) {
+                    if (x % step) minorTicks.push(x - numberingOffset);
+                }
+            }
+        }
+
+        return d3ticks(start, stop, requested)
             .filter(Number.isInteger)
             .map((x) => x - numberingOffset);
     };

@@ -613,7 +613,11 @@ export default class GridChild {
                         'Set gridExtent "container" on the shared axis host.'
                     );
                 }
-                if (gridProps.grid || gridProps.chromGrid) {
+                if (
+                    gridProps.grid ||
+                    gridProps.minorGrid ||
+                    gridProps.chromGrid
+                ) {
                     const grid = new AxisGridView(
                         gridProps,
                         r,

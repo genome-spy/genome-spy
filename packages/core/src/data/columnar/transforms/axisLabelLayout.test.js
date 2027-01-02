@@ -109,11 +109,16 @@ describe("axisLabelLayout", () => {
 
     test("a long chromosome label culls several numeric labels", () => {
         const { layout } = createFixture();
-        const output = layout(
-            [50, 150, 230, 350].map((value) => tick(value, 120))
-        );
+        const output = layout([
+            tick(50, 120),
+            { ...tick(100, 120), label: "" },
+            tick(150, 120),
+            tick(230, 120),
+            tick(350, 120),
+        ]);
 
-        expect(output.map((datum) => datum.value)).toEqual([350]);
+        // The unlabeled tick can remain beside the chromosome name.
+        expect(output.map((datum) => datum.value)).toEqual([100, 350]);
     });
 
     test("a short chromosome label preserves normally spaced ticks", () => {

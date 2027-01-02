@@ -369,7 +369,7 @@ describe("axis placement", () => {
         expect(labels.spec.mark.x).toBe(0);
         expect(labels.spec.mark.xOffset).toBeGreaterThan(0);
         expect(ticks.spec.encoding.x.value).toBe(0);
-        expect(ticks.spec.encoding.x2.value.expr).toContain("* -1");
+        expect(ticks.spec.encoding.x2Offset.value).toBeGreaterThan(0);
     });
 
     test("top inside axis mirrors title side into the plot", async () => {
@@ -476,7 +476,7 @@ describe("axis placement", () => {
         const labelsMark = /** @type {any} */ (labels.mark);
 
         expect(ticksMark.x).toBe(0);
-        expect(ticksMark.x2.expr).toContain("* -1");
+        expect(ticksMark.x2Offset).toBe(5);
         expect(labelsMark.x).toBe(0);
         expect(labelsMark.angle).toBe(90);
     });

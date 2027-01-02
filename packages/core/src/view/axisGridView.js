@@ -1,3 +1,8 @@
+import {
+    resolveMinorTicks,
+    tickEncoder,
+    tickFilter,
+} from "./axisTickEncoding.js";
 import LayerView from "./layerView.js";
 import { orient2channel } from "./axisView.js";
 import { markViewAsChrome, markViewAsNonAddressable } from "./viewSelectors.js";
@@ -28,7 +33,10 @@ export default class AxisGridView extends LayerView {
         dataParent = layoutParent
     ) {
         super(
-            createAxisGrid(axisProps, resolution.scaleResolution.type),
+            createAxisGrid(
+                resolveMinorTicks(axisProps, resolution.scaleResolution),
+                resolution.scaleResolution.type
+            ),
             layoutParent.context,
             layoutParent,
             dataParent,
@@ -59,8 +67,14 @@ function createRegularAxisGrid(axisProps, type) {
     const ap = axisProps;
     const channel = orient2channel(ap.orient);
 
+    const encode = tickEncoder(ap.minorGrid);
+
     return {
         name: "grid_lines",
+        transform:
+            ap.minorGrid || ap.minorTicks
+                ? tickFilter(ap.grid, ap.minorGrid)
+                : undefined,
         data: {
             lazy: {
                 type: "axisTicks",
@@ -72,15 +86,15 @@ function createRegularAxisGrid(axisProps, type) {
             type: "rule",
             strokeDash: ap.gridDash,
             strokeCap: ap.gridCap,
-            color: ap.gridColor,
-            size: ap.gridWidth,
-            opacity: ap.gridOpacity,
         },
         encoding: {
-            [channel]: {
-                field: "value",
-                type,
-            },
+            [channel]: { field: "value", type },
+            color: encode(ap.gridColor, ap.minorGridColor),
+            size: encode(ap.gridWidth, ap.minorGridWidth),
+            opacity: encode(
+                ap.gridOpacity,
+                ap.minorGridOpacity ?? ap.gridOpacity / 2
+            ),
         },
     };
 }
@@ -181,13 +195,11 @@ function createChromAxisFill(axisProps, type) {
 }
 
 /**
- * @param {GenomeAxis} axisProps
+ * @param {GenomeAxis} ap
  * @param {string} type
  * @returns {import("../spec/view.js").LayerSpec}
  */
-function createAxisGrid(axisProps, type) {
-    const ap = { ...axisProps };
-
+function createAxisGrid(ap, type) {
     /**
      * @type {(import("../spec/view.js").UnitSpec | import("../spec/view.js").LayerSpec)[]}
      */
@@ -201,7 +213,7 @@ function createAxisGrid(axisProps, type) {
         layers.push(createChromAxisGrid(ap, type));
     }
 
-    if (ap.grid && ap.gridOpacity > 0) {
+    if ((ap.grid && ap.gridOpacity > 0) || ap.minorGrid) {
         layers.push(createRegularAxisGrid(ap, type));
     }
 
@@ -209,7 +221,7 @@ function createAxisGrid(axisProps, type) {
         name: "grid_layers",
         resolve: {
             scale: {
-                [orient2channel(axisProps.orient)]: "forced",
+                [orient2channel(ap.orient)]: "forced",
                 fill: "independent",
                 opacity: "independent",
             },

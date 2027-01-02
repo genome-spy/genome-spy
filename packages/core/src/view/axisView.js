@@ -1,3 +1,8 @@
+import {
+    resolveMinorTicks,
+    tickEncoder,
+    tickFilter,
+} from "./axisTickEncoding.js";
 import { isContinuous } from "vega-scale";
 
 import LayerView from "./layerView.js";
@@ -20,7 +25,6 @@ export { getExternalAxisOverhang } from "./gridView/legendLayout.js";
 const CHROM_LAYER_NAME = "chromosome_ticks_and_labels";
 const LABELS_LAYER_NAME = "labels_main";
 const TICKS_AND_LABELS_LAYER_NAME = "ticks_and_labels";
-const AXIS_EXTENT_PARAM = "axisExtent";
 const DOMAIN_GAPS_PARAM = "domainGapsEnabled";
 const LABEL_WIDTH_FIELD = "labelWidth";
 const LABEL_VISIBLE_FIELD = "labelVisible";
@@ -129,8 +133,6 @@ export function axisDefaults(resolution, props, parent = resolution.hostView) {
 export default class AxisView extends LayerView {
     #effectiveExtent;
 
-    #axisExtentSetter;
-
     /** @type {(() => void) | undefined} Pending post-scale setup. */
     #configureDomainGaps;
 
@@ -201,13 +203,16 @@ export default class AxisView extends LayerView {
         const genomeAxis = type == "locus";
 
         /** @type {GenomeAxis} */
-        const fullAxisProps = {
-            ...getDefaultAngleAndAlign(type, preliminaryAxisProps),
-            ...preliminaryAxisProps,
-            ...(genomeAxis
-                ? getFixedGenomeAxisProps(preliminaryAxisProps)
-                : {}),
-        };
+        const fullAxisProps = resolveMinorTicks(
+            {
+                ...getDefaultAngleAndAlign(type, preliminaryAxisProps),
+                ...preliminaryAxisProps,
+                ...(genomeAxis
+                    ? getFixedGenomeAxisProps(preliminaryAxisProps)
+                    : {}),
+            },
+            scaleResolution
+        );
 
         if (
             fullAxisProps.labelSqueeze &&
@@ -301,10 +306,6 @@ export default class AxisView extends LayerView {
 
         this.axisProps = fullAxisProps;
         this.#effectiveExtent = getExtent(fullAxisProps);
-        this.#axisExtentSetter = this.paramRuntime.allocateSetter(
-            AXIS_EXTENT_PARAM,
-            this.#effectiveExtent
-        );
 
         if (gappedDomain) {
             const setEnabled = this.paramRuntime.allocateSetter(
@@ -436,7 +437,6 @@ export default class AxisView extends LayerView {
 
         this.#effectiveExtent = nextExtent;
         refreshMeasurements();
-        this.#axisExtentSetter(nextExtent);
         this.context.requestLayoutReflow();
     }
 }
@@ -474,11 +474,19 @@ function getExtent(axisProps, measuredLabelExtent) {
     return clampAxisExtent(axisProps, extent);
 }
 
+/** @param {Axis} axis */
+function tickExtent(axis) {
+    return Math.max(
+        axis.ticks ? axis.tickSize : 0,
+        axis.minorTicks ? (axis.minorTickSize ?? axis.tickSize / 2) : 0
+    );
+}
+
 /**
  * @param {Axis} axisProps
  */
 function getFixedAxisExtent(axisProps) {
-    let extent = (axisProps.ticks && axisProps.tickSize) || 0;
+    let extent = tickExtent(axisProps);
 
     if (axisProps.labels) {
         extent += axisProps.labelPadding;
@@ -872,7 +880,8 @@ function createAxis(
         });
     }
 
-    if (ap.ticks || ap.labels) {
+    const subdivide = ap.minorTicks || ap.minorGrid;
+    if (ap.ticks || ap.minorTicks || ap.labels) {
         /** @type {LayerSpec} */
         const ticksAndLabels = {
             name: TICKS_AND_LABELS_LAYER_NAME,
@@ -883,27 +892,34 @@ function createAxis(
             layer: [],
         };
 
-        if (ap.ticks) {
+        if (ap.ticks || ap.minorTicks) {
+            const encode = tickEncoder(ap.minorTicks);
+            const length = offsetDirection * ap.tickSize;
             ticksAndLabels.layer.push({
                 name: "ticks",
+                transform: subdivide
+                    ? tickFilter(ap.ticks, ap.minorTicks)
+                    : undefined,
                 mark: {
                     type: "rule",
                     clip: false,
                     clamp: main,
                     strokeDash: ap.tickDash,
                     strokeCap: ap.tickCap,
-                    color: ap.tickColor,
-                    size: ap.tickWidth,
                 },
                 encoding: {
                     [secondary]: { value: anchor },
-                    [secondary + "2"]: {
-                        value: {
-                            expr: `${anchor} - ${ap.tickSize} / ${AXIS_EXTENT_PARAM} * ${
-                                anchor ? 1 : -1
-                            }`,
-                        },
-                    },
+                    [secondary + "2"]: { value: anchor },
+                    // The second endpoint shares the first endpoint's offset scale.
+                    ...(ap.minorTicks
+                        ? { [secondary + "Offset"]: { expr: "0", scale: null } }
+                        : {}),
+                    [secondary + "2Offset"]: encode(
+                        length,
+                        offsetDirection * (ap.minorTickSize ?? ap.tickSize / 2)
+                    ),
+                    color: encode(ap.tickColor, ap.minorTickColor),
+                    size: encode(ap.tickWidth, ap.minorTickWidth),
                 },
             });
         }
@@ -912,13 +928,10 @@ function createAxis(
             ticksAndLabels.layer.push({
                 name: LABELS_LAYER_NAME,
                 transform: layoutLabels
-                    ? [
-                          {
-                              type: "filter",
-                              expr: `datum.${LABEL_VISIBLE_FIELD}`,
-                          },
-                      ]
-                    : undefined,
+                    ? [{ type: "filter", expr: `datum.${LABEL_VISIBLE_FIELD}` }]
+                    : subdivide
+                      ? [{ type: "filter", expr: "datum.major" }]
+                      : undefined,
                 mark: {
                     type: "text",
                     lineHeight: LINE_ADVANCE,
@@ -935,7 +948,9 @@ function createAxis(
                     fontStyle: labelTextStyle.fontStyle,
                     fontWeight: labelTextStyle.fontWeight,
                     [secondary + "Offset"]:
-                        (ap.tickSize + ap.labelPadding) * offsetDirection,
+                        ((ap.minorTicks ? tickExtent(ap) : ap.tickSize) +
+                            ap.labelPadding) *
+                        offsetDirection,
                     [secondary]: anchor,
                     size: labelTextStyle.size,
                     color: ap.labelColor,
@@ -1032,7 +1047,7 @@ export function createGenomeAxis(
     const main = orient2channel(ap.orient);
     const secondary = getPerpendicularChannel(main);
 
-    const { anchor, tickSide } = getAxisGeometry(ap);
+    const { anchor, offsetDirection, tickSide } = getAxisGeometry(ap);
     const chromLabelLayout = {
         textStyle: chromLabelTextStyle,
         align: /** @type {"left" | "center" | "right"} */ (
@@ -1043,11 +1058,7 @@ export function createGenomeAxis(
 
     // Create an ordinary axis
     const axisSpec = createAxis(
-        {
-            ...axisProps,
-            ...getFixedGenomeAxisProps(axisProps),
-            // TODO: Allow the user to override fixedAxisProps
-        },
+        axisProps,
         type,
         zoomable,
         hasConfiguredZoomExtent,
@@ -1086,11 +1097,8 @@ export function createGenomeAxis(
                     strokeDash: axisProps.chromTickDash,
                     strokeDashOffset: axisProps.chromTickDashOffset,
                     [secondary]: anchor,
-                    [secondary + "2"]: {
-                        expr: `${anchor} - ${ap.chromTickSize} / ${AXIS_EXTENT_PARAM} * ${
-                            anchor ? 1 : -1
-                        }`,
-                    },
+                    [secondary + "2"]: anchor,
+                    [secondary + "2Offset"]: offsetDirection * ap.chromTickSize,
                     color: axisProps.chromTickColor,
                     size: ap.chromTickWidth,
                 },

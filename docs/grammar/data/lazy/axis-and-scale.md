@@ -5,9 +5,11 @@ index. Share a scale with the data track to keep a custom guide aligned.
 
 ## Axis ticks
 
-The `"axisTicks"` source produces one row per tick. Position a mark with
-`value` and use `label` for the formatted text. Tick positions and labels
-can change as you zoom.
+The `"axisTicks"` source produces one row per tick. Position a mark with `value`
+and use `label` for the formatted text. Tick positions and labels can change as
+you zoom. On index and locus scales, enabling `minorTicks` or `minorGrid` in the
+source's `axis` options adds a Boolean `major` field. Minor ticks have an empty
+`label`.
 
 ```json
 { "data": { "lazy": { "type": "axisTicks", "channel": "x" } } }

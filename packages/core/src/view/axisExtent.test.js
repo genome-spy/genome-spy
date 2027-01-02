@@ -502,6 +502,7 @@ describe("Axis extent measurement", () => {
                         chrom: "chrom",
                         pos: "pos",
                         type: "locus",
+                        axis: { minorGrid: true },
                     },
                 },
             },
@@ -527,7 +528,7 @@ describe("Axis extent measurement", () => {
             (datum) => datum.value
         );
         expect(tickValues).toEqual(labelValues);
-        expect(ticksView.spec.transform).toBeUndefined();
+
         expect(labelsView.spec.transform).toEqual([
             { type: "filter", expr: "datum.labelVisible" },
         ]);

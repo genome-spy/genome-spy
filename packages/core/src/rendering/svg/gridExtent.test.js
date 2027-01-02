@@ -131,3 +131,70 @@ test("chromosome lines and alternating fills span tracks without a tick grid", a
     );
     expect(svg.querySelector('[data-name="grid_lines"]')).toBeNull();
 });
+
+test("a styled index scale on quantitative data shares ticks with its minor-only grid", async () => {
+    const { view, draw } = await createStack({
+        config: {
+            style: {
+                ruler: {
+                    tickSize: 8,
+                    minorTicks: true,
+                    minorTickDivisions: 2,
+                    minorTickSize: 3,
+                    minorTickColor: "teal",
+                    minorGrid: true,
+                    minorGridColor: "purple",
+                    minorGridWidth: 2,
+                },
+            },
+        },
+        resolve: { axis: { x: "shared" } },
+        axes: {
+            x: {
+                style: "ruler",
+                gridExtent: "container",
+                tickCount: 2,
+                extraValues: [5],
+            },
+        },
+        encoding: {
+            x: {
+                field: "x",
+                type: "quantitative",
+                scale: { type: "index", domain: [0, 19] },
+            },
+        },
+        vconcat: [{ mark: "point", height: 80, data: { values: [{ x: 1 }] } }],
+    });
+    const svg = await draw();
+    const lines = Array.from(svg.querySelectorAll('[data-name="ticks"] line'));
+    // SVG y increases downward, so outward ticks on the bottom axis are positive.
+    expect(
+        lines.map((line) => +line.getAttribute("y2") - +line.getAttribute("y1"))
+    ).toEqual([8, 8, 8, 3]);
+    const grids = Array.from(
+        svg.querySelectorAll('[data-name="grid_lines"] line')
+    );
+    expect(grids.map((line) => line.getAttribute("x1"))).toEqual(
+        lines
+            .filter((line) => line.getAttribute("stroke") === "teal")
+            .map((line) => line.getAttribute("x1"))
+    );
+    expect(grids).toHaveLength(1);
+    expect(grids[0].getAttribute("stroke")).toBe("purple");
+    expect(grids[0].getAttribute("stroke-width")).toBe("2");
+    expect(grids[0].getAttribute("stroke-opacity")).toBe("0.5");
+    expect(
+        Array.from(
+            svg.querySelectorAll('[data-name="labels_main"] text'),
+            (node) => node.textContent
+        )
+    ).toEqual(["0", "5", "10"]);
+
+    const guides = view
+        .getDescendants()
+        .filter((v) => v.name === "grid_lines" || v.name === "axis_bottom");
+    expect(guides).toHaveLength(2);
+    expect(guides[0].getDataSource()).toBeDefined();
+    expect(guides[0].getDataSource()).toBe(guides[1].getDataSource());
+});

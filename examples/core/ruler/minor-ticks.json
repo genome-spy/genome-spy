@@ -1,0 +1,74 @@
+{
+  "description": [
+    "Minor ticks and grid lines",
+    "Zoom each ruler separately. The lower ruler restarts its numbering at the chromosome boundary."
+  ],
+
+  "genomes": {
+    "demo": {
+      "contigs": [
+        { "name": "chrA", "size": 137 },
+        { "name": "chrB", "size": 103 }
+      ]
+    }
+  },
+  "assembly": "demo",
+
+  "config": {
+    "style": {
+      "ruler": {
+        "ticks": true,
+        "tickSize": 8,
+        "minorTicks": true,
+        "minorTickSize": 4,
+        "minorTickColor": "#527c93",
+        "grid": true,
+        "gridColor": "#8196a3",
+        "minorGrid": true,
+        "minorGridOpacity": 0.25
+      }
+    },
+    "axisIndex": { "style": "ruler" },
+    "axisLocus": { "style": "ruler", "chromGrid": true }
+  },
+
+  "resolve": { "scale": { "x": "independent" } },
+  "spacing": 36,
+  "vconcat": [
+    {
+      "height": 80,
+      "data": { "sequence": { "start": 0, "stop": 101, "step": 5, "as": "i" } },
+      "mark": { "type": "point", "color": "#007d79", "size": 60 },
+      "encoding": {
+        "x": {
+          "field": "i",
+          "type": "index",
+          "scale": { "domain": [0, 100], "zoom": true },
+          "axis": { "title": "Index", "extraValues": [35] }
+        }
+      }
+    },
+
+    {
+      "height": 80,
+      "data": {
+        "values": [
+          { "chrom": "chrA", "pos": 19 },
+          { "chrom": "chrA", "pos": 109 },
+          { "chrom": "chrB", "pos": 19 },
+          { "chrom": "chrB", "pos": 79 }
+        ]
+      },
+      "mark": { "type": "point", "color": "#bc5232", "size": 60 },
+      "encoding": {
+        "x": {
+          "chrom": "chrom",
+          "pos": "pos",
+          "type": "locus",
+          "scale": { "zoom": true },
+          "axis": { "title": "Position (bp)" }
+        }
+      }
+    }
+  ]
+}

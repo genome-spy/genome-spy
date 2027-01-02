@@ -58,7 +58,8 @@ export interface ScaleIndex {
 
     bandwidth(): number;
 
-    ticks(count: number): number[];
+    /** Optionally collect the intervening minor ticks in the supplied array. */
+    ticks(count: number, minorTicks?: number[], divisions?: number): number[];
 
     tickFormat(count?: number, specifier?: string): (x: number) => string;
 
