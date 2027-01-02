@@ -32,8 +32,8 @@ describe("SVG export", () => {
             templates: { track: { ...rasterLayer(), height: 20 } },
             spacing: 10,
             hconcat: [
-                { import: { template: "track", transpose: true } },
-                { import: { template: "track", transpose: true } },
+                { import: { template: "track" }, transpose: true },
+                { import: { template: "track" }, transpose: true },
             ],
         });
         const { svg } = await createSvgExport({

@@ -112,7 +112,8 @@
               }
             }
           ],
-          "import": { "template": "bars", "transpose": true }
+          "import": { "template": "bars" },
+          "transpose": true
         }
       ]
     }

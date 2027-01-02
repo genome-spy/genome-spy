@@ -347,13 +347,13 @@ export class ViewFactory {
                 importedSpec,
                 context
             );
-            rotate = spec.import.transpose === true;
+            rotate = spec.transpose === true;
             if (rotate) {
                 if (getResolvedTriangleDirection(dataParent)) {
                     throw new ViewError(
                         "Cannot transpose under an inherited triangle projection.",
                         dataParent
-                    );
+                    ).withSpecLocation(spec, ["transpose"]);
                 }
                 if (
                     !layoutParent ||
@@ -371,7 +371,7 @@ export class ViewFactory {
                     throw new ViewError(
                         "Transposition requires a flexible Cartesian unit or layered track in its own plot sharing the host y scale.",
                         dataParent
-                    ).withSpecLocation(spec, ["import", "transpose"]);
+                    ).withSpecLocation(spec, ["transpose"]);
                 }
                 const local = importedSpec;
                 importedSpec = inheritSpecOrigin(local, {

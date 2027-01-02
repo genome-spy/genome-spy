@@ -8,11 +8,13 @@
       "views": [
         {
           "name": "leftBands",
-          "import": { "url": "cytobands.json", "transpose": true }
+          "import": { "url": "cytobands.json" },
+          "transpose": true
         },
         {
           "name": "leftGenes",
-          "import": { "url": "scored-refSeq-genes.json", "transpose": true }
+          "import": { "url": "scored-refSeq-genes.json" },
+          "transpose": true
         }
       ]
     },

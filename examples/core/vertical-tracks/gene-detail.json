@@ -27,10 +27,8 @@
   "spacing": 5,
   "hconcat": [
     {
-      "import": {
-        "url": "docs/examples/genomic-data/cytobands.json",
-        "transpose": true
-      },
+      "import": { "url": "docs/examples/genomic-data/cytobands.json" },
+      "transpose": true,
       "config": {
         "axisLocus": {
           "domain": false,
@@ -45,9 +43,9 @@
     },
     {
       "import": {
-        "url": "docs/examples/genomic-data/scored-refSeq-genes.json",
-        "transpose": true
+        "url": "docs/examples/genomic-data/scored-refSeq-genes.json"
       },
+      "transpose": true,
       "config": {
         "axisLocus": {
           "domain": false,
@@ -60,7 +58,7 @@
         }
       }
     },
-    { "import": { "url": "core/vertical-tracks/gc.json", "transpose": true } }
+    { "import": { "url": "core/vertical-tracks/gc.json" }, "transpose": true }
   ],
   "height": { "grow": 1, "minPx": 540 }
 }
