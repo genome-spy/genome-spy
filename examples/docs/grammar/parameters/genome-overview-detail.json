@@ -8,19 +8,16 @@
 
   "assembly": "hg38",
 
-  "params": [{ "name": "brush" }],
-
   "scales": {
     "x": {
       "domain": {
         "param": "brush",
-        "initial": [
-          { "chrom": "chr6", "pos": 20000000 },
-          { "chrom": "chr11", "pos": 40000000 }
-        ]
+        "initial": "chr6:20,000,001-chr11:40,000,001"
       }
     }
   },
+
+  "params": [{ "name": "brush" }],
 
   "spacing": 0,
 

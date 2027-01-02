@@ -60,7 +60,6 @@
   "vconcat": [
     {
       "name": "human",
-      "spacing": 0,
       "params": [
         {
           "name": "region",
@@ -70,7 +69,6 @@
           ]
         }
       ],
-      "resolve": { "axis": { "x": "shared" }, "scale": { "color": "shared" } },
       "scales": {
         "x": {
           "type": "locus",
@@ -79,6 +77,8 @@
           "zoom": { "extent": "data" }
         }
       },
+      "spacing": 0,
+      "resolve": { "axis": { "x": "shared" }, "scale": { "color": "shared" } },
       "axes": { "x": { "orient": "top", "title": "Human chr16 (hg38)" } },
       "vconcat": [
         {
@@ -119,7 +119,6 @@
 
     {
       "name": "mouse",
-      "spacing": 0,
       "params": [
         {
           "name": "region",
@@ -129,7 +128,6 @@
           ]
         }
       ],
-      "resolve": { "axis": { "x": "shared" }, "scale": { "color": "shared" } },
       "scales": {
         "x": {
           "type": "locus",
@@ -138,6 +136,8 @@
           "zoom": { "extent": "data" }
         }
       },
+      "spacing": 0,
+      "resolve": { "axis": { "x": "shared" }, "scale": { "color": "shared" } },
       "axes": { "x": { "title": "Mouse chr8 (mm10)" } },
       "vconcat": [
         {

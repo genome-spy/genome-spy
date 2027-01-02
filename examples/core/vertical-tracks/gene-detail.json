@@ -5,13 +5,7 @@
   ],
   "assembly": "hg38",
   "scales": {
-    "y": {
-      "type": "locus",
-      "domain": [
-        { "chrom": "chr17", "pos": 7593000 },
-        { "chrom": "chr17", "pos": 7743000 }
-      ]
-    }
+    "y": { "type": "locus", "domain": "chr17:7,593,001-7,743,001" }
   },
   "resolve": { "scale": { "y": "shared" } },
   "params": [

@@ -276,7 +276,7 @@ try {
             )
         ) {
             throw new Error(
-                "Core entry points should not include optional controls, coordinates, or datum search."
+                "Core entry points should not include optional controls, the coordinates entry point, or datum search."
             );
         }
     }
@@ -315,7 +315,9 @@ try {
     verifyNoOptionalRendererSources(searchSources, "Datum search utility");
     if (
         searchSources.some((source) =>
-            /src\/(?:coordinates\.js|genomeSpy|embedFactory)/.test(source)
+            /src\/(?:coordinates\.js|genome\/parseCoordinates\.js|genomeSpy|embedFactory)/.test(
+                source
+            )
         )
     ) {
         throw new Error(

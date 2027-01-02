@@ -7,6 +7,10 @@
 
   "assembly": "hg38",
 
+  "scales": {
+    "x": { "domain": "chr15:92,925,001-92,949,001" }
+  },
+
   "params": [
     {
       "name": "minUniquelyMappedReads",
@@ -24,15 +28,6 @@
   "resolve": {
     "scale": { "y": "independent" },
     "axis": { "y": "independent" }
-  },
-
-  "scales": {
-    "x": {
-      "domain": [
-        { "chrom": "chr15", "pos": 92925000 },
-        { "chrom": "chr15", "pos": 92949000 }
-      ]
-    }
   },
 
   "layer": [

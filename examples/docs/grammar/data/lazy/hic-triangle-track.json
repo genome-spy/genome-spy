@@ -6,16 +6,12 @@
     "Data source: GM12878 DpnII contact map from Rao et al. (2014), rebuilt with intrachromosomal contacts only."
   ],
   "assembly": "hg19",
-  "projection": "triangle",
 
   "scales": {
-    "x": {
-      "domain": [
-        { "chrom": "chr7", "pos": 101766005 },
-        { "chrom": "chr7", "pos": 113444896 }
-      ]
-    }
+    "x": { "domain": "chr7:101,766,006-113,444,897" }
   },
+
+  "projection": "triangle",
 
   "params": [
     {

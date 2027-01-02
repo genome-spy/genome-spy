@@ -271,7 +271,7 @@ export default class Genome {
      * the right end defaults to the size of the chromosome. Thus, the chromosome is inclusive
      * when positions are omitted.
      *
-     * @param {ChromosomalLocus[]} chromosomal
+     * @param {readonly ChromosomalLocus[]} chromosomal
      */
     toContinuousInterval(chromosomal) {
         let [a, b] = chromosomal;

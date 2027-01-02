@@ -7,6 +7,10 @@
 
   "assembly": "mm10",
 
+  "scales": {
+    "x": { "name": "genome", "domain": "chr14:63,181,235-63,288,625" }
+  },
+
   "data": {
     "description": "Genome-wide covered bases by chromatin state and tissue-stage profile.",
     "url": "https://data.genomespy.app/datasets/encode-mouse-fetal-chromhmm-mm10/v3/state-coverage.tsv",
@@ -62,13 +66,6 @@
         "axis": { "x": "shared" }
       },
       "scales": {
-        "x": {
-          "name": "genome",
-          "domain": [
-            { "chrom": "chr14", "pos": 63181234 },
-            { "chrom": "chr14", "pos": 63288624 }
-          ]
-        },
         "color": {
           "domain": [
             "Pr-A",
