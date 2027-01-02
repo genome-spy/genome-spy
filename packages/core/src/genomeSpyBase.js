@@ -324,9 +324,12 @@ export default class GenomeSpy {
                 return;
             }
 
-            if (this.viewRoot.hasAspectRatioPlots()) {
-                // A width change can resize the observed container vertically.
-                // Apply the layout before the next frame, outside observer delivery.
+            if (
+                this.#layoutReflowRequested ||
+                this.viewRoot.hasAspectRatioPlots()
+            ) {
+                // A pending reflow or width-driven plot height can resize the
+                // observed container again during observer delivery.
                 this.animator.requestTransition(resizeLayout);
             } else {
                 resizeCallback();
