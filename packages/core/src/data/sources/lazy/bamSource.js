@@ -1,4 +1,4 @@
-import { withoutExprRef } from "../../../paramRuntime/exprRef.js";
+import { isExprRef, withoutExprRef } from "../../../paramRuntime/exprRef.js";
 import { createBamReader, recordFields } from "./bamWindow.js";
 import { registerBuiltInLazyDataSource } from "./lazyDataSourceRegistry.js";
 import { windowReaderHandles } from "./windowReader.js";
@@ -12,6 +12,8 @@ export { createBamReadDatum } from "./bamWindow.js";
 /** @extends {IntervalUrlSource<BamHandle, BamPublication>} */
 export default class BamSource extends IntervalUrlSource {
     windowReader = createBamReader();
+
+    #dynamicWindow = false;
 
     /**
      * @param {import("../../../spec/data.js").BamData} params
@@ -29,6 +31,7 @@ export default class BamSource extends IntervalUrlSource {
 
         const channel = withoutExprRef(paramsWithDefaults.channel);
         super(view, channel);
+        this.#dynamicWindow = isExprRef(params.windowSize);
 
         this.params = this.activateUrlParams(paramsWithDefaults, {
             descriptorKeys: ["indexUrl"],
@@ -81,17 +84,33 @@ export default class BamSource extends IntervalUrlSource {
                           ? chrom.replace(/^chr/, "")
                           : "chr" + chrom,
             }));
+        // A single contig has a constant offset from the linearized domain.
+        // Metadata such as totalBases must be recomputed by a fresh read.
+        const metadata = this.params.metadataParam !== undefined;
+        const offset =
+            this.#dynamicWindow &&
+            regions.length === 1 &&
+            !metadata &&
+            interval.every(Number.isInteger)
+                ? interval[0] - regions[0].startPos
+                : undefined;
         const data = await this.windowReader.read(
             [handle.id],
             {
                 regions,
+                offset,
                 tagFields: this.tagFields,
                 fields: this.requestedFields,
-                metadata: this.params.metadataParam !== undefined,
+                metadata,
             },
             { signal, ...progress }
         );
-        return { interval, data };
+        if (offset === undefined) return { interval, data };
+
+        // A resident block reuses its ticket. The worker applies the selection
+        // when it receives the new logical domain with that ticket.
+        const select = data.select ?? (() => data.block);
+        return { interval, data, select };
     }
 
     /**

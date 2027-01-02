@@ -1,4 +1,4 @@
-import { materializeRow } from "../../columnar/block.js";
+import { finishFilter, materializeRow } from "../../columnar/block.js";
 import {
     allocateDictionaryCodes,
     booleanColumn,
@@ -37,8 +37,8 @@ export const recordFields = [...readFields, ...flagFields];
 const prunableBamFields = new Set(["name", "cigar", "seq", "qual", "md"]);
 
 /** @typedef {{hasChrPrefix:boolean}} BamHeader */
-/** @typedef {{regions:{chrom:string,refName:string,startPos:number,endPos:number}[], tagFields:[string,string][], fields?:readonly string[], metadata:boolean}} WindowRequest */
-/** @typedef {{block:import("./singleAxisLazySource.js").WindowBlock, stats?:ReturnType<typeof bamMetadata>}} WindowResult */
+/** @typedef {{regions:{chrom:string,refName:string,startPos:number,endPos:number}[], offset?:number, tagFields:[string,string][], fields?:readonly string[], metadata:boolean}} WindowRequest */
+/** @typedef {{block:import("./singleAxisLazySource.js").WindowBlock, stats?:ReturnType<typeof bamMetadata>, select?:import("./windowReader.js").WindowSelector}} WindowResult */
 
 /**
  * Use the shared decompression pool on the main thread. A dedicated
@@ -71,7 +71,7 @@ export function createBamReader(usePool = true) {
         },
         async read(
             [bam],
-            { regions, tagFields, fields, metadata },
+            { regions, tagFields, fields, metadata, offset },
             { signal, onProgress, beginProcessing }
         ) {
             // Query each whole interval so reads spanning its left edge are included.
@@ -92,12 +92,40 @@ export function createBamReader(usePool = true) {
             );
             await beginProcessing?.();
             signal.throwIfAborted();
+            const block = packBamReads(chunks, tagFields, fields);
             return {
-                block: packBamReads(chunks, tagFields, fields),
+                block,
+                select: bamSelector(block, offset),
                 stats: metadata ? bamMetadata(chunks) : undefined,
             };
         },
     });
+}
+
+/**
+ * Select from the original packed block, never from a previous selection.
+ * Match @gmod/bam's half-open overlap, including its one-base minimum span.
+ * @param {import("../../columnar/table.js").Block} block
+ * @param {number | undefined} offset
+ * @returns {import("./windowReader.js").WindowSelector | undefined}
+ */
+function bamSelector(block, offset) {
+    if (offset === undefined) return;
+
+    const { start, end } = /** @type {{start:number[], end:number[]}} */ (
+        block.columns
+    );
+    return ([a, b]) => {
+        const from = a - offset;
+        const to = b - offset;
+        const rows = new Uint32Array(block.length);
+        let n = 0;
+        for (let i = 0; i < block.length; i++) {
+            if (start[i] < to && Math.max(end[i], start[i] + 1) > from)
+                rows[n++] = i;
+        }
+        return finishFilter(block, rows, n, { compact: true });
+    };
 }
 
 /**

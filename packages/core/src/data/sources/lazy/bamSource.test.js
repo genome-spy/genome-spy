@@ -371,13 +371,6 @@ describe("BamSource", () => {
     test("keeps spanning reads and duplicates when panning", async () => {
         useBamRecord();
         const [record] = records;
-        /** @param {number} start */
-        const read = (start) =>
-            /** @type {import("@gmod/bam").BamRecord} */ ({
-                ...record,
-                start,
-                end: start + 2,
-            });
         const source = new BamSource(
             { type: "bam", url: "reads.bam", windowSize: 100 },
             /** @type {any} */ (createViewStub())
@@ -385,9 +378,9 @@ describe("BamSource", () => {
         onTestFinished(() => source.dispose());
         const readout = readoutForSource(source);
 
-        records = [read(20), read(99), record, record];
+        records = [readAt(record, 20), readAt(record, 99), record, record];
         await source.requestWindow([0, 200]);
-        records = [read(99), record, record, read(230)];
+        records = [readAt(record, 99), record, record, readAt(record, 230)];
         await source.requestWindow([100, 300]);
 
         expect(requestedIntervals).toEqual([
@@ -398,6 +391,66 @@ describe("BamSource", () => {
             99, 100, 100, 230,
         ]);
         expect(source.getLoadedDomain()).toEqual([100, 300]);
+    });
+
+    test("selects covered reads before debounce and cancels superseded windows", async () => {
+        vi.useFakeTimers();
+        useBamRecord();
+        const [record] = records;
+        // The middle two cross or sit on the left edge. The others touch
+        // the interval without overlapping it.
+        records = [
+            readAt(record, 50, 100),
+            readAt(record, 90, 101),
+            readAt(record, 100, 100),
+            readAt(record, 200),
+        ];
+        const view = createViewStub(300);
+        const source = new BamSource(
+            {
+                type: "bam",
+                url: { expr: "bamUrl" },
+                indexUrl: { expr: "baiUrl" },
+                windowSize: { expr: "windowSize" },
+                debounceMode: "window",
+            },
+            /** @type {any} */ (view)
+        );
+        onTestFinished(() => source.dispose());
+        const readout = readoutForSource(source);
+        const starts = () => Array.from(readout.getData(), (row) => row.start);
+        await source.requestWindow([0, 300], 300);
+        source.onDomainChanged([90, 120]);
+        view.setWindowSize(100);
+        await view.paramRuntime.whenPropagated();
+        expect(source.getLoadedDomain()).toEqual([0, 200]);
+        source.onDomainChanged([110, 120]);
+        expect(source.getLoadedDomain()).toEqual([100, 200]);
+        expect(starts()).toEqual([90, 100]);
+
+        source.onDomainChanged([295, 305]);
+        expect(source.getLoadedDomain()).toEqual([100, 200]);
+        source.onDomainChanged([220, 230]);
+        await vi.runAllTimersAsync();
+        expect(requestedIntervals).toHaveLength(1);
+        expect(starts()).toEqual([200]);
+
+        // A pending wider request can cover the new viewport too. Returning
+        // to an already cached bin must still supersede it.
+        const pending = source.requestWindow([200, 400], 100);
+        source.onDomainChanged([220, 230]);
+        await pending;
+        expect(requestedIntervals).toHaveLength(1);
+
+        view.setWindowSize(300);
+        await view.paramRuntime.whenPropagated();
+        expect(starts()).toEqual([50, 90, 100, 200]);
+        records = [];
+        view.setIndexUrl("replacement.bai");
+        await view.paramRuntime.whenPropagated();
+        await vi.runAllTimersAsync();
+        expect(openedFiles.at(-1).bai).toContain("replacement.bai");
+        expect(starts()).toEqual([]);
     });
 
     test("publishes owned BAM values including unavailable and missing fields", async () => {
@@ -571,6 +624,21 @@ describe("BamSource", () => {
         ]);
     });
 
+    /** @param {import("@gmod/bam").BamRecord} record @param {number} start @param {number} [end] */
+    function readAt(record, start, end = start + 2) {
+        return Object.assign(Object.create(record), { start, end });
+    }
+
+    /** @param {string} pos @param {number[]} [domain] */
+    function locus(pos, domain = [90, 150]) {
+        return {
+            type: /** @type {const} */ ("locus"),
+            chrom: "chrom",
+            pos,
+            scale: { domain },
+        };
+    }
+
     function useBamRecord() {
         /** @type {string[]} */
         const decoded = [];
@@ -645,14 +713,7 @@ describe("BamSource", () => {
                 { type: "filter", expr: "detail" },
             ],
             mark: "point",
-            encoding: {
-                x: {
-                    chrom: "chrom",
-                    pos: "start",
-                    type: "locus",
-                    scale: { domain: [96, 120] },
-                },
-            },
+            encoding: { x: locus("start", [96, 120]) },
         });
         onTestFinished(() => view.disposeSubtree());
         const source = /** @type {BamSource} */ (view.getDataSource());
@@ -877,14 +938,7 @@ describe("BamSource", () => {
                 },
                 transform,
                 mark: "point",
-                encoding: {
-                    x: {
-                        chrom: "chrom",
-                        pos: "start",
-                        type: "locus",
-                        scale: { domain: [90, 150] },
-                    },
-                },
+                encoding: { x: locus("start") },
             });
             onTestFinished(() => view.disposeSubtree());
             const source = /** @type {BamSource} */ (view.getDataSource());
@@ -903,6 +957,71 @@ describe("BamSource", () => {
             expect(row).toMatchObject({ chrom: "chr1", start: 100, ...output });
         }
     );
+
+    test("reuses only the current worker's accepted BAM window", async () => {
+        useBamRecord();
+        records.push(readAt(records[0], 210));
+        const { factory } = workerFixture();
+        const { view } = await createHeadlessEngine(
+            {
+                assembly: "hg38",
+                execution: "worker",
+                params: [{ name: "size", value: 300 }],
+                data: {
+                    lazy: {
+                        type: "bam",
+                        url: "reads.bam",
+                        windowSize: { expr: "size" },
+                        debounce: 0,
+                    },
+                },
+                transform: [
+                    {
+                        type: "alignmentMismatches",
+                        copyFields: ["chrom", "start"],
+                    },
+                ],
+                mark: "point",
+                encoding: { x: locus("start", [100, 120]) },
+            },
+            {
+                contextOptions: {
+                    dataflowWorkerFactory: factory,
+                    reportError: vi.fn(),
+                },
+            }
+        );
+        onTestFinished(() => view.disposeSubtree());
+        const source = /** @type {BamSource} */ (view.getDataSource());
+        const readout = view.getDataReadout();
+        const starts = () => Array.from(readout.getData(), (row) => row.start);
+        await source.requestWindow([0, 300], 300);
+        await vi.waitFor(() => expect(starts()).toEqual([100, 210]));
+        view.paramRuntime.setValue("size", 100);
+        view.paramRuntime.flushNow();
+        await vi.waitFor(() => expect(starts()).toEqual([100]));
+        source.onDomainChanged([220, 230]);
+        await vi.waitFor(() => expect(starts()).toEqual([210]));
+        expect(requestedIntervals).toHaveLength(1);
+
+        records = [];
+        source.onDomainChanged([320, 330]);
+        expect(starts()).toEqual([210]);
+        await vi.waitFor(() => expect(starts()).toEqual([]));
+        expect(requestedIntervals.at(-1)).toMatchObject({
+            start: 300,
+            end: 400,
+        });
+
+        // Even while idle, the cached block belongs to the failed worker.
+        factory.mock.results[0].value.onmessageerror();
+        await vi.waitFor(() =>
+            expect(source.getLoadedDomain()).toBeUndefined()
+        );
+        view.paramRuntime.setValue("size", 50);
+        view.paramRuntime.flushNow();
+        expect(factory).toHaveBeenCalledOnce();
+    });
 
     test("runs BAM projection and CIGAR expansion in the reader worker", async () => {
         const decoded = useBamRecord();
@@ -939,14 +1058,7 @@ describe("BamSource", () => {
                     { type: "flattenCigar" },
                 ],
                 mark: "point",
-                encoding: {
-                    x: {
-                        type: "locus",
-                        chrom: "chrom",
-                        pos: "cigarStart",
-                        scale: { domain: [90, 150] },
-                    },
-                },
+                encoding: { x: locus("cigarStart") },
             },
             { contextOptions: { dataflowWorkerFactory: factory } }
         );
@@ -1032,14 +1144,7 @@ describe("BamSource", () => {
                         },
                     ],
                     mark: "point",
-                    encoding: {
-                        x: {
-                            type: "locus",
-                            chrom: "chrom",
-                            pos: "cigarStart",
-                            scale: { domain: [90, 150] },
-                        },
-                    },
+                    encoding: { x: locus("cigarStart") },
                 },
                 { contextOptions: { dataflowWorkerFactory: factory } }
             );
@@ -1079,14 +1184,7 @@ describe("BamSource", () => {
             assembly: "hg38",
             data: { lazy: { type: "bam", url: "reads.bam", debounce: 0 } },
             transform: [{ type: "filter", expr: "datum.start > 0" }],
-            encoding: {
-                x: {
-                    chrom: "chrom",
-                    pos: "start",
-                    type: "locus",
-                    scale: { domain: [90, 150] },
-                },
-            },
+            encoding: { x: locus("start") },
             layer: [
                 {
                     name: "reads",

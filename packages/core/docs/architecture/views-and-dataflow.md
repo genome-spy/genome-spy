@@ -267,6 +267,14 @@ input while a replacement is in flight. A later accepted input can replace a
 queued one. Aborting a request leaves files open. Disposal terminates the worker
 and rejects outstanding calls.
 
+For a dynamic BAM window the source can accept the same ID again with a narrower
+logical domain. It checks full coverage against the last accepted physical read
+before debounce. The reader keeps a selector over the original packed block on
+the thread that owns it. Each selection publishes overlapping reads in file
+order before downstream transforms run. No rows cross threads for this step.
+Replacing the accepted input replaces its selector. Windows spanning multiple
+contigs and requests for BAM statistics use normal reads.
+
 The graph treats a resident source as part of the deferred region. Its input is
 a reference. Only exported results are local tables. The raw source occupies
 recipe slot zero. It stays inactive until a consumer outside the region needs
