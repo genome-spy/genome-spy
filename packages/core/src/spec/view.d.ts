@@ -745,13 +745,6 @@ export interface UrlImport {
      * Imports a specification from the specified URL.
      */
     url: string;
-
-    /**
-     * Turn a horizontal Cartesian unit or layered track a quarter turn
-     * counterclockwise. The imported x dimension follows the parent's y scale.
-     * See [vertical tracks](https://genomespy.app/docs/grammar/import/#vertical-tracks) for limits.
-     */
-    transpose?: boolean;
 }
 
 export interface TemplateImport {
@@ -760,13 +753,6 @@ export interface TemplateImport {
      * first in the current view, then ascending through ancestors.
      */
     template: string;
-
-    /**
-     * Turn a horizontal Cartesian unit or layered track a quarter turn
-     * counterclockwise. The imported x dimension follows the parent's y scale.
-     * See [vertical tracks](https://genomespy.app/docs/grammar/import/#vertical-tracks) for limits.
-     */
-    transpose?: boolean;
 }
 
 export interface GeneratorImport {
@@ -780,9 +766,6 @@ export interface GeneratorImport {
      * Omit to pass an empty object.
      */
     args?: Record<string, unknown>;
-
-    /** Turn an eligible generated track counterclockwise like a template import. */
-    transpose?: boolean;
 }
 
 export interface ImportSpec {
@@ -820,6 +803,13 @@ export interface ImportSpec {
      * from left to right before the overrides are applied.
      */
     config?: ConfigSpec;
+
+    /**
+     * Turn a horizontal Cartesian unit or layered track a quarter turn
+     * counterclockwise. The imported x dimension follows the parent's y scale.
+     * See [vertical tracks](https://genomespy.app/docs/grammar/import/#vertical-tracks) for limits.
+     */
+    transpose?: boolean;
 
     /**
      * The method to import a specification.

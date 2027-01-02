@@ -81,7 +81,8 @@ test("a local expression follows physical y and the actual frame through resize 
             left: [
                 {
                     name: "physical",
-                    import: { template: "track", transpose: true },
+                    import: { template: "track" },
+                    transpose: true,
                 },
             ],
         },
@@ -156,7 +157,7 @@ test("original RefSeq pipeline remains horizontal", async () => {
         params: [{ name: "position", ruler: { encodings: ["y"] } }],
         scales: { y: { type: "locus", domain: [0, 10000] } },
         hconcat: [
-            { name: "side", import: { template: "genes", transpose: true } },
+            { name: "side", import: { template: "genes" }, transpose: true },
         ],
     });
     const svg = await render();
@@ -211,7 +212,8 @@ test("marginal histograms share inferred domains and see the outer xy brush", as
         ...histogram.surround.left,
         views: ["bars", "fixed"].map((template) => ({
             name: template,
-            import: { template, transpose: true },
+            import: { template },
+            transpose: true,
         })),
     };
     const { view, render } = await createTrackHost(
@@ -346,7 +348,7 @@ test("the turn preserves inferred endpoints, configured styles and range alignme
             },
         },
         hconcat: [
-            { name: "side", import: { template: "track", transpose: true } },
+            { name: "side", import: { template: "track" }, transpose: true },
         ],
     });
     const svg = await render();
@@ -364,34 +366,43 @@ test("the turn preserves inferred endpoints, configured styles and range alignme
     expect(view.findDescendantByName("side").coords.width).toBe(80);
 });
 
-test("dynamic imports register and release local x contributions on host y", async () => {
-    const { view } = await createTrackHost({
-        templates: {
-            track: {
-                height: 20,
-                data: { values: [{ pos: 30 }] },
-                mark: "point",
-                encoding: {
-                    x: { field: "pos", type: "quantitative", axis: null },
-                },
+test("dynamically imported generators register and release local x contributions on host y", async () => {
+    const context = createTestViewContext(
+        {
+            generators: {
+                track: () => ({
+                    height: 20,
+                    data: { values: [{ pos: 30 }] },
+                    mark: "point",
+                    encoding: {
+                        x: { field: "pos", type: "quantitative", axis: null },
+                    },
+                }),
             },
         },
-        hconcat: [
-            {
-                name: "center",
-                data: { values: [{ pos: 1 }, { pos: 10 }] },
-                mark: "point",
-                encoding: {
-                    y: { field: "pos", type: "quantitative", axis: null },
+        { baseConfig }
+    );
+    const { view } = await createHeadlessEngine(
+        {
+            hconcat: [
+                {
+                    name: "center",
+                    data: { values: [{ pos: 1 }, { pos: 10 }] },
+                    mark: "point",
+                    encoding: {
+                        y: { field: "pos", type: "quantitative", axis: null },
+                    },
                 },
-            },
-        ],
-    });
+            ],
+        },
+        { context }
+    );
     if (!(view instanceof ConcatView)) throw new Error("Expected concat");
     const resolution = view.getScaleResolution("y");
     const before = resolution.getDomain();
     const added = await view.addChildSpec({
-        import: { template: "track", transpose: true },
+        import: { generator: "track" },
+        transpose: true,
     });
     expect(added.getScaleResolution("y")).toBe(resolution);
     expect(resolution.getDomain()[1]).toBe(30);
@@ -427,7 +438,8 @@ test("URL imports keep their relative data path and local parameter overrides", 
                     {
                         name: "side",
                         params: { radius: 7 },
-                        import: { url: "a/track.json", transpose: true },
+                        import: { url: "a/track.json" },
+                        transpose: true,
                     },
                 ],
             },
@@ -448,13 +460,25 @@ test("URL imports keep their relative data path and local parameter overrides", 
 });
 
 test("inherits the triangle restriction from the host", async () => {
+    const site = { import: { template: "track" }, transpose: true };
     await expect(
-        createHeadlessEngine({
-            templates: { track: { mark: "rect" } },
-            projection: "triangle",
-            layer: [{ import: { template: "track", transpose: true } }],
-        })
-    ).rejects.toThrow("inherited triangle");
+        createHeadlessEngine(
+            {
+                templates: { track: { mark: "rect" } },
+                projection: "triangle",
+                layer: [site],
+            },
+            {
+                contextOptions: {
+                    getSpecOrigin: (source) =>
+                        source === site ? "side" : undefined,
+                },
+            }
+        )
+    ).rejects.toMatchObject({
+        message: expect.stringContaining("inherited triangle"),
+        specLocation: { origin: "side", path: ["transpose"] },
+    });
 });
 
 test("an invalid track cannot join a live scale", async () => {
@@ -465,7 +489,7 @@ test("an invalid track cannot join a live scale", async () => {
     });
     if (!(view instanceof ConcatView)) throw new Error("Missing concat");
     await expect(
-        view.addChildSpec({ import: { template: "fixed", transpose: true } })
+        view.addChildSpec({ import: { template: "fixed" }, transpose: true })
     ).rejects.toThrow("flexible Cartesian");
     expect(view.children).toHaveLength(1);
 });

@@ -80,10 +80,8 @@
   "surround": {
     "left": [
       {
-        "import": {
-          "url": "docs/examples/genomic-data/cytobands.json",
-          "transpose": true
-        },
+        "import": { "url": "docs/examples/genomic-data/cytobands.json" },
+        "transpose": true,
         "params": [
           {
             "name": "humanCursor",
@@ -109,9 +107,9 @@
       },
       {
         "import": {
-          "url": "docs/examples/genomic-data/scored-refSeq-genes.json",
-          "transpose": true
+          "url": "docs/examples/genomic-data/scored-refSeq-genes.json"
         },
+        "transpose": true,
         "params": [
           {
             "name": "humanCursor",
@@ -136,7 +134,8 @@
         }
       },
       {
-        "import": { "url": "core/vertical-tracks/gc.json", "transpose": true },
+        "import": { "url": "core/vertical-tracks/gc.json" },
+        "transpose": true,
         "params": [
           {
             "name": "humanCursor",

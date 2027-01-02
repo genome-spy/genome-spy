@@ -134,7 +134,9 @@ for a complete generator and two calls that share a dataset.
 
 ## Vertical tracks
 
-Set `"transpose": true` inside `import` to reuse a horizontal track vertically.
+Set `"transpose": true` alongside `import` to reuse a horizontal track vertically.
+This works with URLs, named templates and registered generators.
+
 This [surround](./composition/surround.md) imports the same cytoband and
 RefSeq gene tracks twice. The top tracks follow the x scale. The transposed
 tracks on the left follow the y scale.
@@ -152,7 +154,7 @@ EXAMPLE examples/docs/grammar/import/vertical-tracks.json height=540 spechidden
     examples for data sources and applicable disclaimers.
 
 For a named template, use
-`"import": { "template": "genes", "transpose": true }`. The turn is always 90
+`{ "import": { "template": "genes" }, "transpose": true }`. The turn is always 90
 degrees counterclockwise, even on the right side. The track's height becomes its
 width, including any lane step. Histogram bars grow leftward by default.
 In `surround.right`, the track's quantitative y scale reverses by default so
